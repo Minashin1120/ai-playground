@@ -10,6 +10,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.MediaController
 import android.widget.VideoView
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -65,6 +66,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.minashin1120.aiplayground.data.ActivityLog
 import com.minashin1120.aiplayground.data.AttachmentKind
 import com.minashin1120.aiplayground.data.attachmentKind
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -201,6 +203,26 @@ internal data class ImageViewerTransition(
     val scale: Float,
 )
 
+private const val IMAGE_VIEWER_CLOSE_DURATION_MS = 260
+private const val IMAGE_VIEWER_MIN_CLOSE_DURATION_MS = 120
+private const val IMAGE_VIEWER_PREDICTIVE_BACK_MAX_CLOSE = 0.45f
+
+/**
+ * Maps a system predictive-back gesture progress (0..1) to the viewer's open progress
+ * (1..0.55) so the image shrinks partway back toward its origin while the user drags.
+ */
+internal fun imageViewerPredictiveBackProgress(backProgress: Float): Float =
+    1f - IMAGE_VIEWER_PREDICTIVE_BACK_MAX_CLOSE * backProgress.coerceIn(0f, 1f)
+
+/**
+ * Duration for finishing the close animation from [currentProgress] to 0, shortened when a
+ * predictive-back gesture has already moved the viewer partway closed.
+ */
+internal fun imageViewerCloseDurationMs(currentProgress: Float): Int =
+    (IMAGE_VIEWER_CLOSE_DURATION_MS * currentProgress.coerceIn(0f, 1f))
+        .roundToInt()
+        .coerceIn(IMAGE_VIEWER_MIN_CLOSE_DURATION_MS, IMAGE_VIEWER_CLOSE_DURATION_MS)
+
 /**
  * Computes the transform that aligns the viewer's fitted image with [sourceBoundsInStage] so the
  * image can expand from its on-screen origin when opening and return to it when closing.
@@ -246,9 +268,11 @@ private fun ImageViewer(request: FileViewRequest, loader: FileBytesLoader, onDis
     val current = items[index]
     val scope = rememberCoroutineScope()
     val reduceMotion = LocalReduceMotion.current
+    val modalVisible = LocalModalVisible.current
     val initialSourceScreenBounds = remember(request.reference) { ImageOriginRegistry.resolveForOpen(request.reference) }
     val progress = remember(request.reference) { Animatable(if (reduceMotion) 1f else 0f) }
     var closing by remember(request.reference) { mutableStateOf(false) }
+    var predictiveBackActive by remember(request.reference) { mutableStateOf(false) }
     var activeTransition by remember(request.reference) { mutableStateOf<ImageViewerTransition?>(null) }
     var stageOriginOnScreen by remember { mutableStateOf<Offset?>(null) }
     var stageSize by remember { mutableStateOf(IntSize.Zero) }
@@ -272,13 +296,21 @@ private fun ImageViewer(request: FileViewRequest, loader: FileBytesLoader, onDis
             "reference" to request.reference, "has_origin" to (initialSourceScreenBounds != null))
         onDispose { logClose("dispose") }
     }
+    fun resolveCloseTransition(): ImageViewerTransition? {
+        val origin = stageOriginOnScreen
+        val closeScreenBounds = ImageOriginRegistry.resolveForClose(current, request.reference, initialSourceScreenBounds)
+        val closeInStage = if (origin != null && closeScreenBounds != null) {
+            closeScreenBounds.translate(-origin.x, -origin.y)
+        } else null
+        return computeImageViewerTransition(closeInStage, stageSize, pageImageSizes[current])
+    }
     LaunchedEffect(request.reference) {
         if (reduceMotion) return@LaunchedEffect
         val measured = withTimeoutOrNull(120L) {
             snapshotFlow { stageOriginOnScreen to stageSize }
                 .first { (origin, size) -> origin != null && size.width > 0 && size.height > 0 }
         }
-        if (closing) return@LaunchedEffect
+        if (closing || predictiveBackActive) return@LaunchedEffect
         if (measured != null) {
             val (origin, size) = measured
             val sourceInStage = origin?.let { o -> initialSourceScreenBounds?.translate(-o.x, -o.y) }
@@ -291,20 +323,17 @@ private fun ImageViewer(request: FileViewRequest, loader: FileBytesLoader, onDis
     fun dismissAnimated(immediate: Boolean = false) {
         if (closing) return
         closing = true
+        predictiveBackActive = false
         logClose("dismiss")
         if (immediate || reduceMotion) {
             onDismiss()
             return
         }
-        val origin = stageOriginOnScreen
-        val closeScreenBounds = ImageOriginRegistry.resolveForClose(current, request.reference, initialSourceScreenBounds)
-        val closeInStage = if (origin != null && closeScreenBounds != null) {
-            closeScreenBounds.translate(-origin.x, -origin.y)
-        } else null
-        activeTransition = computeImageViewerTransition(closeInStage, stageSize, pageImageSizes[current])
+        activeTransition = resolveCloseTransition()
+        val durationMs = imageViewerCloseDurationMs(progress.value)
         scope.launch {
             try {
-                progress.animateTo(0f, tween(260, easing = PlaygroundMotion.WebEaseOut))
+                progress.animateTo(0f, tween(durationMs, easing = PlaygroundMotion.WebEaseOut))
             } finally {
                 onDismiss()
             }
@@ -315,6 +344,32 @@ private fun ImageViewer(request: FileViewRequest, loader: FileBytesLoader, onDis
     val edge = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.18f)
     Dialog(onDismissRequest = dismissOnce, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         WebModalWindow(0.dp)
+        PredictiveBackHandler(enabled = modalVisible && !closing) { events ->
+            var started = false
+            try {
+                events.collect { event ->
+                    if (reduceMotion) return@collect
+                    if (!started) {
+                        started = true
+                        predictiveBackActive = true
+                        activeTransition = resolveCloseTransition()
+                    }
+                    progress.snapTo(imageViewerPredictiveBackProgress(event.progress))
+                }
+                predictiveBackActive = false
+                dismissAnimated(immediate = false)
+            } catch (e: CancellationException) {
+                if (started) {
+                    predictiveBackActive = false
+                    if (!closing) {
+                        scope.launch {
+                            progress.animateTo(1f, tween(200, easing = PlaygroundMotion.WebEaseOut))
+                        }
+                    }
+                }
+                throw e
+            }
+        }
         val dialogView = LocalView.current
         val p = progress.value
         val chromeAlpha = ((p - 0.15f) / 0.85f).coerceIn(0f, 1f)
@@ -324,7 +379,7 @@ private fun ImageViewer(request: FileViewRequest, loader: FileBytesLoader, onDis
                 .pointerInput(Unit) { detectTapGestures { dismissOnce() } }.safeDrawingPadding(),
         ) {
             HorizontalPager(
-                pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, userScrollEnabled = !zoomed && !closing, key = { items[it] },
+                pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, userScrollEnabled = !zoomed && !closing && !predictiveBackActive, key = { items[it] },
                 flingBehavior = PagerDefaults.flingBehavior(pager, snapPositionalThreshold = 0.22f),
             ) { page ->
                 val pageRef = items[page]
@@ -350,7 +405,7 @@ private fun ImageViewer(request: FileViewRequest, loader: FileBytesLoader, onDis
                                     scaleY = s
                                     alpha = if (closing) (p / 0.12f).coerceIn(0f, 1f) else 1f
                                 } else {
-                                    val s = 0.96f + 0.04f * p
+                                    val s = 0.92f + 0.08f * p
                                     scaleX = s
                                     scaleY = s
                                     alpha = p
@@ -375,7 +430,7 @@ private fun ImageViewer(request: FileViewRequest, loader: FileBytesLoader, onDis
                             dismissOnce,
                             onZoomed = { if (page == pager.currentPage) zoomed = it },
                             onMeasuredImageSize = { size -> pageImageSizes[pageRef] = size },
-                            closingProgress = if (closing && page == index) p else 1f,
+                            closingProgress = if (page == index) p else 1f,
                         )
                     }
                 }

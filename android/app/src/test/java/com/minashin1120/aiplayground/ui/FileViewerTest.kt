@@ -90,4 +90,19 @@ class FileViewerTest {
         assertNull(computeImageViewerTransition(Rect(100f, 100f, 102f, 102f), stage, IntSize(400, 200)))
         assertNull(computeImageViewerTransition(Rect(100f, 100f, 300f, 200f), IntSize.Zero, IntSize(400, 200)))
     }
+
+    @Test fun predictiveBackMovesViewerPartwayClosed() {
+        assertEquals(1f, imageViewerPredictiveBackProgress(0f), 0.0001f)
+        assertEquals(0.775f, imageViewerPredictiveBackProgress(0.5f), 0.0001f)
+        assertEquals(0.55f, imageViewerPredictiveBackProgress(1f), 0.0001f)
+        assertEquals(1f, imageViewerPredictiveBackProgress(-0.25f), 0.0001f)
+        assertEquals(0.55f, imageViewerPredictiveBackProgress(1.5f), 0.0001f)
+    }
+
+    @Test fun closeDurationScalesWithRemainingProgress() {
+        assertEquals(260, imageViewerCloseDurationMs(1f))
+        assertEquals(143, imageViewerCloseDurationMs(0.55f))
+        assertEquals(120, imageViewerCloseDurationMs(0.1f))
+        assertEquals(260, imageViewerCloseDurationMs(1.4f))
+    }
 }

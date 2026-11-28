@@ -150,6 +150,9 @@ fun ProtectedImage(
 ) {
     val identity = LocalImageCacheKey.current(reference)
     val key = "$identity|${if (thumbnail) "t" else "f"}|$maxDecodeWidth"
+    val fallbackBitmap = remember(identity, thumbnail) {
+        if (!thumbnail) ProtectedImageCache.get("$identity|t|1280") else null
+    }
     var bitmap by remember(key) { mutableStateOf(ProtectedImageCache.get(key)) }
     LaunchedEffect(bitmap) { bitmap?.let { onImageSize?.invoke(IntSize(it.width, it.height)) } }
     var failed by remember(key) { mutableStateOf(false) }
@@ -180,7 +183,7 @@ fun ProtectedImage(
             val win = coords.boundsInWindow()
             if (win.width >= 4f && win.height >= 4f) {
                 val loc = IntArray(2)
-                view.getLocationOnScreen(loc)
+                view.rootView.getLocationOnScreen(loc)
                 val screenRect = win.translate(loc[0].toFloat(), loc[1].toFloat())
                 lastScreenBounds = screenRect
                 ImageOriginRegistry.update(reference, screenRect)
@@ -206,14 +209,14 @@ fun ProtectedImage(
                 Modifier.width(width).heightIn(min = 120.dp)
             }
             ImageFrame(
-                frame.clip(shape).then(trackOrigin).then(click), shape, background, image, failed, contentDescription,
+                frame.clip(shape).then(trackOrigin).then(click), shape, background, image, fallbackBitmap, failed, contentDescription,
                 inner = Modifier.fillMaxSize(), imageModifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit,
                 loadingModifier = Modifier.fillMaxWidth().height(120.dp),
             )
         }
     } else {
         ImageFrame(
-            modifier.clip(shape).then(trackOrigin).then(click), shape, background, bitmap, failed, contentDescription,
+            modifier.clip(shape).then(trackOrigin).then(click), shape, background, bitmap, fallbackBitmap, failed, contentDescription,
             inner = if (compact) Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 320.dp) else Modifier.fillMaxSize(),
             imageModifier = if (compact) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
             contentScale = contentScale,
@@ -242,6 +245,7 @@ private fun ImageFrame(
     shape: androidx.compose.ui.graphics.Shape,
     background: Color?,
     image: Bitmap?,
+    fallbackImage: Bitmap?,
     failed: Boolean,
     contentDescription: String?,
     inner: Modifier,
@@ -255,15 +259,16 @@ private fun ImageFrame(
         modifier = modifier,
     ) {
         Box(inner, contentAlignment = Alignment.Center) {
+            val shownBitmap = image ?: fallbackImage
             val phase = when {
-                image != null -> ImageLoadPhase.Loaded
+                shownBitmap != null -> ImageLoadPhase.Loaded
                 failed -> ImageLoadPhase.Failed
                 else -> ImageLoadPhase.Loading
             }
             // Web `libShimmer` → `thumb-pop`: a soft sweep while loading, then a cross-fade to the image.
             Crossfade(phase, animationSpec = motionTween(LocalReduceMotion.current), label = "protected image") { shown ->
                 when (shown) {
-                    ImageLoadPhase.Loaded -> image?.let {
+                    ImageLoadPhase.Loaded -> shownBitmap?.let {
                         Image(it.asImageBitmap(), contentDescription, modifier = imageModifier, contentScale = contentScale)
                     }
                     ImageLoadPhase.Failed -> Text(

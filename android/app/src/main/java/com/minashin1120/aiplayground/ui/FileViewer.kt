@@ -46,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -66,7 +67,9 @@ import com.minashin1120.aiplayground.data.AttachmentKind
 import com.minashin1120.aiplayground.data.attachmentKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.withContext
@@ -246,7 +249,6 @@ private fun ImageViewer(request: FileViewRequest, loader: FileBytesLoader, onDis
     val initialSourceScreenBounds = remember(request.reference) { ImageOriginRegistry.resolveForOpen(request.reference) }
     val progress = remember(request.reference) { Animatable(if (reduceMotion) 1f else 0f) }
     var closing by remember(request.reference) { mutableStateOf(false) }
-    var openStarted by remember(request.reference) { mutableStateOf(reduceMotion) }
     var activeTransition by remember(request.reference) { mutableStateOf<ImageViewerTransition?>(null) }
     var stageOriginOnScreen by remember { mutableStateOf<Offset?>(null) }
     var stageSize by remember { mutableStateOf(IntSize.Zero) }
@@ -270,20 +272,19 @@ private fun ImageViewer(request: FileViewRequest, loader: FileBytesLoader, onDis
             "reference" to request.reference, "has_origin" to (initialSourceScreenBounds != null))
         onDispose { logClose("dispose") }
     }
-    LaunchedEffect(openStarted, stageOriginOnScreen, stageSize) {
-        if (openStarted || closing) return@LaunchedEffect
-        val origin = stageOriginOnScreen ?: return@LaunchedEffect
-        if (stageSize.width <= 0 || stageSize.height <= 0) return@LaunchedEffect
-        openStarted = true
-        val sourceInStage = initialSourceScreenBounds?.translate(-origin.x, -origin.y)
-        activeTransition = computeImageViewerTransition(sourceInStage, stageSize, pageImageSizes[request.reference])
-        progress.animateTo(1f, tween(300, easing = PlaygroundMotion.WebEaseOut))
-    }
     LaunchedEffect(request.reference) {
         if (reduceMotion) return@LaunchedEffect
-        delay(80)
-        if (!openStarted && !closing) {
-            openStarted = true
+        val measured = withTimeoutOrNull(120L) {
+            snapshotFlow { stageOriginOnScreen to stageSize }
+                .first { (origin, size) -> origin != null && size.width > 0 && size.height > 0 }
+        }
+        if (closing) return@LaunchedEffect
+        if (measured != null) {
+            val (origin, size) = measured
+            val sourceInStage = origin?.let { o -> initialSourceScreenBounds?.translate(-o.x, -o.y) }
+            activeTransition = computeImageViewerTransition(sourceInStage, size, pageImageSizes[request.reference])
+            progress.animateTo(1f, tween(300, easing = PlaygroundMotion.WebEaseOut))
+        } else {
             progress.animateTo(1f, tween(280, easing = PlaygroundMotion.WebEaseOut))
         }
     }
@@ -331,50 +332,52 @@ private fun ImageViewer(request: FileViewRequest, loader: FileBytesLoader, onDis
                     Modifier.onGloballyPositioned { coords ->
                         val win = coords.boundsInWindow()
                         val loc = IntArray(2)
-                        dialogView.getLocationOnScreen(loc)
+                        dialogView.rootView.getLocationOnScreen(loc)
                         stageOriginOnScreen = Offset(win.left + loc[0], win.top + loc[1])
                         stageSize = coords.size
                     }
                 } else Modifier
-                Box(
-                    Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 64.dp).then(measureStage).graphicsLayer {
-                        if (page == index && p < 0.999f) {
-                            val tr = activeTransition
-                            if (tr != null) {
-                                translationX = tr.translationX * (1f - p)
-                                translationY = tr.translationY * (1f - p)
-                                val s = tr.scale + (1f - tr.scale) * p
-                                scaleX = s
-                                scaleY = s
-                                alpha = if (closing) (p / 0.12f).coerceIn(0f, 1f) else 1f
+                Box(Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 64.dp).then(measureStage)) {
+                    Box(
+                        Modifier.fillMaxSize().graphicsLayer {
+                            if (page == index && p < 0.999f) {
+                                val tr = activeTransition
+                                if (tr != null) {
+                                    translationX = tr.translationX * (1f - p)
+                                    translationY = tr.translationY * (1f - p)
+                                    val s = tr.scale + (1f - tr.scale) * p
+                                    scaleX = s
+                                    scaleY = s
+                                    alpha = if (closing) (p / 0.12f).coerceIn(0f, 1f) else 1f
+                                } else {
+                                    val s = 0.96f + 0.04f * p
+                                    scaleX = s
+                                    scaleY = s
+                                    alpha = p
+                                }
                             } else {
-                                val s = 0.96f + 0.04f * p
-                                scaleX = s
-                                scaleY = s
-                                alpha = p
+                                // Web `onViewerTouchMove`: the image being left shrinks slightly and fades; the next one fades in at 97%.
+                                val drag = abs(pager.currentPage + pager.currentPageOffsetFraction - pager.settledPage)
+                                if (page == pager.settledPage) {
+                                    val shrink = 1f - minOf(drag / 4f, 0.04f)
+                                    scaleX = shrink; scaleY = shrink
+                                    alpha = maxOf(1f - minOf(drag / 0.45f, 0.55f), 0.4f)
+                                } else {
+                                    scaleX = 0.97f; scaleY = 0.97f
+                                    alpha = minOf(drag / 0.3f, 1f)
+                                }
                             }
-                        } else {
-                            // Web `onViewerTouchMove`: the image being left shrinks slightly and fades; the next one fades in at 97%.
-                            val drag = abs(pager.currentPage + pager.currentPageOffsetFraction - pager.settledPage)
-                            if (page == pager.settledPage) {
-                                val shrink = 1f - minOf(drag / 4f, 0.04f)
-                                scaleX = shrink; scaleY = shrink
-                                alpha = maxOf(1f - minOf(drag / 0.45f, 0.55f), 0.4f)
-                            } else {
-                                scaleX = 0.97f; scaleY = 0.97f
-                                alpha = minOf(drag / 0.3f, 1f)
-                            }
-                        }
-                    },
-                ) {
-                    ImagePreview(
-                        pageRef,
-                        loader,
-                        dismissOnce,
-                        onZoomed = { if (page == pager.currentPage) zoomed = it },
-                        onMeasuredImageSize = { size -> pageImageSizes[pageRef] = size },
-                        closingProgress = if (closing && page == index) p else 1f,
-                    )
+                        },
+                    ) {
+                        ImagePreview(
+                            pageRef,
+                            loader,
+                            dismissOnce,
+                            onZoomed = { if (page == pager.currentPage) zoomed = it },
+                            onMeasuredImageSize = { size -> pageImageSizes[pageRef] = size },
+                            closingProgress = if (closing && page == index) p else 1f,
+                        )
+                    }
                 }
             }
             Text(
@@ -500,6 +503,8 @@ private fun ImagePreview(
             maxDecodeWidth = 2048,
             limitBytes = 24L * 1024 * 1024,
             contentDescription = "画像プレビュー",
+            shape = RectangleShape,
+            background = androidx.compose.ui.graphics.Color.Transparent,
             registerOrigin = false,
             onImageSize = {
                 imageSize = it

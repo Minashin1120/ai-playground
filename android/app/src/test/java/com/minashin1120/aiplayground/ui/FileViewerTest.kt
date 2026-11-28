@@ -76,6 +76,11 @@ class FileViewerTest {
         assertEquals(-300f, tr!!.translationX, 0.01f)
         assertEquals(-750f, tr.translationY, 0.01f)
         assertEquals(0.2f, tr.scale, 0.001f)
+        // Before the full image size arrives, the source rect aspect ratio still yields a valid transition.
+        val wideSource = Rect(left = 150f, top = 500f, right = 950f, bottom = 780f)
+        val trPending = computeImageViewerTransition(wideSource, stage, null)
+        assertTrue(trPending != null)
+        assertEquals(0.8f, trPending!!.scale, 0.001f)
     }
 
     @Test fun transitionFallsBackToNullWhenOriginIsOffScreenOrInvalid() {

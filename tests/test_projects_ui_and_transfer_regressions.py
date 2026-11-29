@@ -62,6 +62,7 @@ class ProjectsUiAndTransferRegressionTests(unittest.TestCase):
         self.assertIn("add-project-chat-modal", overlay)
         self.assertIn("add-project-chat-search", overlay)
         self.assertIn("add-project-chat-list", overlay)
+        self.assertIn("clear-add-project-chat-selection-btn", overlay)
         self.assertIn("confirm-add-project-chat-btn", overlay)
 
         thread_modal = (root / "templates" / "chat" / "overlay_thread.html").read_text(encoding="utf-8")
@@ -73,10 +74,15 @@ class ProjectsUiAndTransferRegressionTests(unittest.TestCase):
         self.assertIn("loadProjects", js_projects)
         self.assertIn("openProjectView", js_projects)
         self.assertIn("use_vision_for_images", js_projects)
+        self.assertIn("renderProjectThreadsSkeleton", js_projects)
+        self.assertIn("showProjectViewAnimated", js_projects)
+        self.assertIn("hideProjectViewAnimated", js_projects)
         self.assertIn("openAddProjectChatModal", js_add_chat)
         self.assertIn("formatAddChatDateGroup", js_add_chat)
         self.assertIn("exclude_project_id", js_add_chat)
         self.assertIn("updated_desc", js_add_chat)
+        self.assertIn('type="checkbox"', js_add_chat)
+        self.assertIn("addChatSelectedIds", js_add_chat)
 
     def test_account_export_dedupe_and_mobile_sync_include_projects(self):
         self.assertIn("projects", target.ACCOUNT_IMPORT_CATEGORIES)

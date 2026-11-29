@@ -106,6 +106,7 @@ internal class ChatProjects(
                 projectThreads = emptyList(),
                 projectThreadsNextPage = null,
                 projectThreadsQuery = "",
+                projectThreadsLoading = true,
                 projectsBusy = true,
             )
         }
@@ -118,9 +119,9 @@ internal class ChatProjects(
                         withContext(Dispatchers.IO) { offlineCache.loadThreads(it).filter { t -> t.projectId == uuid } }
                     }.orEmpty()
                     if (cached != null) {
-                        mutable.update { it.copy(viewingProject = cached, activeProjectName = cached.name, projectThreads = cachedThreads, projectsBusy = false) }
+                        mutable.update { it.copy(viewingProject = cached, activeProjectName = cached.name, projectThreads = cachedThreads, projectThreadsLoading = false, projectsBusy = false) }
                     } else {
-                        mutable.update { it.copy(projectThreads = cachedThreads, projectsBusy = false) }
+                        mutable.update { it.copy(projectThreads = cachedThreads, projectThreadsLoading = false, projectsBusy = false) }
                     }
                     return@launch
                 }
@@ -145,7 +146,7 @@ internal class ChatProjects(
             } catch (e: Exception) {
                 report(e, "プロジェクトの読み込みに失敗しました")
             } finally {
-                mutable.update { it.copy(projectsBusy = false) }
+                mutable.update { it.copy(projectThreadsLoading = false, projectsBusy = false) }
             }
         }
     }
@@ -286,13 +287,16 @@ internal class ChatProjects(
 
     fun searchProjectThreads(query: String) {
         val uuid = state.value.viewingProject?.uuid ?: return
-        mutable.update { it.copy(projectThreadsQuery = query, projectThreadsNextPage = null) }
+        mutable.update { it.copy(projectThreadsQuery = query, projectThreadsNextPage = null, projectThreads = emptyList(), projectThreadsLoading = true) }
         searchJob?.cancel()
         searchJob = scope.launch {
             delay(250)
             try { fetchProjectThreads(uuid, more = false) }
             catch (e: CancellationException) { throw e }
-            catch (e: Exception) { report(e, null) }
+            catch (e: Exception) {
+                mutable.update { it.copy(projectThreadsLoading = false) }
+                report(e, null)
+            }
         }
     }
 
@@ -401,17 +405,28 @@ internal class ChatProjects(
     suspend fun fetchProjectThreads(uuid: String, more: Boolean) {
         val current = state.value
         val page = if (more) current.projectThreadsNextPage ?: return else 1
+        if (!more) {
+            mutable.update { if (it.viewingProject?.uuid == uuid) it.copy(projectThreadsLoading = true) else it }
+        }
         val q = URLEncoder.encode(current.projectThreadsQuery, "UTF-8")
-        val reply = backend().get("/api/projects/$uuid/threads?page=$page&q=$q", token())
-        val rows = reply.optJSONArray("threads") ?: JSONArray()
-        val items = (0 until rows.length()).mapNotNull { rows.optJSONObject(it)?.let(::parseThreadItem) }
-        val nextPage = if (reply.optBoolean("has_next")) reply.optInt("next_page", page + 1) else null
-        mutable.update { cur ->
-            if (cur.viewingProject?.uuid != uuid) cur
-            else cur.copy(
-                projectThreads = if (more) (cur.projectThreads + items).distinctBy { it.id } else items,
-                projectThreadsNextPage = nextPage,
-            )
+        try {
+            val reply = backend().get("/api/projects/$uuid/threads?page=$page&q=$q", token())
+            val rows = reply.optJSONArray("threads") ?: JSONArray()
+            val items = (0 until rows.length()).mapNotNull { rows.optJSONObject(it)?.let(::parseThreadItem) }
+            val nextPage = if (reply.optBoolean("has_next")) reply.optInt("next_page", page + 1) else null
+            mutable.update { cur ->
+                if (cur.viewingProject?.uuid != uuid) cur
+                else cur.copy(
+                    projectThreads = if (more) (cur.projectThreads + items).distinctBy { it.id } else items,
+                    projectThreadsNextPage = nextPage,
+                    projectThreadsLoading = false,
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            mutable.update { if (it.viewingProject?.uuid == uuid) it.copy(projectThreadsLoading = false) else it }
+            throw e
         }
     }
 
@@ -526,6 +541,71 @@ internal class ChatProjects(
                 throw e
             } catch (e: Exception) {
                 report(e, "チャットの移動に失敗しました")
+                onDone(false)
+            }
+        }
+    }
+
+    fun addThreadsToProject(threads: List<ThreadItem>, projectUuid: String, onDone: (Boolean) -> Unit = {}) {
+        if (threads.isEmpty()) { onDone(false); return }
+        scope.launch {
+            val cleanUuid = projectUuid.trim()
+            if (cleanUuid.isEmpty()) { onDone(false); return@launch }
+            if (threads.any { notifyChatOffline(it.id, "オフライン中はチャットを追加できません。") }) {
+                onDone(false)
+                return@launch
+            }
+            var addedCount = 0
+            var failedCount = 0
+            var targetName = state.value.projects.firstOrNull { it.uuid == cleanUuid }?.name.orEmpty()
+            val addedIds = HashSet<String>()
+            try {
+                for (thread in threads) {
+                    try {
+                        val reply = backend().put(
+                            "/api/threads/${thread.id}/settings",
+                            JSONObject().put("project_id", cleanUuid),
+                            token(),
+                        )
+                        addedCount++
+                        addedIds += thread.id
+                        val replyName = reply.optString("project_name").takeIf { !reply.isNull("project_name") && it != "null" && it.isNotBlank() }
+                        if (replyName != null) targetName = replyName
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        failedCount++
+                    }
+                }
+                if (addedCount > 0) {
+                    mutable.update { current ->
+                        val sel = current.selected
+                        if (sel != null && sel.id in addedIds) {
+                            current.copy(
+                                selected = sel.copy(projectId = cleanUuid, projectName = targetName),
+                                activeProjectId = cleanUuid,
+                                activeProjectName = targetName,
+                            )
+                        } else current
+                    }
+                    fetch()
+                    fetchThreads(false)
+                    state.value.viewingProject?.uuid?.let { fetchProjectThreads(it, more = false) }
+                    val msg = when {
+                        failedCount > 0 -> "${addedCount}件のチャットを追加しました（${failedCount}件失敗）"
+                        addedCount == 1 -> if (targetName.isNotBlank()) "プロジェクト「$targetName」に追加しました" else "プロジェクトにチャットを追加しました"
+                        else -> if (targetName.isNotBlank()) "${addedCount}件のチャットをプロジェクト「$targetName」に追加しました" else "${addedCount}件のチャットをプロジェクトに追加しました"
+                    }
+                    notify(msg)
+                    onDone(true)
+                } else {
+                    notify("チャットの追加に失敗しました")
+                    onDone(false)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                report(e, "チャットの追加に失敗しました")
                 onDone(false)
             }
         }

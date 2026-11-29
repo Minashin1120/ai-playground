@@ -12,6 +12,8 @@
                 projectThreadsPage: 1,
                 projectThreadsHasNext: false,
                 projectThreadsQuery: '',
+                projectThreadsReqSeq: 0,
+                projectViewHideTimer: null,
                 searchTimer: null,
             };
 
@@ -260,20 +262,77 @@
                 }
             }
 
+            function renderProjectThreadsSkeleton(listEl, count = 5) {
+                if (!listEl) return;
+                const widths = ['62%', '48%', '74%', '55%', '68%'];
+                let html = '<div class="space-y-1.5" aria-busy="true" aria-label="チャット一覧を読み込み中">';
+                for (let i = 0; i < count; i++) {
+                    const w = widths[i % widths.length];
+                    html += `<div class="project-thread-skeleton-row"><div class="project-thread-skeleton-left"><div class="project-thread-skeleton-star project-thread-skeleton-shimmer"></div><div class="project-thread-skeleton-title project-thread-skeleton-shimmer" style="width:${w}"></div></div><div class="project-thread-skeleton-actions"><div class="project-thread-skeleton-dot project-thread-skeleton-shimmer"></div><div class="project-thread-skeleton-dot project-thread-skeleton-shimmer"></div></div></div>`;
+                }
+                html += '</div>';
+                listEl.innerHTML = html;
+            }
+
+            function showProjectViewAnimated() {
+                const viewEl = byId('project-view');
+                if (!viewEl) return;
+                if (state.projectViewHideTimer) {
+                    clearTimeout(state.projectViewHideTimer);
+                    state.projectViewHideTimer = null;
+                }
+                const wasHidden = viewEl.classList.contains('hidden') || viewEl.classList.contains('project-view-leave');
+                viewEl.classList.remove('hidden', 'project-view-leave');
+                if (wasHidden) {
+                    viewEl.classList.remove('project-view-enter');
+                    void viewEl.offsetWidth;
+                    viewEl.classList.add('project-view-enter');
+                }
+            }
+
+            function hideProjectViewAnimated() {
+                const viewEl = byId('project-view');
+                if (!viewEl || viewEl.classList.contains('hidden')) return;
+                if (state.projectViewHideTimer) {
+                    clearTimeout(state.projectViewHideTimer);
+                    state.projectViewHideTimer = null;
+                }
+                const reduceMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+                viewEl.classList.remove('project-view-enter');
+                if (reduceMotion) {
+                    viewEl.classList.add('hidden');
+                    return;
+                }
+                viewEl.classList.add('project-view-leave');
+                state.projectViewHideTimer = setTimeout(() => {
+                    state.projectViewHideTimer = null;
+                    viewEl.classList.add('hidden');
+                    viewEl.classList.remove('project-view-leave');
+                }, 185);
+            }
+
             async function loadProjectThreads(uuid, append = false) {
                 const listEl = byId('project-view-thread-list');
                 const moreBtn = byId('project-view-thread-more-btn');
                 if (!listEl || !uuid) return;
+                const seq = ++state.projectThreadsReqSeq;
                 if (!append) {
                     state.projectThreadsPage = 1;
                     state.projectThreadsHasNext = false;
+                    if (moreBtn) moreBtn.classList.add('hidden');
+                    renderProjectThreadsSkeleton(listEl, 5);
                 }
                 const base = projectUrl(window.CHAT_CONFIG?.urls?.handleProjectThreads || '/api/projects/0/threads', uuid);
                 const url = `${base}?q=${encodeURIComponent(state.projectThreadsQuery || '')}&page=${state.projectThreadsPage}`;
                 try {
                     const res = await apiFetch(url);
-                    if (!res.ok) return;
+                    if (seq !== state.projectThreadsReqSeq) return;
+                    if (!res.ok) {
+                        if (!append) listEl.innerHTML = '<div class="text-xs text-red-400 py-4 text-center">チャットの読み込みに失敗しました。</div>';
+                        return;
+                    }
                     const data = await res.json();
+                    if (seq !== state.projectThreadsReqSeq) return;
                     const items = Array.isArray(data.threads) ? data.threads : [];
                     if (!append) listEl.innerHTML = '';
                     if (!append && !items.length) {
@@ -370,9 +429,11 @@
                 state.viewingProjectUuid = String(uuid);
                 state.activeProjectUuid = String(uuid);
                 const proj = state.projects.find((p) => p.uuid === state.viewingProjectUuid);
-                if (proj) state.activeProjectName = proj.name;
-                const viewEl = byId('project-view');
-                if (viewEl) viewEl.classList.remove('hidden');
+                if (proj) {
+                    state.activeProjectName = proj.name;
+                    if (byId('project-view-name')) byId('project-view-name').textContent = proj.name || '';
+                }
+                showProjectViewAnimated();
                 if (byId('welcome-screen')) byId('welcome-screen').classList.add('hidden');
                 updateProjectChatBanner();
                 renderSidebarProjects();
@@ -387,21 +448,21 @@
                 }
                 state.projectThreadsQuery = '';
                 if (byId('project-view-thread-search')) byId('project-view-thread-search').value = '';
-                await refreshViewingProject();
-                await loadProjectThreads(state.viewingProjectUuid, false);
+                await Promise.all([
+                    refreshViewingProject(),
+                    loadProjectThreads(state.viewingProjectUuid, false),
+                ]);
             };
 
             window.hideProjectViewForChat = () => {
-                const viewEl = byId('project-view');
-                if (viewEl) viewEl.classList.add('hidden');
+                hideProjectViewAnimated();
                 state.viewingProjectUuid = null;
                 updateProjectChatBanner();
                 renderSidebarProjects();
             };
 
             window.closeProjectView = (opts = {}) => {
-                const viewEl = byId('project-view');
-                if (viewEl) viewEl.classList.add('hidden');
+                hideProjectViewAnimated();
                 state.viewingProjectUuid = null;
                 state.viewingProjectDetail = null;
                 if (!opts.keepContext) {

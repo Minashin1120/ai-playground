@@ -707,52 +707,74 @@ fun PlaygroundScreen(
                                     PlaygroundScreenKind.Setup -> SetupScreen(state, model, onWeb)
                                     PlaygroundScreenKind.Auth -> AuthScreen(state, model, onWeb)
                                     PlaygroundScreenKind.Chat -> {
-                                        val viewingProject = state.viewingProject
-                                        if (viewingProject != null) {
-                                            ProjectView(
-                                                state = state,
-                                                model = model,
-                                                project = viewingProject,
-                                                onBack = { model.closeProjectView() },
-                                                onNewChat = { model.startNewChatInProject(viewingProject) },
-                                                onEdit = { overlays.projectEditing = viewingProject; overlays.projectEditorOpen = true },
-                                                onDelete = { overlays.projectDeleting = viewingProject },
-                                                onUploadFiles = {
-                                                    try { projectFilePicker.launch(arrayOf("*/*")) }
-                                                    catch (_: Exception) { model.notify("ファイル選択を開けませんでした。") }
-                                                },
-                                                onAddFromLibrary = {
-                                                    overlays.projectLibraryAttachUuid = viewingProject.uuid
-                                                    overlays.libraryOpen = true
-                                                },
-                                                onEditFileNote = { file -> overlays.projectFileNoteEditing = viewingProject.uuid to file },
-                                                onRemoveFile = { file -> model.removeProjectFile(viewingProject.uuid, file.id) },
-                                                onOpenFile = { file ->
-                                                    val ref = file.url.ifBlank { file.filepath }
-                                                    overlays.viewingFile = FileViewRequest(ref, file.filename, file.filename.substringAfterLast('.', ""), file.mime)
-                                                },
-                                                onOpenThread = { thread -> model.openThread(thread) },
-                                                onAddExistingChat = {
-                                                    model.openAddProjectChatPicker(viewingProject.uuid)
-                                                    overlays.addingChatToProject = viewingProject
-                                                },
-                                                onRenameThread = { overlays.renaming = it },
-                                                onMoveThread = { overlays.movingThreadProject = it },
-                                                onDeleteThread = { overlays.deleting = it },
-                                            )
-                                        } else {
-                                            Column(Modifier.fillMaxSize()) {
-                                                state.activeProjectId?.takeIf { it.isNotBlank() }?.let { activeUuid ->
-                                                    ProjectChatBanner(
-                                                        projectName = state.activeProjectName,
-                                                        onOpenProject = { model.openProjectView(activeUuid) },
-                                                        onExitProject = { model.newChat() },
-                                                    )
+                                        var lastViewingProject by remember { mutableStateOf(state.viewingProject) }
+                                        if (state.viewingProject != null) lastViewingProject = state.viewingProject
+                                        AnimatedContent(
+                                            targetState = state.viewingProject != null,
+                                            modifier = Modifier.fillMaxSize(),
+                                            transitionSpec = {
+                                                if (reduceMotion) {
+                                                    EnterTransition.None togetherWith ExitTransition.None
+                                                } else if (targetState) {
+                                                    (fadeIn(tween(PlaygroundMotion.MEDIUM, easing = PlaygroundMotion.Standard)) +
+                                                        slideInVertically(tween(PlaygroundMotion.MEDIUM, easing = PlaygroundMotion.Emphasized)) { it / 16 } +
+                                                        scaleIn(tween(PlaygroundMotion.MEDIUM, easing = PlaygroundMotion.Emphasized), initialScale = 0.985f)) togetherWith
+                                                        fadeOut(tween(PlaygroundMotion.SHORT, easing = PlaygroundMotion.Exit))
+                                                } else {
+                                                    (fadeIn(tween(PlaygroundMotion.MEDIUM, easing = PlaygroundMotion.Standard)) +
+                                                        scaleIn(tween(PlaygroundMotion.MEDIUM, easing = PlaygroundMotion.Standard), initialScale = 0.99f)) togetherWith
+                                                        (fadeOut(tween(PlaygroundMotion.SHORT, easing = PlaygroundMotion.Exit)) +
+                                                            slideOutVertically(tween(PlaygroundMotion.SHORT, easing = PlaygroundMotion.Exit)) { it / 18 })
                                                 }
-                                                Box(Modifier.weight(1f).fillMaxWidth()) {
-                                                    ProvideMarkdownCodeActions(codeActions) {
-                                                        CompositionLocalProvider(LocalCanvasMode provides state.canvasMode) {
-                                                        Conversation(
+                                            },
+                                            label = "project chat transition",
+                                        ) { showingProject ->
+                                            val viewingProject = state.viewingProject ?: lastViewingProject
+                                            if (showingProject && viewingProject != null) {
+                                                ProjectView(
+                                                    state = state,
+                                                    model = model,
+                                                    project = viewingProject,
+                                                    onBack = { model.closeProjectView() },
+                                                    onNewChat = { model.startNewChatInProject(viewingProject) },
+                                                    onEdit = { overlays.projectEditing = viewingProject; overlays.projectEditorOpen = true },
+                                                    onDelete = { overlays.projectDeleting = viewingProject },
+                                                    onUploadFiles = {
+                                                        try { projectFilePicker.launch(arrayOf("*/*")) }
+                                                        catch (_: Exception) { model.notify("ファイル選択を開けませんでした。") }
+                                                    },
+                                                    onAddFromLibrary = {
+                                                        overlays.projectLibraryAttachUuid = viewingProject.uuid
+                                                        overlays.libraryOpen = true
+                                                    },
+                                                    onEditFileNote = { file -> overlays.projectFileNoteEditing = viewingProject.uuid to file },
+                                                    onRemoveFile = { file -> model.removeProjectFile(viewingProject.uuid, file.id) },
+                                                    onOpenFile = { file ->
+                                                        val ref = file.url.ifBlank { file.filepath }
+                                                        overlays.viewingFile = FileViewRequest(ref, file.filename, file.filename.substringAfterLast('.', ""), file.mime)
+                                                    },
+                                                    onOpenThread = { thread -> model.openThread(thread) },
+                                                    onAddExistingChat = {
+                                                        model.openAddProjectChatPicker(viewingProject.uuid)
+                                                        overlays.addingChatToProject = viewingProject
+                                                    },
+                                                    onRenameThread = { overlays.renaming = it },
+                                                    onMoveThread = { overlays.movingThreadProject = it },
+                                                    onDeleteThread = { overlays.deleting = it },
+                                                )
+                                            } else {
+                                                Column(Modifier.fillMaxSize()) {
+                                                    state.activeProjectId?.takeIf { it.isNotBlank() }?.let { activeUuid ->
+                                                        ProjectChatBanner(
+                                                            projectName = state.activeProjectName,
+                                                            onOpenProject = { model.openProjectView(activeUuid) },
+                                                            onExitProject = { model.newChat() },
+                                                        )
+                                                    }
+                                                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                                                        ProvideMarkdownCodeActions(codeActions) {
+                                                            CompositionLocalProvider(LocalCanvasMode provides state.canvasMode) {
+                                                            Conversation(
                                                             state, model, openInApp, loader,
                                                             animationsEnabled = animationsEnabled,
                                                             bottomOverlay = if (edgeToEdgeMinimal) with(LocalDensity.current) { composerHeight.toDp() } else 0.dp,
@@ -769,6 +791,7 @@ fun PlaygroundScreen(
                                                     }
                                                 }
                                             }
+                                        }
                                         }
                                     }
                                 }

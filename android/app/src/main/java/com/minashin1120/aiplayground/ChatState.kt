@@ -85,6 +85,7 @@ data class ChatState(
     val activeProjectId: String? = null, val activeProjectName: String = "",
     val viewingProject: ProjectItem? = null, val projectThreads: List<ThreadItem> = emptyList(),
     val projectThreadsNextPage: Int? = null, val projectThreadsQuery: String = "",
+    val projectThreadsLoading: Boolean = false,
     val projectAddChatCandidates: List<ThreadItem> = emptyList(),
     val projectAddChatNextPage: Int? = null,
     val projectAddChatQuery: String = "",

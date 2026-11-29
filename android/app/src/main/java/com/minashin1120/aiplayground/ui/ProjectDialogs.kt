@@ -311,8 +311,8 @@ private fun projectChatDateMeta(isoStr: String, zone: ZoneId = ZoneId.systemDefa
 }
 
 /**
- * `#add-project-chat-modal`: pick one existing chat (search + single select + grouped by date)
- * and add it to the current project.
+ * `#add-project-chat-modal`: pick one or more existing chats (search + multi-select + grouped by date)
+ * and add them to the current project.
  */
 @Composable
 internal fun AddProjectChatDialog(
@@ -324,13 +324,11 @@ internal fun AddProjectChatDialog(
     onSearch: (String) -> Unit,
     onLoadMore: () -> Unit,
     onDismiss: () -> Unit,
-    onAdd: (ThreadItem) -> Unit,
+    onAdd: (List<ThreadItem>) -> Unit,
 ) {
     val web = LocalWebPalette.current
-    var selectedId by remember(project.uuid) { mutableStateOf<String?>(null) }
-    val selectedThread = remember(candidates, selectedId) {
-        candidates.firstOrNull { it.id == selectedId }
-    }
+    var selectedThreads by remember(project.uuid) { mutableStateOf<Map<String, ThreadItem>>(emptyMap()) }
+    val selectedList = remember(selectedThreads) { selectedThreads.values.toList() }
     val groups = remember(candidates) {
         val map = LinkedHashMap<String, Pair<String, MutableList<Pair<ThreadItem, String>>>>()
         candidates.forEach { item ->
@@ -348,31 +346,44 @@ internal fun AddProjectChatDialog(
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 TwInput(
                     value = query,
-                    onChange = {
-                        selectedId = null
-                        onSearch(it)
-                    },
+                    onChange = onSearch,
                     placeholder = "チャット名や内容で検索...",
                     fontSize = 13.sp,
                     padding = 9.dp,
                 )
-                Text(
-                    text = when {
-                        selectedThread != null -> "選択中: ${selectedThread.title.ifBlank { "New Chat" }}"
-                        loading && candidates.isEmpty() -> "チャットを読み込み中..."
-                        else -> "追加するチャットを1件選択してください"
-                    },
-                    fontSize = 11.sp,
-                    color = if (selectedThread != null) web.theme300 else web.twText(Tw.gray400),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = when {
+                            selectedList.size == 1 -> "選択中: 1件（${selectedList.first().title.ifBlank { "New Chat" }}）"
+                            selectedList.size > 1 -> "選択中: ${selectedList.size}件"
+                            loading && candidates.isEmpty() -> "チャットを読み込み中..."
+                            else -> "追加するチャットを選択してください（複数選択可）"
+                        },
+                        fontSize = 11.sp,
+                        color = if (selectedList.isNotEmpty()) web.theme300 else web.twText(Tw.gray400),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (selectedList.isNotEmpty()) {
+                        Text(
+                            text = "選択解除",
+                            fontSize = 11.sp,
+                            color = web.twText(Tw.gray400),
+                            modifier = Modifier
+                                .clickable(role = Role.Button) { selectedThreads = emptyMap() }
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when {
                         loading && candidates.isEmpty() -> {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = web.theme300)
-                            }
+                            ProjectThreadSkeletonList(count = 5)
                         }
                         candidates.isEmpty() -> {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -409,8 +420,9 @@ internal fun AddProjectChatDialog(
                                             )
                                         }
                                         items.forEach { (thread, timeText) ->
-                                            val isSelected = selectedId == thread.id
+                                            val isSelected = selectedThreads.containsKey(thread.id)
                                             val rowShape = RoundedCornerShape(10.dp)
+                                            val checkShape = RoundedCornerShape(4.dp)
                                             Row(
                                                 Modifier
                                                     .fillMaxWidth()
@@ -424,23 +436,34 @@ internal fun AddProjectChatDialog(
                                                         if (isSelected) web.theme.t500 else web.line,
                                                         rowShape,
                                                     )
-                                                    .clickable(role = Role.RadioButton) { selectedId = thread.id }
+                                                    .clickable(role = Role.Checkbox) {
+                                                        selectedThreads = if (isSelected) {
+                                                            selectedThreads - thread.id
+                                                        } else {
+                                                            selectedThreads + (thread.id to thread)
+                                                        }
+                                                    }
                                                     .padding(horizontal = 10.dp, vertical = 9.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                             ) {
-                                                // Single-select radio indicator
+                                                // Multi-select checkbox indicator
                                                 Box(
                                                     Modifier
                                                         .size(16.dp)
-                                                        .clip(CircleShape)
+                                                        .clip(checkShape)
+                                                        .background(if (isSelected) web.theme.t500 else Color.Transparent)
                                                         .border(
-                                                            width = if (isSelected) 5.dp else 1.5.dp,
+                                                            width = 1.5.dp,
                                                             color = if (isSelected) web.theme.t500 else web.twText(Tw.gray500),
-                                                            shape = CircleShape,
-                                                        )
-                                                        .background(if (isSelected) Color.White else Color.Transparent),
-                                                )
+                                                            shape = checkShape,
+                                                        ),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    if (isSelected) {
+                                                        FaIcon(R.drawable.fa_solid_check, null, size = 10.dp, tint = Color.White)
+                                                    }
+                                                }
                                                 if (thread.isBookmarked) {
                                                     FaIcon(R.drawable.fa_solid_star, null, size = 10.dp, tint = Tw.yellow400)
                                                 }
@@ -490,14 +513,14 @@ internal fun AddProjectChatDialog(
         },
         confirmButton = {
             WebButton(
-                onClick = { selectedThread?.let(onAdd) },
+                onClick = { if (selectedList.isNotEmpty()) onAdd(selectedList) },
                 variant = WebButtonVariant.Primary,
-                enabled = selectedThread != null,
-            ) { Text("追加") }
+                enabled = selectedList.isNotEmpty(),
+            ) { Text(if (selectedList.isNotEmpty()) "${selectedList.size}件を追加" else "追加") }
         },
         dismissButton = { WebButton(onClick = onDismiss, variant = WebButtonVariant.Ghost) { Text("キャンセル") } },
         icon = R.drawable.fa_solid_comments,
-        subtitle = "「${project.name}」へ追加するチャットを1件選択",
+        subtitle = "「${project.name}」へ追加するチャットを選択（複数選択可）",
         tone = WebModalTone.Info,
         panelMaxWidth = 560.dp,
         fillHeight = true,

@@ -79,7 +79,7 @@
                     <div class="app-modal-title-icon app-modal-title-icon--info"><i class="fas fa-comments"></i></div>
                     <div class="app-modal-title-text">
                         <h2 class="app-modal-title" id="add-project-chat-title">既存チャットを追加</h2>
-                        <p class="app-modal-subtitle" id="add-project-chat-subtitle">追加するチャットを検索して1件選択</p>
+                        <p class="app-modal-subtitle" id="add-project-chat-subtitle">追加するチャットを検索して選択（複数選択可）</p>
                     </div>
                 </div>
                 <button type="button" class="app-modal-close" data-progress-no-spinner="true" aria-label="閉じる" onclick="closeAddProjectChatModal()"><i class="fas fa-times"></i></button>
@@ -89,8 +89,11 @@
                     <i class="fas fa-search text-gray-500 text-xs absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
                     <input type="search" id="add-project-chat-search" autocomplete="off" placeholder="チャット名や内容で検索..." class="w-full bg-gray-900 border border-gray-600 rounded-lg pl-8 pr-3 py-2 text-sm text-white outline-none focus:ring-1 focus:ring-blue-500">
                 </div>
-                <div id="add-project-chat-status" class="text-[11px] text-gray-400">追加するチャットを1件選択してください</div>
-                <div id="add-project-chat-list" class="space-y-3 max-h-[50vh] overflow-y-auto pr-1" role="radiogroup" aria-label="追加するチャット一覧"></div>
+                <div class="flex items-center justify-between gap-2">
+                    <div id="add-project-chat-status" class="text-[11px] text-gray-400 truncate">追加するチャットを選択してください（複数選択可）</div>
+                    <button type="button" id="clear-add-project-chat-selection-btn" data-progress-no-spinner="true" class="hidden shrink-0 text-[11px] text-gray-400 hover:text-white underline">選択解除</button>
+                </div>
+                <div id="add-project-chat-list" class="space-y-3 max-h-[50vh] overflow-y-auto pr-1" role="group" aria-label="追加するチャット一覧"></div>
                 <button type="button" id="add-project-chat-more-btn" data-progress-no-spinner="true" class="hidden w-full py-1.5 text-xs text-blue-300 hover:text-blue-200 bg-gray-900/60 hover:bg-gray-900 rounded-lg border border-gray-700/60 transition">さらに読み込む</button>
             </div>
             <div class="app-modal-footer">

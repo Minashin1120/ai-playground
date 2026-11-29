@@ -664,6 +664,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     fun removeProjectFile(uuid: String, fileId: Int) = projects.removeFile(uuid, fileId)
     fun moveThreadToProject(thread: ThreadItem, projectUuid: String?, onDone: (Boolean) -> Unit = {}) =
         projects.moveThread(thread, projectUuid, onDone)
+    fun addThreadsToProject(threads: List<ThreadItem>, projectUuid: String, onDone: (Boolean) -> Unit = {}) =
+        projects.addThreadsToProject(threads, projectUuid, onDone)
 
     // region: General preferences and this device's session
 

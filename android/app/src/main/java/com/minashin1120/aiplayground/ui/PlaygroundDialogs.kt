@@ -108,8 +108,8 @@ internal fun PlaygroundDialogs(
             onSearch = { q -> model.searchProjectAddChatCandidates(project.uuid, q) },
             onLoadMore = { model.loadMoreProjectAddChatCandidates(project.uuid) },
             onDismiss = { overlays.addingChatToProject = null },
-            onAdd = { thread ->
-                model.moveThreadToProject(thread, project.uuid)
+            onAdd = { selectedThreads ->
+                model.addThreadsToProject(selectedThreads, project.uuid)
                 overlays.addingChatToProject = null
             },
         )

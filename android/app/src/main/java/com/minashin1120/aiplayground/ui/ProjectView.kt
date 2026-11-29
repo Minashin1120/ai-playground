@@ -1,10 +1,17 @@
 package com.minashin1120.aiplayground.ui
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
@@ -14,6 +21,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -244,7 +253,9 @@ internal fun ProjectView(
                 fontSize = 12.sp,
                 padding = 8.dp,
             )
-            if (state.projectThreads.isEmpty()) {
+            if (state.projectThreadsLoading && state.projectThreads.isEmpty()) {
+                ProjectThreadSkeletonList(count = 5)
+            } else if (state.projectThreads.isEmpty()) {
                 Text(
                     if (state.projectThreadsQuery.isNotBlank()) "一致するチャットがありません。"
                     else "このプロジェクトにはまだチャットがありません。",
@@ -380,6 +391,49 @@ private fun ProjectThreadRow(
         }
         Box(Modifier.clickable(enabled = !offline, role = Role.Button, onClick = onDelete).padding(4.dp)) {
             FaIcon(R.drawable.fa_solid_trash, "削除", size = 11.dp, tint = web.twText(Tw.gray400))
+        }
+    }
+}
+
+/** Shimmer skeleton placeholder rows while project chats are loading. */
+@Composable
+internal fun ProjectThreadSkeletonList(count: Int = 5) {
+    val web = LocalWebPalette.current
+    val reduce = LocalReduceMotion.current
+    val shift = if (reduce) -1f else rememberInfiniteTransition(label = "project thread shimmer").animateFloat(
+        initialValue = -1f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1450, easing = LinearEasing), RepeatMode.Restart),
+        label = "project thread shimmer x",
+    ).value
+    val shine = web.theme.rgb(if (web.isLight) 0.18f else 0.24f)
+    val baseFill = if (web.isLight) Color(15, 23, 42).copy(alpha = 0.08f) else Color(148, 163, 184).copy(alpha = 0.14f)
+    val rowBg = if (web.isLight) Color(15, 23, 42).copy(alpha = 0.03f) else web.twBg(Tw.gray900).copy(alpha = 0.45f)
+    val shimmer = Modifier.drawBehind {
+        val w = size.width
+        drawRect(Brush.horizontalGradient(listOf(Color.Transparent, shine, Color.Transparent), startX = shift * w, endX = shift * w + w))
+    }
+    val widths = listOf(0.62f, 0.48f, 0.74f, 0.56f, 0.68f)
+    val rowShape = RoundedCornerShape(10.dp)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        repeat(count) { idx ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(rowShape)
+                    .background(rowBg)
+                    .border(1.dp, web.line, rowShape)
+                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(Modifier.size(12.dp).clip(CircleShape).background(baseFill).then(shimmer))
+                Box(Modifier.weight(1f)) {
+                    Box(Modifier.fillMaxWidth(widths[idx % widths.size]).height(11.dp).clip(CircleShape).background(baseFill).then(shimmer))
+                }
+                Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp)).background(baseFill).then(shimmer))
+                Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp)).background(baseFill).then(shimmer))
+            }
         }
     }
 }

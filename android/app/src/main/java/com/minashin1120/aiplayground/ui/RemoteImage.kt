@@ -71,7 +71,7 @@ internal object ProtectedImageCache {
 
 /** Tracks on-screen bounds of displayed images so the image viewer expands from and returns to their location. */
 internal object ImageOriginRegistry {
-    internal data class Origin(val bounds: Rect, val instanceId: Any? = null)
+    internal data class Origin(val bounds: Rect, val instanceId: Any? = null, val crop: Boolean = false)
 
     private val originByRef = HashMap<String, Origin>()
     private var lastTappedRef: String? = null
@@ -81,14 +81,14 @@ internal object ImageOriginRegistry {
     private var hiddenReference by mutableStateOf<String?>(null)
     private var hiddenInstanceId by mutableStateOf<Any?>(null)
 
-    fun update(reference: String, boundsInScreen: Rect, instanceId: Any? = null) {
+    fun update(reference: String, boundsInScreen: Rect, instanceId: Any? = null, crop: Boolean = false) {
         if (reference.isBlank() || boundsInScreen.width < 4f || boundsInScreen.height < 4f) return
-        originByRef[reference] = Origin(boundsInScreen, instanceId)
+        originByRef[reference] = Origin(boundsInScreen, instanceId, crop)
     }
 
-    fun recordTap(reference: String, boundsInScreen: Rect, instanceId: Any? = null) {
+    fun recordTap(reference: String, boundsInScreen: Rect, instanceId: Any? = null, crop: Boolean = false) {
         if (reference.isBlank() || boundsInScreen.width < 4f || boundsInScreen.height < 4f) return
-        val origin = Origin(boundsInScreen, instanceId)
+        val origin = Origin(boundsInScreen, instanceId, crop)
         originByRef[reference] = origin
         lastTappedRef = reference
         lastTappedOrigin = origin
@@ -106,6 +106,11 @@ internal object ImageOriginRegistry {
     fun resolveForOpen(reference: String): Rect? = resolveOriginForOpen(reference)?.bounds
 
     fun resolveInstanceId(reference: String): Any? = originByRef[reference]?.instanceId
+
+    fun resolveOriginForClose(reference: String, initialReference: String, initialOrigin: Origin?): Origin? {
+        if (reference == initialReference && initialOrigin != null) return initialOrigin
+        return originByRef[reference] ?: if (reference == initialReference) initialOrigin else null
+    }
 
     fun resolveForClose(reference: String, initialReference: String, initialBounds: Rect?): Rect? {
         if (reference == initialReference && initialBounds != null) return initialBounds
@@ -211,6 +216,7 @@ fun ProtectedImage(
             loadFailed.value?.invoke()
         }
     }
+    val isCrop = contentScale == ContentScale.Crop
     val trackOrigin = if (registerOrigin) {
         Modifier.onGloballyPositioned { coords ->
             val win = coords.boundsInWindow()
@@ -219,14 +225,14 @@ fun ProtectedImage(
                 view.rootView.getLocationOnScreen(loc)
                 val screenRect = win.translate(loc[0].toFloat(), loc[1].toFloat())
                 lastScreenBounds = screenRect
-                ImageOriginRegistry.update(reference, screenRect, originId)
+                ImageOriginRegistry.update(reference, screenRect, originId, isCrop)
             }
         }
     } else Modifier
     val hideModifier = if (hideOrigin) Modifier.graphicsLayer { alpha = 0f } else Modifier
     val click = if (onOpen != null) {
         Modifier.clickable {
-            lastScreenBounds?.let { ImageOriginRegistry.recordTap(reference, it, originId) }
+            lastScreenBounds?.let { ImageOriginRegistry.recordTap(reference, it, originId, isCrop) }
             onOpen(reference)
         }
     } else Modifier

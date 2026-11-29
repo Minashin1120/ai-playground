@@ -7433,12 +7433,32 @@
             return { left: (stage.left + stage.width / 2) - width / 2, top: (stage.top + stage.height / 2) - height / 2, width, height };
         }
 
-        function computeViewerFlipTransform(sourceRect, targetRect) {
+        function isViewerSourceCover(sourceEl) {
+            if (!sourceEl || !window.getComputedStyle) return false;
+            try { return window.getComputedStyle(sourceEl).objectFit === 'cover'; } catch (_) { return false; }
+        }
+
+        function computeViewerFlipForMode(sourceRect, targetRect, isCover) {
             if (!sourceRect || !targetRect || targetRect.width <= 0 || targetRect.height <= 0) return null;
             const srcCx = sourceRect.left + sourceRect.width / 2, srcCy = sourceRect.top + sourceRect.height / 2;
             const dstCx = targetRect.left + targetRect.width / 2, dstCy = targetRect.top + targetRect.height / 2;
-            const scale = Math.max(0.05, Math.min(2, Math.min(sourceRect.width / targetRect.width, sourceRect.height / targetRect.height)));
-            return { dx: srcCx - dstCx, dy: srcCy - dstCy, scale };
+            const rx = sourceRect.width / targetRect.width;
+            const ry = sourceRect.height / targetRect.height;
+            const rawScale = isCover ? Math.max(rx, ry) : Math.min(rx, ry);
+            const scale = Math.max(0.05, Math.min(2, rawScale));
+            let clipPath = 'inset(0px 0px 0px 0px)';
+            if (isCover && scale > 0) {
+                const insetX = Math.max(0, (targetRect.width - sourceRect.width / scale) / 2);
+                const insetY = Math.max(0, (targetRect.height - sourceRect.height / scale) / 2);
+                if (insetX > 0.5 || insetY > 0.5) {
+                    clipPath = `inset(${insetY.toFixed(2)}px ${insetX.toFixed(2)}px ${insetY.toFixed(2)}px ${insetX.toFixed(2)}px)`;
+                }
+            }
+            return { dx: srcCx - dstCx, dy: srcCy - dstCy, scale, clipPath };
+        }
+
+        function computeViewerFlipTransform(sourceRect, targetRect) {
+            return computeViewerFlipForMode(sourceRect, targetRect, false);
         }
 
         function applyViewerTransform() {
@@ -7501,7 +7521,7 @@
             setViewerHiddenSource(null);
             if (img) {
                 img.onload = img.onerror = null;
-                img.style.transition = img.style.transform = img.style.opacity = '';
+                img.style.transition = img.style.transform = img.style.opacity = img.style.clipPath = '';
             }
             viewerImages = []; viewerIndex = 0; s = null; resetViewerTransform();
         }
@@ -7516,7 +7536,7 @@
             const sourceRect = immediate ? null : getViewerSourceRect(sourceEl);
             const img = get('image-viewer-img');
             const targetRect = (sourceRect && img) ? getViewerTargetRect(img, sourceEl) : null;
-            const flip = (sourceRect && targetRect) ? computeViewerFlipTransform(sourceRect, targetRect) : null;
+            const flip = (sourceRect && targetRect) ? computeViewerFlipForMode(sourceRect, targetRect, isViewerSourceCover(sourceEl)) : null;
 
             const token = ++viewerAnimToken;
             if (!immediate && flip && img) {
@@ -7526,8 +7546,11 @@
                 document.removeEventListener('keydown', handleViewerKeydown);
                 viewer.classList.remove('viewer-shared-open');
                 viewer.classList.add('closing');
-                img.style.transition = 'transform 0.26s var(--ease-out), opacity 0.24s var(--ease-out)';
+                img.style.clipPath = 'inset(0px 0px 0px 0px)';
+                void img.offsetWidth;
+                img.style.transition = 'transform 0.26s var(--ease-out), opacity 0.24s var(--ease-out), clip-path 0.26s var(--ease-out)';
                 img.style.transform = `translate(${flip.dx}px, ${flip.dy}px) scale(${flip.scale})`;
+                img.style.clipPath = flip.clipPath;
                 img.style.opacity = '1';
                 let doneCalled = false;
                 const done = () => { if (!doneCalled) { doneCalled = true; finalizeCloseViewer(token); } };
@@ -7604,24 +7627,27 @@
                 const startOpenFlip = () => {
                     if (token !== viewerAnimToken || viewerClosing) return;
                     const targetRect = getViewerTargetRect(img, sourceEl);
-                    const flip = computeViewerFlipTransform(sourceRect, targetRect);
+                    const flip = computeViewerFlipForMode(sourceRect, targetRect, isViewerSourceCover(sourceEl));
                     if (!flip) {
                         img.style.transition = 'transform 0.28s var(--ease-out), opacity 0.28s var(--ease-out)';
-                        img.style.opacity = '1'; img.style.transform = 'scale(1)';
+                        img.style.opacity = '1'; img.style.transform = 'scale(1)'; img.style.clipPath = '';
                         return;
                     }
                     setViewerHiddenSource(sourceEl);
                     img.style.transition = 'none'; img.style.opacity = '1';
                     img.style.transform = `translate(${flip.dx}px, ${flip.dy}px) scale(${flip.scale})`;
+                    img.style.clipPath = flip.clipPath;
                     void img.offsetWidth;
                     requestAnimationFrame(() => {
                         if (token !== viewerAnimToken || viewerClosing) return;
-                        img.style.transition = 'transform 0.3s var(--ease-out), opacity 0.24s var(--ease-out)';
+                        img.style.transition = 'transform 0.3s var(--ease-out), opacity 0.24s var(--ease-out), clip-path 0.3s var(--ease-out)';
                         img.style.transform = 'translate(0px, 0px) scale(1)';
+                        img.style.clipPath = 'inset(0px 0px 0px 0px)';
                         setTimeout(() => {
                             if (token !== viewerAnimToken || viewerClosing) return;
                             const v = get('image-viewer'); if (v) v.classList.remove('viewer-shared-open');
                             img.style.transition = '';
+                            img.style.clipPath = '';
                         }, 320);
                     });
                 };

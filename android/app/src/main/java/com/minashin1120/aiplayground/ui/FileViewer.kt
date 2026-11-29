@@ -47,7 +47,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -58,7 +61,9 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
@@ -201,7 +206,28 @@ internal data class ImageViewerTransition(
     val translationX: Float,
     val translationY: Float,
     val scale: Float,
+    /** Fitted image rect in the stage's local coordinate system (before scale/translation). */
+    val targetLeft: Float = 0f,
+    val targetTop: Float = 0f,
+    val targetWidth: Float = 0f,
+    val targetHeight: Float = 0f,
+    /** Per-side local inset clipped at progress == 0 so ContentScale.Crop origins match without a snap. */
+    val clipInsetX: Float = 0f,
+    val clipInsetY: Float = 0f,
 )
+
+internal fun ImageViewerTransition.clipRectAt(progress: Float): Rect? {
+    if (clipInsetX <= 0.5f && clipInsetY <= 0.5f) return null
+    if (targetWidth <= 0f || targetHeight <= 0f) return null
+    val t = 1f - progress.coerceIn(0f, 1f)
+    val dx = clipInsetX * t
+    val dy = clipInsetY * t
+    val left = targetLeft + dx
+    val top = targetTop + dy
+    val right = (targetLeft + targetWidth - dx).coerceAtLeast(left + 1f)
+    val bottom = (targetTop + targetHeight - dy).coerceAtLeast(top + 1f)
+    return Rect(left, top, right, bottom)
+}
 
 private const val IMAGE_VIEWER_CLOSE_DURATION_MS = 260
 private const val IMAGE_VIEWER_MIN_CLOSE_DURATION_MS = 120
@@ -231,6 +257,7 @@ internal fun computeImageViewerTransition(
     sourceBoundsInStage: Rect?,
     stageSize: IntSize,
     imageSize: IntSize?,
+    sourceCropped: Boolean = false,
 ): ImageViewerTransition? {
     if (sourceBoundsInStage == null) return null
     if (sourceBoundsInStage.width < 4f || sourceBoundsInStage.height < 4f) return null
@@ -246,12 +273,22 @@ internal fun computeImageViewerTransition(
     if (targetW <= 0f || targetH <= 0f) return null
     val targetCenterX = stageSize.width / 2f
     val targetCenterY = stageSize.height / 2f
-    val scale = minOf(sourceBoundsInStage.width / targetW, sourceBoundsInStage.height / targetH)
-        .coerceIn(0.05f, 2f)
+    val rx = sourceBoundsInStage.width / targetW
+    val ry = sourceBoundsInStage.height / targetH
+    val rawScale = if (sourceCropped) maxOf(rx, ry) else minOf(rx, ry)
+    val scale = rawScale.coerceIn(0.05f, 2f)
+    val clipInsetX = if (sourceCropped) ((targetW - sourceBoundsInStage.width / scale) / 2f).coerceAtLeast(0f) else 0f
+    val clipInsetY = if (sourceCropped) ((targetH - sourceBoundsInStage.height / scale) / 2f).coerceAtLeast(0f) else 0f
     return ImageViewerTransition(
         translationX = sourceBoundsInStage.center.x - targetCenterX,
         translationY = sourceBoundsInStage.center.y - targetCenterY,
         scale = scale,
+        targetLeft = targetCenterX - targetW / 2f,
+        targetTop = targetCenterY - targetH / 2f,
+        targetWidth = targetW,
+        targetHeight = targetH,
+        clipInsetX = clipInsetX,
+        clipInsetY = clipInsetY,
     )
 }
 
@@ -314,11 +351,16 @@ private fun ImageViewer(request: FileViewRequest, loader: FileBytesLoader, onDis
     }
     fun resolveCloseTransition(): ImageViewerTransition? {
         val origin = stageOriginOnScreen
-        val closeScreenBounds = ImageOriginRegistry.resolveForClose(current, request.reference, initialSourceScreenBounds)
-        val closeInStage = if (origin != null && closeScreenBounds != null) {
-            closeScreenBounds.translate(-origin.x, -origin.y)
+        val closeOrigin = ImageOriginRegistry.resolveOriginForClose(current, request.reference, initialOrigin)
+        val closeInStage = if (origin != null && closeOrigin != null) {
+            closeOrigin.bounds.translate(-origin.x, -origin.y)
         } else null
-        return computeImageViewerTransition(closeInStage, stageSize, pageImageSizes[current])
+        return computeImageViewerTransition(
+            closeInStage,
+            stageSize,
+            pageImageSizes[current],
+            sourceCropped = closeOrigin?.crop == true,
+        )
     }
     LaunchedEffect(request.reference) {
         if (reduceMotion) return@LaunchedEffect
@@ -330,7 +372,12 @@ private fun ImageViewer(request: FileViewRequest, loader: FileBytesLoader, onDis
         if (measured != null) {
             val (origin, size) = measured
             val sourceInStage = origin?.let { o -> initialSourceScreenBounds?.translate(-o.x, -o.y) }
-            activeTransition = computeImageViewerTransition(sourceInStage, size, pageImageSizes[request.reference])
+            activeTransition = computeImageViewerTransition(
+                sourceInStage,
+                size,
+                pageImageSizes[request.reference],
+                sourceCropped = initialOrigin?.crop == true,
+            )
             progress.animateTo(1f, tween(300, easing = PlaygroundMotion.WebEaseOut))
         } else {
             progress.animateTo(1f, tween(280, easing = PlaygroundMotion.WebEaseOut))
@@ -420,13 +467,28 @@ private fun ImageViewer(request: FileViewRequest, loader: FileBytesLoader, onDis
                                     scaleX = s
                                     scaleY = s
                                     alpha = 1f
+                                    val clipRect = tr.clipRectAt(p)
+                                    if (clipRect != null) {
+                                        clip = true
+                                        shape = object : Shape {
+                                            override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
+                                                Outline.Rectangle(clipRect)
+                                        }
+                                    } else {
+                                        clip = false
+                                        shape = RectangleShape
+                                    }
                                 } else {
+                                    clip = false
+                                    shape = RectangleShape
                                     val s = 0.92f + 0.08f * p
                                     scaleX = s
                                     scaleY = s
                                     alpha = p
                                 }
                             } else {
+                                clip = false
+                                shape = RectangleShape
                                 // Web `onViewerTouchMove`: the image being left shrinks slightly and fades; the next one fades in at 97%.
                                 val drag = abs(pager.currentPage + pager.currentPageOffsetFraction - pager.settledPage)
                                 if (page == pager.settledPage) {

@@ -83,6 +83,27 @@ class FileViewerTest {
         assertEquals(0.8f, trPending!!.scale, 0.001f)
     }
 
+    @Test fun croppedTransitionMatchesSourceFrameAndClipsOverflow() {
+        val stage = IntSize(1000, 2000)
+        // A 2:3 portrait image fits to 1000×1500 centered at (500, 1000).
+        // A square grid cell is 300×300 at (500, 200)..(800, 500) -> center (650, 350).
+        val cell = Rect(left = 500f, top = 200f, right = 800f, bottom = 500f)
+        val tr = computeImageViewerTransition(cell, stage, IntSize(1000, 1500), sourceCropped = true)
+        assertTrue(tr != null)
+        // ContentScale.Crop fills width (300/1000 = 0.3) instead of height (300/1500 = 0.2).
+        assertEquals(0.3f, tr!!.scale, 0.001f)
+        assertEquals(150f, tr.translationX, 0.01f)
+        assertEquals(-650f, tr.translationY, 0.01f)
+        val closedClip = tr.clipRectAt(0f)
+        assertTrue(closedClip != null)
+        assertEquals(300f, closedClip!!.width * tr.scale, 0.5f)
+        assertEquals(300f, closedClip.height * tr.scale, 0.5f)
+        val openClip = tr.clipRectAt(1f)
+        assertTrue(openClip != null)
+        assertEquals(1000f, openClip!!.width, 0.5f)
+        assertEquals(1500f, openClip.height, 0.5f)
+    }
+
     @Test fun transitionFallsBackToNullWhenOriginIsOffScreenOrInvalid() {
         val stage = IntSize(1000, 2000)
         assertNull(computeImageViewerTransition(null, stage, IntSize(400, 200)))

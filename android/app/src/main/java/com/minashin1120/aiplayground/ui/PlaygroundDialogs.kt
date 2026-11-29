@@ -98,6 +98,22 @@ internal fun PlaygroundDialogs(
             },
         )
     }
+    overlays.addingChatToProject?.let { project ->
+        AddProjectChatDialog(
+            project = project,
+            candidates = state.projectAddChatCandidates,
+            query = state.projectAddChatQuery,
+            loading = state.projectAddChatLoading,
+            hasNext = state.projectAddChatNextPage != null,
+            onSearch = { q -> model.searchProjectAddChatCandidates(project.uuid, q) },
+            onLoadMore = { model.loadMoreProjectAddChatCandidates(project.uuid) },
+            onDismiss = { overlays.addingChatToProject = null },
+            onAdd = { thread ->
+                model.moveThreadToProject(thread, project.uuid)
+                overlays.addingChatToProject = null
+            },
+        )
+    }
     overlays.projectFileNoteEditing?.let { (projectUuid, file) ->
         ProjectFileNoteDialog(
             file = file,

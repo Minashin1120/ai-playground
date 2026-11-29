@@ -1,4 +1,3 @@
-        //! @chat-core-bundle-split: scripts/build_frontend.sh starts the next browser file here (see README.md).
         function buildSvgCodeRenderHtml(code, key) {
             let fill = true;
             const markup = String(code || '').replace(/<svg\b([^>]*)>/i, (tag, attrs) => {

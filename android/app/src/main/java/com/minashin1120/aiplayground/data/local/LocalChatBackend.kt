@@ -148,6 +148,8 @@ class LocalChatBackend(
                 query["q"].orEmpty(),
                 projectScope = query["project_scope"].orEmpty(),
                 projectId = query["project_id"],
+                excludeProjectId = query["exclude_project_id"],
+                sort = query["sort"].orEmpty(),
                 projectNames = projects.names(),
             ) else withDeviceThreads(server().get(path, token), query)
             route.startsWith("/api/threads/") && route.endsWith("/settings") -> {
@@ -224,6 +226,7 @@ class LocalChatBackend(
             query["q"].orEmpty(),
             projectScope = query["project_scope"].orEmpty(),
             projectId = query["project_id"],
+            excludeProjectId = query["exclude_project_id"],
             projectNames = projects.names(),
         )
         if (device.length() == 0) return reply

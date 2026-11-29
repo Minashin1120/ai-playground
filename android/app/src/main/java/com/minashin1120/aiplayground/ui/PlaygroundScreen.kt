@@ -287,6 +287,7 @@ fun PlaygroundScreen(
                 "library" to overlays.libraryOpen, "file_view" to (overlays.viewingFile != null), "skill_editor" to overlays.skillEditorOpen,
                 "skill_delete" to (overlays.skillDeleting != null), "project_editor" to overlays.projectEditorOpen,
                 "project_delete" to (overlays.projectDeleting != null), "project_move" to (overlays.movingThreadProject != null),
+                "project_add_chat" to (overlays.addingChatToProject != null),
                 "history" to overlays.historyOpen, "branch" to overlays.branchOpen, "alpha" to overlays.alphaOpen,
                 "legal" to (overlays.legalKind != null), "rename" to (overlays.renaming != null), "delete_thread" to (overlays.deleting != null),
                 "settings" to overlays.settingsOpen, "compression" to overlays.compressionOpen, "changelog" to overlays.changelogOpen,
@@ -520,6 +521,7 @@ fun PlaygroundScreen(
                     overlays.projectEditing = null
                     overlays.projectDeleting = null
                     overlays.movingThreadProject = null
+                    overlays.addingChatToProject = null
                     overlays.projectLibraryAttachUuid = null
                     overlays.projectFileNoteEditing = null
                     overlays.modelPicker = false
@@ -544,7 +546,7 @@ fun PlaygroundScreen(
                 }
             }
             val hasOverlay = overlays.modelPicker || overlays.threadSettings || overlays.attachMenu || overlays.libraryOpen || overlays.viewingFile != null ||
-                overlays.skillEditorOpen || overlays.projectEditorOpen || overlays.movingThreadProject != null || overlays.projectFileNoteEditing != null ||
+                overlays.skillEditorOpen || overlays.projectEditorOpen || overlays.movingThreadProject != null || overlays.addingChatToProject != null || overlays.projectFileNoteEditing != null ||
                 overlays.historyOpen || overlays.branchOpen || overlays.alphaOpen || overlays.legalKind != null ||
                 overlays.settingsOpen || overlays.changelogOpen || overlays.advancedOpen || overlays.realtimeOpen || overlays.lyriaOpen || overlays.richPasteOpen || overlays.markerTarget != null || overlays.visionPicker || overlays.compressionOpen
             BackHandler(enabled = hasOverlay || state.viewingProject != null || (!wide && drawer.currentValue == DrawerValue.Open) || state.canGoBackInChats) {
@@ -566,6 +568,7 @@ fun PlaygroundScreen(
                     overlays.skillEditorOpen -> overlays.skillEditorOpen = false
                     overlays.projectEditorOpen -> overlays.projectEditorOpen = false
                     overlays.movingThreadProject != null -> overlays.movingThreadProject = null
+                    overlays.addingChatToProject != null -> overlays.addingChatToProject = null
                     overlays.projectFileNoteEditing != null -> overlays.projectFileNoteEditing = null
                     overlays.alphaOpen -> overlays.alphaOpen = false
                     overlays.legalKind != null -> overlays.legalKind = null
@@ -729,6 +732,10 @@ fun PlaygroundScreen(
                                                     overlays.viewingFile = FileViewRequest(ref, file.filename, file.filename.substringAfterLast('.', ""), file.mime)
                                                 },
                                                 onOpenThread = { thread -> model.openThread(thread) },
+                                                onAddExistingChat = {
+                                                    model.openAddProjectChatPicker(viewingProject.uuid)
+                                                    overlays.addingChatToProject = viewingProject
+                                                },
                                                 onRenameThread = { overlays.renaming = it },
                                                 onMoveThread = { overlays.movingThreadProject = it },
                                                 onDeleteThread = { overlays.deleting = it },

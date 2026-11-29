@@ -93,37 +93,51 @@ class LocalChatStore(private val root: File, private val crypto: EncryptedFileSt
         query: String,
         projectScope: String = "",
         projectId: String? = null,
+        excludeProjectId: String? = null,
+        sort: String = "",
         projectNames: Map<String, String> = emptyMap(),
     ): JSONObject {
         val needle = query.trim()
         val targetProject = projectId?.trim()?.takeIf { it.isNotEmpty() }
+        val excludedProject = excludeProjectId?.trim()?.takeIf { it.isNotEmpty() }
+        val sortMode = sort.trim().lowercase()
+        val comparator = if (sortMode == "updated" || sortMode == "updated_desc") {
+            compareByDescending<JSONObject> { it.optLong("updated_at") }
+        } else {
+            compareByDescending<JSONObject> { it.optBoolean("is_bookmarked") }
+                .thenByDescending { it.optLong("bookmarked_at") }
+                .thenByDescending { it.optLong("updated_at") }
+        }
         val visible = threads(loadIndex()).filter { !it.optBoolean("deleted") && !it.optString("title").startsWith("[LIBRARY]") }
             .filter { row ->
                 val pid = row.textOf("project_id")
-                when {
+                val matchesScope = when {
                     targetProject != null -> pid == targetProject
                     projectScope == "unassigned" && needle.isEmpty() -> pid.isBlank()
                     else -> true
                 }
+                val notExcluded = excludedProject == null || pid != excludedProject
+                matchesScope && notExcluded
             }
             .filter { row ->
                 needle.isEmpty() || row.optString("title").contains(needle, ignoreCase = true) ||
                     loadMessages(row.getString("id")).any { it.optString("content").contains(needle, ignoreCase = true) }
             }
-            .sortedWith(compareByDescending<JSONObject> { it.optBoolean("is_bookmarked") }
-                .thenByDescending { it.optLong("bookmarked_at") }
-                .thenByDescending { it.optLong("updated_at") })
+            .sortedWith(comparator)
         val start = ((page.coerceAtLeast(1) - 1) * PAGE_SIZE).coerceAtMost(visible.size)
         val slice = visible.subList(start, (start + PAGE_SIZE).coerceAtMost(visible.size))
         val rows = JSONArray()
         slice.forEach { row ->
             val pid = row.textOf("project_id").ifBlank { null }
             val pname = pid?.let { projectNames[it] }
+            val updatedMs = row.optLong("updated_at", 0L)
+            val updatedIso = if (updatedMs > 0L) Instant.ofEpochMilli(updatedMs).toString() else null
             rows.put(JSONObject().put("id", row.getString("id")).put("title", row.optString("title", "New Chat"))
                 .put("is_bookmarked", row.optBoolean("is_bookmarked")).put("last_model", row.opt("last_model") ?: JSONObject.NULL)
                 .put("is_temporary", row.optBoolean("is_temporary"))
                 .put("project_id", pid ?: JSONObject.NULL)
-                .put("project_name", pname ?: JSONObject.NULL))
+                .put("project_name", pname ?: JSONObject.NULL)
+                .put("updated_at", updatedIso ?: JSONObject.NULL))
         }
         val hasNext = start + PAGE_SIZE < visible.size
         return JSONObject().put("threads", rows).put("has_next", hasNext).put("next_page", if (hasNext) page + 1 else JSONObject.NULL)
@@ -507,19 +521,23 @@ class LocalChatStore(private val root: File, private val crypto: EncryptedFileSt
         query: String,
         projectScope: String = "",
         projectId: String? = null,
+        excludeProjectId: String? = null,
         projectNames: Map<String, String> = emptyMap(),
     ): JSONArray {
         val needle = query.trim()
         val targetProject = projectId?.trim()?.takeIf { it.isNotEmpty() }
+        val excludedProject = excludeProjectId?.trim()?.takeIf { it.isNotEmpty() }
         val rows = JSONArray()
         threads(loadIndex()).filter { !it.optBoolean("deleted") && it.isNull("server_id") }
             .filter { row ->
                 val pid = row.textOf("project_id")
-                when {
+                val matchesScope = when {
                     targetProject != null -> pid == targetProject
                     projectScope == "unassigned" && needle.isEmpty() -> pid.isBlank()
                     else -> true
                 }
+                val notExcluded = excludedProject == null || pid != excludedProject
+                matchesScope && notExcluded
             }
             .filter { row ->
                 needle.isEmpty() || row.optString("title").contains(needle, ignoreCase = true) ||
@@ -529,11 +547,14 @@ class LocalChatStore(private val root: File, private val crypto: EncryptedFileSt
             .forEach { row ->
                 val pid = row.textOf("project_id").ifBlank { null }
                 val pname = pid?.let { projectNames[it] }
+                val updatedMs = row.optLong("updated_at", 0L)
+                val updatedIso = if (updatedMs > 0L) Instant.ofEpochMilli(updatedMs).toString() else null
                 rows.put(JSONObject().put("id", row.getString("id")).put("title", row.optString("title", "New Chat"))
                     .put("is_bookmarked", row.optBoolean("is_bookmarked")).put("last_model", row.opt("last_model") ?: JSONObject.NULL)
                     .put("is_temporary", row.optBoolean("is_temporary"))
                     .put("project_id", pid ?: JSONObject.NULL)
-                    .put("project_name", pname ?: JSONObject.NULL))
+                    .put("project_name", pname ?: JSONObject.NULL)
+                    .put("updated_at", updatedIso ?: JSONObject.NULL))
             }
         return rows
     }

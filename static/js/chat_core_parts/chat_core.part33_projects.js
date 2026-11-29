@@ -277,7 +277,7 @@
                     const items = Array.isArray(data.threads) ? data.threads : [];
                     if (!append) listEl.innerHTML = '';
                     if (!append && !items.length) {
-                        listEl.innerHTML = '<div class="text-xs text-gray-500 py-4 text-center">このプロジェクトにはまだチャットがありません。「新規チャット」から始められます。</div>';
+                        listEl.innerHTML = '<div class="text-xs text-gray-500 py-4 text-center">このプロジェクトにはまだチャットがありません。「新規チャット」または「既存チャットを追加」から追加できます。</div>';
                     } else {
                         items.forEach((t) => {
                             const tid = String(t.id);
@@ -790,6 +790,10 @@
             }
 
             window.loadProjects = loadProjects;
+            window.getViewingProjectId = () => state.viewingProjectUuid || null;
+            window.getViewingProjectDetail = () => state.viewingProjectDetail || null;
+            window.getActiveProjectName = () => state.activeProjectName || '';
+            window.loadProjectThreads = loadProjectThreads;
             window.refreshViewingProjectIfOpen = () => {
                 if (state.viewingProjectUuid) {
                     refreshViewingProject();

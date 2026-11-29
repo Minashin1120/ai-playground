@@ -34,6 +34,7 @@ internal class PlaygroundOverlays {
     var projectEditing by mutableStateOf<ProjectItem?>(null)
     var projectDeleting by mutableStateOf<ProjectItem?>(null)
     var movingThreadProject by mutableStateOf<ThreadItem?>(null)
+    var addingChatToProject by mutableStateOf<ProjectItem?>(null)
     var projectLibraryAttachUuid by mutableStateOf<String?>(null)
     var projectFileNoteEditing by mutableStateOf<Pair<String, ProjectFileItem>?>(null)
     var historyOpen by mutableStateOf(false)

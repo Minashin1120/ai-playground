@@ -45,6 +45,8 @@ internal class ChatProjects(
     private val report: suspend (Throwable, String?) -> Unit,
 ) {
     private var searchJob: Job? = null
+    private var addChatSearchJob: Job? = null
+    private var addChatReqSeq: Int = 0
 
     suspend fun fetch() {
         val items = parseProjects(backend().getArray("/api/projects", token()))
@@ -301,6 +303,98 @@ internal class ChatProjects(
             try { fetchProjectThreads(uuid, more = true) }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) { report(e, null) }
+        }
+    }
+
+    fun openAddChatPicker(projectUuid: String) {
+        addChatSearchJob?.cancel()
+        mutable.update {
+            it.copy(
+                projectAddChatCandidates = emptyList(),
+                projectAddChatNextPage = null,
+                projectAddChatQuery = "",
+                projectAddChatLoading = true,
+            )
+        }
+        addChatSearchJob = scope.launch {
+            try { fetchAddChatCandidates(projectUuid, more = false) }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { report(e, "チャット一覧の読み込みに失敗しました") }
+        }
+    }
+
+    fun searchAddChatCandidates(projectUuid: String, query: String) {
+        mutable.update { it.copy(projectAddChatQuery = query, projectAddChatNextPage = null) }
+        addChatSearchJob?.cancel()
+        addChatSearchJob = scope.launch {
+            delay(250)
+            try { fetchAddChatCandidates(projectUuid, more = false) }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { report(e, null) }
+        }
+    }
+
+    fun loadMoreAddChatCandidates(projectUuid: String) {
+        if (state.value.projectAddChatNextPage == null || state.value.projectAddChatLoading) return
+        scope.launch {
+            try { fetchAddChatCandidates(projectUuid, more = true) }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { report(e, null) }
+        }
+    }
+
+    private suspend fun fetchAddChatCandidates(projectUuid: String, more: Boolean) {
+        val current = state.value
+        val page = if (more) current.projectAddChatNextPage ?: return else 1
+        val seq = ++addChatReqSeq
+        mutable.update { it.copy(projectAddChatLoading = true) }
+        try {
+            if (current.offline && !isChatLocal()) {
+                val accountId = current.account?.id
+                val needle = current.projectAddChatQuery.trim()
+                val cached = accountId?.let {
+                    withContext(Dispatchers.IO) {
+                        offlineCache.loadThreads(it).filter { t ->
+                            t.projectId != projectUuid &&
+                                (needle.isEmpty() || t.title.contains(needle, ignoreCase = true))
+                        }
+                    }
+                }.orEmpty()
+                if (seq == addChatReqSeq) {
+                    mutable.update {
+                        it.copy(
+                            projectAddChatCandidates = cached,
+                            projectAddChatNextPage = null,
+                            projectAddChatLoading = false,
+                        )
+                    }
+                }
+                return
+            }
+            val q = URLEncoder.encode(current.projectAddChatQuery.trim(), "UTF-8")
+            val excl = URLEncoder.encode(projectUuid, "UTF-8")
+            val reply = backend().get(
+                "/api/threads?page=$page&q=$q&exclude_project_id=$excl&sort=updated_desc",
+                token(),
+            )
+            if (seq != addChatReqSeq) return
+            val rows = reply.optJSONArray("threads") ?: JSONArray()
+            val items = (0 until rows.length()).mapNotNull { rows.optJSONObject(it)?.let(::parseThreadItem) }
+            val nextPage = if (reply.optBoolean("has_next")) reply.optInt("next_page", page + 1) else null
+            mutable.update { cur ->
+                cur.copy(
+                    projectAddChatCandidates = if (more) (cur.projectAddChatCandidates + items).distinctBy { it.id } else items,
+                    projectAddChatNextPage = nextPage,
+                    projectAddChatLoading = false,
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (seq == addChatReqSeq) {
+                mutable.update { it.copy(projectAddChatLoading = false) }
+            }
+            throw e
         }
     }
 

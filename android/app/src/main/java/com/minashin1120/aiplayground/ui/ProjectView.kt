@@ -47,6 +47,7 @@ internal fun ProjectView(
     onRemoveFile: (ProjectFileItem) -> Unit,
     onOpenFile: (ProjectFileItem) -> Unit,
     onOpenThread: (ThreadItem) -> Unit,
+    onAddExistingChat: () -> Unit,
     onRenameThread: (ThreadItem) -> Unit,
     onMoveThread: (ThreadItem) -> Unit,
     onDeleteThread: (ThreadItem) -> Unit,
@@ -228,10 +229,14 @@ internal fun ProjectView(
             Modifier.fillMaxWidth().clip(cardShape).background(cardBg).border(1.dp, web.line, cardShape).padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(
-                "プロジェクト内のチャット (${project.threadCount})",
-                color = web.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    "このプロジェクトのチャット (${project.threadCount})",
+                    color = web.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                ProjectSmallActionButton(R.drawable.fa_solid_plus, "既存チャットを追加", onClick = onAddExistingChat)
+            }
             TwInput(
                 value = state.projectThreadsQuery,
                 onChange = model::searchProjectThreads,

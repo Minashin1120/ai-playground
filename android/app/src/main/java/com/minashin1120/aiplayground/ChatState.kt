@@ -85,6 +85,10 @@ data class ChatState(
     val activeProjectId: String? = null, val activeProjectName: String = "",
     val viewingProject: ProjectItem? = null, val projectThreads: List<ThreadItem> = emptyList(),
     val projectThreadsNextPage: Int? = null, val projectThreadsQuery: String = "",
+    val projectAddChatCandidates: List<ThreadItem> = emptyList(),
+    val projectAddChatNextPage: Int? = null,
+    val projectAddChatQuery: String = "",
+    val projectAddChatLoading: Boolean = false,
     val newThreadTemporary: Boolean = false, val tempChatRemainingSeconds: Long? = null,
     /** The open chat's temporary-chat timeout (`timeout_seconds`); null falls back to the setting. */
     val tempChatTimeoutSeconds: Int? = null,

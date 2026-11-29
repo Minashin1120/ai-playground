@@ -122,8 +122,10 @@ def handle_threads():
         page = request.args.get('page', 1, type=int)
         project_scope = (request.args.get('project_scope') or '').strip().lower()
         project_filter_ref = (request.args.get('project_id') or '').strip()
+        exclude_project_ref = (request.args.get('exclude_project_id') or '').strip()
+        sort_mode = (request.args.get('sort') or '').strip().lower()
         per_page = 20
-        log_force(f"DEBUG: handle_threads query q={q}, page={page}")
+        log_force(f"DEBUG: handle_threads query q={q}, page={page}, exclude_project={exclude_project_ref}, sort={sort_mode}")
         try:
             query = Thread.query.filter_by(user_id=current_user.id).filter(~Thread.title.startswith("[LIBRARY]"))
             if project_filter_ref:
@@ -136,11 +138,19 @@ def handle_threads():
                     query = query.filter(Thread.project_id == proj.id)
             elif project_scope == 'unassigned' and not q:
                 query = query.filter(Thread.project_id.is_(None))
+            if exclude_project_ref:
+                excl_proj = resolve_project_for_user(exclude_project_ref, current_user.id)
+                if excl_proj:
+                    query = query.filter(or_(Thread.project_id.is_(None), Thread.project_id != excl_proj.id))
             if q: 
                 if current_user.enable_e2ee: query = query.filter(Thread.title.contains(q))
                 else: query = query.join(Message).filter(or_(Thread.title.contains(q), Message.content.contains(q))).distinct()
             
-            pagination = query.order_by(Thread.is_bookmarked.desc(), Thread.bookmarked_at.desc(), Thread.updated_at.desc()).paginate(page=page, per_page=per_page, error_out=False)
+            if sort_mode in ('updated', 'updated_desc'):
+                order_cols = (Thread.updated_at.desc(), Thread.id.desc())
+            else:
+                order_cols = (Thread.is_bookmarked.desc(), Thread.bookmarked_at.desc(), Thread.updated_at.desc())
+            pagination = query.order_by(*order_cols).paginate(page=page, per_page=per_page, error_out=False)
             proj_ids = sorted({t.project_id for t in pagination.items if getattr(t, 'project_id', None)})
             proj_map = {}
             if proj_ids:
@@ -157,6 +167,7 @@ def handle_threads():
                     'is_temporary': bool(getattr(t, "is_temporary", False)),
                     'project_id': p_obj.uuid if p_obj else None,
                     'project_name': p_obj.name if p_obj else None,
+                    'updated_at': t.updated_at.isoformat() + 'Z' if getattr(t, 'updated_at', None) else None,
                 })
             log_force(f"DEBUG: handle_threads returning {len(threads)} threads")
             return jsonify({

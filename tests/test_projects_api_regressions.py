@@ -264,6 +264,84 @@ class ProjectsApiRegressionTests(unittest.TestCase):
         for ep in expected:
             self.assertIn(ep, target.MOBILE_ENDPOINT_METHODS)
 
+    def test_threads_picker_exclude_project_search_and_date_sort(self):
+        from datetime import datetime, timedelta
+
+        c1 = self._client_for(self.u1_id)
+        p_a = c1.post("/api/projects", json={"name": "Project A"}, headers=self._headers()).get_json()["uuid"]
+        p_b = c1.post("/api/projects", json={"name": "Project B"}, headers=self._headers()).get_json()["uuid"]
+
+        now = datetime(2026, 11, 29, 12, 0, 0)
+        with target.app.app_context():
+            proj_a = target.Project.query.filter_by(uuid=p_a).first()
+            proj_b = target.Project.query.filter_by(uuid=p_b).first()
+            t_in_a = target.Thread(
+                user_id=self.u1_id,
+                public_id="t-in-a",
+                title="Already in A",
+                project_id=proj_a.id,
+                updated_at=now,
+            )
+            t_old_bm = target.Thread(
+                user_id=self.u1_id,
+                public_id="t-old-bm",
+                title="Old Bookmarked Design",
+                is_bookmarked=True,
+                bookmarked_at=now - timedelta(days=2),
+                updated_at=now - timedelta(days=2),
+            )
+            t_new_free = target.Thread(
+                user_id=self.u1_id,
+                public_id="t-new-free",
+                title="Recent Unassigned Chat",
+                is_bookmarked=False,
+                updated_at=now - timedelta(hours=1),
+            )
+            t_in_b = target.Thread(
+                user_id=self.u1_id,
+                public_id="t-in-b",
+                title="In Project B Note",
+                project_id=proj_b.id,
+                updated_at=now - timedelta(days=1),
+            )
+            target.db.session.add_all([t_in_a, t_old_bm, t_new_free, t_in_b])
+            target.db.session.flush()
+            for th in (t_in_a, t_old_bm, t_new_free, t_in_b):
+                target.db.session.add(target.Message(thread_id=th.id, role="user", content=f"body {th.title}"))
+            target.db.session.commit()
+
+        # exclude_project_id excludes Project A threads; sort=updated_desc orders purely by updated_at desc.
+        res = c1.get(f"/api/threads?exclude_project_id={p_a}&sort=updated_desc")
+        self.assertEqual(res.status_code, 200)
+        threads = res.get_json()["threads"]
+        ids = [t["id"] for t in threads]
+        self.assertEqual(ids, ["t-new-free", "t-in-b", "t-old-bm"])
+        self.assertNotIn("t-in-a", ids)
+        for t in threads:
+            self.assertTrue(t.get("updated_at"))
+            self.assertTrue(t["updated_at"].endswith("Z"))
+        self.assertEqual(threads[1]["project_name"], "Project B")
+
+        # Search narrows candidates while still excluding Project A.
+        search_res = c1.get(f"/api/threads?exclude_project_id={p_a}&sort=updated_desc&q=Design")
+        self.assertEqual(search_res.status_code, 200)
+        self.assertEqual([t["id"] for t in search_res.get_json()["threads"]], ["t-old-bm"])
+
+        # Adding the selected chat to Project A moves it into Project A's thread list.
+        move_res = c1.put(
+            "/api/threads/t-old-bm/settings",
+            json={"project_id": p_a},
+            headers=self._headers(),
+        )
+        self.assertEqual(move_res.status_code, 200)
+        self.assertEqual(move_res.get_json()["project_id"], p_a)
+
+        proj_threads_res = c1.get(f"/api/projects/{p_a}/threads")
+        self.assertEqual(proj_threads_res.status_code, 200)
+        proj_threads = proj_threads_res.get_json()["threads"]
+        self.assertIn("t-old-bm", [t["id"] for t in proj_threads])
+        self.assertTrue(all(t.get("updated_at") for t in proj_threads))
+
 
 if __name__ == "__main__":
     unittest.main()

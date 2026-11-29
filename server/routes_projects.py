@@ -298,6 +298,7 @@ def handle_project_threads(project_uuid):
             'is_temporary': bool(getattr(t, 'is_temporary', False)),
             'project_id': project.uuid,
             'project_name': project.name,
+            'updated_at': t.updated_at.isoformat() + 'Z' if getattr(t, 'updated_at', None) else None,
         }
         for t in pagination.items
     ]

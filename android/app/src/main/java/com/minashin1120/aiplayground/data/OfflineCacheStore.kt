@@ -288,12 +288,14 @@ class OfflineCacheStore(private val context: Context) {
         .put("is_bookmarked", thread.isBookmarked).put("is_temporary", thread.isTemporary)
         .put("project_id", thread.projectId ?: JSONObject.NULL)
         .put("project_name", thread.projectName.ifBlank { null } ?: JSONObject.NULL)
+        .put("updated_at", thread.updatedAt.ifBlank { null } ?: JSONObject.NULL)
 
     private fun parseThread(row: JSONObject): ThreadItem = ThreadItem(
         row.getString("id"), row.optString("title"), row.optString("model"),
         row.optBoolean("is_bookmarked"), row.optBoolean("is_temporary"),
         projectId = if (row.isNull("project_id")) null else row.optString("project_id").takeIf { it.isNotBlank() && it != "null" },
         projectName = if (row.isNull("project_name")) "" else row.optString("project_name").takeIf { it != "null" }.orEmpty(),
+        updatedAt = if (row.isNull("updated_at")) "" else row.optString("updated_at").takeIf { it != "null" }.orEmpty(),
     )
 
     private fun projectJson(project: ProjectItem): JSONObject {

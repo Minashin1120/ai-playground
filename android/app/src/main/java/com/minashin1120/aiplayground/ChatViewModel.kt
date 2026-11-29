@@ -653,6 +653,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteProject(project: ProjectItem) = projects.delete(project)
     fun searchProjectThreads(query: String) = projects.searchProjectThreads(query)
     fun loadMoreProjectThreads() = projects.loadMoreProjectThreads()
+    fun openAddProjectChatPicker(projectUuid: String) = projects.openAddChatPicker(projectUuid)
+    fun searchProjectAddChatCandidates(projectUuid: String, query: String) = projects.searchAddChatCandidates(projectUuid, query)
+    fun loadMoreProjectAddChatCandidates(projectUuid: String) = projects.loadMoreAddChatCandidates(projectUuid)
     fun addProjectFilesFromLibrary(uuid: String, filepaths: List<String>, onDone: (Boolean) -> Unit = {}) =
         projects.addFilesFromLibrary(uuid, filepaths, onDone)
     fun uploadProjectFiles(uuid: String, uris: List<Uri>) = projects.uploadFiles(uuid, uris)

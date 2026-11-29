@@ -15,6 +15,7 @@ data class ThreadItem(
     val isTemporary: Boolean = false,
     val projectId: String? = null,
     val projectName: String = "",
+    val updatedAt: String = "",
 )
 data class ChatMessage(val id: String, val role: String, val content: String,
                        val thought: String = "", val files: List<String> = emptyList(),
@@ -702,6 +703,7 @@ fun parseThreadItem(row: JSONObject): ThreadItem = ThreadItem(
     isTemporary = row.optBoolean("is_temporary"),
     projectId = row.nullableString("project_id").ifBlank { null },
     projectName = row.nullableString("project_name"),
+    updatedAt = row.nullableString("updated_at"),
 )
 fun parseModels(json: JSONObject): List<ModelInfo> {
     val rows = json.optJSONArray("models")

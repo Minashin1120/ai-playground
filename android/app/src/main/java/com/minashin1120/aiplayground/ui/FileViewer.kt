@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import com.minashin1120.aiplayground.data.ActivityLog
 import com.minashin1120.aiplayground.data.AttachmentKind
 import com.minashin1120.aiplayground.data.attachmentKind
@@ -397,7 +398,13 @@ private fun ImageViewer(request: FileViewRequest, loader: FileBytesLoader, onDis
         scope.launch {
             try {
                 progress.animateTo(0f, tween(durationMs, easing = PlaygroundMotion.WebEaseOut))
+                // Reveal the source image underneath while the landed viewer image still covers it,
+                // then wait two frames so the host window has drawn it before removing the dialog.
+                ImageOriginRegistry.clearHidden()
+                withFrameNanos { }
+                withFrameNanos { }
             } finally {
+                ImageOriginRegistry.clearHidden()
                 onDismiss()
             }
         }
@@ -407,6 +414,11 @@ private fun ImageViewer(request: FileViewRequest, loader: FileBytesLoader, onDis
     val edge = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.18f)
     Dialog(onDismissRequest = dismissOnce, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         WebModalWindow(0.dp)
+        val dialogWindowView = LocalView.current
+        DisposableEffect(dialogWindowView) {
+            (dialogWindowView.parent as? DialogWindowProvider)?.window?.setWindowAnimations(0)
+            onDispose { }
+        }
         PredictiveBackHandler(enabled = modalVisible && !closing) { events ->
             var started = false
             try {

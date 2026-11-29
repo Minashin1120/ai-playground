@@ -7514,8 +7514,16 @@
         function finalizeCloseViewer(token) {
             if (token !== viewerAnimToken) return;
             const viewer = get('image-viewer'), img = get('image-viewer-img');
+            const wasClosing = Boolean(viewer && viewer.classList.contains('closing'));
             viewerClosing = false;
-            if (viewer) viewer.classList.remove('visible', 'closing', 'viewer-shared-open');
+            if (viewer) {
+                if (wasClosing) viewer.style.transition = 'none';
+                viewer.classList.remove('visible', 'closing', 'viewer-shared-open');
+                if (wasClosing) {
+                    void viewer.offsetWidth;
+                    viewer.style.transition = '';
+                }
+            }
             document.removeEventListener('keydown', handleViewerKeydown);
             clearViewerAdjacent();
             setViewerHiddenSource(null);

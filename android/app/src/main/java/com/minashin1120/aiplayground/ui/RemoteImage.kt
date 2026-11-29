@@ -196,7 +196,6 @@ fun ProtectedImage(
     val view = LocalView.current
     val originId = remember { Any() }
     var lastScreenBounds by remember(reference) { mutableStateOf<Rect?>(null) }
-    val hideOrigin = registerOrigin && ImageOriginRegistry.isHidden(reference, originId)
     LaunchedEffect(key) {
         if (bitmap != null) return@LaunchedEffect
         if (loader == null) {
@@ -229,7 +228,9 @@ fun ProtectedImage(
             }
         }
     } else Modifier
-    val hideModifier = if (hideOrigin) Modifier.graphicsLayer { alpha = 0f } else Modifier
+    val hideModifier = if (registerOrigin) {
+        Modifier.graphicsLayer { alpha = if (ImageOriginRegistry.isHidden(reference, originId)) 0f else 1f }
+    } else Modifier
     val click = if (onOpen != null) {
         Modifier.clickable {
             lastScreenBounds?.let { ImageOriginRegistry.recordTap(reference, it, originId, isCrop) }

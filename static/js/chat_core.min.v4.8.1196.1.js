@@ -2337,8 +2337,9 @@ a=i&&i.element?i.element:null,o=isViewerReducedMotion()?null:getViewerSourceRect
 "viewer-shared-open"),n.classList.add("visible"),o?updateViewerState({fade:!1,sourceEl:a,sourceRect:o}):
 updateViewerState(),document.addEventListener("keydown",handleViewerKeydown)}l(openViewerWithItems,"\
 openViewerWithItems");function finalizeCloseViewer(e){if(e!==viewerAnimToken)return;const t=get("ima\
-ge-viewer"),n=get("image-viewer-img");viewerClosing=!1,t&&t.classList.remove("visible","closing","vi\
-ewer-shared-open"),document.removeEventListener("keydown",handleViewerKeydown),clearViewerAdjacent(),
+ge-viewer"),n=get("image-viewer-img"),i=!!(t&&t.classList.contains("closing"));viewerClosing=!1,t&&(i&&
+(t.style.transition="none"),t.classList.remove("visible","closing","viewer-shared-open"),i&&(t.offsetWidth,
+t.style.transition="")),document.removeEventListener("keydown",handleViewerKeydown),clearViewerAdjacent(),
 setViewerHiddenSource(null),n&&(n.onload=n.onerror=null,n.style.transition=n.style.transform=n.style.
 opacity=n.style.clipPath=""),viewerImages=[],viewerIndex=0,s=null,resetViewerTransform()}l(finalizeCloseViewer,
 "finalizeCloseViewer");function closeImageViewer(e){const t=get("image-viewer");if(!t||!t.classList.

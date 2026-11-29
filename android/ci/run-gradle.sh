@@ -11,7 +11,7 @@ for attempt in 1 2 3; do
   if [[ $status -eq 0 ]]; then
     exit 0
   fi
-  if [[ $attempt -lt 3 ]] && grep -Eq 'Could not (download|GET)|Gateway Time-?out|Connection (reset|timed out)|Read timed out|status code 50[234]|Failed to fetch maven artifact' "$log"; then
+  if [[ $attempt -lt 3 ]] && { grep -Eq 'Could not (download|GET)|Gateway Time-?out|Connection (reset|timed out)|Read timed out|status code 50[234]|Failed to fetch maven artifact' "$log" || grep -rq 'Failed to fetch maven artifact' app/build/test-results 2>/dev/null; }; then
     echo "=== transient dependency download failure; retrying in 15s (attempt $attempt/3) ===" >> "$log"
     sleep 15
     continue

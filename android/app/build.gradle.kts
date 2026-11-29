@@ -96,6 +96,10 @@ dependencies {
 // Print failing test names, messages and causes in the CI log so a failure can be
 // diagnosed from the log alone instead of downloading the HTML report.
 tasks.withType<Test>().configureEach {
+    // Direct Robolectric dependency downloads to Google's Maven Central mirror to avoid
+    // Maven Central rate limiting (HTTP 429) and intermittent timeouts on CI runners.
+    systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
+    systemProperty("robolectric.dependency.repo.id", "google-maven-central")
     testLogging {
         events("failed")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL

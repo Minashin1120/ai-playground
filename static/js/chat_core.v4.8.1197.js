@@ -7438,7 +7438,45 @@
             try { return window.getComputedStyle(sourceEl).objectFit === 'cover'; } catch (_) { return false; }
         }
 
-        function computeViewerFlipForMode(sourceRect, targetRect, isCover) {
+        function getViewerSourceCorners(sourceEl, sourceRect) {
+            const corners = { tl: 0, tr: 0, br: 0, bl: 0 };
+            if (!sourceEl || !sourceRect || !window.getComputedStyle) return corners;
+            const readRadii = (el) => {
+                try {
+                    const cs = window.getComputedStyle(el);
+                    return {
+                        tl: parseFloat(cs.borderTopLeftRadius) || 0,
+                        tr: parseFloat(cs.borderTopRightRadius) || 0,
+                        br: parseFloat(cs.borderBottomRightRadius) || 0,
+                        bl: parseFloat(cs.borderBottomLeftRadius) || 0,
+                        overflow: cs.overflow || '',
+                    };
+                } catch (_) {
+                    return { tl: 0, tr: 0, br: 0, bl: 0, overflow: '' };
+                }
+            };
+            const own = readRadii(sourceEl);
+            corners.tl = own.tl; corners.tr = own.tr; corners.br = own.br; corners.bl = own.bl;
+            let parent = sourceEl.parentElement;
+            for (let depth = 0; parent && depth < 3; depth += 1, parent = parent.parentElement) {
+                const pr = parent.getBoundingClientRect ? parent.getBoundingClientRect() : null;
+                if (!pr || pr.width <= 0 || pr.height <= 0) continue;
+                const pRadii = readRadii(parent);
+                if (!/(hidden|clip)/.test(pRadii.overflow)) continue;
+                const tol = 2.5;
+                const matchTop = Math.abs(sourceRect.top - pr.top) <= tol;
+                const matchRight = Math.abs(sourceRect.right - pr.right) <= tol;
+                const matchBottom = Math.abs(sourceRect.bottom - pr.bottom) <= tol;
+                const matchLeft = Math.abs(sourceRect.left - pr.left) <= tol;
+                if (matchTop && matchLeft) corners.tl = Math.max(corners.tl, pRadii.tl);
+                if (matchTop && matchRight) corners.tr = Math.max(corners.tr, pRadii.tr);
+                if (matchBottom && matchRight) corners.br = Math.max(corners.br, pRadii.br);
+                if (matchBottom && matchLeft) corners.bl = Math.max(corners.bl, pRadii.bl);
+            }
+            return corners;
+        }
+
+        function computeViewerFlipForMode(sourceRect, targetRect, isCover, sourceCorners = null) {
             if (!sourceRect || !targetRect || targetRect.width <= 0 || targetRect.height <= 0) return null;
             const srcCx = sourceRect.left + sourceRect.width / 2, srcCy = sourceRect.top + sourceRect.height / 2;
             const dstCx = targetRect.left + targetRect.width / 2, dstCy = targetRect.top + targetRect.height / 2;
@@ -7446,13 +7484,17 @@
             const ry = sourceRect.height / targetRect.height;
             const rawScale = isCover ? Math.max(rx, ry) : Math.min(rx, ry);
             const scale = Math.max(0.05, Math.min(2, rawScale));
-            let clipPath = 'inset(0px 0px 0px 0px)';
-            if (isCover && scale > 0) {
-                const insetX = Math.max(0, (targetRect.width - sourceRect.width / scale) / 2);
-                const insetY = Math.max(0, (targetRect.height - sourceRect.height / scale) / 2);
-                if (insetX > 0.5 || insetY > 0.5) {
-                    clipPath = `inset(${insetY.toFixed(2)}px ${insetX.toFixed(2)}px ${insetY.toFixed(2)}px ${insetX.toFixed(2)}px)`;
-                }
+            const insetX = (isCover && scale > 0) ? Math.max(0, (targetRect.width - sourceRect.width / scale) / 2) : 0;
+            const insetY = (isCover && scale > 0) ? Math.max(0, (targetRect.height - sourceRect.height / scale) / 2) : 0;
+            const c = sourceCorners || { tl: 0, tr: 0, br: 0, bl: 0 };
+            const hasCorners = c.tl > 0.5 || c.tr > 0.5 || c.br > 0.5 || c.bl > 0.5;
+            let clipPath = 'inset(0px 0px 0px 0px round 12px 12px 12px 12px)';
+            if (insetX > 0.5 || insetY > 0.5 || hasCorners) {
+                const tl = (c.tl / scale).toFixed(2);
+                const tr = (c.tr / scale).toFixed(2);
+                const br = (c.br / scale).toFixed(2);
+                const bl = (c.bl / scale).toFixed(2);
+                clipPath = `inset(${insetY.toFixed(2)}px ${insetX.toFixed(2)}px ${insetY.toFixed(2)}px ${insetX.toFixed(2)}px round ${tl}px ${tr}px ${br}px ${bl}px)`;
             }
             return { dx: srcCx - dstCx, dy: srcCy - dstCy, scale, clipPath };
         }
@@ -7544,7 +7586,7 @@
             const sourceRect = immediate ? null : getViewerSourceRect(sourceEl);
             const img = get('image-viewer-img');
             const targetRect = (sourceRect && img) ? getViewerTargetRect(img, sourceEl) : null;
-            const flip = (sourceRect && targetRect) ? computeViewerFlipForMode(sourceRect, targetRect, isViewerSourceCover(sourceEl)) : null;
+            const flip = (sourceRect && targetRect) ? computeViewerFlipForMode(sourceRect, targetRect, isViewerSourceCover(sourceEl), getViewerSourceCorners(sourceEl, sourceRect)) : null;
 
             const token = ++viewerAnimToken;
             if (!immediate && flip && img) {
@@ -7554,7 +7596,7 @@
                 document.removeEventListener('keydown', handleViewerKeydown);
                 viewer.classList.remove('viewer-shared-open');
                 viewer.classList.add('closing');
-                img.style.clipPath = 'inset(0px 0px 0px 0px)';
+                img.style.clipPath = 'inset(0px 0px 0px 0px round 12px 12px 12px 12px)';
                 void img.offsetWidth;
                 img.style.transition = 'transform 0.26s var(--ease-out), opacity 0.24s var(--ease-out), clip-path 0.26s var(--ease-out)';
                 img.style.transform = `translate(${flip.dx}px, ${flip.dy}px) scale(${flip.scale})`;
@@ -7635,7 +7677,7 @@
                 const startOpenFlip = () => {
                     if (token !== viewerAnimToken || viewerClosing) return;
                     const targetRect = getViewerTargetRect(img, sourceEl);
-                    const flip = computeViewerFlipForMode(sourceRect, targetRect, isViewerSourceCover(sourceEl));
+                    const flip = computeViewerFlipForMode(sourceRect, targetRect, isViewerSourceCover(sourceEl), getViewerSourceCorners(sourceEl, sourceRect));
                     if (!flip) {
                         img.style.transition = 'transform 0.28s var(--ease-out), opacity 0.28s var(--ease-out)';
                         img.style.opacity = '1'; img.style.transform = 'scale(1)'; img.style.clipPath = '';
@@ -7650,7 +7692,7 @@
                         if (token !== viewerAnimToken || viewerClosing) return;
                         img.style.transition = 'transform 0.3s var(--ease-out), opacity 0.24s var(--ease-out), clip-path 0.3s var(--ease-out)';
                         img.style.transform = 'translate(0px, 0px) scale(1)';
-                        img.style.clipPath = 'inset(0px 0px 0px 0px)';
+                        img.style.clipPath = 'inset(0px 0px 0px 0px round 12px 12px 12px 12px)';
                         setTimeout(() => {
                             if (token !== viewerAnimToken || viewerClosing) return;
                             const v = get('image-viewer'); if (v) v.classList.remove('viewer-shared-open');

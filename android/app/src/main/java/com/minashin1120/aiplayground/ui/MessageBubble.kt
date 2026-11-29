@@ -60,6 +60,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.ContentScale
@@ -474,20 +475,24 @@ internal fun AttachmentGrid(files: List<String>, loader: FileBytesLoader?, onFil
         when {
             count == 1 -> AttachmentCell(files[0], loader, onFile, Modifier.fillMaxWidth(), single = true, missing = files[0] in missing)
             count == 2 -> Row(Modifier.fillMaxWidth().aspectRatio(2f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                files.forEach { AttachmentCell(it, loader, onFile, Modifier.weight(1f).fillMaxHeight(), missing = it in missing) }
+                AttachmentCell(files[0], loader, onFile, Modifier.weight(1f).fillMaxHeight(), cellShape = RoundedCornerShape(topStart = 14.dp, bottomStart = 14.dp), missing = files[0] in missing)
+                AttachmentCell(files[1], loader, onFile, Modifier.weight(1f).fillMaxHeight(), cellShape = RoundedCornerShape(topEnd = 14.dp, bottomEnd = 14.dp), missing = files[1] in missing)
             }
             count == 3 -> Row(Modifier.fillMaxWidth().aspectRatio(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                AttachmentCell(files[0], loader, onFile, Modifier.weight(1f).fillMaxHeight(), missing = files[0] in missing)
+                AttachmentCell(files[0], loader, onFile, Modifier.weight(1f).fillMaxHeight(), cellShape = RoundedCornerShape(topStart = 14.dp, bottomStart = 14.dp), missing = files[0] in missing)
                 Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    AttachmentCell(files[1], loader, onFile, Modifier.weight(1f).fillMaxWidth(), missing = files[1] in missing)
-                    AttachmentCell(files[2], loader, onFile, Modifier.weight(1f).fillMaxWidth(), missing = files[2] in missing)
+                    AttachmentCell(files[1], loader, onFile, Modifier.weight(1f).fillMaxWidth(), cellShape = RoundedCornerShape(topEnd = 14.dp), missing = files[1] in missing)
+                    AttachmentCell(files[2], loader, onFile, Modifier.weight(1f).fillMaxWidth(), cellShape = RoundedCornerShape(bottomEnd = 14.dp), missing = files[2] in missing)
                 }
             }
             count == 4 -> Column(Modifier.fillMaxWidth().aspectRatio(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                files.chunked(2).forEach { row ->
-                    Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        row.forEach { AttachmentCell(it, loader, onFile, Modifier.weight(1f).fillMaxHeight(), missing = it in missing) }
-                    }
+                Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    AttachmentCell(files[0], loader, onFile, Modifier.weight(1f).fillMaxHeight(), cellShape = RoundedCornerShape(topStart = 14.dp), missing = files[0] in missing)
+                    AttachmentCell(files[1], loader, onFile, Modifier.weight(1f).fillMaxHeight(), cellShape = RoundedCornerShape(topEnd = 14.dp), missing = files[1] in missing)
+                }
+                Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    AttachmentCell(files[2], loader, onFile, Modifier.weight(1f).fillMaxHeight(), cellShape = RoundedCornerShape(bottomStart = 14.dp), missing = files[2] in missing)
+                    AttachmentCell(files[3], loader, onFile, Modifier.weight(1f).fillMaxHeight(), cellShape = RoundedCornerShape(bottomEnd = 14.dp), missing = files[3] in missing)
                 }
             }
             else -> BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -514,6 +519,7 @@ private fun AttachmentCell(
     modifier: Modifier,
     single: Boolean = false,
     corner: Int = 0,
+    cellShape: Shape? = null,
     missing: Boolean = false,
 ) {
     if (missing) {
@@ -525,7 +531,7 @@ private fun AttachmentCell(
     val shape = if (corner > 0) RoundedCornerShape(corner.dp) else RectangleShape
     if (isImageReference(file)) {
         // A single image is narrower than the grid, so it carries the grid's 14px corners itself.
-        val imageShape = if (single) RoundedCornerShape(14.dp) else shape
+        val imageShape = cellShape ?: if (single) RoundedCornerShape(14.dp) else shape
         if (single) {
             ProtectedImage(
                 file, loader, onFile, modifier = modifier, thumbnail = true, compact = true,

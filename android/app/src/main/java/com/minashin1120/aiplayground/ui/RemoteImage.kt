@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -38,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -45,9 +47,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import kotlinx.coroutines.Dispatchers
@@ -69,9 +74,25 @@ internal object ProtectedImageCache {
     fun put(key: String, value: Bitmap) { cache.put(key, value) }
 }
 
+/** Per-corner radii (in screen pixels) of the on-screen image frame so the viewer can morph corners smoothly. */
+internal data class ImageOriginCorners(
+    val topLeft: Float = 0f,
+    val topRight: Float = 0f,
+    val bottomRight: Float = 0f,
+    val bottomLeft: Float = 0f,
+) {
+    val hasAny: Boolean
+        get() = topLeft > 0.5f || topRight > 0.5f || bottomRight > 0.5f || bottomLeft > 0.5f
+}
+
 /** Tracks on-screen bounds of displayed images so the image viewer expands from and returns to their location. */
 internal object ImageOriginRegistry {
-    internal data class Origin(val bounds: Rect, val instanceId: Any? = null, val crop: Boolean = false)
+    internal data class Origin(
+        val bounds: Rect,
+        val instanceId: Any? = null,
+        val crop: Boolean = false,
+        val corners: ImageOriginCorners = ImageOriginCorners(),
+    )
 
     private val originByRef = HashMap<String, Origin>()
     private var lastTappedRef: String? = null
@@ -81,14 +102,26 @@ internal object ImageOriginRegistry {
     private var hiddenReference by mutableStateOf<String?>(null)
     private var hiddenInstanceId by mutableStateOf<Any?>(null)
 
-    fun update(reference: String, boundsInScreen: Rect, instanceId: Any? = null, crop: Boolean = false) {
+    fun update(
+        reference: String,
+        boundsInScreen: Rect,
+        instanceId: Any? = null,
+        crop: Boolean = false,
+        corners: ImageOriginCorners = ImageOriginCorners(),
+    ) {
         if (reference.isBlank() || boundsInScreen.width < 4f || boundsInScreen.height < 4f) return
-        originByRef[reference] = Origin(boundsInScreen, instanceId, crop)
+        originByRef[reference] = Origin(boundsInScreen, instanceId, crop, corners)
     }
 
-    fun recordTap(reference: String, boundsInScreen: Rect, instanceId: Any? = null, crop: Boolean = false) {
+    fun recordTap(
+        reference: String,
+        boundsInScreen: Rect,
+        instanceId: Any? = null,
+        crop: Boolean = false,
+        corners: ImageOriginCorners = ImageOriginCorners(),
+    ) {
         if (reference.isBlank() || boundsInScreen.width < 4f || boundsInScreen.height < 4f) return
-        val origin = Origin(boundsInScreen, instanceId, crop)
+        val origin = Origin(boundsInScreen, instanceId, crop, corners)
         originByRef[reference] = origin
         lastTappedRef = reference
         lastTappedOrigin = origin
@@ -194,8 +227,11 @@ fun ProtectedImage(
     var failed by remember(key) { mutableStateOf(false) }
     val loadFailed = rememberUpdatedState(onLoadFailed)
     val view = LocalView.current
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
     val originId = remember { Any() }
     var lastScreenBounds by remember(reference) { mutableStateOf<Rect?>(null) }
+    var lastOriginCorners by remember(reference) { mutableStateOf(ImageOriginCorners()) }
     LaunchedEffect(key) {
         if (bitmap != null) return@LaunchedEffect
         if (loader == null) {
@@ -223,8 +259,23 @@ fun ProtectedImage(
                 val loc = IntArray(2)
                 view.rootView.getLocationOnScreen(loc)
                 val screenRect = win.translate(loc[0].toFloat(), loc[1].toFloat())
+                val corners = if (shape is CornerBasedShape) {
+                    val sz = Size(win.width, win.height)
+                    val ts = shape.topStart.toPx(sz, density).coerceAtLeast(0f)
+                    val te = shape.topEnd.toPx(sz, density).coerceAtLeast(0f)
+                    val be = shape.bottomEnd.toPx(sz, density).coerceAtLeast(0f)
+                    val bs = shape.bottomStart.toPx(sz, density).coerceAtLeast(0f)
+                    if (layoutDirection == LayoutDirection.Ltr) {
+                        ImageOriginCorners(ts, te, be, bs)
+                    } else {
+                        ImageOriginCorners(te, ts, bs, be)
+                    }
+                } else {
+                    ImageOriginCorners()
+                }
                 lastScreenBounds = screenRect
-                ImageOriginRegistry.update(reference, screenRect, originId, isCrop)
+                lastOriginCorners = corners
+                ImageOriginRegistry.update(reference, screenRect, originId, isCrop, corners)
             }
         }
     } else Modifier
@@ -233,7 +284,7 @@ fun ProtectedImage(
     } else Modifier
     val click = if (onOpen != null) {
         Modifier.clickable {
-            lastScreenBounds?.let { ImageOriginRegistry.recordTap(reference, it, originId, isCrop) }
+            lastScreenBounds?.let { ImageOriginRegistry.recordTap(reference, it, originId, isCrop, lastOriginCorners) }
             onOpen(reference)
         }
     } else Modifier

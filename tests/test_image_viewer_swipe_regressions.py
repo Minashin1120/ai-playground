@@ -127,7 +127,8 @@ class ImageViewerSwipeRegressionTests(unittest.TestCase):
 
         self.assertIn("function getViewerSourceRect(el)", script)
         self.assertIn("function isViewerSourceCover(sourceEl)", script)
-        self.assertIn("function computeViewerFlipForMode(sourceRect, targetRect, isCover)", script)
+        self.assertIn("function getViewerSourceCorners(sourceEl, sourceRect)", script)
+        self.assertIn("function computeViewerFlipForMode(sourceRect, targetRect, isCover, sourceCorners = null)", script)
         self.assertIn("function computeViewerFlipTransform(sourceRect, targetRect)", script)
         self.assertIn("function finalizeCloseViewer(token)", script)
         self.assertIn("openImageViewer(viewerSrc, '.chat-image', img)", script)

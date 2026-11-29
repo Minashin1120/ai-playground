@@ -45,8 +45,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.RectangleShape
@@ -215,10 +217,12 @@ internal data class ImageViewerTransition(
     /** Per-side local inset clipped at progress == 0 so ContentScale.Crop origins match without a snap. */
     val clipInsetX: Float = 0f,
     val clipInsetY: Float = 0f,
+    /** Per-corner radii (screen px) of the source frame at progress == 0. */
+    val corners: ImageOriginCorners = ImageOriginCorners(),
 )
 
 internal fun ImageViewerTransition.clipRectAt(progress: Float): Rect? {
-    if (clipInsetX <= 0.5f && clipInsetY <= 0.5f) return null
+    if (clipInsetX <= 0.5f && clipInsetY <= 0.5f && !corners.hasAny) return null
     if (targetWidth <= 0f || targetHeight <= 0f) return null
     val t = 1f - progress.coerceIn(0f, 1f)
     val dx = clipInsetX * t
@@ -228,6 +232,24 @@ internal fun ImageViewerTransition.clipRectAt(progress: Float): Rect? {
     val right = (targetLeft + targetWidth - dx).coerceAtLeast(left + 1f)
     val bottom = (targetTop + targetHeight - dy).coerceAtLeast(top + 1f)
     return Rect(left, top, right, bottom)
+}
+
+internal fun ImageViewerTransition.clipRoundRectAt(progress: Float): RoundRect? {
+    val rect = clipRectAt(progress) ?: return null
+    val clamped = progress.coerceIn(0f, 1f)
+    val t = 1f - clamped
+    val currentScale = (scale + (1f - scale) * clamped).coerceAtLeast(0.05f)
+    val tl = (corners.topLeft * t) / currentScale
+    val tr = (corners.topRight * t) / currentScale
+    val br = (corners.bottomRight * t) / currentScale
+    val bl = (corners.bottomLeft * t) / currentScale
+    return RoundRect(
+        rect = rect,
+        topLeft = CornerRadius(tl, tl),
+        topRight = CornerRadius(tr, tr),
+        bottomRight = CornerRadius(br, br),
+        bottomLeft = CornerRadius(bl, bl),
+    )
 }
 
 private const val IMAGE_VIEWER_CLOSE_DURATION_MS = 260
@@ -259,6 +281,7 @@ internal fun computeImageViewerTransition(
     stageSize: IntSize,
     imageSize: IntSize?,
     sourceCropped: Boolean = false,
+    sourceCorners: ImageOriginCorners = ImageOriginCorners(),
 ): ImageViewerTransition? {
     if (sourceBoundsInStage == null) return null
     if (sourceBoundsInStage.width < 4f || sourceBoundsInStage.height < 4f) return null
@@ -290,6 +313,7 @@ internal fun computeImageViewerTransition(
         targetHeight = targetH,
         clipInsetX = clipInsetX,
         clipInsetY = clipInsetY,
+        corners = sourceCorners,
     )
 }
 
@@ -361,6 +385,7 @@ private fun ImageViewer(request: FileViewRequest, loader: FileBytesLoader, onDis
             stageSize,
             pageImageSizes[current],
             sourceCropped = closeOrigin?.crop == true,
+            sourceCorners = closeOrigin?.corners ?: ImageOriginCorners(),
         )
     }
     LaunchedEffect(request.reference) {
@@ -378,6 +403,7 @@ private fun ImageViewer(request: FileViewRequest, loader: FileBytesLoader, onDis
                 size,
                 pageImageSizes[request.reference],
                 sourceCropped = initialOrigin?.crop == true,
+                sourceCorners = initialOrigin?.corners ?: ImageOriginCorners(),
             )
             progress.animateTo(1f, tween(300, easing = PlaygroundMotion.WebEaseOut))
         } else {
@@ -479,12 +505,12 @@ private fun ImageViewer(request: FileViewRequest, loader: FileBytesLoader, onDis
                                     scaleX = s
                                     scaleY = s
                                     alpha = 1f
-                                    val clipRect = tr.clipRectAt(p)
-                                    if (clipRect != null) {
+                                    val clipRoundRect = tr.clipRoundRectAt(p)
+                                    if (clipRoundRect != null) {
                                         clip = true
                                         shape = object : Shape {
                                             override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
-                                                Outline.Rectangle(clipRect)
+                                                Outline.Rounded(clipRoundRect)
                                         }
                                     } else {
                                         clip = false

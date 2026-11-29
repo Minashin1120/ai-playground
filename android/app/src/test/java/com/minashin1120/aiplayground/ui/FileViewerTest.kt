@@ -104,6 +104,24 @@ class FileViewerTest {
         assertEquals(1500f, openClip.height, 0.5f)
     }
 
+    @Test fun cornerRadiiMorphSmoothlyToMatchSourceCorners() {
+        val stage = IntSize(1000, 2000)
+        val cell = Rect(left = 500f, top = 200f, right = 800f, bottom = 500f)
+        val corners = ImageOriginCorners(topLeft = 0f, topRight = 42f, bottomRight = 42f, bottomLeft = 0f)
+        val tr = computeImageViewerTransition(cell, stage, IntSize(1000, 1500), sourceCropped = true, sourceCorners = corners)
+        assertTrue(tr != null)
+        val closedRound = tr!!.clipRoundRectAt(0f)
+        assertTrue(closedRound != null)
+        // Local corner radius * scale == screen corner radius (42px on right corners, 0 on left).
+        assertEquals(0f, closedRound!!.topLeftCornerRadius.x * tr.scale, 0.5f)
+        assertEquals(42f, closedRound.topRightCornerRadius.x * tr.scale, 0.5f)
+        assertEquals(42f, closedRound.bottomRightCornerRadius.x * tr.scale, 0.5f)
+        assertEquals(0f, closedRound.bottomLeftCornerRadius.x * tr.scale, 0.5f)
+        val openRound = tr.clipRoundRectAt(1f)
+        assertTrue(openRound != null)
+        assertEquals(0f, openRound!!.topRightCornerRadius.x, 0.01f)
+    }
+
     @Test fun transitionFallsBackToNullWhenOriginIsOffScreenOrInvalid() {
         val stage = IntSize(1000, 2000)
         assertNull(computeImageViewerTransition(null, stage, IntSize(400, 200)))

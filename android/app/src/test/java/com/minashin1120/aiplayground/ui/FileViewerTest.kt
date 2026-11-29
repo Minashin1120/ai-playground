@@ -105,4 +105,29 @@ class FileViewerTest {
         assertEquals(120, imageViewerCloseDurationMs(0.1f))
         assertEquals(260, imageViewerCloseDurationMs(1.4f))
     }
+
+    @Test fun hiddenOriginMatchesReferenceAndInstance() {
+        val first = Any()
+        val second = Any()
+        try {
+            ImageOriginRegistry.clearHidden()
+            assertFalse(ImageOriginRegistry.isHidden("1/a.png", first))
+
+            ImageOriginRegistry.setHidden("1/a.png", first)
+            assertTrue(ImageOriginRegistry.isHidden("1/a.png", first))
+            assertFalse(ImageOriginRegistry.isHidden("1/a.png", second))
+            assertFalse(ImageOriginRegistry.isHidden("1/b.png", first))
+
+            ImageOriginRegistry.setHidden("1/a.png", null)
+            assertTrue(ImageOriginRegistry.isHidden("1/a.png", first))
+            assertTrue(ImageOriginRegistry.isHidden("1/a.png", second))
+
+            ImageOriginRegistry.clearHidden("1/b.png")
+            assertTrue(ImageOriginRegistry.isHidden("1/a.png", first))
+            ImageOriginRegistry.clearHidden("1/a.png")
+            assertFalse(ImageOriginRegistry.isHidden("1/a.png", first))
+        } finally {
+            ImageOriginRegistry.clearHidden()
+        }
+    }
 }

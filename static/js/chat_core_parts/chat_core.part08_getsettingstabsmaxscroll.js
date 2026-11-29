@@ -443,6 +443,7 @@
             const token = ++viewerAnimToken;
             if (!immediate && flip && img) {
                 viewerClosing = true;
+                setViewerHiddenSource(sourceEl);
                 clearViewerAdjacent();
                 document.removeEventListener('keydown', handleViewerKeydown);
                 viewer.classList.remove('viewer-shared-open');
@@ -452,7 +453,7 @@
                 img.style.opacity = '1';
                 let doneCalled = false;
                 const done = () => { if (!doneCalled) { doneCalled = true; finalizeCloseViewer(token); } };
-                const onEnd = (e) => { if (!e || e.target === img) { img.removeEventListener('transitionend', onEnd); done(); } };
+                const onEnd = (e) => { if (!e || (e.target === img && e.propertyName === 'transform')) { img.removeEventListener('transitionend', onEnd); done(); } };
                 img.addEventListener('transitionend', onEnd);
                 setTimeout(done, 290);
                 return;
@@ -562,7 +563,7 @@
                 return;
             }
 
-            if (viewerHiddenSourceEl) setViewerHiddenSource(sourceEl);
+            setViewerHiddenSource(sourceEl);
 
             img.style.transition = 'none';
             img.style.transform = fade ? 'scale(0.96)' : 'translate(0, 0) scale(1)';

@@ -269,7 +269,9 @@ private fun ImageViewer(request: FileViewRequest, loader: FileBytesLoader, onDis
     val scope = rememberCoroutineScope()
     val reduceMotion = LocalReduceMotion.current
     val modalVisible = LocalModalVisible.current
-    val initialSourceScreenBounds = remember(request.reference) { ImageOriginRegistry.resolveForOpen(request.reference) }
+    val initialOrigin = remember(request.reference) { ImageOriginRegistry.resolveOriginForOpen(request.reference) }
+    val initialSourceScreenBounds = initialOrigin?.bounds
+    val initialSourceInstanceId = initialOrigin?.instanceId
     val progress = remember(request.reference) { Animatable(if (reduceMotion) 1f else 0f) }
     var closing by remember(request.reference) { mutableStateOf(false) }
     var predictiveBackActive by remember(request.reference) { mutableStateOf(false) }
@@ -291,10 +293,24 @@ private fun ImageViewer(request: FileViewRequest, loader: FileBytesLoader, onDis
         ActivityLog.log("ui.viewer", "state" to "close", "images" to items.size,
             "index" to (lastPage + 1), "ms" to (SystemClock.elapsedRealtime() - openedAt), "reason" to reason)
     }
+    DisposableEffect(request.reference, current, reduceMotion) {
+        if (!reduceMotion) {
+            val targetInstanceId = if (current == request.reference) {
+                initialSourceInstanceId ?: ImageOriginRegistry.resolveInstanceId(current)
+            } else {
+                ImageOriginRegistry.resolveInstanceId(current)
+            }
+            ImageOriginRegistry.setHidden(current, targetInstanceId)
+        }
+        onDispose { }
+    }
     DisposableEffect(request.reference) {
         ActivityLog.log("ui.viewer", "state" to "open", "images" to items.size, "index" to (index + 1),
             "reference" to request.reference, "has_origin" to (initialSourceScreenBounds != null))
-        onDispose { logClose("dispose") }
+        onDispose {
+            ImageOriginRegistry.clearHidden()
+            logClose("dispose")
+        }
     }
     fun resolveCloseTransition(): ImageViewerTransition? {
         val origin = stageOriginOnScreen
@@ -403,7 +419,7 @@ private fun ImageViewer(request: FileViewRequest, loader: FileBytesLoader, onDis
                                     val s = tr.scale + (1f - tr.scale) * p
                                     scaleX = s
                                     scaleY = s
-                                    alpha = if (closing) (p / 0.12f).coerceIn(0f, 1f) else 1f
+                                    alpha = 1f
                                 } else {
                                     val s = 0.92f + 0.08f * p
                                     scaleX = s

@@ -41,6 +41,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -70,35 +71,65 @@ internal object ProtectedImageCache {
 
 /** Tracks on-screen bounds of displayed images so the image viewer expands from and returns to their location. */
 internal object ImageOriginRegistry {
-    private val boundsByRef = HashMap<String, Rect>()
+    internal data class Origin(val bounds: Rect, val instanceId: Any? = null)
+
+    private val originByRef = HashMap<String, Origin>()
     private var lastTappedRef: String? = null
-    private var lastTappedBounds: Rect? = null
+    private var lastTappedOrigin: Origin? = null
     private var lastTappedAtMs: Long = 0L
 
-    fun update(reference: String, boundsInScreen: Rect) {
+    private var hiddenReference by mutableStateOf<String?>(null)
+    private var hiddenInstanceId by mutableStateOf<Any?>(null)
+
+    fun update(reference: String, boundsInScreen: Rect, instanceId: Any? = null) {
         if (reference.isBlank() || boundsInScreen.width < 4f || boundsInScreen.height < 4f) return
-        boundsByRef[reference] = boundsInScreen
+        originByRef[reference] = Origin(boundsInScreen, instanceId)
     }
 
-    fun recordTap(reference: String, boundsInScreen: Rect) {
+    fun recordTap(reference: String, boundsInScreen: Rect, instanceId: Any? = null) {
         if (reference.isBlank() || boundsInScreen.width < 4f || boundsInScreen.height < 4f) return
-        boundsByRef[reference] = boundsInScreen
+        val origin = Origin(boundsInScreen, instanceId)
+        originByRef[reference] = origin
         lastTappedRef = reference
-        lastTappedBounds = boundsInScreen
+        lastTappedOrigin = origin
         lastTappedAtMs = SystemClock.elapsedRealtime()
     }
 
-    fun resolveForOpen(reference: String): Rect? {
+    fun resolveOriginForOpen(reference: String): Origin? {
         val now = SystemClock.elapsedRealtime()
-        if (lastTappedRef == reference && lastTappedBounds != null && now - lastTappedAtMs <= 1500L) {
-            return lastTappedBounds
+        if (lastTappedRef == reference && lastTappedOrigin != null && now - lastTappedAtMs <= 1500L) {
+            return lastTappedOrigin
         }
-        return boundsByRef[reference]
+        return originByRef[reference]
     }
+
+    fun resolveForOpen(reference: String): Rect? = resolveOriginForOpen(reference)?.bounds
+
+    fun resolveInstanceId(reference: String): Any? = originByRef[reference]?.instanceId
 
     fun resolveForClose(reference: String, initialReference: String, initialBounds: Rect?): Rect? {
         if (reference == initialReference && initialBounds != null) return initialBounds
-        return boundsByRef[reference] ?: if (reference == initialReference) initialBounds else null
+        return originByRef[reference]?.bounds ?: if (reference == initialReference) initialBounds else null
+    }
+
+    fun setHidden(reference: String?, instanceId: Any? = null) {
+        val normalized = reference?.takeIf { it.isNotBlank() }
+        hiddenReference = normalized
+        hiddenInstanceId = if (normalized != null) instanceId else null
+    }
+
+    fun clearHidden(reference: String? = null) {
+        if (reference == null || hiddenReference == reference) {
+            hiddenReference = null
+            hiddenInstanceId = null
+        }
+    }
+
+    fun isHidden(reference: String, instanceId: Any): Boolean {
+        val hiddenRef = hiddenReference ?: return false
+        if (hiddenRef != reference) return false
+        val hiddenId = hiddenInstanceId
+        return hiddenId == null || hiddenId == instanceId
     }
 }
 
@@ -158,7 +189,9 @@ fun ProtectedImage(
     var failed by remember(key) { mutableStateOf(false) }
     val loadFailed = rememberUpdatedState(onLoadFailed)
     val view = LocalView.current
+    val originId = remember { Any() }
     var lastScreenBounds by remember(reference) { mutableStateOf<Rect?>(null) }
+    val hideOrigin = registerOrigin && ImageOriginRegistry.isHidden(reference, originId)
     LaunchedEffect(key) {
         if (bitmap != null) return@LaunchedEffect
         if (loader == null) {
@@ -186,13 +219,14 @@ fun ProtectedImage(
                 view.rootView.getLocationOnScreen(loc)
                 val screenRect = win.translate(loc[0].toFloat(), loc[1].toFloat())
                 lastScreenBounds = screenRect
-                ImageOriginRegistry.update(reference, screenRect)
+                ImageOriginRegistry.update(reference, screenRect, originId)
             }
         }
     } else Modifier
+    val hideModifier = if (hideOrigin) Modifier.graphicsLayer { alpha = 0f } else Modifier
     val click = if (onOpen != null) {
         Modifier.clickable {
-            lastScreenBounds?.let { ImageOriginRegistry.recordTap(reference, it) }
+            lastScreenBounds?.let { ImageOriginRegistry.recordTap(reference, it, originId) }
             onOpen(reference)
         }
     } else Modifier
@@ -209,14 +243,14 @@ fun ProtectedImage(
                 Modifier.width(width).heightIn(min = 120.dp)
             }
             ImageFrame(
-                frame.clip(shape).then(trackOrigin).then(click), shape, background, image, fallbackBitmap, failed, contentDescription,
+                frame.clip(shape).then(trackOrigin).then(hideModifier).then(click), shape, background, image, fallbackBitmap, failed, contentDescription,
                 inner = Modifier.fillMaxSize(), imageModifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit,
                 loadingModifier = Modifier.fillMaxWidth().height(120.dp),
             )
         }
     } else {
         ImageFrame(
-            modifier.clip(shape).then(trackOrigin).then(click), shape, background, bitmap, fallbackBitmap, failed, contentDescription,
+            modifier.clip(shape).then(trackOrigin).then(hideModifier).then(click), shape, background, bitmap, fallbackBitmap, failed, contentDescription,
             inner = if (compact) Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 320.dp) else Modifier.fillMaxSize(),
             imageModifier = if (compact) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
             contentScale = contentScale,

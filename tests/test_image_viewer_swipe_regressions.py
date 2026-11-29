@@ -132,6 +132,8 @@ class ImageViewerSwipeRegressionTests(unittest.TestCase):
         self.assertIn("openImageViewer(this.dataset.viewerSrc, '.thumb-item', this)", script)
         self.assertIn("viewer.classList.add('viewer-shared-open')", script)
         self.assertIn("viewer.classList.add('closing')", script)
+        self.assertIn("setViewerHiddenSource(sourceEl);", script)
+        self.assertIn("e.target === img && e.propertyName === 'transform'", script)
         self.assertIn("#image-viewer.viewer-shared-open .viewer-content", css)
         self.assertIn("#image-viewer.closing", css)
 

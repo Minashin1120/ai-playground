@@ -14,6 +14,20 @@ execs every server part into one module.
 BACKGROUND_STREAM_EARLY_RETURN = object()
 
 
+def _openai_inline_file_data_url(fi, f_bytes):
+    """Build a base64 data URL for OpenAI inline file_data inputs."""
+    mime = str(fi.get('mime') or '').split(';', 1)[0].strip()
+    if not mime:
+        if fi.get('is_pdf'):
+            mime = 'application/pdf'
+        elif fi.get('is_docx'):
+            mime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+        else:
+            mime = 'text/plain'
+    b64 = base64.b64encode(f_bytes).decode('ascii')
+    return f"data:{mime};base64,{b64}", mime
+
+
 def background_stream_openai(local):
     """Run the branch and report the values the stream tail needs."""
     # region: setup and input preparation
@@ -164,8 +178,9 @@ def background_stream_openai(local):
                 f_bytes = fi['bytes']
                 f_name = os.path.basename(fi.get('send_name') or fi.get('name') or ('document.pdf' if fi.get('is_pdf') else 'document.docx' if fi.get('is_docx') else 'document.txt'))
                 if len(f_bytes) <= file_inline_limit:
-                    b64 = base64.b64encode(f_bytes).decode('utf-8')
-                    curr_content.append({"type": "input_file", "file_data": b64, "filename": f_name})
+                    file_data_url, f_mime = _openai_inline_file_data_url(fi, f_bytes)
+                    curr_content.append({"type": "input_file", "file_data": file_data_url, "filename": f_name})
+                    log_force(f"OpenAI inline input_file prepared: mime={f_mime} bytes={len(f_bytes)}")
                 else:
                     rel_path = fi.get('path') or fi.get('name') or f_name
                     cache = _get_file_cache(user_id, rel_path, "openai")

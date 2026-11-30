@@ -82,8 +82,9 @@ def background_stream_openai_search(local):
                     f_bytes = fi['bytes']
                     f_name = os.path.basename(fi.get('send_name') or fi.get('name') or ('document.pdf' if fi.get('is_pdf') else 'document.docx' if fi.get('is_docx') else 'document.txt'))
                     if len(f_bytes) <= file_inline_limit:
-                        b64 = base64.b64encode(f_bytes).decode('utf-8')
-                        file_parts.append({"type": "file", "file": {"file_data": b64, "filename": f_name}})
+                        file_data_url, f_mime = _openai_inline_file_data_url(fi, f_bytes)
+                        file_parts.append({"type": "file", "file": {"file_data": file_data_url, "filename": f_name}})
+                        log_force(f"OpenAI Search inline file prepared: mime={f_mime} bytes={len(f_bytes)}")
                     else:
                         rel_path = fi.get('path') or fi.get('name') or f_name
                         cache = _get_file_cache(user_id, rel_path, "openai")

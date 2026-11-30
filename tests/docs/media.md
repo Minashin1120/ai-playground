@@ -18,6 +18,7 @@
 | [test_gemini_file_parts_regressions.py](../test_gemini_file_parts_regressions.py) | gemini / file / parts / wiring |
 | [test_gemini_grounding_citation_regressions.py](../test_gemini_grounding_citation_regressions.py) | gemini / grounding / citation |
 | [test_gemini_local_python_docs_regressions.py](../test_gemini_local_python_docs_regressions.py) | gemini / local / python / docs |
+| [test_gemini_manual_function_parts_regressions.py](../test_gemini_manual_function_parts_regressions.py) | gemini / manual / function / parts / display_name |
 | [test_gemini_tool_combination_regressions.py](../test_gemini_tool_combination_regressions.py) | gemini / tool / combination |
 | [test_gemini_transcribe_models.py](../test_gemini_transcribe_models.py) | gemini / transcribe / models |
 | [test_gpt_image_26.py](../test_gpt_image_26.py) | gpt / image / 2.6 / complexity / gif |

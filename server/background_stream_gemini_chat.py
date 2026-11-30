@@ -17,6 +17,70 @@ execs every server part into one module.
 BACKGROUND_STREAM_EARLY_RETURN = object()
 
 
+def _sanitize_gemini_model_part_for_request(part):
+    """Strip response-only fields rejected by Gemini API when echoing model parts.
+
+    Gemini code execution responses can attach ``display_name`` to
+    ``inline_data`` (Blob) or ``file_data`` (FileData) parts.  When those parts
+    are echoed back in ``contents`` for a follow-up manual function-calling
+    round, the ``google-genai`` Gemini Developer API converter raises
+    ``ValueError('display_name parameter is not supported in Gemini API.')``.
+    Return a copy with ``display_name`` cleared while leaving the original part
+    untouched for downstream stream consumers.
+    """
+    if isinstance(part, dict):
+        updated = None
+        for key in ("inline_data", "inlineData", "file_data", "fileData"):
+            nested = part.get(key)
+            if isinstance(nested, dict) and (
+                "display_name" in nested or "displayName" in nested
+            ):
+                if updated is None:
+                    updated = dict(part)
+                updated[key] = {
+                    k: v
+                    for k, v in nested.items()
+                    if k not in ("display_name", "displayName")
+                }
+        return updated if updated is not None else part
+
+    updates = {}
+    for attr in ("inline_data", "file_data"):
+        nested = getattr(part, attr, None)
+        if nested is None:
+            continue
+        if isinstance(nested, dict):
+            if "display_name" in nested or "displayName" in nested:
+                updates[attr] = {
+                    k: v
+                    for k, v in nested.items()
+                    if k not in ("display_name", "displayName")
+                }
+        elif getattr(nested, "display_name", None) is not None:
+            if hasattr(nested, "model_copy"):
+                updates[attr] = nested.model_copy(update={"display_name": None})
+            else:
+                import copy
+                cloned_nested = copy.copy(nested)
+                try:
+                    setattr(cloned_nested, "display_name", None)
+                except Exception:
+                    pass
+                updates[attr] = cloned_nested
+    if not updates:
+        return part
+    if hasattr(part, "model_copy"):
+        return part.model_copy(update=updates)
+    import copy
+    cloned = copy.copy(part)
+    for attr, val in updates.items():
+        try:
+            setattr(cloned, attr, val)
+        except Exception:
+            pass
+    return cloned
+
+
 def background_stream_gemini_chat(local):
     """Stream a chat answer and return the text, thoughts, and usage metadata."""
     # region: Stream setup, request configuration, and tools
@@ -906,6 +970,7 @@ def background_stream_gemini_chat(local):
             _mark_provider_request_started()
             model_parts = []
             calls = []
+            stripped_display_name_count = 0
             for chunk in g_client.models.generate_content_stream(
                 model=rm,
                 contents=request_contents,
@@ -915,7 +980,10 @@ def background_stream_gemini_chat(local):
                 candidates = getattr(chunk, "candidates", None) or []
                 chunk_content = getattr(candidates[0], "content", None) if candidates else None
                 for part in (getattr(chunk_content, "parts", None) or []):
-                    model_parts.append(part)
+                    sanitized_part = _sanitize_gemini_model_part_for_request(part)
+                    if sanitized_part is not part:
+                        stripped_display_name_count += 1
+                    model_parts.append(sanitized_part)
                     function_call = getattr(part, "function_call", None)
                     if not function_call and isinstance(part, dict):
                         function_call = part.get("function_call") or part.get("functionCall")
@@ -938,6 +1006,12 @@ def background_stream_gemini_chat(local):
             if not calls:
                 break
 
+            if stripped_display_name_count:
+                log_force(
+                    f"STREAM-TRACE: Gemini manual function round {_tool_round + 1} "
+                    f"stripped display_name from {stripped_display_name_count} model part(s) "
+                    f"for {job_id}"
+                )
             request_contents.append(types.Content(role="model", parts=model_parts))
             response_parts = []
             for call_name, call_args, call_id in calls:

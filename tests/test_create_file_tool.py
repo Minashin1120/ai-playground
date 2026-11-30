@@ -161,6 +161,7 @@ class CreateFileToolTests(unittest.TestCase):
 
     def test_tool_schema_shape(self):
         schema = target._build_create_file_tool_schema()
+        self.assertEqual(schema["type"], "function")
         self.assertEqual(schema["function"]["name"], "create_file")
         props = schema["function"]["parameters"]["properties"]
         self.assertIn("filename", props)
@@ -168,6 +169,21 @@ class CreateFileToolTests(unittest.TestCase):
         self.assertIn("format", props)
         self.assertIn("required", schema["function"]["parameters"])
         self.assertIn("filename", schema["function"]["parameters"]["required"])
+
+        flat_schema = target._build_create_file_tool_schema(flat=True)
+        self.assertEqual(flat_schema["type"], "function")
+        self.assertEqual(flat_schema["name"], "create_file")
+        self.assertIs(flat_schema["strict"], False)
+        self.assertNotIn("function", flat_schema)
+        self.assertEqual(flat_schema["parameters"], schema["function"]["parameters"])
+
+        edit_schema = target._build_edit_file_tool_schema()
+        flat_edit_schema = target._build_edit_file_tool_schema(flat=True)
+        self.assertEqual(flat_edit_schema["type"], "function")
+        self.assertEqual(flat_edit_schema["name"], "edit_file")
+        self.assertIs(flat_edit_schema["strict"], False)
+        self.assertNotIn("function", flat_edit_schema)
+        self.assertEqual(flat_edit_schema["parameters"], edit_schema["function"]["parameters"])
 
     def test_deepseek_branch_registers_create_file_tool(self):
         app_source = read_app_source()
@@ -191,8 +207,8 @@ class CreateFileToolTests(unittest.TestCase):
             app_source.index('elif is_deepseek:', app_source.index('log_force("Routing: Responses API Branch")'))
         ]
         self.assertIn("options.get('enable_file_creation')", responses_branch)
-        self.assertIn("_build_create_file_tool_schema()", responses_branch)
-        self.assertIn("_build_edit_file_tool_schema()", responses_branch)
+        self.assertIn("_build_create_file_tool_schema(flat=True)", responses_branch)
+        self.assertIn("_build_edit_file_tool_schema(flat=True)", responses_branch)
         # Do not pin the exact tuple: new tools are added to the same dispatch.
         # Assert the dispatch exists and every required tool name is present.
         self.assertIn("call_name in", responses_branch)

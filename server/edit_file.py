@@ -928,12 +928,15 @@ def _execute_edit_file_tool(user_id, args, encrypt, loaded_files=None, history=N
     return result
 
 
-def _build_edit_file_tool_schema():
-    """Return the OpenAI-compatible tool schema for edit_file."""
-    return {
-        "type": "function",
-        "function": {
-            "name": "edit_file",
+def _build_edit_file_tool_schema(flat=False):
+    """Return the OpenAI-compatible tool schema for edit_file.
+
+    When ``flat=True`` (OpenAI Responses API), returns top-level ``name``,
+    ``description``, ``parameters``, and ``strict: False`` (because optional
+    edit fields are omitted from ``required``).
+    """
+    f_def = {
+        "name": "edit_file",
             "description": (
                 "会話に添付された既存のファイルを編集し、編集後のファイルをユーザーのファイルライブラリに保存します。"
                 "ユーザーが添付したファイルの編集・更新・修正を求めた場合に使用してください（新規作成には create_file を使用）。"
@@ -1116,6 +1119,8 @@ def _build_edit_file_tool_schema():
                 "required": ["source"],
                 "additionalProperties": False,
             },
-        },
-    }
+        }
+    if flat:
+        return {"type": "function", **f_def, "strict": False}
+    return {"type": "function", "function": f_def}
 

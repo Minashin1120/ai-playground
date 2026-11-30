@@ -287,8 +287,8 @@ def background_stream_openai(local):
 
     if options.get('enable_file_creation'):
         if 'tools' not in kwargs: kwargs['tools'] = []
-        kwargs['tools'].append(_build_create_file_tool_schema())
-        kwargs['tools'].append(_build_edit_file_tool_schema())
+        kwargs['tools'].append(_build_create_file_tool_schema(flat=True))
+        kwargs['tools'].append(_build_edit_file_tool_schema(flat=True))
     if _skills_tool_enabled:
         if 'tools' not in kwargs: kwargs['tools'] = []
         kwargs['tools'].append(build_skill_tool_openai_responses())

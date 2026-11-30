@@ -696,45 +696,50 @@ def _create_file_tool_result_text(result, tool_name="create_file", action="作�
     return f"{tool_name} エラー: {result.get('error')}"
 
 
-def _build_create_file_tool_schema():
-    """Return the OpenAI-compatible tool schema for create_file."""
-    return {
-        "type": "function",
-        "function": {
-            "name": "create_file",
-            "description": (
-                "テキスト・Markdown・コード・PDF・Word (docx)・Excel (xlsx) などのファイルを作成し、"
-                "ユーザーのファイルライブラリに保存します。保存後のURLが返るので、それを回答中でリンクとして提示してください。"
-                "PDF/DOCX の content は Markdown 形式（見出し・段落・表・画像）。"
-                "XLSX の content は TSV（タブ区切り、1行目がヘッダー）。"
-                "コードファイルは実行せず、そのままテキストとして保存されます。"
-                "添付されている既存ファイルの編集を求められた場合は、新規作成せず edit_file ツールを使用してください。"
-            ),
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "filename": {
-                        "type": "string",
-                        "description": "作成するファイル名（拡張子含む）。例: report.txt, memo.md, script.py, document.pdf, data.xlsx",
-                    },
-                    "format": {
-                        "type": "string",
-                        "enum": list(_CREATE_FILE_FORMATS),
-                        "description": "ファイル形式。省略時は拡張子から自動判定されます。",
-                    },
-                    "content": {
-                        "type": "string",
-                        "description": (
-                            "ファイルの内容。text/markdown/code はそのままのテキスト（改行を含めて保存）。"
-                            "pdf/docx は Markdown 形式。xlsx は TSV。"
-                        ),
-                    },
+def _build_create_file_tool_schema(flat=False):
+    """Return the OpenAI-compatible tool schema for create_file.
+
+    When ``flat=True`` (OpenAI Responses API), returns top-level ``name``,
+    ``description``, ``parameters``, and ``strict: False`` (because ``format``
+    is optional and omitted from ``required``).
+    """
+    f_def = {
+        "name": "create_file",
+        "description": (
+            "テキスト・Markdown・コード・PDF・Word (docx)・Excel (xlsx) などのファイルを作成し、"
+            "ユーザーのファイルライブラリに保存します。保存後のURLが返るので、それを回答中でリンクとして提示してください。"
+            "PDF/DOCX の content は Markdown 形式（見出し・段落・表・画像）。"
+            "XLSX の content は TSV（タブ区切り、1行目がヘッダー）。"
+            "コードファイルは実行せず、そのままテキストとして保存されます。"
+            "添付されている既存ファイルの編集を求められた場合は、新規作成せず edit_file ツールを使用してください。"
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "filename": {
+                    "type": "string",
+                    "description": "作成するファイル名（拡張子含む）。例: report.txt, memo.md, script.py, document.pdf, data.xlsx",
                 },
-                "required": ["filename", "content"],
-                "additionalProperties": False,
+                "format": {
+                    "type": "string",
+                    "enum": list(_CREATE_FILE_FORMATS),
+                    "description": "ファイル形式。省略時は拡張子から自動判定されます。",
+                },
+                "content": {
+                    "type": "string",
+                    "description": (
+                        "ファイルの内容。text/markdown/code はそのままのテキスト（改行を含めて保存）。"
+                        "pdf/docx は Markdown 形式。xlsx は TSV。"
+                    ),
+                },
             },
+            "required": ["filename", "content"],
+            "additionalProperties": False,
         },
     }
+    if flat:
+        return {"type": "function", **f_def, "strict": False}
+    return {"type": "function", "function": f_def}
 
 
 def _resolve_attached_file_ref(source, loaded_files=None, history=None, user_id=None, thread_id=None):

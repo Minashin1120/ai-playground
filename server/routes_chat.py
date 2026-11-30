@@ -279,6 +279,13 @@ def temporary_chat_heartbeat():
     })
 
 # region: /api/generate_title
+_AUTO_TITLE_DEFAULT_TITLES = frozenset({'', 'New Chat', 'No Title', '新しいチャット'})
+
+
+def _is_default_thread_title(title):
+    return str(title or '').strip() in _AUTO_TITLE_DEFAULT_TITLES
+
+
 @app.route('/api/generate_title', methods=['POST'])
 @login_required
 def generate_title_api():
@@ -293,6 +300,10 @@ def generate_title_api():
         thread = resolve_thread_for_user(thread_id, current_user.id)
         if not thread:
             return jsonify({'error': 'Unauthorized'}), 403
+
+        if not _is_default_thread_title(thread.title):
+            log_force(f"GENERATE_TITLE: skipped existing title for thread={thread.public_id or thread.id}")
+            return jsonify({'status': 'skipped'})
 
         first_msg = Message.query.filter_by(thread_id=thread.id, role='user').order_by(Message.timestamp).first()
         if not first_msg: return jsonify({'status': 'skipped'})
@@ -439,6 +450,13 @@ def generate_title_api():
                 title = "New Chat"
 
         title = _normalize_thread_title(title)
+        try:
+            db.session.refresh(thread, attribute_names=['title'])
+        except Exception:
+            pass
+        if not _is_default_thread_title(thread.title):
+            log_force(f"GENERATE_TITLE: skipped after concurrent rename for thread={thread.public_id or thread.id}")
+            return jsonify({'status': 'skipped'})
         thread.title = title
         safe_db_commit()
         return jsonify({'status': 'ok', 'title': title})

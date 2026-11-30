@@ -24589,8 +24589,12 @@
                 // Only auto-scroll if user was already at bottom or auto-scroll is active
                 if(userAutoScroll) scrollToBottom();
 
-                if (document.querySelectorAll('.message-group').length <= 2 || !currentThreadTitle || currentThreadTitle === 'New Chat' || currentThreadTitle === 'No Title') {
-                     apiFetch("/api/generate_title", {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({thread_id: currentThreadId, model_id: get('model-select').value})}).then(r=>r.json()).then(d=>{ if(d.title) { document.title = d.title + " - AI Chat"; setCurrentChatHeaderTitle(d.title); loadThreads(); } });
+                const normalizedThreadTitle = typeof currentThreadTitle === 'string' ? currentThreadTitle.trim() : '';
+                const needsAutoTitle = !normalizedThreadTitle || normalizedThreadTitle === 'New Chat' || normalizedThreadTitle === 'No Title' || normalizedThreadTitle === '新しいチャット';
+                if (needsAutoTitle) {
+                     const titleThreadId = currentThreadId;
+                     const modelEl = get('model-select');
+                     apiFetch("/api/generate_title", {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({thread_id: titleThreadId, model_id: modelEl ? modelEl.value : ''})}).then(r=>r.json()).then(d=>{ if(d && d.title) { if (currentThreadId === titleThreadId) { document.title = d.title + " - AI Chat"; setCurrentChatHeaderTitle(d.title); } loadThreads(); } });
                 } else loadThreads(false);
 
             } catch(e){

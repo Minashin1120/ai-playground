@@ -104,6 +104,46 @@ class MobileApiTestsThreads(MobileApiTests):
         self.assertEqual(self.call('/api/generate_title', token, 'POST', json={'thread_id': foreign_id}).status_code, 403)
         self.assertEqual(self.call('/api/generate_title', 'invalid', 'POST', json={'thread_id': thread_id}).status_code, 401)
 
+    def test_generate_title_preserves_custom_and_branched_titles(self):
+        token = self.token()
+        thread_id = self.call('/api/threads', token, 'POST', json={}).json['id']
+        with target.app.app_context():
+            thread = target.resolve_thread_for_user(thread_id, self.user_id)
+            target.db.session.add(target.Message(thread_id=thread.id, role='user', content='Original prompt', is_encrypted=False))
+            target.db.session.commit()
+
+        # Rename the thread explicitly; /api/generate_title must skip and keep it.
+        renamed = self.call(f'/api/threads/{thread_id}/title', token, 'PUT', json={'title': '分岐後のカスタム名'})
+        self.assertEqual(renamed.status_code, 200)
+        with mock.patch.object(target, '_get_model_specific_api_key', return_value=None), \
+             mock.patch.object(target, '_admin_env_fallback_enabled', return_value=False), \
+             mock.patch.object(target, '_resolve_gemini_runtime', return_value={}):
+            response = self.call('/api/generate_title', token, 'POST', json={'thread_id': thread_id})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json, {'status': 'skipped'})
+        with target.app.app_context():
+            thread = target.resolve_thread_for_user(thread_id, self.user_id)
+            self.assertEqual(thread.title, '分岐後のカスタム名')
+
+        # Default Japanese title is still eligible for auto-title generation.
+        with target.app.app_context():
+            thread = target.resolve_thread_for_user(thread_id, self.user_id)
+            thread.title = '新しいチャット'
+            target.db.session.commit()
+        with mock.patch.object(target, '_get_model_specific_api_key', return_value=None), \
+             mock.patch.object(target, '_admin_env_fallback_enabled', return_value=False), \
+             mock.patch.object(target, '_resolve_gemini_runtime', return_value={}):
+            response = self.call('/api/generate_title', token, 'POST', json={'thread_id': thread_id})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json['title'], 'Original prompt')
+
+    def test_web_auto_title_does_not_overwrite_named_thread_by_message_count(self):
+        from pathlib import Path
+        part = (Path(__file__).resolve().parent.parent / 'static/js/chat_core_parts/chat_core.part26_proceed.js').read_text(encoding='utf-8')
+        self.assertNotIn("document.querySelectorAll('.message-group').length <= 2", part)
+        self.assertIn('needsAutoTitle', part)
+        self.assertIn('currentThreadId === titleThreadId', part)
+
     def test_native_thread_settings_remain_owner_scoped(self):
         token = self.token()
         with target.app.app_context():

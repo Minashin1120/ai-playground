@@ -57,8 +57,11 @@ internal class LocalChatPromptEstimator(
                     val name = info?.optString("name") ?: ref.substringAfterLast('/')
                     val mime = info?.optString("mime") ?: java.net.URLConnection.guessContentTypeFromName(name).orEmpty()
                     val job = currentCoroutineContext()[Job]
-                    val bytes = if (local) store.loadFile(ref, LocalChatBackend.MAX_ATTACHMENT_BYTES) { job?.isActive == false }
-                        else remote?.file(ref, LocalChatBackend.MAX_ATTACHMENT_BYTES)
+                    val bytes = if (local) {
+                        store.loadFile(ref, LocalChatBackend.MAX_ATTACHMENT_BYTES) { job?.isActive == false }
+                            ?: store.serverFileReference(ref)?.takeIf { !LocalChatStore.isLocalReference(it) }
+                                ?.let { remote?.file(it, LocalChatBackend.MAX_ATTACHMENT_BYTES) }
+                    } else remote?.file(ref, LocalChatBackend.MAX_ATTACHMENT_BYTES)
                     if (bytes == null) AttachmentTokenEstimate(reason = "missing")
                     else AttachmentTokenEstimator.estimate(model, name, mime, bytes, store::temporaryProbeFile)
                 } catch (e: CancellationException) { throw e }

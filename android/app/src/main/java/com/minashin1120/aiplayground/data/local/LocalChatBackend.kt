@@ -593,8 +593,9 @@ class LocalChatBackend(
                         offset = offset,
                         limit = limit,
                         loadBytes = { filepath ->
-                            if (LocalChatStore.isLocalReference(filepath)) store.loadFile(filepath, MAX_ATTACHMENT_BYTES)
-                            else remote?.file(filepath, MAX_ATTACHMENT_BYTES)
+                            val resolved = resolveAttachmentRef(filepath)
+                            if (LocalChatStore.isLocalReference(resolved)) store.loadFile(resolved, MAX_ATTACHMENT_BYTES)
+                            else remote?.file(resolved, MAX_ATTACHMENT_BYTES)
                         },
                         visionAnalyze = if (projectJson.optBoolean("use_vision_for_images", false)) {
                             { bytes, mime, filename -> projects.analyzeImage(projectJson, preferences, bytes, mime, filename) }
@@ -610,11 +611,12 @@ class LocalChatBackend(
                 includeProjectInstruction = includeProjectInstruction,
             ),
             defaults, route.provider, cacheableConversation = modeOf(model) !in setOf("image", "tts", "transcription", "video", "music"))
+        val savedFiles = files.map(::resolveAttachmentRef).distinct()
         val userId = store.appendMessage(chat.outboxId, LocalChatStore.NewMessage("user", message,
             parentId = if (chat.serverId != null && parent != null && !onServerParent) parent - LocalChatStore.PENDING_ID_BASE
                 else if (chat.serverId == null) parent else null,
             parentServerId = if (onServerParent) parent else null,
-            model = model, files = files, quote = quote, skillUuid = skillUuid, skillName = skillName,
+            model = model, files = savedFiles, quote = quote, skillUuid = skillUuid, skillName = skillName,
             promptOptions = com.minashin1120.aiplayground.data.promptOptionsRecord(body)))
         // Server `chat_stream`: the first message names a new chat.
         val title = chat.settings.optString("title")
@@ -654,12 +656,19 @@ class LocalChatBackend(
                 "attachment_bytes" to turns.sumOf { turn -> turn.attachments.sumOf { it.bytes?.size?.toLong() ?: 0L } },
                 "ms" to elapsed(), "memory" to Diagnostics.memory())
             val streamedOutputs = mutableListOf<String>()
-            val maskReference = body.optString("image_mask").takeIf { it.isNotBlank() && it != "null" }
+            val maskReference = body.optString("image_mask").takeIf { it.isNotBlank() && it != "null" }?.let(::resolveAttachmentRef)
             val maskImage = maskReference?.let { reference ->
-                val info = store.fileInfo(reference) ?: JSONObject()
-                store.loadFile(reference, 50L * 1024 * 1024)?.let { bytes ->
-                    DirectAttachment(info.optString("name").ifBlank { "mask.png" },
-                        info.optString("mime").ifBlank { "image/png" }, bytes)
+                if (!LocalChatStore.isLocalReference(reference)) {
+                    remote?.file(reference, 50L * 1024 * 1024)?.let { bytes ->
+                        val name = reference.substringAfterLast('/').ifBlank { "mask.png" }
+                        DirectAttachment(name, java.net.URLConnection.guessContentTypeFromName(name) ?: "image/png", bytes)
+                    }
+                } else {
+                    val info = store.fileInfo(reference) ?: JSONObject()
+                    store.loadFile(reference, 50L * 1024 * 1024)?.let { bytes ->
+                        DirectAttachment(info.optString("name").ifBlank { "mask.png" },
+                            info.optString("mime").ifBlank { "image/png" }, bytes)
+                    }
                 }
             }
             val result = withContext(com.minashin1120.aiplayground.data.direct.UsageContext(generationUsage, model)) {
@@ -784,7 +793,8 @@ class LocalChatBackend(
             val current = index == chain.lastIndex
             val missing = row.optJSONArray("missing_files")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }.orEmpty()
             val refs = messageRefs(row).filterNot { it in missing }
-            val attachments = refs.mapNotNull { ref ->
+            val attachments = refs.mapNotNull { rawRef ->
+                val ref = resolveAttachmentRef(rawRef)
                 if (!LocalChatStore.isLocalReference(ref)) {
                     // A server attachment (a server chat, or a file sent again): read from the server or the offline cache.
                     val loadStarted = System.currentTimeMillis()
@@ -800,18 +810,37 @@ class LocalChatBackend(
                     return@mapNotNull AttachmentExtractor.prepare(name,
                         java.net.URLConnection.guessContentTypeFromName(name) ?: "application/octet-stream", bytes)
                 }
-                val info = store.fileInfo(ref) ?: return@mapNotNull null
-                val size = info.optLong("size")
-                if (!current && size > budget) return@mapNotNull null
+                val info = store.fileInfo(ref)
+                val size = info?.optLong("size") ?: 0L
+                if (!current && info != null && size > budget) return@mapNotNull null
                 val loadStarted = System.currentTimeMillis()
                 val job = currentCoroutineContext()[Job]
-                val bytes = store.loadFile(ref, MAX_ATTACHMENT_BYTES) { job?.isActive == false }
-                Diagnostics.log("gen.attachment_loaded", "source" to "device", "mime" to info.optString("mime"), "bytes" to size,
+                val bytes = if (info != null) store.loadFile(ref, MAX_ATTACHMENT_BYTES) { job?.isActive == false } else null
+                Diagnostics.log("gen.attachment_loaded", "source" to "device", "mime" to info?.optString("mime").orEmpty(), "bytes" to size,
                     "loaded" to (bytes != null), "current" to current, "ms" to System.currentTimeMillis() - loadStarted,
                     "memory" to Diagnostics.memory())
-                if (bytes == null) return@mapNotNull null
+                if (bytes == null) {
+                    val remoteRef = store.serverFileReference(ref)?.takeIf { !LocalChatStore.isLocalReference(it) }
+                    if (remoteRef != null) {
+                        val remoteStarted = System.currentTimeMillis()
+                        val remoteBytes = remote?.file(remoteRef, if (current) MAX_ATTACHMENT_BYTES else minOf(budget, MAX_ATTACHMENT_BYTES))
+                        Diagnostics.log("gen.attachment_loaded", "source" to "server_fallback", "bytes" to (remoteBytes?.size ?: -1),
+                            "current" to current, "ms" to System.currentTimeMillis() - remoteStarted)
+                        if (remoteBytes != null) {
+                            if (!current) budget -= remoteBytes.size
+                            val name = info?.optString("name")?.takeIf { it.isNotBlank() } ?: remoteRef.substringAfterLast('/')
+                            val mime = info?.optString("mime")?.takeIf { it.isNotBlank() }
+                                ?: java.net.URLConnection.guessContentTypeFromName(name) ?: "application/octet-stream"
+                            return@mapNotNull AttachmentExtractor.prepare(name, mime, remoteBytes)
+                        }
+                        if (current) throw ApiException(400, JSONObject().put("error", "添付ファイルをサーバーから読み込めませんでした。"))
+                    }
+                    if (current) throw ApiException(400, JSONObject().put("error", "添付ファイルを読み込めませんでした。"))
+                    return@mapNotNull null
+                }
                 if (!current) budget -= bytes.size
-                AttachmentExtractor.prepare(info.optString("name", ref.substringAfterLast('/')), info.optString("mime"), bytes)
+                AttachmentExtractor.prepare(info?.optString("name", ref.substringAfterLast('/')) ?: ref.substringAfterLast('/'),
+                    info?.optString("mime").orEmpty(), bytes)
             }
             var text = row.optString("content")
             if (role == "user") {
@@ -840,17 +869,24 @@ class LocalChatBackend(
         return runCatching { JSONArray(raw).let { a -> (0 until a.length()).map { a.getString(it) } } }.getOrElse { listOf(raw) }
     }
 
+    /** Resolves a device reference whose bytes were already synced and pruned to its server reference. */
+    private fun resolveAttachmentRef(ref: String): String {
+        if (!LocalChatStore.isLocalReference(ref) || store.fileExists(ref)) return ref
+        return store.serverFileReference(ref)?.takeIf { !LocalChatStore.isLocalReference(it) } ?: ref
+    }
+
     private fun attachmentRefs(body: JSONObject): List<String> {
         val refs = LinkedHashSet<String>()
         body.optJSONArray("image_items")?.let { items ->
             for (i in 0 until items.length()) items.optJSONObject(i)?.optString("path")?.takeIf { it.isNotBlank() }?.let(refs::add)
         }
         body.optJSONArray("image_urls")?.let { urls -> for (i in 0 until urls.length()) urls.optString(i).takeIf { it.isNotBlank() }?.let(refs::add) }
+        val resolved = refs.map(::resolveAttachmentRef).distinct()
         // Serverless mode can send server files again (edit, regenerate); the no-account profile has none.
-        if (remote == null && refs.any { !LocalChatStore.isLocalReference(it) }) {
+        if (remote == null && resolved.any { !LocalChatStore.isLocalReference(it) }) {
             throw ApiException(400, JSONObject().put("error", "サーバー上のファイルはサーバー不使用モードでは添付できません。"))
         }
-        return refs.toList()
+        return resolved
     }
 
     // --- settings ---

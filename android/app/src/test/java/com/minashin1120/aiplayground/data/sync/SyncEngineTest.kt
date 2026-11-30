@@ -89,6 +89,40 @@ class SyncEngineTest {
         }
     }
 
+    @Test fun reusesPrunedLocalAttachmentAliasWithoutMarkingMissing() = runBlocking {
+        val thread = store.createThread(false, "編集テスト").getString("id")
+        val file = store.saveFile("photo.webp", "image/webp", byteArrayOf(1, 2, 3).inputStream(), 3)
+        store.appendMessage(thread, LocalChatStore.NewMessage("user", "最初", null, files = listOf(file)))
+        val firstUuid = store.messages(thread).single().getString("uuid")
+        MockWebServer().use { server ->
+            server.start()
+            server.enqueue(json("""{"filename":"5/uploaded.webp"}"""))
+            server.enqueue(json("""{"status":"ok","threads":[{"id":"srv-edit","messages":[{"client_uuid":"$firstUuid","id":11}],"rejected":[]}]}"""))
+            val engine = SyncEngine(store, PlaygroundApi(server.url("/"))) { "token" }
+            assertEquals(1, engine.run().uploadedMessages)
+            assertEquals("/upload", server.takeRequest().target)
+            assertEquals("/api/mobile/v1/sync/push", server.takeRequest().target)
+
+            store.overlayPending("srv-edit", JSONObject("""{"messages":[{"id":11}]}"""))
+            assertFalse(store.fileExists(file))
+            assertNull(store.fileInfo(file))
+
+            val outbox = store.ensureOutboxThread("srv-edit")
+            store.appendMessage(outbox, LocalChatStore.NewMessage("user", "編集後", null, files = listOf(file)))
+            val editedUuid = store.messages(outbox).single().getString("uuid")
+            server.enqueue(json("""{"status":"ok","threads":[{"id":"srv-edit","messages":[{"client_uuid":"$editedUuid","id":12}],"rejected":[]}]}"""))
+            val report = engine.run()
+            assertEquals(1, report.uploadedMessages)
+            assertEquals(0, report.skippedAttachments)
+            val pushRequest = server.takeRequest()
+            assertEquals("/api/mobile/v1/sync/push", pushRequest.target)
+            val pushedMessage = JSONObject(pushRequest.body!!.utf8()).getJSONArray("threads").getJSONObject(0)
+                .getJSONArray("messages").getJSONObject(0)
+            assertEquals("5/uploaded.webp", pushedMessage.getJSONArray("files").getString(0))
+            assertEquals(0, pushedMessage.getJSONArray("missing_local_files").length())
+        }
+    }
+
     @Test fun pushesDeviceChatsAndKeepsOnlyWhatTheServerLacks() = runBlocking {
         val thread = store.createThread(false, "端末のチャット").getString("id")
         val file = store.saveFile("a.png", "image/png", byteArrayOf(1, 2, 3).inputStream(), 3)

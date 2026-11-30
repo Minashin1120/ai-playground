@@ -70,7 +70,7 @@ class SyncEngine(
         }
 
     private suspend fun uploadAttachmentLocked(reference: String, onProgress: (Long, Long) -> Unit): String? {
-        store.fileInfo(reference)?.optString("server_ref")?.takeIf { it.isNotBlank() && it != "null" }?.let { return it }
+        store.serverFileReference(reference)?.takeIf { !LocalChatStore.isLocalReference(it) }?.let { return it }
         val info = store.fileInfo(reference) ?: return null
         val loadStarted = System.currentTimeMillis()
         val job = currentCoroutineContext()[Job]

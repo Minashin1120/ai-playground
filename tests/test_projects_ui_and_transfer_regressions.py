@@ -77,6 +77,14 @@ class ProjectsUiAndTransferRegressionTests(unittest.TestCase):
 
         js_threads = (root / "static" / "js" / "chat_core_parts" / "chat_core.part27_updatethreadhighlighting.js").read_text(encoding="utf-8")
         self.assertNotIn("project_scope=unassigned", js_threads)
+        # Silent reload (e.g. when generation finishes/stops) must not close an open project modal or clobber its URL/context.
+        self.assertIn("if (!silent && typeof window.hideProjectViewForChat === 'function')", js_threads)
+        self.assertIn("projectViewOpenDuringSilent", js_threads)
+        self.assertIn("if (!silent && window.closeHistoryModal) window.closeHistoryModal();", js_threads)
+        self.assertIn("const canUpdateHistory = !silent || location.pathname === '/' || location.pathname.startsWith('/c/');", js_threads)
+
+        js_proceed = (root / "static" / "js" / "chat_core_parts" / "chat_core.part26_proceed.js").read_text(encoding="utf-8")
+        self.assertIn("if ((location.pathname === '/' || location.pathname.startsWith('/c/')) && location.pathname !== targetChatPath)", js_proceed)
 
         thread_modal = (root / "templates" / "chat" / "overlay_thread.html").read_text(encoding="utf-8")
         self.assertIn("thread-include-project-instruction", thread_modal)
@@ -86,6 +94,7 @@ class ProjectsUiAndTransferRegressionTests(unittest.TestCase):
         js_add_chat = (root / "static" / "js" / "chat_core_parts" / "chat_core.part34_projects_add_chat.js").read_text(encoding="utf-8")
         self.assertIn("loadProjects", js_projects)
         self.assertIn("openProjectView", js_projects)
+        self.assertIn("window.isProjectViewOpen", js_projects)
         self.assertIn("use_vision_for_images", js_projects)
         self.assertIn("renderProjectThreadsSkeleton", js_projects)
         self.assertIn("showProjectViewAnimated", js_projects)

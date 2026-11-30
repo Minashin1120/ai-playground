@@ -455,6 +455,11 @@
                 }
             };
 
+            window.isProjectViewOpen = () => {
+                const viewEl = byId('project-view');
+                return !!(state.viewingProjectUuid || (viewEl && !viewEl.classList.contains('hidden')));
+            };
+
             window.hideProjectViewForChat = () => {
                 hideProjectViewAnimated();
                 state.viewingProjectUuid = null;

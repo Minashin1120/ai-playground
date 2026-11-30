@@ -448,7 +448,10 @@
                                     streamThreadIdForMetric = streamThreadId;
                                     if (currentThreadId !== streamThreadId) {
                                         currentThreadId = streamThreadId;
-                                        history.pushState({}, '', '/c/' + streamThreadId);
+                                        const targetChatPath = '/c/' + streamThreadId;
+                                        if ((location.pathname === '/' || location.pathname.startsWith('/c/')) && location.pathname !== targetChatPath) {
+                                            history.pushState({}, '', targetChatPath);
+                                        }
                                     }
                                     if (activeSkill) {
                                         threadSkillMap[streamThreadId] = activeSkill;
@@ -778,8 +781,11 @@
                     ? String(currentThreadId)
                     : null;
                 currentThreadId = resumeAcceptedSubmission.thread_id;
-                if (previousThreadId !== currentThreadId || location.pathname !== '/c/' + currentThreadId) {
-                    history.pushState({}, '', '/c/' + currentThreadId);
+                const targetChatPath = '/c/' + currentThreadId;
+                if ((previousThreadId !== currentThreadId || location.pathname !== targetChatPath) && (location.pathname === '/' || location.pathname.startsWith('/c/'))) {
+                    if (location.pathname !== targetChatPath) {
+                        history.pushState({}, '', targetChatPath);
+                    }
                 }
                 return reconnectPendingStreamUntilAvailable(resumeAcceptedSubmission, currentThreadId);
             }

@@ -24350,7 +24350,10 @@
                                     streamThreadIdForMetric = streamThreadId;
                                     if (currentThreadId !== streamThreadId) {
                                         currentThreadId = streamThreadId;
-                                        history.pushState({}, '', '/c/' + streamThreadId);
+                                        const targetChatPath = '/c/' + streamThreadId;
+                                        if ((location.pathname === '/' || location.pathname.startsWith('/c/')) && location.pathname !== targetChatPath) {
+                                            history.pushState({}, '', targetChatPath);
+                                        }
                                     }
                                     if (activeSkill) {
                                         threadSkillMap[streamThreadId] = activeSkill;
@@ -24680,8 +24683,11 @@
                     ? String(currentThreadId)
                     : null;
                 currentThreadId = resumeAcceptedSubmission.thread_id;
-                if (previousThreadId !== currentThreadId || location.pathname !== '/c/' + currentThreadId) {
-                    history.pushState({}, '', '/c/' + currentThreadId);
+                const targetChatPath = '/c/' + currentThreadId;
+                if ((previousThreadId !== currentThreadId || location.pathname !== targetChatPath) && (location.pathname === '/' || location.pathname.startsWith('/c/'))) {
+                    if (location.pathname !== targetChatPath) {
+                        history.pushState({}, '', targetChatPath);
+                    }
                 }
                 return reconnectPendingStreamUntilAvailable(resumeAcceptedSubmission, currentThreadId);
             }
@@ -25471,9 +25477,9 @@
         async function loadMessages(tid, opts = {}) {
             const loadSequence = ++threadLoadSequence;
             const targetMessageId = opts.targetMessageId || new URLSearchParams(location.search).get('message');
-            if (window.closeHistoryModal) window.closeHistoryModal();
             const preserveDraft = !!opts.preserveDraft;
             const silent = !!opts.silent;
+            if (!silent && window.closeHistoryModal) window.closeHistoryModal();
             if (!silent) resumeChatAutoScroll({ scroll: false });
             const codeState = silent ? snapshotCodeCollapseByMessage(get('chat-container')) : null;
             let draftText = '';
@@ -25494,7 +25500,11 @@
             const nextThreadId = tid !== null && tid !== undefined ? String(tid) : tid;
             if (nextThreadId !== currentThreadId) modelChosenManually = false;
             currentThreadId = nextThreadId;
-            if (!opts.skipHistory) history.pushState({}, '', '/c/' + tid);
+            const targetChatPath = '/c/' + tid;
+            const canUpdateHistory = !silent || location.pathname === '/' || location.pathname.startsWith('/c/');
+            if (!opts.skipHistory && canUpdateHistory && location.pathname !== targetChatPath) {
+                history.pushState({}, '', targetChatPath);
+            }
             updateThreadHighlighting();
             syncActiveSkillForThread(currentThreadId);
             get('welcome-screen').classList.add('hidden');
@@ -25513,8 +25523,13 @@
                 if (!threadData || !Array.isArray(threadData.messages)) throw new Error('invalid thread response');
                 if (loadSequence !== threadLoadSequence) return false;
             setCurrentChatHeaderTitle(threadData && threadData.title);
-            if (typeof window.hideProjectViewForChat === 'function') window.hideProjectViewForChat();
-            if (typeof window.setActiveProjectContext === 'function') {
+            const projectViewOpenDuringSilent = silent && typeof window.isProjectViewOpen === 'function' && window.isProjectViewOpen();
+            if (!silent && typeof window.hideProjectViewForChat === 'function') {
+                window.hideProjectViewForChat();
+            } else if (projectViewOpenDuringSilent) {
+                window.ActivityLog?.log('ui.project_view.preserved');
+            }
+            if (!projectViewOpenDuringSilent && typeof window.setActiveProjectContext === 'function') {
                 window.setActiveProjectContext(threadData && threadData.project_id ? threadData.project_id : null, threadData && threadData.project_name ? threadData.project_name : '');
             }
             allMessages = threadData.messages;
@@ -31382,6 +31397,11 @@
                 if (state.viewingProjectUuid) {
                     loadProjectThreads(state.viewingProjectUuid, false);
                 }
+            };
+
+            window.isProjectViewOpen = () => {
+                const viewEl = byId('project-view');
+                return !!(state.viewingProjectUuid || (viewEl && !viewEl.classList.contains('hidden')));
             };
 
             window.hideProjectViewForChat = () => {

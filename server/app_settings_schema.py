@@ -832,6 +832,21 @@ def ensure_user_minimal_prompt_mode_column():
     except Exception:
         pass
 
+def ensure_user_branch_include_project_column():
+    try:
+        with db.engine.connect() as conn:
+            res = conn.execute(text(
+                "SELECT COUNT(*) FROM information_schema.COLUMNS "
+                "WHERE TABLE_SCHEMA=DATABASE() "
+                "AND TABLE_NAME='user' "
+                "AND COLUMN_NAME='branch_include_project'"
+            )).scalar()
+            if not res:
+                conn.execute(text("SET SESSION lock_wait_timeout=1"))
+                conn.execute(text("ALTER TABLE user ADD COLUMN branch_include_project BOOLEAN DEFAULT 0"))
+    except Exception:
+        pass
+
 def ensure_user_voice_studio_ui_column():
     try:
         with db.engine.connect() as conn:

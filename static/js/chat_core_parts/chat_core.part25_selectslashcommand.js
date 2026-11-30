@@ -55,6 +55,7 @@
             default_model: { label: '既定のモデル', tab: 'general', control: 'set-default-model' },
             default_vision_model: { label: 'Vision Model', tab: 'general', control: 'set-default-vision-model' },
             use_last_chat_settings: { label: '前回の設定を継続', tab: 'general', control: 'set-use-last-settings' },
+            branch_include_project: { label: '分岐をプロジェクトに含める', tab: 'general', control: 'set-branch-include-project' },
             default_enable_search: { label: '既定のSearch', tab: 'general', control: 'set-default-search' },
             default_gemini_free_tier: { label: '既定の無料枠', tab: 'general', control: 'set-default-gemini-free-tier' },
             default_gemini_flex: { label: '既定のFlex', tab: 'general', control: 'set-default-gemini-flex' },

@@ -7454,8 +7454,14 @@ body:not(.liquid-glass-mode) #send-btn.pulse-ready {
     0% { opacity: 1; transform: translateY(0) scale(1); }
     100% { opacity: 0; transform: translateY(10px) scale(0.99); }
 }
+#thread-rename-modal {
+    z-index: 200;
+}
+#mcp-decision-modal {
+    z-index: 86;
+}
 #project-view {
-    will-change: opacity, transform;
+    z-index: 45;
 }
 #project-view.project-view-enter {
     animation: project-view-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;

@@ -10,6 +10,7 @@ val AI_SETTING_JUMP_TARGETS = mapOf(
     "default_model" to AiSettingTarget("既定のモデル"),
     "default_vision_model" to AiSettingTarget("Vision Model"),
     "use_last_chat_settings" to AiSettingTarget("前回の設定を継続"),
+    "branch_include_project" to AiSettingTarget("分岐をプロジェクトに含める"),
     "default_enable_search" to AiSettingTarget("既定のSearch"),
     "default_gemini_free_tier" to AiSettingTarget("既定の無料枠"),
     "default_gemini_flex" to AiSettingTarget("既定のFlex"),

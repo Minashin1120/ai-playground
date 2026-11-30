@@ -36,7 +36,7 @@ internal val ACCOUNT_SETTING_LABELS = mapOf(
     "clear_cache_on_version_update" to "バージョン更新時キャッシュ削除", "theme_color" to "テーマカラー",
     "liquid_glass_enabled" to "Liquid Glass", "light_mode_enabled" to "ライトモード", "auto_search_on_links" to "リンクで自動検索",
     "compact_prompt_mode" to "プロンプトバー表示（コンパクト）", "minimal_prompt_mode" to "プロンプトバー表示（ミニマル）",
-    "use_last_chat_settings" to "直前のチャット設定を使用", "voice_studio_ui" to "音声スタジオUI",
+    "use_last_chat_settings" to "直前のチャット設定を使用", "branch_include_project" to "分岐チャットをプロジェクトに含める", "voice_studio_ui" to "音声スタジオUI",
     "temp_chat_timeout_seconds" to "一時チャットの有効時間（秒）", "default_model" to "既定のモデル",
     "default_enable_search" to "既定: Search", "default_gemini_free_tier" to "既定: Gemini無料枠", "default_gemini_flex" to "既定: Gemini Flex", "default_enable_url_context" to "既定: URLコンテキスト",
     "default_enable_maps" to "既定: Maps", "default_enable_python" to "既定: Python",

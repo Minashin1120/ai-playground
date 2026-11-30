@@ -26,7 +26,7 @@ if(!c||c.tagName!=="IMG")return;const d=c.currentSrc||c.src||"";if(!t(d)){const 
 ".svg-code-render");if(k){k.dataset.svgState="error";return}const S=c.closest&&c.closest(".chat-imag\
 e-frame");if(S){S.dataset.chatImageState="error",S.removeAttribute("aria-busy");const C=S.querySelector(
 ".chat-image-loading"),E=C&&C.querySelector("span");E&&(E.textContent="\u753B\u50CF\u3092\u8AAD\u307F\u8FBC\u3081\u307E\u305B\u3093\u3067\u3057\u305F");
-const O=C&&C.querySelector("i");O&&(O.className="fas fa-image")}return}l.stopImmediatePropagation(),
+const j=C&&C.querySelector("i");j&&(j.className="fas fa-image")}return}l.stopImmediatePropagation(),
 l.preventDefault();const m=String(d).split("?")[0],g=c.getAttribute("data-viewer-filename")||m.split(
 "/").pop(),y=r(k=>{const S=c.closest&&c.closest(".chat-image-frame");S&&(S.dataset.chatImageState="f\
 ailed",S.removeAttribute("aria-busy"));const C=i(g,!!k);try{c.replaceWith(C)}catch{}},"showWarning"),
@@ -323,10 +323,10 @@ rgbToHex(mix(t,0,.18),mix(n,0,.18),mix(i,0,.18)),b=o?rgbToHex(mix(t,255,l*.22),m
 i,255,l*.22)):rgbToHex(mix(t,0,.32),mix(n,0,.32),mix(i,0,.32)),w=o?"#ffffff":"#031413",x=o?"rgba(255\
 , 255, 255, 0.18)":`rgba(${t}, ${n}, ${i}, 0.28)`,k=o?"rgba(255, 255, 255, 0.28)":`rgba(${t}, ${n}, ${i}\
 , 0.4)`,S=o?rgbToHex(mix(t,255,l*.18),mix(n,255,l*.18),mix(i,255,l*.18)):e,C=o?rgbToHex(mix(t,255,l*
-.28),mix(n,255,l*.28),mix(n,255,l*.28)):y,E=`linear-gradient(135deg, ${S}, ${C})`,O=o?"rgba(255, 255\
+.28),mix(n,255,l*.28),mix(n,255,l*.28)):y,E=`linear-gradient(135deg, ${S}, ${C})`,j=o?"rgba(255, 255\
 , 255, 0.09)":`rgba(${t}, ${n}, ${i}, 0.14)`,H=o?"rgba(255, 255, 255, 0.20)":`rgba(${t}, ${n}, ${i},\
  0.28)`;return{base:e,light:m,lighter:g,dark:y,darker:b,rgb:`${t}, ${n}, ${i}`,textInverse:w,bubbleBorder:x,
-btnBorder:k,btnBg:E,btnBgStart:S,btnBgEnd:C,tabActiveBg:O,tabActiveBorder:H}},"deriveTheme"),applyThemeColor=r(
+btnBorder:k,btnBg:E,btnBgStart:S,btnBgEnd:C,tabActiveBg:j,tabActiveBorder:H}},"deriveTheme"),applyThemeColor=r(
 (e,t=!1)=>{const n=normalizeHex(e)||THEME_DEFAULT,i=deriveTheme(n),a=document.documentElement;[["--t\
 heme-500",i.base],["--theme-600",i.dark],["--theme-700",i.darker],["--theme-300",i.light],["--theme-\
 200",i.lighter],["--theme-rgb",i.rgb],["--text-inverse",i.textInverse],["--theme-bubble-border",i.bubbleBorder],
@@ -552,11 +552,11 @@ ransparent",a.appendChild(i.content.cloneNode(!0)),document.body.appendChild(a);
 from(a.querySelectorAll("*")).slice(0,5e3)],l=[],c=new Map;let d=0;const m=r(x=>Array.from(x.childNodes||
 []).reduce((k,S)=>S&&S.nodeType===Node.TEXT_NODE?k+String(S.textContent||"").replace(/\s+/g," ").trim().
 length:k,0),"directTextLength");o.forEach(x=>{if(!x||x===a||!x.style)return;const k=window.getComputedStyle(
-x),S=m(x);if(S>0){const E=parseRichPasteCssColor(k.color);if(E&&E.a>=.5){const O=richPasteColorCss(E),
-H=c.get(O)||{color:E,weight:0};H.weight+=S,c.set(O,H),d+=S}}if(!!(String(x.style.backgroundColor||"").
+x),S=m(x);if(S>0){const E=parseRichPasteCssColor(k.color);if(E&&E.a>=.5){const j=richPasteColorCss(E),
+H=c.get(j)||{color:E,weight:0};H.weight+=S,c.set(j,H),d+=S}}if(!!(String(x.style.backgroundColor||"").
 trim()||String(x.style.background||"").trim())){const E=parseRichPasteCssColor(k.backgroundColor);if(E&&
-E.a>=.72){const O=String(x.textContent||"").replace(/\s+/g," ").trim().length;l.push({color:E,weight:Math.
-max(1,O)})}}});const g=Array.from(c.values()).sort((x,k)=>k.weight-x.weight),y=g.length?g[0].color:null,
+E.a>=.72){const j=String(x.textContent||"").replace(/\s+/g," ").trim().length;l.push({color:E,weight:Math.
+max(1,j)})}}});const g=Array.from(c.values()).sort((x,k)=>k.weight-x.weight),y=g.length?g[0].color:null,
 b=g.reduce((x,k)=>x+(richPasteColorLuminance(k.color)>=.6?k.weight:0),0);l.sort((x,k)=>k.weight-x.weight);
 let w=l.length?l[0].color:null;return w||(w=d>0&&b/d>=.55?{r:11,g:11,b:12,a:1}:t),makeRichPasteTheme(
 w,y||n)}catch{return makeRichPasteTheme(t,n)}finally{a.parentNode&&a.parentNode.removeChild(a)}},"de\
@@ -933,16 +933,16 @@ nd); font-weight: bold; }
                 </div>
             `,document.body.appendChild(y),await waitForRichPasteMedia(y,4e3),i(15);try{const b=new m(
 {unit:"mm",format:"a4",orientation:"portrait",compress:!0}),w=b.internal.pageSize.getWidth(),x=b.internal.
-pageSize.getHeight(),k=794,S=Math.floor(x/w*k),C=y.scrollHeight||y.offsetHeight;let E=0,O=!0;const H=Math.
+pageSize.getHeight(),k=794,S=Math.floor(x/w*k),C=y.scrollHeight||y.offsetHeight;let E=0,j=!0;const H=Math.
 ceil(C/S);let J=0;for(;E<C;){if(richPasteAbortController&&richPasteAbortController.signal.aborted)throw new DOMException(
-"Aborted","AbortError");const j=Math.min(S,C-E),I=(await new Promise(($,F)=>{const G=setTimeout(()=>F(
+"Aborted","AbortError");const I=Math.min(S,C-E),O=(await new Promise(($,F)=>{const G=setTimeout(()=>F(
 new Error("PDF chunk rendering timed out")),12e4);g(y,{scale:1,useCORS:!0,allowTaint:!1,backgroundColor:c.
-background,logging:!1,imageTimeout:5e3,x:0,y:E,width:k,height:j,windowWidth:k,scrollX:0,scrollY:0,signal:richPasteAbortController?
+background,logging:!1,imageTimeout:5e3,x:0,y:E,width:k,height:I,windowWidth:k,scrollX:0,scrollY:0,signal:richPasteAbortController?
 richPasteAbortController.signal:void 0,onclone:r(B=>{prepareRichPastePdfClone(B,c);const U=B.querySelector(
 ".pdf-root-wrapper");U&&(U.style.position="relative",U.style.left="0",U.style.top="0")},"onclone")}).
 then(B=>{clearTimeout(G),$(B)}).catch(B=>{clearTimeout(G),F(B)})})).toDataURL("image/jpeg",.95),R=b.
-getImageProperties(I),N=Math.min(x,R.height*w/R.width);O||b.addPage(),b.addImage(I,"JPEG",0,0,w,N),O=
-!1,E+=j,J++;const W=Math.min(100,15+Math.round(J/H*85));i(W),await new Promise($=>setTimeout($,100))}
+getImageProperties(O),N=Math.min(x,R.height*w/R.width);j||b.addPage(),b.addImage(O,"JPEG",0,0,w,N),j=
+!1,E+=I,J++;const W=Math.min(100,15+Math.round(J/H*85));i(W),await new Promise($=>setTimeout($,100))}
 return i(100),{blob:b.output("blob"),fileName:buildRichPastePdfFilename()}}finally{e&&(e.classList.add(
 "hidden"),e.style.display="none"),y&&y.parentNode&&document.body.removeChild(y)}},"renderRichPastePd\
 fBlob"),createRichPastePdfBlob=r(async()=>await renderRichPastePdfBlob(),"createRichPastePdfBlob"),buildRichPasteServerPayload=r(
@@ -2071,8 +2071,8 @@ ordKey"),l=r(b=>{const w=performance.now();if(!(w-e.lastMoveSample<80)){if(e.las
 sqrt(x*x+k*k)/(S/1e3);e.speedMax=Math.max(e.speedMax,C),e.speedSum+=C,e.speedSamples+=1}}e.lastMove=
 {x:b.clientX,y:b.clientY,t:w}}},"recordMove"),c=r(()=>{const b=Math.max(1,performance.now()-e.windowStart),
 w=e.clickTimes.length,x=e.keyTimes.length,k=e.speedSamples?e.speedSum/e.speedSamples:0;let S=0,C=1;if(e.
-clickIntervals.length>=3){const E=e.clickIntervals.reduce((H,J)=>H+J,0)/e.clickIntervals.length,O=e.
-clickIntervals.reduce((H,J)=>H+Math.pow(J-E,2),0)/e.clickIntervals.length;S=E,C=E>0?Math.sqrt(O)/E:1}
+clickIntervals.length>=3){const E=e.clickIntervals.reduce((H,J)=>H+J,0)/e.clickIntervals.length,j=e.
+clickIntervals.reduce((H,J)=>H+Math.pow(J-E,2),0)/e.clickIntervals.length;S=E,C=E>0?Math.sqrt(j)/E:1}
 return{window_ms:Math.round(b),clicks:e.clicks,keys:e.keys,moves:e.moves,fast_clicks:e.fastClicks,fast_keys:e.
 fastKeys,untrusted_input:!!e.untrustedInput,click_burst:w,key_burst:x,avg_click_ms:S,click_cv:C,event_rate:(e.
 clicks+e.keys+e.moves)/(b/1e3),pointer_speed_max:e.speedMax,pointer_speed_avg:k}},"computeStats"),d=r(
@@ -2344,9 +2344,9 @@ tViewerSourceCorners");function computeViewerFlipForMode(e,t,n,i=null){if(!e||!t
 width/t.width,m=e.height/t.height,g=n?Math.max(d,m):Math.min(d,m),y=Math.max(.05,Math.min(2,g)),b=n&&
 y>0?Math.max(0,(t.width-e.width/y)/2):0,w=n&&y>0?Math.max(0,(t.height-e.height/y)/2):0,x=i||{tl:0,tr:0,
 br:0,bl:0},k=x.tl>.5||x.tr>.5||x.br>.5||x.bl>.5;let S="inset(0px 0px 0px 0px round 12px 12px 12px 12\
-px)";if(b>.5||w>.5||k){const C=(x.tl/y).toFixed(2),E=(x.tr/y).toFixed(2),O=(x.br/y).toFixed(2),H=(x.
+px)";if(b>.5||w>.5||k){const C=(x.tl/y).toFixed(2),E=(x.tr/y).toFixed(2),j=(x.br/y).toFixed(2),H=(x.
 bl/y).toFixed(2);S=`inset(${w.toFixed(2)}px ${b.toFixed(2)}px ${w.toFixed(2)}px ${b.toFixed(2)}px ro\
-und ${C}px ${E}px ${O}px ${H}px)`}return{dx:a-l,dy:o-c,scale:y,clipPath:S}}r(computeViewerFlipForMode,
+und ${C}px ${E}px ${j}px ${H}px)`}return{dx:a-l,dy:o-c,scale:y,clipPath:S}}r(computeViewerFlipForMode,
 "computeViewerFlipForMode");function computeViewerFlipTransform(e,t){return computeViewerFlipForMode(
 e,t,!1)}r(computeViewerFlipTransform,"computeViewerFlipTransform");function applyViewerTransform(){const e=get(
 "image-viewer-img");e&&(e.style.transform=`translate(${vX}px, ${vY}px) scale(${z})`)}r(applyViewerTransform,
@@ -2427,8 +2427,8 @@ mx:(n.clientX+i.clientX)/2,my:(n.clientY+i.clientY)/2,x:vX,y:vY},s=null,e.preven
 touches.length!==1)return;const t=e.touches[0];if(z>1){s={startX:t.clientX,startY:t.clientY,dx:vX,dy:vY};
 return}s={startX:t.clientX,startY:t.clientY,lastX:t.clientX,dx:0,dy:0,vx:0,dir:0,active:!1,resist:!1,
 adjacent:null,lastTime:Date.now()}}r(onViewerTouchStart,"onViewerTouchStart");function onViewerTouchMove(e){
-if(e.touches.length>=2){if(!p){const E=e.touches[0],O=e.touches[1];p={d:Math.hypot(E.clientX-O.clientX,
-E.clientY-O.clientY)||1,s:z,mx:(E.clientX+O.clientX)/2,my:(E.clientY+O.clientY)/2,x:vX,y:vY},s=null}
+if(e.touches.length>=2){if(!p){const E=e.touches[0],j=e.touches[1];p={d:Math.hypot(E.clientX-j.clientX,
+E.clientY-j.clientY)||1,s:z,mx:(E.clientX+j.clientX)/2,my:(E.clientY+j.clientY)/2,x:vX,y:vY},s=null}
 const b=e.touches[0],w=e.touches[1],x=Math.hypot(b.clientX-w.clientX,b.clientY-w.clientY)||1,k=(b.clientX+
 w.clientX)/2,S=(b.clientY+w.clientY)/2;z=Math.min(6,Math.max(1,p.s*x/p.d)),z<=1.0001?(z=1,vX=0,vY=0):
 (vX=p.x+k-p.mx,vY=p.y+S-p.my);const C=get("image-viewer-img");if(!C)return;e.preventDefault(),C.style.
@@ -3225,7 +3225,7 @@ from(C&&C.options||[]).forEach(E=>{E.disabled=!1}),e==="gemini-2.5-flash-native-
 "Gemini 3.8 Flash Live\u306F\u56FA\u5B9A\u30EC\u30A4\u30C6\u30F3\u30B7\u306ELive API\u30E2\u30C7\u30EB\uFF08Thinking level\u975E\u5BFE\u5FDC\uFF09");else if(e===
 "gemini-3.8-live-extended-thinking"){g&&(g.textContent="Gemini 3.8 Live Extended Thinking\u306Flow / medi\
 um / high\u306E\u30D0\u30C3\u30AF\u30B0\u30E9\u30A6\u30F3\u30C9\u63A8\u8AD6\u306B\u5BFE\u5FDC");const E=get(
-"sts-thinking-level");Array.from(E&&E.options||[]).forEach(O=>{O.disabled=O.value==="minimal"}),E&&![
+"sts-thinking-level");Array.from(E&&E.options||[]).forEach(j=>{j.disabled=j.value==="minimal"}),E&&![
 "low","medium","high"].includes(E.value)&&(E.value="medium")}e==="gemini-3.5-live-translate-preview"&&
 (w&&(w.textContent="Realtime Translation"),m&&m.classList.add("hidden"),y&&y.classList.add("hidden"),
 k&&k.classList.remove("hidden"),g&&(g.textContent="70\u4EE5\u4E0A\u306E\u8A00\u8A9E\u306B\u5BFE\u5FDC\u3059\u308B\u30EA\u30A2\u30EB\u30BF\u30A4\u30E0\u97F3\u58F0\u7FFB\u8A33\uFF08Think\u975E\u5BFE\u5FDC\u30FB\u97F3\u58F0\u9078\u629E\u4E0D\u53EF\uFF09"))}
@@ -3727,6 +3727,7 @@ compact_prompt_mode),get("set-use-sw-cache")&&(get("set-use-sw-cache").checked=!
 "set-liquid-glass")&&(get("set-liquid-glass").checked=!!e.liquid_glass_enabled),applyLiquidGlassMode(
 !!e.liquid_glass_enabled),get("set-auto-search-links")&&(get("set-auto-search-links").checked=e.auto_search_on_links!==
 !1),get("set-use-last-settings")&&(get("set-use-last-settings").checked=!!e.use_last_chat_settings),
+get("set-branch-include-project")&&(get("set-branch-include-project").checked=!!e.branch_include_project),
 get("set-voice-studio-ui")&&(get("set-voice-studio-ui").checked=e.voice_studio_ui!==!1),get("set-lat\
 ency-metrics")&&(get("set-latency-metrics").checked=!!e.enable_latency_metrics),get("set-client-debu\
 g-log")&&syncClientDebugLogToggle(!!e.enable_client_debug_log,"ai-settings"),Object.prototype.hasOwnProperty.

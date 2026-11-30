@@ -17,7 +17,7 @@ ACCOUNT_SETTING_FIELDS = (
     "theme_color", "liquid_glass_enabled", "light_mode_enabled", "auto_search_on_links", "compact_prompt_mode",
     "minimal_prompt_mode",
     "math_steps_enabled", "math_steps_config", "default_math_steps",
-    "use_last_chat_settings", "voice_studio_ui", "temp_chat_timeout_seconds", "default_model",
+    "use_last_chat_settings", "branch_include_project", "voice_studio_ui", "temp_chat_timeout_seconds", "default_model",
     "default_enable_search", "default_gemini_free_tier", "default_gemini_flex", "default_enable_url_context", "default_enable_maps",
     "default_enable_python", "default_enable_file_creation", "default_enable_thinking", "default_thinking_level",
     "default_thinking_budget", "default_reasoning_effort", "default_enable_system_prompt",
@@ -38,7 +38,7 @@ ACCOUNT_SECRET_FIELDS = (
 ACCOUNT_BOOL_SETTING_FIELDS = frozenset({
     "system_prompt_enabled", "apply_global_system_prompt", "apply_auto_system_prompt_notices",
     "enter_to_send", "use_sw_cache", "clear_cache_on_version_update", "liquid_glass_enabled", "light_mode_enabled",
-    "auto_search_on_links", "compact_prompt_mode", "minimal_prompt_mode", "use_last_chat_settings",
+    "auto_search_on_links", "compact_prompt_mode", "minimal_prompt_mode", "use_last_chat_settings", "branch_include_project",
     "voice_studio_ui",
     "math_steps_enabled", "default_math_steps",
     "default_enable_search", "default_gemini_free_tier", "default_gemini_flex", "default_enable_url_context", "default_enable_maps",

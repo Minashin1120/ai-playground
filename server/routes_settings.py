@@ -109,6 +109,7 @@ def handle_settings():
             'compact_prompt_mode': current_user.compact_prompt_mode if current_user.compact_prompt_mode is not None else False,
             'minimal_prompt_mode': current_user.minimal_prompt_mode if getattr(current_user, 'minimal_prompt_mode', None) is not None else False,
             'use_last_chat_settings': current_user.use_last_chat_settings,
+            'branch_include_project': bool(getattr(current_user, 'branch_include_project', False)),
             'voice_studio_ui': current_user.voice_studio_ui if getattr(current_user, 'voice_studio_ui', None) is not None else True,
             'math_steps_enabled': bool(getattr(current_user, 'math_steps_enabled', False)),
             'math_steps_config': normalize_math_steps_config(getattr(current_user, 'math_steps_config', None)),
@@ -253,6 +254,7 @@ def handle_settings():
     if 'light_mode_enabled' in d: current_user.light_mode_enabled = bool(d['light_mode_enabled'])
     if 'auto_search_on_links' in d: current_user.auto_search_on_links = bool(d['auto_search_on_links'])
     if 'use_last_chat_settings' in d: current_user.use_last_chat_settings = bool(d['use_last_chat_settings'])
+    if 'branch_include_project' in d: current_user.branch_include_project = bool(d['branch_include_project'])
     if 'voice_studio_ui' in d: current_user.voice_studio_ui = bool(d['voice_studio_ui'])
     if 'math_steps_enabled' in d: current_user.math_steps_enabled = bool(d['math_steps_enabled'])
     if 'math_steps_config' in d:

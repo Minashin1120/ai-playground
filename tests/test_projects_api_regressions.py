@@ -232,7 +232,27 @@ class ProjectsApiRegressionTests(unittest.TestCase):
         self.assertEqual(got["project_id"], proj_uuid)
         self.assertEqual(got["project_instruction"], "Project prompt text")
 
-        # Branching inherits project_id and include_project_instruction.
+        # Branching excludes project_id by default, and includes it when branch_include_project is enabled.
+        with mock.patch.object(target.redis_conn, "get", return_value=None):
+            br_off = c1.post(
+                f"/api/threads/{t_proj}/branch",
+                json={"message_id": msg_id, "request_id": "req-branch-proj-off-1"},
+                headers=self._headers(),
+                base_url="https://localhost",
+            )
+        self.assertIn(br_off.status_code, (200, 201), br_off.get_data(as_text=True))
+        br_off_id = br_off.get_json()["id"]
+        br_off_settings = c1.get(f"/api/threads/{br_off_id}/settings", base_url="https://localhost").get_json()
+        self.assertIsNone(br_off_settings["project_id"])
+        self.assertFalse(br_off_settings["include_project_instruction"])
+
+        enable_res = c1.post(
+            "/api/settings",
+            json={"branch_include_project": True},
+            headers=self._headers(),
+            base_url="https://localhost",
+        )
+        self.assertEqual(enable_res.status_code, 200)
         with mock.patch.object(target.redis_conn, "get", return_value=None):
             br = c1.post(
                 f"/api/threads/{t_proj}/branch",
@@ -246,11 +266,11 @@ class ProjectsApiRegressionTests(unittest.TestCase):
         self.assertEqual(br_settings["project_id"], proj_uuid)
         self.assertFalse(br_settings["include_project_instruction"])
 
-        # Deleting the project unassigns both threads without deleting them.
+        # Deleting the project unassigns all project threads without deleting them.
         del_p = c1.delete(f"/api/projects/{proj_uuid}", headers=self._headers(), base_url="https://localhost")
         self.assertEqual(del_p.status_code, 200)
         unassigned_after = c1.get("/api/threads?project_scope=unassigned", base_url="https://localhost").get_json()["threads"]
-        self.assertEqual(set(t["id"] for t in unassigned_after), {t_free, t_proj, br_id})
+        self.assertEqual(set(t["id"] for t in unassigned_after), {t_free, t_proj, br_off_id, br_id})
 
     def test_mobile_auth_allowlist_contains_project_endpoints(self):
         expected = {

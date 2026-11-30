@@ -175,6 +175,10 @@ with app.app_context():
     except Exception:
         pass
     try:
+        ensure_user_branch_include_project_column()
+    except Exception:
+        pass
+    try:
         ensure_user_voice_studio_ui_column()
     except Exception:
         pass
@@ -384,6 +388,9 @@ with app.app_context():
         except: pass
         try:
             try_alter("ALTER TABLE user ADD COLUMN use_last_chat_settings BOOLEAN DEFAULT 0")
+        except: pass
+        try:
+            try_alter("ALTER TABLE user ADD COLUMN branch_include_project BOOLEAN DEFAULT 0")
         except: pass
         try:
             try_alter("ALTER TABLE user ADD COLUMN voice_studio_ui BOOLEAN DEFAULT 1")

@@ -164,6 +164,13 @@ internal fun generalCards(
                 DefaultOptionSelects(form)
             }
         },
+        SettingsCardSpec(SettingsTab.General, "project", "プロジェクト設定",
+            "プロジェクト設定 分岐したチャットを元のプロジェクトに含める OFFのときは、プロジェクト内のチャットを分岐しても新しいチャットはプロジェクトに含めず通常のチャットとして作成します。") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SettingsCheck("分岐したチャットを元のプロジェクトに含める", form.branchIncludeProject, { form.branchIncludeProject = it })
+                SettingsDesc("OFFのときは、プロジェクト内のチャットを分岐しても新しいチャットはプロジェクトに含めず通常のチャットとして作成します。")
+            }
+        },
         SettingsCardSpec(SettingsTab.General, "search", "検索設定",
             "検索設定 Xリンク検出時に検索ON＋Grok 4 Fast Reasoningへ自動切替 OFFにすると、リンク検出時は毎回確認します。") {
             SettingsCheck("Xリンク検出時に検索ON＋Grok 4 Fast Reasoningへ自動切替", form.autoSearch, { form.autoSearch = it })

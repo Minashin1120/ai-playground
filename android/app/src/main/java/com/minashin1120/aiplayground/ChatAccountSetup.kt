@@ -183,7 +183,7 @@ internal class ChatAccountSetup(
             .takeIf { value -> account.models.any { it.id == value && it.selectable } }
             ?: account.models.firstOrNull { it.selectable }?.id.orEmpty()
         val cachedPrefs = withContext(Dispatchers.IO) { offlineCache.loadPreferences(account.id) }
-        val cachedThreads = withContext(Dispatchers.IO) { offlineCache.loadThreads(account.id).filter { it.projectId.isNullOrBlank() } }
+        val cachedThreads = withContext(Dispatchers.IO) { offlineCache.loadThreads(account.id) }
         val cachedProjects = withContext(Dispatchers.IO) { offlineCache.loadProjects(account.id) }
         if (!asOffline) applyServerlessMode(account)
         mutable.update { current -> current.copy(

@@ -191,13 +191,16 @@ def branch_thread(thread_id):
         ~GeminiBatchJob.state.in_(BATCH_TERMINAL_STATES)).with_for_update().first()
     if active or redis_conn.get(f'pending_job:{current_user.id}:{source.id}'):
         return jsonify({'error': '回答の生成が完了してから分岐してください'}), 409
+    include_project = bool(getattr(current_user, 'branch_include_project', False))
+    dest_project_id = getattr(source, 'project_id', None) if include_project else None
     dest = Thread(user_id=current_user.id, public_id=generate_thread_public_id(),
         title=(str(source.title or 'New Chat')[:196] + '（分岐）'), is_temporary=False,
         custom_instruction=source.custom_instruction, include_global_instruction=source.include_global_instruction,
-        project_id=getattr(source, 'project_id', None),
+        project_id=dest_project_id,
         include_project_instruction=source.include_project_instruction if getattr(source, 'include_project_instruction', None) is not None else True,
         last_model=source.last_model, last_skill_uuid=source.last_skill_uuid,
         enable_prompt_caching=source.enable_prompt_caching, prompt_cache_nonce=generate_thread_public_id()[:32])
+    log_force(f"DEBUG: branch_thread user={current_user.id} source={source.id} include_project={include_project} dest_project_id={dest_project_id}")
     db.session.add(dest)
     db.session.flush()
     mapped = {}

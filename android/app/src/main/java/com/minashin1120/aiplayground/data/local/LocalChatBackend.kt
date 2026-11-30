@@ -250,8 +250,10 @@ class LocalChatBackend(
                 if (!onDevice(id) && remote == null) return server().post(resolved, payload, token)
                 val external = if (!onDevice(id)) store.overlayPending(id, remote!!.branchSource(id), observedOnServer = false, encrypted = accountEncryption()) else null
                 val selected = payload.getInt("message_id") - if (external == null) idOffset else 0
+                val includeProject = runCatching { preferences(token).optBoolean("branch_include_project", false) }.getOrDefault(false)
                 val reply = store.branchThread(id, selected,
-                    payload.getString("request_id"), payload.optBoolean("confirm_persist_temporary"), external)
+                    payload.getString("request_id"), payload.optBoolean("confirm_persist_temporary"), external,
+                    includeProject = includeProject)
                 if (idOffset != 0) reply.put("leaf_id", reply.getInt("leaf_id") + idOffset)
                 onChanged()
                 reply

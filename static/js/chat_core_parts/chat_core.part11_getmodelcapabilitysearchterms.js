@@ -425,6 +425,7 @@
                 applyLiquidGlassMode(!!d.liquid_glass_enabled);
                 if (get('set-auto-search-links')) get('set-auto-search-links').checked = d.auto_search_on_links !== false;
                 if (get('set-use-last-settings')) get('set-use-last-settings').checked = !!d.use_last_chat_settings;
+                if (get('set-branch-include-project')) get('set-branch-include-project').checked = !!d.branch_include_project;
                 if (get('set-voice-studio-ui')) get('set-voice-studio-ui').checked = d.voice_studio_ui !== false;
                 if (get('set-latency-metrics')) get('set-latency-metrics').checked = !!d.enable_latency_metrics;
                 if (get('set-client-debug-log')) syncClientDebugLogToggle(!!d.enable_client_debug_log, 'ai-settings');

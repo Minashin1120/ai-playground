@@ -445,6 +445,7 @@
                     busy = false;
                     close();
                     loadThreads();
+                    if (typeof window.refreshViewingProjectThreads === 'function') window.refreshViewingProjectThreads();
                 } catch (_) {
                     error.textContent = '名前の変更に失敗しました。もう一度お試しください。';
                 } finally {

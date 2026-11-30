@@ -142,7 +142,7 @@ join(""));v?(u.innerHTML=h,u.classList.remove("hidden")):(u.classList.add("hidde
 r(C,"updateImageInputLimits");function E(){const u=get("enable-sys-prompt"),f=!!(u&&u.disabled),h=!!(u&&
 u.checked);H(),u&&(u.disabled?!f&&h?u.dataset.restoreChecked="1":f||delete u.dataset.restoreChecked:
 (f&&u.dataset.restoreChecked==="1"&&(u.checked=!0),delete u.dataset.restoreChecked))}r(E,"toggleOpti\
-ons"),window.toggleOptions=E;function O(u){const f=get("thinking-options"),h=get("thinking-level"),v=get(
+ons"),window.toggleOptions=E;function j(u){const f=get("thinking-options"),h=get("thinking-level"),v=get(
 "reasoning-effort"),_=get("enable-thinking"),M=get("thinking-budget-label"),L=get("thinking-budget"),
 A=u==="effort";if(f&&(f.dataset.thinkingMode=A?"effort":"thinking"),h&&h.classList.toggle("hidden",A),
 v&&v.classList.toggle("hidden",!A),M&&M.classList.toggle("hidden",A),L&&L.classList.toggle("hidden",
@@ -150,7 +150,7 @@ A),!!_)if(A){_.dataset.thinkingChecked===void 0&&(_.dataset.thinkingChecked=_.ch
 Array.from(v.options).find(K=>K.value==="none"):null,D=!!(P&&!P.disabled&&!P.classList.contains("hid\
 den"));_.checked=D?!!(v&&String(v.value||"").toLowerCase()!=="none"):!0,_.disabled=!D}else _.dataset.
 thinkingChecked!==void 0&&(_.checked=_.dataset.thinkingChecked==="1",delete _.dataset.thinkingChecked)}
-r(O,"setComposerThinkingMode");function H(){const u=get("model-select");if(!u)return;const f=u.value,
+r(j,"setComposerThinkingMode");function H(){const u=get("model-select");if(!u)return;const f=u.value,
 h=String(f||"").toLowerCase(),v=h.includes("deepseek"),_=h.startsWith("glm-"),M=get("thinking-option\
 s"),L=get("reasoning-effort-container"),A=get("enable-thinking"),P=get("thinking-level"),D=get("thin\
 king-budget"),K=get("enable-search"),ie=get("search-container"),ce=get("url-context-container"),pe=get(
@@ -162,7 +162,7 @@ able-prompt-cache"),le=f==="gpt-5-search-api",we=f.includes("tts"),Fe=isMistralO
 "realtime")&&!h.includes("native-audio")&&!h.includes("live");ge&&(Ie?(ge.classList.remove("hidden",
 "opacity-50","pointer-events-none"),_e&&(_e.disabled=!1)):(_e&&(_e.checked=!1,_e.disabled=!0),ge.classList.
 add("opacity-50","pointer-events-none"))),updatePromptCacheUi(),M&&M.classList.add("hidden"),L&&L.classList.
-add("hidden"),O("thinking");const Ae=get("vision-model-info");if(Ae&&Ae.classList.add("hidden"),L){const $e=get(
+add("hidden"),j("thinking");const Ae=get("vision-model-info");if(Ae&&Ae.classList.add("hidden"),L){const $e=get(
 "reasoning-effort");if($e){Array.from($e.options).forEach(ze=>{const Ze=h==="gpt-5.6"||h.startsWith(
 "gpt-5.6-"),rn=h.startsWith("gpt-6"),Tn=h==="gpt-6-sol"||h==="gpt-6-luna"||h==="gpt-6.1-terra",Bn=h===
 "deepseek-v4.1-flash"||h==="deepseek-v4-flash-0731"||h==="deepseek-v4-flash"||h==="deepseek-v4-flash\
@@ -211,8 +211,8 @@ ni-2.5")&&(D.disabled=!1,D.classList.remove("opacity-50")),D&&!f.includes("gemin
 !0,D.classList.add("opacity-50"))}if(isLlmModel()&&(h.includes("gpt-5")||h.includes("o1")||h.includes(
 "o3")||h.includes("grok-4.3")||h.includes("grok-4.5")||h.includes("grok-4.6")||h.includes("grok-4.20\
 -0309-reasoning")||h.includes("grok-build")||h.includes("multi-agent")||h.includes("gpt")&&!h.includes(
-"tts")))M&&M.classList.remove("hidden"),O("effort"),ie&&ie.classList.remove("opacity-50","pointer-ev\
-ents-none");else if(v){M&&M.classList.remove("hidden"),O("effort");const $e=get("vision-model-info");
+"tts")))M&&M.classList.remove("hidden"),j("effort"),ie&&ie.classList.remove("opacity-50","pointer-ev\
+ents-none");else if(v){M&&M.classList.remove("hidden"),j("effort");const $e=get("vision-model-info");
 if($e&&$e.classList.toggle("hidden",h==="deepseek-v4.1-flash"||h==="deepseek-v4-flash-vision-exp"),K&&
 (K.disabled=!1),ie&&ie.classList.remove("opacity-50","pointer-events-none"),ce){const Je=get("enable\
 -url-context");Je&&(Je.checked=!1),ce.classList.add("opacity-50","pointer-events-none")}ne&&pe&&(pe.
@@ -259,8 +259,8 @@ h,{focus:!1})}),get("canvas-panel-copy-btn")&&get("canvas-panel-copy-btn").addEv
 ()=>{const u=getCanvasModeElements(),f=u&&u.code&&u.code.textContent||"";if(!f.trim()){showToast("\u30B3\u30D4\
 \u30FC\u3059\u308B\u30B3\u30FC\u30C9\u304C\u3042\u308A\u307E\u305B\u3093","info",!1);return}copyToClipboard(
 f,()=>showToast("Canvas\u30B3\u30FC\u30C9\u3092\u30B3\u30D4\u30FC\u3057\u307E\u3057\u305F","success"),
-()=>showToast("\u30B3\u30D4\u30FC\u306B\u5931\u6557\u3057\u307E\u3057\u305F","error",!0))});const j=get(
-"prompt-controls-toggle-btn");j&&(j.onclick=()=>togglePromptControlDetails()),get("tts-voice")&&get(
+()=>showToast("\u30B3\u30D4\u30FC\u306B\u5931\u6557\u3057\u307E\u3057\u305F","error",!0))});const I=get(
+"prompt-controls-toggle-btn");I&&(I.onclick=()=>togglePromptControlDetails()),get("tts-voice")&&get(
 "tts-voice").addEventListener("change",updateTtsUi),get("gpt-image-format")&&get("gpt-image-format").
 addEventListener("change",()=>d()),get("gemini-image-size")&&get("gemini-image-size").addEventListener(
 "change",()=>m()),get("tts-speed")&&get("tts-speed-label")&&get("tts-speed").addEventListener("input",
@@ -315,7 +315,7 @@ botConfig.lock.active&&!isAdminUser&&showBotLockOverlay(botConfig.lock.message,b
 window.__turnstileApiLoaded&&window.initTurnstileWidget&&window.initTurnstileWidget(),botConfig&&botConfig.
 globalEnabled&&botConfig.accountEnabled&&!isAdminUser){botConfig.turnstileVerified&&(botDetectionVerified=
 !0);try{botTelemetry.start()}catch(u){console.error(u)}try{runBotDetectionGate()}catch(u){console.error(
-u)}}else{const u=get("turnstile-container");u&&u.classList.add("hidden")}const I=r(u=>{if(!u)return"\
+u)}}else{const u=get("turnstile-container");u&&u.classList.add("hidden")}const O=r(u=>{if(!u)return"\
 \u4E0D\u660E";const f=new Date(u);return Number.isNaN(f.getTime())?u:f.toLocaleString()},"formatSess\
 ionTime"),R=r(u=>{const f=Array.isArray(u)?u:[],h=get("passkey-list"),v=get("passkey-count");if(v&&(v.
 innerText=String(f.length)),!!h){if(!f.length){h.innerHTML='<div class="text-[11px] text-gray-500">\u767B\
@@ -325,7 +325,7 @@ h.innerHTML="",f.forEach((_,M)=>{const L=_&&_.id?String(_.id):"",A=document.crea
 createElement("div");P.className="min-w-0";const D=document.createElement("div");D.className="text-x\
 s text-gray-200 truncate",D.innerText=_&&_.name?String(_.name):`Security Key ${M+1}`;const K=document.
 createElement("div");K.className="text-[10px] text-gray-500 mt-1",K.innerText=_&&_.created_at?`\u767B\u9332\u65E5\u6642:\
- ${I(_.created_at)}`:"\u767B\u9332\u65E5\u6642: \u4E0D\u660E",P.appendChild(D),P.appendChild(K),A.appendChild(
+ ${O(_.created_at)}`:"\u767B\u9332\u65E5\u6642: \u4E0D\u660E",P.appendChild(D),P.appendChild(K),A.appendChild(
 P);const ie=document.createElement("button");ie.type="button",ie.className="bg-red-700 hover:bg-red-\
 600 text-white px-2 py-1 rounded text-[10px] font-bold btn-hover shrink-0",ie.innerText="\u524A\u9664",
 ie.disabled=!L,L&&(ie.onclick=()=>window.removeWebAuthnCredential(L)),A.appendChild(ie),h.appendChild(
@@ -340,8 +340,8 @@ L=(h.user_agent||"Unknown").slice(0,120),A=h.ip_address||"Unknown";return`<div c
 bg-gray-800/60 border border-gray-700 rounded p-3 flex items-center justify-between gap-3"><div clas\
 s="min-w-0"><div class="flex items-center gap-2 mb-1">${v}${_}<div class="text-xs text-gray-200">${escapeHtml(
 A)}</div></div><div class="text-[11px] text-gray-400 truncate">${escapeHtml(L)}</div><div class="tex\
-t-[10px] text-gray-500 mt-1">\u6700\u7D42\u30A2\u30AF\u30BB\u30B9: ${escapeHtml(I(h.last_seen_at))} \
-/ \u4F5C\u6210: ${escapeHtml(I(h.created_at))}</div></div>${M}</div>`}).join(""),f.querySelectorAll(
+t-[10px] text-gray-500 mt-1">\u6700\u7D42\u30A2\u30AF\u30BB\u30B9: ${escapeHtml(O(h.last_seen_at))} \
+/ \u4F5C\u6210: ${escapeHtml(O(h.created_at))}</div></div>${M}</div>`}).join(""),f.querySelectorAll(
 ".session-revoke-btn").forEach(h=>{h.onclick=async()=>{const v=h.getAttribute("data-session-id");if(!v||
 !confirm("\u3053\u306E\u30BB\u30C3\u30B7\u30E7\u30F3\u3092\u30ED\u30B0\u30A2\u30A6\u30C8\u3057\u307E\u3059\u304B\uFF1F"))
 return;const _=await apiFetch("/api/sessions/revoke",{method:"POST",headers:{"Content-Type":"applica\
@@ -495,8 +495,9 @@ theme_color:"\u30C6\u30FC\u30DE\u30AB\u30E9\u30FC",liquid_glass_enabled:"Liquid 
 \u30E9\u30A4\u30C8\u30E2\u30FC\u30C9",auto_search_on_links:"\u30EA\u30F3\u30AF\u3067\u81EA\u52D5\u691C\u7D22",
 compact_prompt_mode:"\u30D7\u30ED\u30F3\u30D7\u30C8\u30D0\u30FC\u8868\u793A\uFF08\u30B3\u30F3\u30D1\u30AF\u30C8\uFF09",
 minimal_prompt_mode:"\u30D7\u30ED\u30F3\u30D7\u30C8\u30D0\u30FC\u8868\u793A\uFF08\u30DF\u30CB\u30DE\u30EB\uFF09",
-use_last_chat_settings:"\u76F4\u524D\u306E\u30C1\u30E3\u30C3\u30C8\u8A2D\u5B9A\u3092\u4F7F\u7528",voice_studio_ui:"\
-\u97F3\u58F0\u30B9\u30BF\u30B8\u30AAUI",math_steps_enabled:"\u6570\u5B66\u30B9\u30C6\u30C3\u30D7\u89E3\u8AAC",
+use_last_chat_settings:"\u76F4\u524D\u306E\u30C1\u30E3\u30C3\u30C8\u8A2D\u5B9A\u3092\u4F7F\u7528",branch_include_project:"\
+\u5206\u5C90\u30C1\u30E3\u30C3\u30C8\u3092\u30D7\u30ED\u30B8\u30A7\u30AF\u30C8\u306B\u542B\u3081\u308B",
+voice_studio_ui:"\u97F3\u58F0\u30B9\u30BF\u30B8\u30AAUI",math_steps_enabled:"\u6570\u5B66\u30B9\u30C6\u30C3\u30D7\u89E3\u8AAC",
 math_steps_config:"\u6570\u5B66\u30B9\u30C6\u30C3\u30D7\u306E\u8A2D\u5B9A",default_math_steps:"\u65E2\u5B9A: \u6570\
 \u5B66\u30B9\u30C6\u30C3\u30D7",temp_chat_timeout_seconds:"\u4E00\u6642\u30C1\u30E3\u30C3\u30C8\u306E\u6709\u52B9\u6642\u9593\uFF08\u79D2\uFF09",
 default_model:"\u65E2\u5B9A\u306E\u30E2\u30C7\u30EB",default_enable_search:"\u65E2\u5B9A: Search",default_gemini_free_tier:"\
@@ -961,9 +962,10 @@ checked=!!u.clear_cache_on_version_update),get("set-liquid-glass")&&(get("set-li
 !!u.liquid_glass_enabled),get("set-light-mode")&&(get("set-light-mode").checked=!!u.light_mode_enabled),
 get("set-auto-search-links")&&(get("set-auto-search-links").checked=u.auto_search_on_links!==!1),get(
 "set-use-last-settings")&&(get("set-use-last-settings").checked=!!u.use_last_chat_settings),get("set\
--default-model")&&(get("set-default-model").value=u.default_model||"gemini-3.6-flash"),get("set-defa\
-ult-vision-model")&&(get("set-default-vision-model").value=u.default_vision_model||"gemini-3-flash-p\
-review"),syncSettingsModelPickerLabels(),applyTemporaryChatTimeoutSeconds(u.temp_chat_timeout_seconds),
+-branch-include-project")&&(get("set-branch-include-project").checked=!!u.branch_include_project),get(
+"set-default-model")&&(get("set-default-model").value=u.default_model||"gemini-3.6-flash"),get("set-\
+default-vision-model")&&(get("set-default-vision-model").value=u.default_vision_model||"gemini-3-fla\
+sh-preview"),syncSettingsModelPickerLabels(),applyTemporaryChatTimeoutSeconds(u.temp_chat_timeout_seconds),
 get("set-default-search")&&(get("set-default-search").checked=!!u.default_enable_search),get("set-de\
 fault-gemini-free-tier")&&(get("set-default-gemini-free-tier").checked=!!u.default_gemini_free_tier),
 get("set-default-gemini-flex")&&(get("set-default-gemini-flex").checked=!!u.default_gemini_flex),get(
@@ -1066,31 +1068,32 @@ minimal_prompt_mode:h.minimal_prompt_mode,use_sw_cache:get("set-use-sw-cache")?g
 checked:!1,clear_cache_on_version_update:get("set-clear-cache-on-version-update")?get("set-clear-cac\
 he-on-version-update").checked:!1,liquid_glass_enabled:get("set-liquid-glass")?get("set-liquid-glass").
 checked:!1,auto_search_on_links:get("set-auto-search-links")?get("set-auto-search-links").checked:!0,
-use_last_chat_settings:get("set-use-last-settings")?get("set-use-last-settings").checked:!1,voice_studio_ui:get(
-"set-voice-studio-ui")?get("set-voice-studio-ui").checked:!0,default_model:get("set-default-model")?
-get("set-default-model").value:null,default_vision_model:get("set-default-vision-model")?get("set-de\
-fault-vision-model").value:null,temp_chat_timeout_seconds:normalizeTemporaryChatTimeoutSeconds(get("\
-set-temp-chat-timeout-seconds")?get("set-temp-chat-timeout-seconds").value:temporaryChatTimeoutSeconds),
-default_enable_search:get("set-default-search")?get("set-default-search").checked:!1,default_gemini_free_tier:get(
-"set-default-gemini-free-tier")?get("set-default-gemini-free-tier").checked:!1,default_gemini_flex:get(
-"set-default-gemini-flex")?get("set-default-gemini-flex").checked:!1,default_enable_url_context:get(
-"set-default-url-context")?get("set-default-url-context").checked:!1,default_enable_maps:get("set-de\
-fault-maps")?get("set-default-maps").checked:!1,default_enable_python:get("set-default-python")?get(
-"set-default-python").checked:!1,default_enable_file_creation:get("set-default-file-creation")?get("\
-set-default-file-creation").checked:!1,default_enable_thinking:get("set-default-thinking")?get("set-\
-default-thinking").checked:!1,default_enable_mcp:get("set-default-mcp")?get("set-default-mcp").checked:
-!0,default_thinking_level:get("set-default-thinking-level")?get("set-default-thinking-level").value:
-null,default_thinking_budget:get("set-default-thinking-budget")?get("set-default-thinking-budget").value:
-null,default_reasoning_effort:get("set-default-reasoning-effort")?get("set-default-reasoning-effort").
-value:null,default_enable_system_prompt:get("set-default-sys-prompt")?get("set-default-sys-prompt").
-checked:!1,default_safety_setting:get("set-default-safety")?get("set-default-safety").value:null,enable_latency_metrics:get(
-"set-latency-metrics")?get("set-latency-metrics").checked:!1,server_diagnostic_log_retention_hours:Number(
-((A=get("set-server-diagnostic-log-retention-hours"))==null?void 0:A.value)||1),enable_server_diagnostic_log:get(
-"set-server-diagnostic-log")?get("set-server-diagnostic-log").checked:!1,enable_client_debug_log:get(
-"set-client-debug-log")?get("set-client-debug-log").checked:!1,show_header_feedback_button:get("set-\
-header-feedback-button")?get("set-header-feedback-button").checked:!1,passkey_only_login:get("set-pa\
-sskey-only-login")?get("set-passkey-only-login").checked:!1,skip_2fa_on_google_login:get("set-skip-2\
-fa-google")?get("set-skip-2fa-google").checked:!1,default_2fa_method:get("set-default-2fa-method")?get(
+use_last_chat_settings:get("set-use-last-settings")?get("set-use-last-settings").checked:!1,branch_include_project:get(
+"set-branch-include-project")?get("set-branch-include-project").checked:!1,voice_studio_ui:get("set-\
+voice-studio-ui")?get("set-voice-studio-ui").checked:!0,default_model:get("set-default-model")?get("\
+set-default-model").value:null,default_vision_model:get("set-default-vision-model")?get("set-default\
+-vision-model").value:null,temp_chat_timeout_seconds:normalizeTemporaryChatTimeoutSeconds(get("set-t\
+emp-chat-timeout-seconds")?get("set-temp-chat-timeout-seconds").value:temporaryChatTimeoutSeconds),default_enable_search:get(
+"set-default-search")?get("set-default-search").checked:!1,default_gemini_free_tier:get("set-default\
+-gemini-free-tier")?get("set-default-gemini-free-tier").checked:!1,default_gemini_flex:get("set-defa\
+ult-gemini-flex")?get("set-default-gemini-flex").checked:!1,default_enable_url_context:get("set-defa\
+ult-url-context")?get("set-default-url-context").checked:!1,default_enable_maps:get("set-default-map\
+s")?get("set-default-maps").checked:!1,default_enable_python:get("set-default-python")?get("set-defa\
+ult-python").checked:!1,default_enable_file_creation:get("set-default-file-creation")?get("set-defau\
+lt-file-creation").checked:!1,default_enable_thinking:get("set-default-thinking")?get("set-default-t\
+hinking").checked:!1,default_enable_mcp:get("set-default-mcp")?get("set-default-mcp").checked:!0,default_thinking_level:get(
+"set-default-thinking-level")?get("set-default-thinking-level").value:null,default_thinking_budget:get(
+"set-default-thinking-budget")?get("set-default-thinking-budget").value:null,default_reasoning_effort:get(
+"set-default-reasoning-effort")?get("set-default-reasoning-effort").value:null,default_enable_system_prompt:get(
+"set-default-sys-prompt")?get("set-default-sys-prompt").checked:!1,default_safety_setting:get("set-d\
+efault-safety")?get("set-default-safety").value:null,enable_latency_metrics:get("set-latency-metrics")?
+get("set-latency-metrics").checked:!1,server_diagnostic_log_retention_hours:Number(((A=get("set-serv\
+er-diagnostic-log-retention-hours"))==null?void 0:A.value)||1),enable_server_diagnostic_log:get("set\
+-server-diagnostic-log")?get("set-server-diagnostic-log").checked:!1,enable_client_debug_log:get("se\
+t-client-debug-log")?get("set-client-debug-log").checked:!1,show_header_feedback_button:get("set-hea\
+der-feedback-button")?get("set-header-feedback-button").checked:!1,passkey_only_login:get("set-passk\
+ey-only-login")?get("set-passkey-only-login").checked:!1,skip_2fa_on_google_login:get("set-skip-2fa-\
+google")?get("set-skip-2fa-google").checked:!1,default_2fa_method:get("set-default-2fa-method")?get(
 "set-default-2fa-method").value:"totp",new_username:u?u.value:null,new_password:f?f.value:null},_=get(
 "set-e2ee")?get("set-e2ee").checked:!1,M=userSettingsSnapshot&&Object.prototype.hasOwnProperty.call(
 userSettingsSnapshot,"enable_e2ee")?!!userSettingsSnapshot.enable_e2ee:!!(window.CHAT_CONFIG&&window.
@@ -2240,13 +2243,13 @@ u&&ai(u.id)})}),currentThreadId?loadMessages(currentThreadId):schedulePromptToke
 const e=get("file-preview"),t=get("file-name"),n=get("upload-total-progress"),i=get("upload-total-pr\
 ogress-bar"),a=get("file-preview-thumbs"),o=get("upload-modal-status-text"),l=get("upload-modal-tota\
 l-progress"),c=get("upload-modal-total-progress-bar");if(!e||!t)return;if(a){const C=document.querySelectorAll(
-"#upload-list .upload-row");a.innerHTML="",C.forEach((E,O)=>{const H=E.getAttribute("data-local-url"),
-J=E.getAttribute("data-filename"),q=E.querySelector("img.upload-preview")!==null;let j;if(q){let T=H;
-if(!T&&J){const I=J.replace(/^\d+\//,"");T=buildAttachmentPreviewUrl(I)}T&&(j=document.createElement(
-"img"),j.src=T,j.className="thumb-item shadow-sm",j.dataset.viewerSrc=T,j.dataset.viewerFilename=J||
-T.split("/").pop(),j.uploadRow=E,j.onclick=function(I){I.preventDefault(),openImageViewer(this.dataset.
-viewerSrc,".thumb-item",this)},j.onerror=function(){this.parentElement.replaceChild(d("ERR"),this)})}
-j||(j=d("FILE")),j.style.animationDelay=`${O*32}ms`,a.appendChild(j)}),C.length>0?a.classList.remove(
+"#upload-list .upload-row");a.innerHTML="",C.forEach((E,j)=>{const H=E.getAttribute("data-local-url"),
+J=E.getAttribute("data-filename"),q=E.querySelector("img.upload-preview")!==null;let I;if(q){let T=H;
+if(!T&&J){const O=J.replace(/^\d+\//,"");T=buildAttachmentPreviewUrl(O)}T&&(I=document.createElement(
+"img"),I.src=T,I.className="thumb-item shadow-sm",I.dataset.viewerSrc=T,I.dataset.viewerFilename=J||
+T.split("/").pop(),I.uploadRow=E,I.onclick=function(O){O.preventDefault(),openImageViewer(this.dataset.
+viewerSrc,".thumb-item",this)},I.onerror=function(){this.parentElement.replaceChild(d("ERR"),this)})}
+I||(I=d("FILE")),I.style.animationDelay=`${j*32}ms`,a.appendChild(I)}),C.length>0?a.classList.remove(
 "hidden"):a.classList.add("hidden")}function d(C){const E=document.createElement("div");return E.className=
 "thumb-item bg-gray-800 flex items-center justify-center text-gray-500 text-[9px] shadow-sm font-bol\
 d",E.innerText=C,E}r(d,"createFileThumb");const m=collectImageUrlsForSend(),g=uploadProgressState.total,
@@ -2255,7 +2258,7 @@ classList.add("hidden"),l&&l.classList.add("hidden"),a&&a.classList.add("hidden"
 -btn"),x=get("mic-btn"),k=get("mask-btn"),S=isStopMode;if(b>0?(w&&(w.disabled=!0),x&&(x.disabled=!0),
 k&&(k.disabled=!0)):S||(w&&(w.disabled=!1),x&&(x.disabled=!1),k&&(k.disabled=!1)),b>0){const C=`Prep\
 aring... (${y}/${g})`;e.classList.remove("hidden"),t.innerText=C,o&&(o.innerText=`(${y}/${g})`);let E=y*
-100,O=0;for(let q in uploadProgressState.perFilePct)E+=uploadProgressState.perFilePct[q],O++;const H=g>
+100,j=0;for(let q in uploadProgressState.perFilePct)E+=uploadProgressState.perFilePct[q],j++;const H=g>
 0?E/(g*100)*100:0,J=`${Math.min(100,H)}%`;n&&i&&(n.classList.remove("hidden"),i.style.width=J),l&&c&&
 (l.classList.remove("hidden"),c.style.width=J)}else o&&(o.innerText=""),l&&l.classList.add("hidden"),
 m.length>0?(e.classList.remove("hidden"),t.innerText=`${m.length} files ready`,n&&n.classList.add("h\
@@ -2318,8 +2321,8 @@ markerView.offsetX=0,markerView.offsetY=0;return}const e=get("marker-stage"),t=g
 if(!e||!t)return;const n=Math.max(1,e.clientWidth||0),i=Math.max(1,e.clientHeight||0),a=Math.max(1,t.
 offsetWidth||t.clientWidth||0),o=Math.max(1,t.offsetHeight||t.clientHeight||0);if(n<=1||i<=1||a<=1||
 o<=1)return;const l=(n-a)/2,c=(i-o)/2,d=a*markerView.scale,m=o*markerView.scale,g=Math.min(n*.45,Math.
-max(24,n*.12)),y=Math.min(i*.45,Math.max(24,i*.12)),b=g-l-d,w=n-g-l,x=y-c-m,k=i-y-c,S=r((C,E,O)=>Number.
-isFinite(C)?E>O?(E+O)/2:Math.min(O,Math.max(E,C)):0,"clampOffset");markerView.offsetX=S(markerView.offsetX,
+max(24,n*.12)),y=Math.min(i*.45,Math.max(24,i*.12)),b=g-l-d,w=n-g-l,x=y-c-m,k=i-y-c,S=r((C,E,j)=>Number.
+isFinite(C)?E>j?(E+j)/2:Math.min(j,Math.max(E,C)):0,"clampOffset");markerView.offsetX=S(markerView.offsetX,
 b,w),markerView.offsetY=S(markerView.offsetY,x,k)}r(clampMarkerViewOffset,"clampMarkerViewOffset");function applyMarkerTransform(){
 const e=get("marker-viewport");e&&(clampMarkerViewOffset(),e.style.transform=`translate(${markerView.
 offsetX}px, ${markerView.offsetY}px) scale(${markerView.scale})`)}r(applyMarkerTransform,"applyMarke\
@@ -2591,8 +2594,8 @@ rder border-gray-700 rounded px-2 py-1">\u524A\u9664</button>
             `;const k=y.querySelector(".upload-preview");k&&(k.onclick=()=>openFileViewer(d,getRowAttachmentName(
 y)||o));const S=y.querySelector(".upload-send-name");S&&(S.onclick=()=>promptRowAttachmentName(y));const C=y.
 querySelector(".upload-remove");C&&(C.onclick=()=>{uploadCancelTokens.add(g),browserFastLocalFiles.delete(
-g),decrementUploadTotal(g);const O=y.getAttribute("data-filename");O&&(currentImageUrls=currentImageUrls.
-filter(H=>H!==O)),setRowMarkerState(y,!1),y.remove(),updateFilePreview(),i.children.length===0&&(i.innerHTML=
+g),decrementUploadTotal(g);const j=y.getAttribute("data-filename");j&&(currentImageUrls=currentImageUrls.
+filter(H=>H!==j)),setRowMarkerState(y,!1),y.remove(),updateFilePreview(),i.children.length===0&&(i.innerHTML=
 '<div class="text-xs text-gray-500">\u307E\u3060\u30A2\u30C3\u30D7\u30ED\u30FC\u30C9\u304C\u3042\u308A\u307E\u305B\u3093\u3002</div>')});
 const E=y.querySelector(".upload-marker");return E&&(E.onclick=()=>openMarkerModalForRow(y)),setAttachmentSourceForPath(
 e,n),setAttachmentNameForPath(e,o),i.prepend(y),{row:y,bar:y.querySelector(".upload-progress > div"),
@@ -2648,8 +2651,8 @@ ok){const y=a&&a.error?a.error:"\u30A2\u30C3\u30D7\u30ED\u30FC\u30C9\u306B\u5931
 return t&&t.status&&(t.status.textContent="\u5931\u6557"),showToast(y,"error",!0),!1}const o=a.upload_id,
 l=a.chunk_size||10*1024*1024,c=Math.ceil(e.size/l);for(let y=0;y<c;y++){const b=y*l,w=Math.min(e.size,
 b+l),x=e.slice(b,w);if(!await new Promise(S=>{const C=new XMLHttpRequest;C.open("POST","/upload/chun\
-k",!0),C.setRequestHeader("X-CSRF-Token",csrfToken),C.upload.onprogress=O=>{if(O.lengthComputable&&t&&
-t.bar){const H=b+O.loaded,J=Math.min(100,Math.floor(H/e.size*100));t.bar.style.width=`${J}%`,t.status&&
+k",!0),C.setRequestHeader("X-CSRF-Token",csrfToken),C.upload.onprogress=j=>{if(j.lengthComputable&&t&&
+t.bar){const H=b+j.loaded,J=Math.min(100,Math.floor(H/e.size*100));t.bar.style.width=`${J}%`,t.status&&
 (t.status.textContent=`${J}%`),t.uploadId&&updateGlobalUploadProgress(t.uploadId,J)}window.ConnectionMonitor&&
 window.ConnectionMonitor.reportActivity()},C.onload=()=>{C.status>=200&&C.status<300?S(!0):S(!1)},C.
 onerror=()=>S(!1);const E=new FormData;E.append("upload_id",o),E.append("index",String(y)),E.append(
@@ -2737,20 +2740,20 @@ markerState.hasStroke=!1,markerState.mosaicRects=[],markerState.mosaicPreviewRec
 saveMarkerHistory()}r(clearMarkerCanvas,"clearMarkerCanvas");function initMarkerCanvas(){const e=get(
 "marker-canvas");if(!e)return;const t=e.getContext("2d"),n=get("marker-size"),i=new Map;let a=!1,o=0,
 l=markerView.scale,c={x:0,y:0},d={x:0,y:0},m=[],g=16,y="",b=null,w=null,x=null,k=null,S=null,C=!1,E=null;
-const O=r(V=>{const X=e.getBoundingClientRect(),de=(V.clientX-X.left)*(e.width/X.width),ue=(V.clientY-
+const j=r(V=>{const X=e.getBoundingClientRect(),de=(V.clientX-X.left)*(e.width/X.width),ue=(V.clientY-
 X.top)*(e.height/X.height);return{x:de,y:ue}},"getPoint"),H=r((V,X)=>({x:(V.x+X.x)/2,y:(V.y+X.y)/2}),
-"getMid"),J=r((V,X)=>Math.hypot(V.x-X.x,V.y-X.y),"getDist");let q=!1;const j=r(()=>{w||(w=document.createElement(
+"getMid"),J=r((V,X)=>Math.hypot(V.x-X.x,V.y-X.y),"getDist");let q=!1;const I=r(()=>{w||(w=document.createElement(
 "canvas"),x=w.getContext("2d")),k||(k=document.createElement("canvas"),S=k.getContext("2d")),(w.width!==
 e.width||w.height!==e.height)&&(w.width=e.width,w.height=e.height),(k.width!==e.width||k.height!==e.
 height)&&(k.width=e.width,k.height=e.height)},"ensureDrawBuffers"),T=r(()=>{if(!t||!w||!k)return;const V=markerState.
 maskMode?1:Math.max(MARKER_OPACITY_MIN_ALPHA,Math.min(1,Number(markerState.opacity)||.6));t.clearRect(
 0,0,e.width,e.height),t.drawImage(w,0,0),t.save(),t.globalAlpha=V,t.drawImage(k,0,0),t.restore()},"r\
-enderDrawPreview"),I=r(()=>{S&&(S.strokeStyle=y,S.fillStyle=y,S.lineWidth=g,S.lineCap="round",S.lineJoin=
+enderDrawPreview"),O=r(()=>{S&&(S.strokeStyle=y,S.fillStyle=y,S.lineWidth=g,S.lineCap="round",S.lineJoin=
 "round")},"applyMarkerBrush"),R=r(V=>{if(!V)return!1;if(m.length===0)return m.push(V),!0;const X=m[m.
 length-1],de=V.x-X.x,ue=V.y-X.y,ee=Math.hypot(de,ue),me=Math.max(.35,g*.04);if(ee<me)return!1;const Y=Math.
 max(1,g*.25),Ce=Math.max(1,Math.ceil(ee/Y));for(let ke=1;ke<=Ce;ke++){const Se=ke/Ce;m.push({x:X.x+de*
 Se,y:X.y+ue*Se})}return!0},"appendStrokePoint"),N=r(()=>{if(S&&(S.clearRect(0,0,k.width,k.height),m.
-length!==0)){if(I(),m.length===1){const V=m[0];S.beginPath(),S.arc(V.x,V.y,g/2,0,Math.PI*2),S.fill();
+length!==0)){if(O(),m.length===1){const V=m[0];S.beginPath(),S.arc(V.x,V.y,g/2,0,Math.PI*2),S.fill();
 return}if(S.beginPath(),S.moveTo(m[0].x,m[0].y),m.length===2)S.lineTo(m[1].x,m[1].y);else{for(let de=1;de<
 m.length-2;de++){const ue=m[de],ee=m[de+1],me=H(ue,ee);S.quadraticCurveTo(ue.x,ue.y,me.x,me.y)}const V=m[m.
 length-2],X=m[m.length-1];S.quadraticCurveTo(V.x,V.y,X.x,X.y)}S.stroke()}},"renderStrokeLayer"),W=r(
@@ -2770,21 +2773,21 @@ Me/2)))*e.width+lt)*4,fe=X.data[ve],ae=X.data[ve+1],Ye=X.data[ve+2];t.fillStyle=
 clientX,y:V.clientY}),i.size>=2){const de=Array.from(i.values()),ue=de[0],ee=de[1];a=!0,q=!1,m=[],C=
 !1,E=null,b=null,markerState.mosaicPreviewRect=null,o=J(ue,ee)||1,l=markerView.scale,c={x:markerView.
 offsetX,y:markerView.offsetY},d=H(ue,ee),renderCropOverlay(),e.setPointerCapture&&e.setPointerCapture(
-V.pointerId),V.preventDefault();return}if(a||markerState.mode==="crop")return;q=!0;const X=O(V);if(markerState.
+V.pointerId),V.preventDefault();return}if(a||markerState.mode==="crop")return;q=!0;const X=j(V);if(markerState.
 mode==="auto"&&markerState.maskMode)b=X;else if(markerState.mode==="mosaic")C=!0,E=X,markerState.mosaicPreviewRect=
-$(X),renderCropOverlay();else{if(j(),!x||!S)return;x.clearRect(0,0,w.width,w.height),x.drawImage(e,0,
+$(X),renderCropOverlay();else{if(I(),!x||!S)return;x.clearRect(0,0,w.width,w.height),x.drawImage(e,0,
 0),S.clearRect(0,0,k.width,k.height),g=n?Number(n.value||16):16,y=markerState.maskMode?"#ffffff":normalizeMarkerHexColor(
 markerState.colorHex),m=[],R(X),N(),markerState.hasStroke=!0,T()}e.setPointerCapture&&e.setPointerCapture(
 V.pointerId),V.preventDefault()},"start"),U=r(V=>{if(i.has(V.pointerId)&&i.set(V.pointerId,{x:V.clientX,
 y:V.clientY}),a&&i.size>=2){const de=Array.from(i.values()),ue=de[0],ee=de[1],me=H(ue,ee),Y=J(ue,ee)||
 1,Ce=l*(Y/o);markerView.scale=Math.min(markerView.maxScale,Math.max(markerView.minScale,Ce)),markerView.
 offsetX=c.x+(me.x-d.x),markerView.offsetY=c.y+(me.y-d.y),applyMarkerTransform(),V.preventDefault();return}
-if(!q||!t)return;if(markerState.mode==="auto"&&markerState.maskMode){V.preventDefault();return}const X=O(
+if(!q||!t)return;if(markerState.mode==="auto"&&markerState.maskMode){V.preventDefault();return}const X=j(
 V);if(markerState.mode==="mosaic"){if(!C||!E)return;markerState.mosaicPreviewRect=W(E,X)||$(X),renderCropOverlay()}else
 R(X)&&(N(),T());V.preventDefault()},"move"),te=r(V=>{const X=q;if(i.delete(V.pointerId),i.size<2&&(a=
 !1),i.size===0){q=!1;const de=X&&V.type!=="pointercancel"&&markerState.mode==="auto"&&markerState.maskMode&&
 b?fillMaskSimilarRegion(b):!1;if(b=null,X&&t&&markerState.mode==="draw"&&m.length>0&&(N(),T()),X&&markerState.
-mode==="mosaic"&&E){const ue=O(V);let ee=W(E,ue);(!ee||ee.w<2||ee.h<2)&&(ee=$(E)),G(ee)&&(markerState.
+mode==="mosaic"&&E){const ue=j(V);let ee=W(E,ue);(!ee||ee.w<2||ee.h<2)&&(ee=$(E)),G(ee)&&(markerState.
 hasStroke=!0,markerState.mosaicRects.push(ee))}m=[],C=!1,E=null,markerState.mosaicPreviewRect=null,renderCropOverlay(),
 X&&(markerState.mode!=="auto"||de)&&saveMarkerHistory()}e.releasePointerCapture&&e.releasePointerCapture(
 V.pointerId),V.preventDefault()},"end");e.addEventListener("pointerdown",B),e.addEventListener("poin\
@@ -2794,45 +2797,45 @@ baseImageData;if(!t||!n)return showToast("\u753B\u50CF\u306E\u8272\u3092\u8AAD\u
 "error",!0),!1;const i=n.width,a=n.height,o=Math.floor(e.x),l=Math.floor(e.y);if(o<0||l<0||o>=i||l>=
 a)return!1;const c=n.data,d=l*i+o,m=d*4;if(c[m+3]<16)return!1;const g=c[m],y=c[m+1],b=c[m+2],w=Number(
 ((q=get("marker-auto-tolerance"))==null?void 0:q.value)||32),x=new Uint8Array(i*a),k=[d],S=[],C=25e4,
-E=r(j=>{const T=j*4;return c[T+3]>=16&&Math.max(Math.abs(c[T]-g),Math.abs(c[T+1]-y),Math.abs(c[T+2]-
-b))<=w},"matches");for(x[d]=1;k.length;){const j=k.pop();if(x[j]===2||!E(j))continue;const T=Math.floor(
-j/i);let I=j%i,R=I;for(;I>0&&x[T*i+I-1]!==2&&E(T*i+I-1);)I--;for(;R+1<i&&x[T*i+R+1]!==2&&E(T*i+R+1);)
-R++;for(let N=I;N<=R;N++)x[T*i+N]=2;if(S.push(T,I,R+1),S.length/3>C)return showToast("\u7BC4\u56F2\u304C\u8907\u96D1\u3067\u3059\u3002\u8A31\u5BB9\u5DEE\u3092\u4E0B\u3052\
-\u3066\u304F\u3060\u3055\u3044","error",!0),!1;for(const N of[T-1,T+1]){if(N<0||N>=a)continue;let W=I;
+E=r(I=>{const T=I*4;return c[T+3]>=16&&Math.max(Math.abs(c[T]-g),Math.abs(c[T+1]-y),Math.abs(c[T+2]-
+b))<=w},"matches");for(x[d]=1;k.length;){const I=k.pop();if(x[I]===2||!E(I))continue;const T=Math.floor(
+I/i);let O=I%i,R=O;for(;O>0&&x[T*i+O-1]!==2&&E(T*i+O-1);)O--;for(;R+1<i&&x[T*i+R+1]!==2&&E(T*i+R+1);)
+R++;for(let N=O;N<=R;N++)x[T*i+N]=2;if(S.push(T,O,R+1),S.length/3>C)return showToast("\u7BC4\u56F2\u304C\u8907\u96D1\u3067\u3059\u3002\u8A31\u5BB9\u5DEE\u3092\u4E0B\u3052\
+\u3066\u304F\u3060\u3055\u3044","error",!0),!1;for(const N of[T-1,T+1]){if(N<0||N>=a)continue;let W=O;
 for(;W<=R;){const $=N*i+W;if(x[$]===0&&E($))for(x[$]=1,k.push($);W+1<=R&&x[N*i+W+1]===0&&E(N*i+W+1);)
-W++,x[N*i+W]=1;W++}}}if(!S.length)return!1;const O=t.getContext("2d");if(!O)return!1;const H=O.getImageData(
-0,0,i,a),J=H.data;for(let j=0;j<S.length;j+=3){const T=S[j]*i+S[j+1],I=S[j]*i+S[j+2];for(let R=T;R<I;R++){
-const N=R*4;J[N]=J[N+1]=J[N+2]=J[N+3]=255}}return O.putImageData(H,0,0),markerState.hasStroke=!0,!0}
+W++,x[N*i+W]=1;W++}}}if(!S.length)return!1;const j=t.getContext("2d");if(!j)return!1;const H=j.getImageData(
+0,0,i,a),J=H.data;for(let I=0;I<S.length;I+=3){const T=S[I]*i+S[I+1],O=S[I]*i+S[I+2];for(let R=T;R<O;R++){
+const N=R*4;J[N]=J[N+1]=J[N+2]=J[N+3]=255}}return j.putImageData(H,0,0),markerState.hasStroke=!0,!0}
 r(fillMaskSimilarRegion,"fillMaskSimilarRegion");function initCropCanvas(){const e=get("marker-crop-\
 canvas");if(!e)return;const t=e.getContext("2d"),n=new Map;let i=!1,a=null,o=null,l=null,c=!1,d=0,m=markerView.
-scale,g={x:0,y:0},y={x:0,y:0};const b=8,w=14,x=r((j,T,I)=>Math.min(I,Math.max(T,j)),"clamp"),k=r(j=>{
-const T=e.getBoundingClientRect(),I=(j.clientX-T.left)*(e.width/T.width),R=(j.clientY-T.top)*(e.height/
-T.height);return{x:I,y:R}},"getPoint"),S=r((j,T)=>({x:(j.x+T.x)/2,y:(j.y+T.y)/2}),"getMid"),C=r((j,T)=>Math.
-hypot(j.x-T.x,j.y-T.y),"getDist"),E=r(()=>(markerState.cropRect||resetCropRectToFull(),markerState.cropRect),
-"ensureCropRect"),O=r((j,T)=>{if(!T)return"move";const I=T.x,R=T.y,N=T.x+T.w,W=T.y+T.h,$=Math.abs(j.
-x-I)<=w,F=Math.abs(j.x-N)<=w,G=Math.abs(j.y-R)<=w,B=Math.abs(j.y-W)<=w;if($&&G)return"nw";if(F&&G)return"\
+scale,g={x:0,y:0},y={x:0,y:0};const b=8,w=14,x=r((I,T,O)=>Math.min(O,Math.max(T,I)),"clamp"),k=r(I=>{
+const T=e.getBoundingClientRect(),O=(I.clientX-T.left)*(e.width/T.width),R=(I.clientY-T.top)*(e.height/
+T.height);return{x:O,y:R}},"getPoint"),S=r((I,T)=>({x:(I.x+T.x)/2,y:(I.y+T.y)/2}),"getMid"),C=r((I,T)=>Math.
+hypot(I.x-T.x,I.y-T.y),"getDist"),E=r(()=>(markerState.cropRect||resetCropRectToFull(),markerState.cropRect),
+"ensureCropRect"),j=r((I,T)=>{if(!T)return"move";const O=T.x,R=T.y,N=T.x+T.w,W=T.y+T.h,$=Math.abs(I.
+x-O)<=w,F=Math.abs(I.x-N)<=w,G=Math.abs(I.y-R)<=w,B=Math.abs(I.y-W)<=w;if($&&G)return"nw";if(F&&G)return"\
 ne";if($&&B)return"sw";if(F&&B)return"se";if(G)return"n";if(B)return"s";if($)return"w";if(F)return"e";
-if(j.x>I+w&&j.x<N-w&&j.y>R+w&&j.y<W-w)return"move";const te=j.x<I?"left":j.x>N?"right":null,V=j.y<R?
-"top":j.y>W?"bottom":null;if(te&&V){if(te==="left"&&V==="top")return"nw";if(te==="right"&&V==="top")
+if(I.x>O+w&&I.x<N-w&&I.y>R+w&&I.y<W-w)return"move";const te=I.x<O?"left":I.x>N?"right":null,V=I.y<R?
+"top":I.y>W?"bottom":null;if(te&&V){if(te==="left"&&V==="top")return"nw";if(te==="right"&&V==="top")
 return"ne";if(te==="left"&&V==="bottom")return"sw";if(te==="right"&&V==="bottom")return"se"}return te?
-te==="left"?"w":"e":V?V==="top"?"n":"s":"move"},"hitTest"),H=r(j=>{if(markerState.mode!=="crop")return;
-if(n.set(j.pointerId,{x:j.clientX,y:j.clientY}),n.size>=2){const R=Array.from(n.values()),N=R[0],W=R[1];
+te==="left"?"w":"e":V?V==="top"?"n":"s":"move"},"hitTest"),H=r(I=>{if(markerState.mode!=="crop")return;
+if(n.set(I.pointerId,{x:I.clientX,y:I.clientY}),n.size>=2){const R=Array.from(n.values()),N=R[0],W=R[1];
 c=!0,i=!1,d=C(N,W)||1,m=markerView.scale,g={x:markerView.offsetX,y:markerView.offsetY},y=S(N,W),e.setPointerCapture&&
-e.setPointerCapture(j.pointerId),j.preventDefault();return}if(c)return;i=!0;const T=k(j),I=E();o=O(T,
-I),a=T,l=I?{x:I.x,y:I.y,w:I.w,h:I.h}:null,renderCropOverlay(),e.setPointerCapture&&e.setPointerCapture(
-j.pointerId),j.preventDefault()},"start"),J=r(j=>{if(markerState.mode!=="crop")return;if(n.has(j.pointerId)&&
-n.set(j.pointerId,{x:j.clientX,y:j.clientY}),c&&n.size>=2){const te=Array.from(n.values()),V=te[0],X=te[1],
+e.setPointerCapture(I.pointerId),I.preventDefault();return}if(c)return;i=!0;const T=k(I),O=E();o=j(T,
+O),a=T,l=O?{x:O.x,y:O.y,w:O.w,h:O.h}:null,renderCropOverlay(),e.setPointerCapture&&e.setPointerCapture(
+I.pointerId),I.preventDefault()},"start"),J=r(I=>{if(markerState.mode!=="crop")return;if(n.has(I.pointerId)&&
+n.set(I.pointerId,{x:I.clientX,y:I.clientY}),c&&n.size>=2){const te=Array.from(n.values()),V=te[0],X=te[1],
 de=S(V,X),ue=C(V,X)||1,ee=m*(ue/d);markerView.scale=Math.min(markerView.maxScale,Math.max(markerView.
 minScale,ee)),markerView.offsetX=g.x+(de.x-y.x),markerView.offsetY=g.y+(de.y-y.y),applyMarkerTransform(),
-renderCropOverlay(),j.preventDefault();return}if(!i||!a||!l)return;const T=k(j),I=e.width,R=e.height,
+renderCropOverlay(),I.preventDefault();return}if(!i||!a||!l)return;const T=k(I),O=e.width,R=e.height,
 N={x:l.x,y:l.y,w:l.w,h:l.h},W=l.x+l.w,$=l.y+l.h,F=r(()=>{const te=x(T.x,0,W-b);N.x=te,N.w=W-te},"app\
-lyW"),G=r(()=>{N.w=x(T.x-l.x,b,I-l.x)},"applyE"),B=r(()=>{const te=x(T.y,0,$-b);N.y=te,N.h=$-te},"ap\
+lyW"),G=r(()=>{N.w=x(T.x-l.x,b,O-l.x)},"applyE"),B=r(()=>{const te=x(T.y,0,$-b);N.y=te,N.h=$-te},"ap\
 plyN"),U=r(()=>{N.h=x(T.y-l.y,b,R-l.y)},"applyS");switch(o){case"move":{const te=T.x-a.x,V=T.y-a.y;N.
-x=x(l.x+te,0,I-l.w),N.y=x(l.y+V,0,R-l.h);break}case"w":F();break;case"e":G();break;case"n":B();break;case"\
+x=x(l.x+te,0,O-l.w),N.y=x(l.y+V,0,R-l.h);break}case"w":F();break;case"e":G();break;case"n":B();break;case"\
 s":U();break;case"nw":B(),F();break;case"ne":B(),G();break;case"sw":U(),F();break;case"se":U(),G();break;default:
-break}N.x=x(N.x,0,I-N.w),N.y=x(N.y,0,R-N.h),markerState.cropRect=N,renderCropOverlay(),j.preventDefault()},
-"move"),q=r(j=>{n.delete(j.pointerId),n.size<2&&(c=!1),n.size===0&&(renderCropOverlay(),i=!1,a=null,
-o=null,l=null),e.releasePointerCapture&&e.releasePointerCapture(j.pointerId),j.preventDefault()},"en\
+break}N.x=x(N.x,0,O-N.w),N.y=x(N.y,0,R-N.h),markerState.cropRect=N,renderCropOverlay(),I.preventDefault()},
+"move"),q=r(I=>{n.delete(I.pointerId),n.size<2&&(c=!1),n.size===0&&(renderCropOverlay(),i=!1,a=null,
+o=null,l=null),e.releasePointerCapture&&e.releasePointerCapture(I.pointerId),I.preventDefault()},"en\
 d");e.addEventListener("pointerdown",H),e.addEventListener("pointermove",J),e.addEventListener("poin\
 terup",q),e.addEventListener("pointercancel",q),e.addEventListener("pointerleave",q)}r(initCropCanvas,
 "initCropCanvas");async function saveMarkerToRow(){const e=markerState.row,t=get("marker-image"),n=get(
@@ -2843,14 +2846,14 @@ hasStroke){showToast("\u524A\u9664\u3059\u308B\u7BC4\u56F2\u3092\u767D\u304F\u58
 "error",!0);return}const S=document.createElement("canvas");S.width=o,S.height=l;const C=S.getContext(
 "2d");if(!C)return;C.fillStyle="#000000",C.fillRect(0,0,o,l),C.drawImage(n,0,0,o,l);const E=await new Promise(
 J=>S.toBlob(J,"image/png"));if(!E){showToast("\u30DE\u30B9\u30AF\u753B\u50CF\u306E\u751F\u6210\u306B\u5931\u6557\u3057\u307E\u3057\u305F",
-"error",!0);return}const O=(markerState.filename||"image").replace(/\.[^/.]+$/,"");await uploadMaskFile(
-new File([E],`${O}_mask.png`,{type:"image/png"}))&&(window.closeMarkerModal(),markerState.row=null,markerState.
+"error",!0);return}const j=(markerState.filename||"image").replace(/\.[^/.]+$/,"");await uploadMaskFile(
+new File([E],`${j}_mask.png`,{type:"image/png"}))&&(window.closeMarkerModal(),markerState.row=null,markerState.
 maskMode=!1);return}a.width=o,a.height=l;const c=a.getContext("2d");if(!c)return;if(c.drawImage(t,0,
 0,o,l),c.drawImage(n,0,0,o,l),markerState.cropRect){const S=o/n.width,C=l/n.height,E=Math.max(0,Math.
-floor(markerState.cropRect.x*S)),O=Math.max(0,Math.floor(markerState.cropRect.y*C)),H=Math.min(o,Math.
+floor(markerState.cropRect.x*S)),j=Math.max(0,Math.floor(markerState.cropRect.y*C)),H=Math.min(o,Math.
 max(1,Math.floor(markerState.cropRect.w*S))),J=Math.min(l,Math.max(1,Math.floor(markerState.cropRect.
-h*C))),q=document.createElement("canvas");q.width=H,q.height=J;const j=q.getContext("2d");j&&(j.drawImage(
-a,E,O,H,J,0,0,H,J),a=q)}const d=await new Promise(S=>a.toBlob(S,"image/png",.92));if(!d){showToast("\
+h*C))),q=document.createElement("canvas");q.width=H,q.height=J;const I=q.getContext("2d");I&&(I.drawImage(
+a,E,j,H,J,0,0,H,J),a=q)}const d=await new Promise(S=>a.toBlob(S,"image/png",.92));if(!d){showToast("\
 \u7DE8\u96C6\u753B\u50CF\u306E\u751F\u6210\u306B\u5931\u6557\u3057\u307E\u3057\u305F","error",!0);return}
 const g=(markerState.filename||"marked.png").replace(/\.[^/.]+$/,""),y=new File([d],`${g}_marked.png`,
 {type:"image/png"}),b={row:e,uploadId:e.dataset.uploadId,status:e.querySelector(".upload-status"),bar:e.
@@ -2892,7 +2895,7 @@ x,C),x&&x.status&&(x.status.textContent="\u97F3\u58F0\u306E\u307F")):(x&&x.statu
 "\u62BD\u51FA\u5931\u6557: \u52D5\u753B\u9001\u4FE1"),showToast("\u97F3\u58F0\u62BD\u51FA\u306B\u5931\u6557\u3057\u307E\u3057\u305F\u3002\u52D5\u753B\u306E\u307E\u307E\u9001\u4FE1\u3057\u307E\u3059\u3002",
 "error",!0))}if(!t.skipCompression&&b.type.startsWith("image/"))try{k=await applyImageCompression(b,
 readComposerCompression()),k!==b&&updateUploadRowFile(x,k)}catch{}if(isUploadCancelled(x))return!1;if(browserFastModeEnabled){
-const C=Array.from(browserFastLocalFiles.values()).reduce((E,O)=>E+Number(O.file&&O.file.size||0),0);
+const C=Array.from(browserFastLocalFiles.values()).reduce((E,j)=>E+Number(j.file&&j.file.size||0),0);
 return browserFastLocalFiles.size>=BROWSER_FAST_MAX_IMAGES||C+k.size>BROWSER_FAST_MAX_BYTES?(x&&x.status&&
 (x.status.textContent="\u4E0A\u9650\u8D85\u904E"),x&&x.row&&x.row.remove(),showToast("\u9AD8\u901F\u30E2\u30FC\u30C9\u306E\u753B\u50CF\u306F4\u679A\u30FB\u5408\u8A08\
 12MB\u307E\u3067\u3067\u3059","error",!0),!1):(browserFastLocalFiles.set(x.uploadId,{file:k,rowObj:x}),

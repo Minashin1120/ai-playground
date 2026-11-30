@@ -37,6 +37,7 @@ def _build_ai_settings_tool_schema():
         "default_math_steps": {"type": "boolean", "description": "プロンプトバーで数学ステップを既定でONにするか"},
         "auto_search_on_links": {"type": "boolean", "description": "リンク検出時の自動検索"},
         "use_last_chat_settings": {"type": "boolean", "description": "前回の送信設定を継続使用"},
+        "branch_include_project": {"type": "boolean", "description": "プロジェクト内のチャットを分岐したとき、新しいチャットを同じプロジェクトに含める"},
         "temp_chat_timeout_seconds": {"type": "integer", "description": "一時チャットの切断タイムアウト秒数 (30-86400)"},
         "theme_color": {"type": "string", "description": "テーマカラー (HEX, 例: #10a37f)"},
         "liquid_glass_enabled": {"type": "boolean", "description": "Liquid Glass表示モードのON/OFF"},

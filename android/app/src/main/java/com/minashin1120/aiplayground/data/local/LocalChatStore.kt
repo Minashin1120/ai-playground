@@ -192,7 +192,14 @@ class LocalChatStore(private val root: File, private val crypto: EncryptedFileSt
 
     /** Copy every route up to the selected message; attachment bodies stay shared. */
     @Synchronized
-    fun branchThread(id: String, selectedId: Int, requestId: String, confirmed: Boolean, external: JSONObject? = null): JSONObject {
+    fun branchThread(
+        id: String,
+        selectedId: Int,
+        requestId: String,
+        confirmed: Boolean,
+        external: JSONObject? = null,
+        includeProject: Boolean = false,
+    ): JSONObject {
         val index = loadIndex()
         val source = external ?: findThread(index, id) ?: error("チャットがありません")
         if (source.optBoolean("is_temporary") && !confirmed) error(com.minashin1120.aiplayground.data.BRANCH_SAVE_WARNING)
@@ -218,6 +225,9 @@ class LocalChatStore(private val root: File, private val crypto: EncryptedFileSt
             .put("server_id", JSONObject.NULL).put("outbox", false).put("dirty", true)
             .put("created_at", now()).put("updated_at", now()).put("meta_changed_at", now())
             .put("branch_origin", origin).put("branch_request_id", requestId)
+        if (!includeProject) {
+            clonedThread.put("project_id", JSONObject.NULL).put("project_name", "")
+        }
         val mapping = HashMap<Int, Int>()
         var next = index.optInt("next_message_id", 1)
         val copies = snapshot.map { row ->

@@ -1,3 +1,78 @@
+    <!-- Project Workspace Modal -->
+    <div id="project-view" class="fixed inset-0 bg-gray-900/95 hidden items-start sm:items-center justify-center backdrop-blur-sm modal-overlay app-modal-overlay overflow-y-auto" style="z-index:45;">
+        <div class="app-modal-panel app-modal-panel--xl modal-panel" role="dialog" aria-modal="true" aria-labelledby="project-view-name">
+            <div class="app-modal-header">
+                <div class="app-modal-title-wrap">
+                    <div class="app-modal-title-icon app-modal-title-icon--warn"><i class="fas fa-folder-open"></i></div>
+                    <div class="app-modal-title-text">
+                        <h2 class="app-modal-title truncate" id="project-view-name"></h2>
+                        <p class="app-modal-subtitle whitespace-pre-wrap break-words" id="project-view-desc"></p>
+                    </div>
+                </div>
+                <div class="app-modal-header-actions flex items-center gap-2 shrink-0">
+                    <button type="button" id="project-view-new-chat-btn" data-progress-no-spinner="true" class="app-modal-btn app-modal-btn--primary text-xs px-3 py-1.5 inline-flex items-center gap-1.5">
+                        <i class="fas fa-plus text-[10px]"></i><span>新規チャット</span>
+                    </button>
+                    <button type="button" id="project-view-edit-btn" data-progress-no-spinner="true" class="app-modal-btn app-modal-btn--ghost text-xs px-3 py-1.5 inline-flex items-center gap-1.5">
+                        <i class="fas fa-pen text-[10px]"></i><span>編集</span>
+                    </button>
+                    <button type="button" id="project-view-delete-btn" data-progress-no-spinner="true" class="app-modal-btn app-modal-btn--danger text-xs px-2.5 py-1.5 inline-flex items-center gap-1" title="プロジェクトを削除" aria-label="プロジェクトを削除">
+                        <i class="fas fa-trash text-[10px]"></i>
+                    </button>
+                    <button type="button" id="project-view-close-btn" class="app-modal-close" data-progress-no-spinner="true" aria-label="閉じる" onclick="closeProjectView()"><i class="fas fa-times"></i></button>
+                </div>
+            </div>
+            <div class="app-modal-body space-y-5">
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    <div class="rounded-xl border border-gray-700/80 bg-gray-800/60 p-4 flex flex-col gap-2.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="text-xs font-bold text-gray-200 flex items-center gap-1.5"><i class="fas fa-scroll text-green-400"></i><span>プロジェクトのシステムプロンプト</span></div>
+                            <button type="button" id="project-view-edit-inst-btn" data-progress-no-spinner="true" class="text-[11px] text-blue-400 hover:text-blue-300">指示を編集</button>
+                        </div>
+                        <div id="project-view-instruction-preview" class="text-xs text-gray-300 bg-gray-900/70 border border-gray-700/60 rounded-lg p-3 min-h-[5.5rem] max-h-44 overflow-y-auto whitespace-pre-wrap break-words"></div>
+                        <div class="text-[10px] text-gray-500">このプロジェクト内のチャットに自動適用されます（チャット設定から個別にOFFにできます）。</div>
+                    </div>
+                    <div class="rounded-xl border border-gray-700/80 bg-gray-800/60 p-4 flex flex-col gap-2.5">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="text-xs font-bold text-gray-200 flex items-center gap-1.5"><i class="fas fa-paperclip text-blue-400"></i><span>共有ファイル</span><span id="project-view-file-count" class="text-[10px] text-gray-400 font-normal"></span></div>
+                            <div class="flex items-center gap-1.5">
+                                <input type="file" id="project-view-file-input" class="hidden" multiple>
+                                <button type="button" id="project-view-upload-file-btn" data-progress-no-spinner="true" class="text-[11px] bg-gray-700 hover:bg-gray-600 text-gray-200 px-2 py-1 rounded btn-hover"><i class="fas fa-upload mr-1 text-[10px]"></i>アップロード</button>
+                                <button type="button" id="project-view-lib-file-btn" data-progress-no-spinner="true" class="text-[11px] bg-gray-700 hover:bg-gray-600 text-blue-300 px-2 py-1 rounded btn-hover"><i class="fas fa-folder mr-1 text-[10px]"></i>ライブラリから追加</button>
+                            </div>
+                        </div>
+                        <div class="rounded-lg border border-gray-700/60 bg-gray-900/60 p-2.5 space-y-2">
+                            <label class="flex items-center justify-between gap-2 text-[11px] text-gray-300 cursor-pointer">
+                                <span>画像ファイルにVisionモデルを使う</span>
+                                <input type="checkbox" id="project-view-vision-toggle" class="accent-blue-500 w-3.5 h-3.5">
+                            </label>
+                            <div id="project-view-vision-model-wrap" class="hidden flex items-center gap-2">
+                                <span class="text-[10px] text-gray-400 shrink-0">Vision Model:</span>
+                                <select id="project-view-vision-model-select" class="flex-1 min-w-0 bg-gray-800 border border-gray-600 rounded px-2 py-1 text-[11px] text-white outline-none"></select>
+                            </div>
+                            <div id="project-view-vision-hint" class="text-[10px] text-gray-500">OFFのときは共有画像の中身を読まず、メタ情報と案内のみ返します。</div>
+                        </div>
+                        <div id="project-view-file-list" class="space-y-1.5 max-h-48 overflow-y-auto"></div>
+                    </div>
+                </div>
+                <div class="rounded-xl border border-gray-700/80 bg-gray-800/60 p-4 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="text-xs font-bold text-gray-200 flex items-center gap-1.5"><i class="fas fa-comments text-blue-400"></i><span>このプロジェクトのチャット</span></div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button type="button" id="project-view-add-chat-btn" data-progress-no-spinner="true" class="text-[11px] bg-gray-700 hover:bg-gray-600 text-blue-300 px-2.5 py-1 rounded-lg inline-flex items-center gap-1 btn-hover"><i class="fas fa-plus text-[10px]"></i><span>既存チャットを追加</span></button>
+                            <input type="search" id="project-view-thread-search" placeholder="プロジェクト内を検索..." autocomplete="off" class="bg-gray-900 border border-gray-700 rounded-lg px-2.5 py-1 text-xs text-white outline-none focus:ring-1 focus:ring-blue-500 w-48 sm:w-64">
+                        </div>
+                    </div>
+                    <div id="project-view-thread-list" class="space-y-1"></div>
+                    <button type="button" id="project-view-thread-more-btn" class="hidden w-full py-1.5 text-xs text-blue-300 hover:text-blue-200 bg-gray-900/60 hover:bg-gray-900 rounded-lg border border-gray-700/60 transition">さらに読み込む</button>
+                </div>
+            </div>
+            <div class="app-modal-footer">
+                <button type="button" id="project-view-back-btn" data-progress-no-spinner="true" class="app-modal-btn app-modal-btn--ghost">閉じる</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Project Create/Edit Modal -->
     <div id="project-modal" class="fixed inset-0 bg-gray-900/95 z-50 hidden items-start sm:items-center justify-center backdrop-blur-sm modal-overlay app-modal-overlay overflow-y-auto">
         <div class="app-modal-panel app-modal-panel--lg modal-panel" role="dialog" aria-modal="true" aria-labelledby="project-modal-title">

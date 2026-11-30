@@ -281,13 +281,13 @@
                     clearTimeout(state.projectViewHideTimer);
                     state.projectViewHideTimer = null;
                 }
-                const wasHidden = viewEl.classList.contains('hidden') || viewEl.classList.contains('project-view-leave');
-                viewEl.classList.remove('hidden', 'project-view-leave');
-                if (wasHidden) {
-                    viewEl.classList.remove('project-view-enter');
-                    void viewEl.offsetWidth;
-                    viewEl.classList.add('project-view-enter');
+                viewEl.classList.remove('project-view-enter', 'project-view-leave');
+                if (typeof window.showModal === 'function') {
+                    window.showModal('project-view');
+                    return;
                 }
+                viewEl.classList.remove('hidden');
+                viewEl.style.display = 'flex';
             }
 
             function hideProjectViewAnimated() {
@@ -297,18 +297,13 @@
                     clearTimeout(state.projectViewHideTimer);
                     state.projectViewHideTimer = null;
                 }
-                const reduceMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-                viewEl.classList.remove('project-view-enter');
-                if (reduceMotion) {
-                    viewEl.classList.add('hidden');
+                viewEl.classList.remove('project-view-enter', 'project-view-leave');
+                if (typeof window.hideModal === 'function') {
+                    window.hideModal('project-view');
                     return;
                 }
-                viewEl.classList.add('project-view-leave');
-                state.projectViewHideTimer = setTimeout(() => {
-                    state.projectViewHideTimer = null;
-                    viewEl.classList.add('hidden');
-                    viewEl.classList.remove('project-view-leave');
-                }, 185);
+                viewEl.classList.add('hidden');
+                viewEl.style.display = 'none';
             }
 
             async function loadProjectThreads(uuid, append = false) {
@@ -452,6 +447,12 @@
                     refreshViewingProject(),
                     loadProjectThreads(state.viewingProjectUuid, false),
                 ]);
+            };
+
+            window.refreshViewingProjectThreads = () => {
+                if (state.viewingProjectUuid) {
+                    loadProjectThreads(state.viewingProjectUuid, false);
+                }
             };
 
             window.hideProjectViewForChat = () => {
@@ -753,10 +754,14 @@
                         if (state.activeProjectUuid) window.openProjectView(state.activeProjectUuid);
                     };
                 }
+                if (byId('project-view')) {
+                    byId('project-view').addEventListener('click', (e) => {
+                        if (e.target === byId('project-view')) window.closeProjectView();
+                    });
+                }
                 if (byId('project-view-back-btn')) {
                     byId('project-view-back-btn').onclick = () => {
                         window.closeProjectView();
-                        if (typeof startNewChat === 'function') startNewChat();
                     };
                 }
                 if (byId('project-view-new-chat-btn')) {

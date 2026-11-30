@@ -48,13 +48,16 @@ class ProjectsUiAndTransferRegressionTests(unittest.TestCase):
         self.assertLess(sidebar.index("project-list"), sidebar.index("skill-list"))
 
         stage = (root / "templates" / "chat" / "main_stage.html").read_text(encoding="utf-8")
-        self.assertIn("project-view", stage)
+        self.assertNotIn('id="project-view"', stage)
         self.assertIn("project-chat-banner", stage)
-        self.assertIn("project-view-vision-toggle", stage)
-        self.assertIn("project-view-vision-model", stage)
-        self.assertIn("project-view-add-chat-btn", stage)
 
         overlay = (root / "templates" / "chat" / "overlay_project.html").read_text(encoding="utf-8")
+        self.assertIn('id="project-view"', overlay)
+        self.assertIn("app-modal-overlay", overlay)
+        self.assertIn("app-modal-panel--xl", overlay)
+        self.assertIn("project-view-vision-toggle", overlay)
+        self.assertIn("project-view-vision-model", overlay)
+        self.assertIn("project-view-add-chat-btn", overlay)
         self.assertIn("project-modal", overlay)
         self.assertIn("project-use-vision-toggle", overlay)
         self.assertIn("project-vision-model-select", overlay)
@@ -64,6 +67,16 @@ class ProjectsUiAndTransferRegressionTests(unittest.TestCase):
         self.assertIn("add-project-chat-list", overlay)
         self.assertIn("clear-add-project-chat-selection-btn", overlay)
         self.assertIn("confirm-add-project-chat-btn", overlay)
+
+        dialogs = (root / "templates" / "chat" / "overlay_dialogs.html").read_text(encoding="utf-8")
+        self.assertIn('id="thread-rename-modal"', dialogs)
+        self.assertIn('style="z-index:200;"', dialogs)
+
+        settings_tpl = (root / "templates" / "chat" / "overlay_settings.html").read_text(encoding="utf-8")
+        self.assertIn('id="set-branch-include-project"', settings_tpl)
+
+        js_threads = (root / "static" / "js" / "chat_core_parts" / "chat_core.part27_updatethreadhighlighting.js").read_text(encoding="utf-8")
+        self.assertNotIn("project_scope=unassigned", js_threads)
 
         thread_modal = (root / "templates" / "chat" / "overlay_thread.html").read_text(encoding="utf-8")
         self.assertIn("thread-include-project-instruction", thread_modal)
@@ -137,6 +150,70 @@ class ProjectsUiAndTransferRegressionTests(unittest.TestCase):
             self.assertEqual(proj_fb_row["kind"], "project")
             self.assertEqual(proj_fb_row["name"], "Exported Proj")
             self.assertTrue(proj_fb_row["use_vision_for_images"])
+
+    def test_branch_thread_project_membership_respects_user_setting(self):
+        from unittest import mock
+
+        client = target.app.test_client()
+        with client.session_transaction() as sess:
+            sess["_user_id"] = str(self.uid)
+            sess["_fresh"] = True
+            sess["csrf_token"] = "test-csrf-token"
+        headers = {"X-CSRF-Token": "test-csrf-token"}
+
+        with target.app.app_context():
+            proj = target.Project(user_id=self.uid, name="Branch Proj")
+            target.db.session.add(proj)
+            target.db.session.flush()
+            src = target.Thread(user_id=self.uid, public_id=target.generate_thread_public_id(), title="Src", project_id=proj.id)
+            target.db.session.add(src)
+            target.db.session.flush()
+            msg = target.Message(thread_id=src.id, role="user", content="hello")
+            target.db.session.add(msg)
+            target.db.session.commit()
+            src_pub = src.public_id
+            msg_id = msg.id
+            proj_id = proj.id
+
+        # Default: branch_include_project is False -> branched thread is NOT in the project.
+        with mock.patch.object(target.redis_conn, "get", return_value=None):
+            res_off = client.post(
+                f"/api/threads/{src_pub}/branch",
+                json={"message_id": msg_id, "request_id": "req_branch_proj_off_123456"},
+                headers=headers,
+                base_url="https://localhost",
+            )
+        self.assertEqual(res_off.status_code, 201, res_off.get_data(as_text=True))
+        off_pub = res_off.get_json()["id"]
+        with target.app.app_context():
+            off_th = target.Thread.query.filter_by(public_id=off_pub).first()
+            self.assertIsNotNone(off_th)
+            self.assertIsNone(off_th.project_id)
+
+        # Enable branch_include_project via /api/settings -> branched thread IS in the project.
+        upd = client.post(
+            "/api/settings",
+            json={"branch_include_project": True},
+            headers=headers,
+            base_url="https://localhost",
+        )
+        self.assertEqual(upd.status_code, 200)
+        got = client.get("/api/settings", base_url="https://localhost").get_json()
+        self.assertTrue(got["branch_include_project"])
+
+        with mock.patch.object(target.redis_conn, "get", return_value=None):
+            res_on = client.post(
+                f"/api/threads/{src_pub}/branch",
+                json={"message_id": msg_id, "request_id": "req_branch_proj_on_1234567"},
+                headers=headers,
+                base_url="https://localhost",
+            )
+        self.assertEqual(res_on.status_code, 201, res_on.get_data(as_text=True))
+        on_pub = res_on.get_json()["id"]
+        with target.app.app_context():
+            on_th = target.Thread.query.filter_by(public_id=on_pub).first()
+            self.assertIsNotNone(on_th)
+            self.assertEqual(on_th.project_id, proj_id)
 
 
 if __name__ == "__main__":

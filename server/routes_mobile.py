@@ -283,6 +283,7 @@ def _mobile_preferences_payload():
         'auto_search_on_links': bool(user.auto_search_on_links) if user.auto_search_on_links is not None else True,
         'use_last_chat_settings': bool(user.use_last_chat_settings),
         'voice_studio_ui': bool(user.voice_studio_ui) if getattr(user, 'voice_studio_ui', None) is not None else True,
+        'branch_include_project': bool(getattr(user, 'branch_include_project', False)),
         'math_steps_enabled': bool(getattr(user, 'math_steps_enabled', False)),
         'math_steps_config': normalize_math_steps_config(getattr(user, 'math_steps_config', None)),
         'default_math_steps': bool(getattr(user, 'default_math_steps', False)),
@@ -452,6 +453,8 @@ def mobile_preferences():
         current_user.default_safety_setting = str(data['default_safety_setting'])
     if 'theme_color' in data:
         current_user.theme_color = normalize_theme_color(data.get('theme_color'))
+    if 'branch_include_project' in data:
+        current_user.branch_include_project = bool(data['branch_include_project'])
     if 'temp_chat_timeout_seconds' in data:
         current_user.temp_chat_timeout_seconds = _normalize_temp_chat_timeout_seconds(
             data.get('temp_chat_timeout_seconds')

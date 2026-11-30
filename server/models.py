@@ -44,6 +44,7 @@ class User(UserMixin, db.Model):
     compact_prompt_mode = db.Column(db.Boolean, default=False)
     minimal_prompt_mode = db.Column(db.Boolean, default=False)
     use_last_chat_settings = db.Column(db.Boolean, default=False)
+    branch_include_project = db.Column(db.Boolean, default=False)
     voice_studio_ui = db.Column(db.Boolean, default=True)
     # 数学ステップ解説: 全体スイッチ、詳細設定JSON、プロンプトバーの既定値
     math_steps_enabled = db.Column(db.Boolean, default=False)

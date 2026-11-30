@@ -170,6 +170,7 @@
             if(get('set-light-mode')) get('set-light-mode').checked = !!d.light_mode_enabled;
             if(get('set-auto-search-links')) get('set-auto-search-links').checked = d.auto_search_on_links !== false;
             if(get('set-use-last-settings')) get('set-use-last-settings').checked = !!d.use_last_chat_settings;
+            if(get('set-branch-include-project')) get('set-branch-include-project').checked = !!d.branch_include_project;
             if(get('set-default-model')) get('set-default-model').value = d.default_model || 'gemini-3.6-flash';
             if(get('set-default-vision-model')) get('set-default-vision-model').value = d.default_vision_model || 'gemini-3-flash-preview';
             syncSettingsModelPickerLabels();
@@ -510,6 +511,7 @@
                     liquid_glass_enabled: get('set-liquid-glass') ? get('set-liquid-glass').checked : false,
                     auto_search_on_links: get('set-auto-search-links') ? get('set-auto-search-links').checked : true,
                     use_last_chat_settings: get('set-use-last-settings') ? get('set-use-last-settings').checked : false,
+                    branch_include_project: get('set-branch-include-project') ? get('set-branch-include-project').checked : false,
                     voice_studio_ui: get('set-voice-studio-ui') ? get('set-voice-studio-ui').checked : true,
                     default_model: get('set-default-model') ? get('set-default-model').value : null,
                     default_vision_model: get('set-default-vision-model') ? get('set-default-vision-model').value : null,

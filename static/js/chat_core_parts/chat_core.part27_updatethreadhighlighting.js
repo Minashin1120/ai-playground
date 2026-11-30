@@ -31,8 +31,7 @@
                     snapshotSidebarHistory('loadThreads-skipped-settings-open');
                     return;
                 }
-                const scopeParam = String(q || '').trim() ? '' : '&project_scope=unassigned';
-                const r = await apiFetch(`${CHAT_CONFIG.urls.handleThreads}?q=${encodeURIComponent(q)}&page=${threadPage}${scopeParam}`);
+                const r = await apiFetch(`${CHAT_CONFIG.urls.handleThreads}?q=${encodeURIComponent(q)}&page=${threadPage}`);
                 const d = await r.json();
                 const l = get('thread-list');
                 if (!l) return;

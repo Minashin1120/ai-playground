@@ -10759,6 +10759,7 @@
                 applyLiquidGlassMode(!!d.liquid_glass_enabled);
                 if (get('set-auto-search-links')) get('set-auto-search-links').checked = d.auto_search_on_links !== false;
                 if (get('set-use-last-settings')) get('set-use-last-settings').checked = !!d.use_last_chat_settings;
+                if (get('set-branch-include-project')) get('set-branch-include-project').checked = !!d.branch_include_project;
                 if (get('set-voice-studio-ui')) get('set-voice-studio-ui').checked = d.voice_studio_ui !== false;
                 if (get('set-latency-metrics')) get('set-latency-metrics').checked = !!d.enable_latency_metrics;
                 if (get('set-client-debug-log')) syncClientDebugLogToggle(!!d.enable_client_debug_log, 'ai-settings');
@@ -12617,7 +12618,7 @@
                 clear_cache_on_version_update: 'バージョン更新時キャッシュ削除', theme_color: 'テーマカラー',
                 liquid_glass_enabled: 'Liquid Glass', light_mode_enabled: 'ライトモード', auto_search_on_links: 'リンクで自動検索',
                 compact_prompt_mode: 'プロンプトバー表示（コンパクト）', minimal_prompt_mode: 'プロンプトバー表示（ミニマル）',
-                use_last_chat_settings: '直前のチャット設定を使用', voice_studio_ui: '音声スタジオUI',
+                use_last_chat_settings: '直前のチャット設定を使用', branch_include_project: '分岐チャットをプロジェクトに含める', voice_studio_ui: '音声スタジオUI',
                 math_steps_enabled: '数学ステップ解説', math_steps_config: '数学ステップの設定',
                 default_math_steps: '既定: 数学ステップ',
                 temp_chat_timeout_seconds: '一時チャットの有効時間（秒）', default_model: '既定のモデル',
@@ -13687,6 +13688,7 @@
             if(get('set-light-mode')) get('set-light-mode').checked = !!d.light_mode_enabled;
             if(get('set-auto-search-links')) get('set-auto-search-links').checked = d.auto_search_on_links !== false;
             if(get('set-use-last-settings')) get('set-use-last-settings').checked = !!d.use_last_chat_settings;
+            if(get('set-branch-include-project')) get('set-branch-include-project').checked = !!d.branch_include_project;
             if(get('set-default-model')) get('set-default-model').value = d.default_model || 'gemini-3.6-flash';
             if(get('set-default-vision-model')) get('set-default-vision-model').value = d.default_vision_model || 'gemini-3-flash-preview';
             syncSettingsModelPickerLabels();
@@ -14027,6 +14029,7 @@
                     liquid_glass_enabled: get('set-liquid-glass') ? get('set-liquid-glass').checked : false,
                     auto_search_on_links: get('set-auto-search-links') ? get('set-auto-search-links').checked : true,
                     use_last_chat_settings: get('set-use-last-settings') ? get('set-use-last-settings').checked : false,
+                    branch_include_project: get('set-branch-include-project') ? get('set-branch-include-project').checked : false,
                     voice_studio_ui: get('set-voice-studio-ui') ? get('set-voice-studio-ui').checked : true,
                     default_model: get('set-default-model') ? get('set-default-model').value : null,
                     default_vision_model: get('set-default-vision-model') ? get('set-default-vision-model').value : null,
@@ -22874,6 +22877,7 @@
             default_model: { label: '既定のモデル', tab: 'general', control: 'set-default-model' },
             default_vision_model: { label: 'Vision Model', tab: 'general', control: 'set-default-vision-model' },
             use_last_chat_settings: { label: '前回の設定を継続', tab: 'general', control: 'set-use-last-settings' },
+            branch_include_project: { label: '分岐をプロジェクトに含める', tab: 'general', control: 'set-branch-include-project' },
             default_enable_search: { label: '既定のSearch', tab: 'general', control: 'set-default-search' },
             default_gemini_free_tier: { label: '既定の無料枠', tab: 'general', control: 'set-default-gemini-free-tier' },
             default_gemini_flex: { label: '既定のFlex', tab: 'general', control: 'set-default-gemini-flex' },
@@ -25006,8 +25010,7 @@
                     snapshotSidebarHistory('loadThreads-skipped-settings-open');
                     return;
                 }
-                const scopeParam = String(q || '').trim() ? '' : '&project_scope=unassigned';
-                const r = await apiFetch(`${CHAT_CONFIG.urls.handleThreads}?q=${encodeURIComponent(q)}&page=${threadPage}${scopeParam}`);
+                const r = await apiFetch(`${CHAT_CONFIG.urls.handleThreads}?q=${encodeURIComponent(q)}&page=${threadPage}`);
                 const d = await r.json();
                 const l = get('thread-list');
                 if (!l) return;
@@ -26444,6 +26447,7 @@
                     busy = false;
                     close();
                     loadThreads();
+                    if (typeof window.refreshViewingProjectThreads === 'function') window.refreshViewingProjectThreads();
                 } catch (_) {
                     error.textContent = '名前の変更に失敗しました。もう一度お試しください。';
                 } finally {
@@ -31202,13 +31206,13 @@
                     clearTimeout(state.projectViewHideTimer);
                     state.projectViewHideTimer = null;
                 }
-                const wasHidden = viewEl.classList.contains('hidden') || viewEl.classList.contains('project-view-leave');
-                viewEl.classList.remove('hidden', 'project-view-leave');
-                if (wasHidden) {
-                    viewEl.classList.remove('project-view-enter');
-                    void viewEl.offsetWidth;
-                    viewEl.classList.add('project-view-enter');
+                viewEl.classList.remove('project-view-enter', 'project-view-leave');
+                if (typeof window.showModal === 'function') {
+                    window.showModal('project-view');
+                    return;
                 }
+                viewEl.classList.remove('hidden');
+                viewEl.style.display = 'flex';
             }
 
             function hideProjectViewAnimated() {
@@ -31218,18 +31222,13 @@
                     clearTimeout(state.projectViewHideTimer);
                     state.projectViewHideTimer = null;
                 }
-                const reduceMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-                viewEl.classList.remove('project-view-enter');
-                if (reduceMotion) {
-                    viewEl.classList.add('hidden');
+                viewEl.classList.remove('project-view-enter', 'project-view-leave');
+                if (typeof window.hideModal === 'function') {
+                    window.hideModal('project-view');
                     return;
                 }
-                viewEl.classList.add('project-view-leave');
-                state.projectViewHideTimer = setTimeout(() => {
-                    state.projectViewHideTimer = null;
-                    viewEl.classList.add('hidden');
-                    viewEl.classList.remove('project-view-leave');
-                }, 185);
+                viewEl.classList.add('hidden');
+                viewEl.style.display = 'none';
             }
 
             async function loadProjectThreads(uuid, append = false) {
@@ -31373,6 +31372,12 @@
                     refreshViewingProject(),
                     loadProjectThreads(state.viewingProjectUuid, false),
                 ]);
+            };
+
+            window.refreshViewingProjectThreads = () => {
+                if (state.viewingProjectUuid) {
+                    loadProjectThreads(state.viewingProjectUuid, false);
+                }
             };
 
             window.hideProjectViewForChat = () => {
@@ -31674,10 +31679,14 @@
                         if (state.activeProjectUuid) window.openProjectView(state.activeProjectUuid);
                     };
                 }
+                if (byId('project-view')) {
+                    byId('project-view').addEventListener('click', (e) => {
+                        if (e.target === byId('project-view')) window.closeProjectView();
+                    });
+                }
                 if (byId('project-view-back-btn')) {
                     byId('project-view-back-btn').onclick = () => {
                         window.closeProjectView();
-                        if (typeof startNewChat === 'function') startNewChat();
                     };
                 }
                 if (byId('project-view-new-chat-btn')) {

@@ -17,7 +17,7 @@ AI_SAFE_EDITABLE_FIELDS = {
     'mic_transcribe_mode', 'stt_model', 'llm_transcribe_prompt',
     # UI / behavior prefs (safe)
     'enter_to_send', 'use_sw_cache', 'compact_prompt_mode', 'minimal_prompt_mode', 'auto_search_on_links',
-    'use_last_chat_settings', 'voice_studio_ui', 'temp_chat_timeout_seconds', 'theme_color', 'liquid_glass_enabled', 'light_mode_enabled',
+    'use_last_chat_settings', 'branch_include_project', 'voice_studio_ui', 'temp_chat_timeout_seconds', 'theme_color', 'liquid_glass_enabled', 'light_mode_enabled',
     'math_steps_enabled', 'math_steps_config', 'default_math_steps',
     # Rich paste custom prompt
     'rich_paste_prompt_default', 'rich_paste_prompt_use_custom_default',
@@ -74,6 +74,7 @@ def _get_ai_safe_settings_snapshot(user):
         'light_mode_enabled': bool(getattr(user, 'light_mode_enabled', False)),
         'compact_prompt_mode': bool(getattr(user, 'compact_prompt_mode', False)),
         'minimal_prompt_mode': bool(getattr(user, 'minimal_prompt_mode', False)),
+        'branch_include_project': bool(getattr(user, 'branch_include_project', False)),
         'voice_studio_ui': bool(getattr(user, 'voice_studio_ui', True)),
         'math_steps_enabled': bool(getattr(user, 'math_steps_enabled', False)),
         'math_steps_config': normalize_math_steps_config(getattr(user, 'math_steps_config', None)),
@@ -173,6 +174,9 @@ def _apply_ai_settings_update(current_user, delta):
             elif key == 'auto_search_on_links':
                 current_user.auto_search_on_links = bool(val)
                 applied[key] = current_user.auto_search_on_links
+            elif key == 'branch_include_project':
+                current_user.branch_include_project = bool(val)
+                applied[key] = current_user.branch_include_project
             elif key == 'use_last_chat_settings':
                 current_user.use_last_chat_settings = bool(val)
                 applied[key] = current_user.use_last_chat_settings

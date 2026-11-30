@@ -726,6 +726,10 @@
                 if (get('set-client-debug-log')) {
                     syncClientDebugLogToggle(d.enable_client_debug_log === true, 'settings sync');
                 }
+                if (d && Object.prototype.hasOwnProperty.call(d, 'show_header_feedback_button')) {
+                    if (get('set-header-feedback-button')) get('set-header-feedback-button').checked = d.show_header_feedback_button === true;
+                    if (typeof syncHeaderFeedbackButtonVisibility === 'function') syncHeaderFeedbackButtonVisibility(d.show_header_feedback_button === true);
+                }
                 const sysChk = get('enable-sys-prompt');
                 if (sysChk && d && d.system_prompt && String(d.system_prompt).trim()) {
                     if (!sysChk.disabled && !d.default_enable_system_prompt && !d.use_last_chat_settings) sysChk.checked = true;

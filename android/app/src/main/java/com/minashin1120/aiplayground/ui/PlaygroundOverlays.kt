@@ -45,6 +45,7 @@ internal class PlaygroundOverlays {
     var settingsOpen by mutableStateOf(false)
     var settingsTab by mutableStateOf("一般")
     var settingsCard by mutableStateOf<String?>(null)
+    var settingsFeedbackOnly by mutableStateOf(false)
     var compressionOpen by mutableStateOf(false)
     var changelogOpen by mutableStateOf(false)
     var advancedOpen by mutableStateOf(false)

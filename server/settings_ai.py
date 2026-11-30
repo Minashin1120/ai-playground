@@ -22,7 +22,7 @@ AI_SAFE_EDITABLE_FIELDS = {
     # Rich paste custom prompt
     'rich_paste_prompt_default', 'rich_paste_prompt_use_custom_default',
     # Debug / metrics (user opt-in)
-    'enable_latency_metrics', 'enable_client_debug_log',
+    'enable_latency_metrics', 'enable_client_debug_log', 'show_header_feedback_button',
     # Per-user bot detection preference
     'bot_detection_enabled',
     # Low-risk 2FA prefs (not passkey_only_login which risks lockout)
@@ -80,6 +80,7 @@ def _get_ai_safe_settings_snapshot(user):
         'default_math_steps': bool(getattr(user, 'default_math_steps', False)),
         'enable_latency_metrics': bool(getattr(user, 'enable_latency_metrics', False)),
         'enable_client_debug_log': bool(getattr(user, 'enable_client_debug_log', False)),
+        'show_header_feedback_button': bool(getattr(user, 'show_header_feedback_button', False)),
         'bot_detection_enabled': user.bot_detection_enabled if user.bot_detection_enabled is not None else True,
         'skip_2fa_on_google_login': bool(getattr(user, 'skip_2fa_on_google_login', False)),
         'default_2fa_method': getattr(user, 'default_2fa_method', None) or 'totp',
@@ -267,6 +268,10 @@ def _apply_ai_settings_update(current_user, delta):
                 current_user.enable_client_debug_log = bool(val)
                 applied[key] = current_user.enable_client_debug_log
                 log_force(f"SETTINGS-AI-UPDATE: user={current_user.id} enable_client_debug_log={val}")
+            elif key == 'show_header_feedback_button':
+                current_user.show_header_feedback_button = bool(val)
+                applied[key] = current_user.show_header_feedback_button
+                log_force(f"SETTINGS-AI-UPDATE: user={current_user.id} show_header_feedback_button={val}")
             elif key == 'bot_detection_enabled':
                 if val is not None:
                     current_user.bot_detection_enabled = bool(val)

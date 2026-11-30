@@ -165,6 +165,7 @@ internal fun PlaygroundDialogs(
     ModalHost(overlays.settingsOpen) {
         SettingsDialog(state, model, onDismiss = { overlays.settingsOpen = false }, initialTab = overlays.settingsTab,
             initialCard = overlays.settingsCard,
+            feedbackOnly = overlays.settingsFeedbackOnly,
             onLogout = { model.logout(); overlays.settingsOpen = false; closeDrawer() }, onWeb = onWeb,
             appUpdate = appUpdate ?: AppUpdateUiState(), onCheckForUpdate = onCheckForUpdate,
             onBubble = { openBubble(); overlays.settingsOpen = false })

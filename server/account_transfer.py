@@ -27,7 +27,7 @@ ACCOUNT_SETTING_FIELDS = (
     "last_enable_url_context", "last_enable_maps", "last_enable_python",
     "last_enable_file_creation", "last_enable_thinking", "last_thinking_level", "last_thinking_budget",
     "last_reasoning_effort", "last_enable_system_prompt", "last_enable_mcp", "last_safety_setting",
-    "enable_latency_metrics", "enable_client_debug_log",
+    "enable_latency_metrics", "enable_client_debug_log", "show_header_feedback_button",
 )
 ACCOUNT_SECRET_FIELDS = (
     "openai_api_key", "gemini_api_key", "anthropic_api_key", "deepseek_api_key",
@@ -47,6 +47,7 @@ ACCOUNT_BOOL_SETTING_FIELDS = frozenset({
     "rich_paste_prompt_use_custom_default", "last_enable_search", "last_gemini_free_tier", "last_gemini_flex", "last_enable_url_context",
     "last_enable_maps", "last_enable_python", "last_enable_file_creation", "last_enable_thinking",
     "last_enable_system_prompt", "last_enable_mcp", "enable_latency_metrics", "enable_client_debug_log",
+    "show_header_feedback_button",
 })
 ACCOUNT_INT_SETTING_FIELDS = frozenset({
     "temp_chat_timeout_seconds", "default_thinking_budget", "last_thinking_budget",

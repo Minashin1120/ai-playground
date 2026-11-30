@@ -202,6 +202,7 @@ _MOBILE_PREFERENCE_BOOLS = (
     'system_prompt_enabled', 'apply_global_system_prompt',
     'apply_auto_system_prompt_notices', 'skip_2fa_on_google_login',
     'rich_paste_prompt_use_custom_default', 'enable_latency_metrics', 'enable_client_debug_log',
+    'show_header_feedback_button',
     'last_gemini_free_tier',
     'last_gemini_flex',
 )
@@ -335,6 +336,7 @@ def _mobile_preferences_payload():
         'llm_transcribe_prompt_default': DEFAULT_LLM_TRANSCRIBE_PROMPT,
         'enable_latency_metrics': bool(user.enable_latency_metrics),
         'enable_client_debug_log': bool(user.enable_client_debug_log),
+        'show_header_feedback_button': bool(getattr(user, 'show_header_feedback_button', False)),
         'enable_server_diagnostic_log': bool(user.enable_server_diagnostic_log),
         'server_diagnostic_log_retention_hours': user.server_diagnostic_log_retention_hours or 1,
         'passkey_only_login': bool(user.passkey_only_login),

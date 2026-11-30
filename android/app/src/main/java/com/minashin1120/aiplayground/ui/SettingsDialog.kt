@@ -78,12 +78,13 @@ fun SettingsDialog(
      * also rings the 一時チャット card in amber for 1.4s.
      */
     initialCard: String? = null,
+    feedbackOnly: Boolean = false,
 ) {
     // `onLogout` stays in the signature for callers; like Web, logout lives in the sidebar footer only.
     val context = LocalContext.current
     val devicePrefs = remember { context.getSharedPreferences("settings_local", 0) }
     var localPythonDialog by remember { mutableStateOf(devicePrefs.getBoolean(GEMINI_LOCAL_PY_DIALOG_PREF, true)) }
-    var tab by remember { mutableStateOf(SettingsTab.entries.firstOrNull { it.label == initialTab || it.id == initialTab } ?: SettingsTab.General) }
+    var tab by remember { mutableStateOf(if (feedbackOnly) SettingsTab.Feedback else SettingsTab.entries.firstOrNull { it.label == initialTab || it.id == initialTab } ?: SettingsTab.General) }
     LaunchedEffect(tab) { ActivityLog.log("ui.settings_tab", "tab" to tab.id) }
     var query by remember { mutableStateOf("") }
     var jumpTarget by remember { mutableStateOf(initialCard) }
@@ -165,23 +166,25 @@ fun SettingsDialog(
 
     PlaygroundDialog(
         onDismissRequest = onDismiss,
-        title = { Text("設定") },
-        icon = R.drawable.fa_solid_cog,
-        subtitle = "アプリの動作・表示・セキュリティを管理",
+        title = { Text(if (feedbackOnly) "フィードバック" else "設定") },
+        icon = if (feedbackOnly) R.drawable.fa_solid_bug else R.drawable.fa_solid_cog,
+        subtitle = if (feedbackOnly) "フィードバックの送信・履歴・ログ記録" else "アプリの動作・表示・セキュリティを管理",
         fillHeight = true,
         padBody = false,
         text = {
             val phone = LocalConfiguration.current.screenWidthDp < 768
             Column(Modifier.fillMaxSize()) {
-                SettingsSearchBox(query, { query = it }, phone)
+                if (!feedbackOnly) SettingsSearchBox(query, { query = it }, phone)
                 val content: @Composable (Modifier) -> Unit = { modifier ->
                     SettingsContent(
-                        cards = cards, tab = tab, query = query.trim(), phone = phone, modifier = modifier,
+                        cards = cards, tab = if (feedbackOnly) SettingsTab.Feedback else tab, query = if (feedbackOnly) "" else query.trim(), phone = phone, modifier = modifier,
                         jumpTarget = jumpTarget, jumpStyle = jumpStyle, onJumpDone = { jumpTarget = null },
                         onJump = { spec -> query = ""; tab = spec.tab; jumpTarget = spec.key; jumpStyle = JumpStyle.Flash },
                     )
                 }
-                if (phone) {
+                if (feedbackOnly) {
+                    content(Modifier.weight(1f))
+                } else if (phone) {
                     SettingsTabRow(tab, cards, query.trim(), phone = true) { query = ""; tab = it }
                     val currentTab by rememberUpdatedState(tab)
                     val searching by rememberUpdatedState(query.isNotBlank())

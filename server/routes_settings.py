@@ -171,6 +171,7 @@ def handle_settings():
             'bot_ban_reason': current_user.bot_ban_reason,
             'enable_latency_metrics': current_user.enable_latency_metrics if current_user.enable_latency_metrics is not None else False,
             'enable_client_debug_log': current_user.enable_client_debug_log if current_user.enable_client_debug_log is not None else False,
+            'show_header_feedback_button': bool(getattr(current_user, 'show_header_feedback_button', False)),
             'enable_server_diagnostic_log': bool(current_user.enable_server_diagnostic_log),
             'server_diagnostic_log_retention_hours': current_user.server_diagnostic_log_retention_hours or 1
         }
@@ -327,6 +328,9 @@ def handle_settings():
     if 'enable_client_debug_log' in d:
         current_user.enable_client_debug_log = bool(d['enable_client_debug_log'])
         log_force(f"SETTINGS-UPDATE: user={current_user.id} enable_client_debug_log={current_user.enable_client_debug_log}")
+    if 'show_header_feedback_button' in d:
+        current_user.show_header_feedback_button = bool(d['show_header_feedback_button'])
+        log_force(f"SETTINGS-UPDATE: user={current_user.id} show_header_feedback_button={current_user.show_header_feedback_button}")
     if getattr(current_user, 'is_admin', False) and 'admin_api_key_mode' in d:
         current_user.admin_api_key_mode = _normalize_admin_api_key_mode(d['admin_api_key_mode'])
     if getattr(current_user, 'is_admin', False) and 'bot_detection_global_enabled' in d:

@@ -45,6 +45,7 @@ def _build_ai_settings_tool_schema():
         "rich_paste_prompt_use_custom_default": {"type": "boolean", "description": "リッチ貼り付けでカスタムプロンプトを使用"},
         "enable_latency_metrics": {"type": "boolean", "description": "初回トークンレイテンシ計測を有効化"},
         "enable_client_debug_log": {"type": "boolean", "description": "クライアントデバッグログのサーバー送信を有効化"},
+        "show_header_feedback_button": {"type": "boolean", "description": "ヘッダーにフィードバックボタンを表示（デベロッパー設定）"},
         "bot_detection_enabled": {"type": "boolean", "description": "Bot検出 (ユーザー単位) を有効化"},
         "skip_2fa_on_google_login": {"type": "boolean", "description": "Googleログイン時に2FAをスキップ"},
         "default_2fa_method": {"type": "string", "description": "既定2FA方式: totp または webauthn"},

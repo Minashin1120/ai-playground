@@ -960,7 +960,7 @@ def cleanup_user_temp_system_prompt_columns():
 
 def ensure_user_debug_settings_columns():
     # Required by every User SELECT, even when optional migrations are disabled.
-    _ensure_required_user_flags(('enable_client_debug_log', 'enable_server_diagnostic_log'))
+    _ensure_required_user_flags(('enable_client_debug_log', 'enable_server_diagnostic_log', 'show_header_feedback_button'))
     _ensure_required_user_flags(('server_diagnostic_log_retention_hours',), 'INTEGER DEFAULT 1')
 
 

@@ -998,6 +998,38 @@
             if (ss) ss.value = '';
             switchTab(t);
         }
+        function syncHeaderFeedbackButtonVisibility(enabled) {
+            const visible = !!enabled;
+            const mobileBtn = get('mobile-header-feedback-btn');
+            const sidebarBtn = get('sidebar-header-feedback-btn');
+            if (mobileBtn) mobileBtn.classList.toggle('hidden', !visible);
+            if (sidebarBtn) sidebarBtn.classList.toggle('hidden', !visible);
+        }
+        function setSettingsModalFeedbackOnly(enabled) {
+            const modal = get('settings-modal');
+            if (!modal) return;
+            const isOnly = !!enabled;
+            modal.classList.toggle('is-feedback-only', isOnly);
+            const titleEl = modal.querySelector('.settings-modal-title');
+            const subtitleEl = modal.querySelector('.settings-modal-subtitle');
+            const iconEl = modal.querySelector('.settings-title-icon i');
+            if (titleEl) titleEl.textContent = isOnly ? 'フィードバック' : '設定';
+            if (subtitleEl) subtitleEl.textContent = isOnly ? 'フィードバックの送信・履歴・ログ記録' : 'アプリの動作・表示・セキュリティを管理';
+            if (iconEl) iconEl.className = isOnly ? 'fas fa-bug' : 'fas fa-cog';
+        }
+        function activateSettingsTabImmediate(t) {
+            if (!ALL_TABS.includes(t)) return;
+            ALL_TABS.forEach((x) => {
+                const btn = get('btn-tab-' + x);
+                const panel = get('tab-' + x);
+                if (panel) {
+                    panel.classList.remove('tab-exit', 'tab-enter');
+                    panel.classList.toggle('hidden', x !== t);
+                }
+                if (btn) btn.classList.toggle('is-active', x === t);
+            });
+            activeSettingsTab = t;
+        }
         function switchTab(t) {
             if (t === activeSettingsTab) return;
             if (!ALL_TABS.includes(t)) return;
@@ -1057,6 +1089,8 @@
                 area.addEventListener('touchstart', (e) => {
                     ok = false;
                     if (e.touches.length !== 1) return;
+                    const modal = get('settings-modal');
+                    if (modal && modal.classList.contains('is-feedback-only')) return;
                     const ss = get('settings-search');
                     if (ss && ss.value.trim()) return;
                     if (blocked(e.target)) return;

@@ -428,6 +428,10 @@
                 if (get('set-voice-studio-ui')) get('set-voice-studio-ui').checked = d.voice_studio_ui !== false;
                 if (get('set-latency-metrics')) get('set-latency-metrics').checked = !!d.enable_latency_metrics;
                 if (get('set-client-debug-log')) syncClientDebugLogToggle(!!d.enable_client_debug_log, 'ai-settings');
+                if (Object.prototype.hasOwnProperty.call(d, 'show_header_feedback_button')) {
+                    if (get('set-header-feedback-button')) get('set-header-feedback-button').checked = !!d.show_header_feedback_button;
+                    if (typeof syncHeaderFeedbackButtonVisibility === 'function') syncHeaderFeedbackButtonVisibility(!!d.show_header_feedback_button);
+                }
                 if (get('set-bot-detect')) get('set-bot-detect').checked = d.bot_detection_enabled !== false;
                 if (get('set-skip-2fa-google')) get('set-skip-2fa-google').checked = !!d.skip_2fa_on_google_login;
                 if (get('set-default-2fa-method')) get('set-default-2fa-method').value = d.default_2fa_method || 'totp';

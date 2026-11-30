@@ -45,6 +45,7 @@ val AI_SETTING_JUMP_TARGETS = mapOf(
     "use_sw_cache" to AiSettingTarget("高速キャッシュ", "data"),
     "enable_latency_metrics" to AiSettingTarget("レスポンス速度の計測", "data"),
     "enable_client_debug_log" to AiSettingTarget("デバッグログの拡張送信", "data"),
+    "show_header_feedback_button" to AiSettingTarget("ヘッダーにフィードバックボタンを表示", "data"),
     "bot_detection_enabled" to AiSettingTarget("Bot Detection", "security"),
     "skip_2fa_on_google_login" to AiSettingTarget("Googleログイン時の2FA", "2fa"),
     "default_2fa_method" to AiSettingTarget("既定の2FA方式", "2fa"),

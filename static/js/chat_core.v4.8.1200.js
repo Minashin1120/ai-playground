@@ -7000,6 +7000,38 @@
             if (ss) ss.value = '';
             switchTab(t);
         }
+        function syncHeaderFeedbackButtonVisibility(enabled) {
+            const visible = !!enabled;
+            const mobileBtn = get('mobile-header-feedback-btn');
+            const sidebarBtn = get('sidebar-header-feedback-btn');
+            if (mobileBtn) mobileBtn.classList.toggle('hidden', !visible);
+            if (sidebarBtn) sidebarBtn.classList.toggle('hidden', !visible);
+        }
+        function setSettingsModalFeedbackOnly(enabled) {
+            const modal = get('settings-modal');
+            if (!modal) return;
+            const isOnly = !!enabled;
+            modal.classList.toggle('is-feedback-only', isOnly);
+            const titleEl = modal.querySelector('.settings-modal-title');
+            const subtitleEl = modal.querySelector('.settings-modal-subtitle');
+            const iconEl = modal.querySelector('.settings-title-icon i');
+            if (titleEl) titleEl.textContent = isOnly ? 'フィードバック' : '設定';
+            if (subtitleEl) subtitleEl.textContent = isOnly ? 'フィードバックの送信・履歴・ログ記録' : 'アプリの動作・表示・セキュリティを管理';
+            if (iconEl) iconEl.className = isOnly ? 'fas fa-bug' : 'fas fa-cog';
+        }
+        function activateSettingsTabImmediate(t) {
+            if (!ALL_TABS.includes(t)) return;
+            ALL_TABS.forEach((x) => {
+                const btn = get('btn-tab-' + x);
+                const panel = get('tab-' + x);
+                if (panel) {
+                    panel.classList.remove('tab-exit', 'tab-enter');
+                    panel.classList.toggle('hidden', x !== t);
+                }
+                if (btn) btn.classList.toggle('is-active', x === t);
+            });
+            activeSettingsTab = t;
+        }
         function switchTab(t) {
             if (t === activeSettingsTab) return;
             if (!ALL_TABS.includes(t)) return;
@@ -7059,6 +7091,8 @@
                 area.addEventListener('touchstart', (e) => {
                     ok = false;
                     if (e.touches.length !== 1) return;
+                    const modal = get('settings-modal');
+                    if (modal && modal.classList.contains('is-feedback-only')) return;
                     const ss = get('settings-search');
                     if (ss && ss.value.trim()) return;
                     if (blocked(e.target)) return;
@@ -10728,6 +10762,10 @@
                 if (get('set-voice-studio-ui')) get('set-voice-studio-ui').checked = d.voice_studio_ui !== false;
                 if (get('set-latency-metrics')) get('set-latency-metrics').checked = !!d.enable_latency_metrics;
                 if (get('set-client-debug-log')) syncClientDebugLogToggle(!!d.enable_client_debug_log, 'ai-settings');
+                if (Object.prototype.hasOwnProperty.call(d, 'show_header_feedback_button')) {
+                    if (get('set-header-feedback-button')) get('set-header-feedback-button').checked = !!d.show_header_feedback_button;
+                    if (typeof syncHeaderFeedbackButtonVisibility === 'function') syncHeaderFeedbackButtonVisibility(!!d.show_header_feedback_button);
+                }
                 if (get('set-bot-detect')) get('set-bot-detect').checked = d.bot_detection_enabled !== false;
                 if (get('set-skip-2fa-google')) get('set-skip-2fa-google').checked = !!d.skip_2fa_on_google_login;
                 if (get('set-default-2fa-method')) get('set-default-2fa-method').value = d.default_2fa_method || 'totp';
@@ -12174,6 +12212,10 @@
                 if (get('set-client-debug-log')) {
                     syncClientDebugLogToggle(d.enable_client_debug_log === true, 'settings sync');
                 }
+                if (d && Object.prototype.hasOwnProperty.call(d, 'show_header_feedback_button')) {
+                    if (get('set-header-feedback-button')) get('set-header-feedback-button').checked = d.show_header_feedback_button === true;
+                    if (typeof syncHeaderFeedbackButtonVisibility === 'function') syncHeaderFeedbackButtonVisibility(d.show_header_feedback_button === true);
+                }
                 const sysChk = get('enable-sys-prompt');
                 if (sysChk && d && d.system_prompt && String(d.system_prompt).trim()) {
                     if (!sysChk.disabled && !d.default_enable_system_prompt && !d.use_last_chat_settings) sysChk.checked = true;
@@ -12594,6 +12636,7 @@
                 last_reasoning_effort: '直前: Reasoning effort', last_enable_system_prompt: '直前: システムプロンプト', last_enable_mcp: '直前: MCP',
                 last_safety_setting: '直前: 安全設定', last_math_steps: '直前: 数学ステップ', enable_latency_metrics: 'レスポンス速度の計測',
                 enable_client_debug_log: 'デバッグログの拡張送信',
+                show_header_feedback_button: 'ヘッダーにフィードバックボタンを表示',
             };
             const formatAccountSettingValue = (value) => {
                 if (value === true) return 'ON';
@@ -13597,6 +13640,8 @@
 
                 if(get('set-latency-metrics')) get('set-latency-metrics').checked = d.enable_latency_metrics === true;
                 if(get('set-client-debug-log')) syncClientDebugLogToggle(d.enable_client_debug_log === true, 'settings modal sync');
+                if(get('set-header-feedback-button')) get('set-header-feedback-button').checked = d.show_header_feedback_button === true;
+                syncHeaderFeedbackButtonVisibility(d.show_header_feedback_button === true);
                 if(get('set-openai')) get('set-openai').value = d.openai_key || '';
                 if(get('set-gemini')) get('set-gemini').value = d.gemini_key || '';
                 if(get('set-gemini-free')) get('set-gemini-free').value = d.gemini_free_key || '';
@@ -13738,9 +13783,18 @@
             setSettingsSaveEnabled(true);
             };
 
-            window.openSettingsModal = async () => {
+            let settingsTabBeforeFeedbackOnly = null;
+            window.openSettingsModal = async (options = {}) => {
+                const feedbackOnly = !!(options && options.feedbackOnly);
+                if (feedbackOnly && !get('settings-modal')?.classList.contains('is-feedback-only')) {
+                    settingsTabBeforeFeedbackOnly = activeSettingsTab || 'general';
+                } else if (!feedbackOnly) {
+                    settingsTabBeforeFeedbackOnly = null;
+                }
                 settingsModalLoaded = false;
                 setSettingsSaveEnabled(false);
+                setSettingsModalFeedbackOnly(feedbackOnly);
+                if (feedbackOnly) activateSettingsTabImmediate('feedback');
                 snapshotSidebarHistory('settings-open-before');
                 const settingsData = await ensureUserSettingsSnapshot();
                 if (settingsData) populateSettingsFormFromData(settingsData);
@@ -13750,6 +13804,7 @@
                 const ss = get('settings-search');
                 if (ss) { ss.value = ''; }
                 filterSettings();
+                if (feedbackOnly) activateSettingsTabImmediate('feedback');
                 populateDefaultModelOptions();
                 populateDefaultVisionModelOptions();
                 showModal('settings-modal');
@@ -13792,10 +13847,17 @@
                 loadSessions();
                 try { loadMcpServers(); } catch (e) {}
             };
+            window.openFeedbackOnlyModal = async () => window.openSettingsModal({ feedbackOnly: true });
             const closeSettingsModal = (skipHistory = false) => {
                 if (settingsModelPickerTarget) window.closeModelModal(true);
                 snapshotSidebarHistory('settings-close-before');
                 hideModal('settings-modal');
+                setSettingsModalFeedbackOnly(false);
+                if (settingsTabBeforeFeedbackOnly) {
+                    const prevTab = settingsTabBeforeFeedbackOnly;
+                    settingsTabBeforeFeedbackOnly = null;
+                    activateSettingsTabImmediate(prevTab);
+                }
                 revealPersistentSidebarLists();
                 snapshotSidebarHistory('settings-close-after');
                 setTimeout(() => snapshotSidebarHistory('settings-close-later-300ms'), 300);
@@ -13989,6 +14051,7 @@
                     server_diagnostic_log_retention_hours: Number(get('set-server-diagnostic-log-retention-hours')?.value || 1),
                     enable_server_diagnostic_log: get('set-server-diagnostic-log') ? get('set-server-diagnostic-log').checked : false,
                     enable_client_debug_log: get('set-client-debug-log') ? get('set-client-debug-log').checked : false,
+                    show_header_feedback_button: get('set-header-feedback-button') ? get('set-header-feedback-button').checked : false,
                     passkey_only_login: get('set-passkey-only-login') ? get('set-passkey-only-login').checked : false,
                     skip_2fa_on_google_login: get('set-skip-2fa-google') ? get('set-skip-2fa-google').checked : false,
                     default_2fa_method: get('set-default-2fa-method') ? get('set-default-2fa-method').value : 'totp',
@@ -14093,6 +14156,7 @@
 
                     showToast(saveMsg, "success");
                     syncClientDebugLogToggle(b.enable_client_debug_log, 'settings saved');
+                    syncHeaderFeedbackButtonVisibility(b.show_header_feedback_button);
 
                     // Critical changes that still might benefit from a reload for full consistency
                     if (b.new_username && b.new_username !== oldUsername) {
@@ -22613,6 +22677,7 @@
             use_sw_cache: { label: '高速キャッシュ', tab: 'data', control: 'set-use-sw-cache' },
             enable_latency_metrics: { label: 'レスポンス速度の計測', tab: 'data', control: 'set-latency-metrics' },
             enable_client_debug_log: { label: 'デバッグログの拡張送信', tab: 'data', control: 'set-client-debug-log' },
+            show_header_feedback_button: { label: 'ヘッダーにフィードバックボタンを表示', tab: 'data', control: 'set-header-feedback-button' },
             bot_detection_enabled: { label: 'Bot Detection', tab: 'security', control: 'set-bot-detect' },
             skip_2fa_on_google_login: { label: 'Googleログイン時の2FA', tab: '2fa', control: 'set-skip-2fa-google' },
             default_2fa_method: { label: '既定の2FA方式', tab: '2fa', control: 'set-default-2fa-method' },

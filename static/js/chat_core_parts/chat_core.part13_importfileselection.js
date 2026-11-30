@@ -125,6 +125,7 @@
                 last_reasoning_effort: '直前: Reasoning effort', last_enable_system_prompt: '直前: システムプロンプト', last_enable_mcp: '直前: MCP',
                 last_safety_setting: '直前: 安全設定', last_math_steps: '直前: 数学ステップ', enable_latency_metrics: 'レスポンス速度の計測',
                 enable_client_debug_log: 'デバッグログの拡張送信',
+                show_header_feedback_button: 'ヘッダーにフィードバックボタンを表示',
             };
             const formatAccountSettingValue = (value) => {
                 if (value === true) return 'ON';

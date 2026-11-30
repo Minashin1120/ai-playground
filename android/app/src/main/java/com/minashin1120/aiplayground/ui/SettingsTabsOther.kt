@@ -452,6 +452,16 @@ internal fun dataCards(state: ChatState, model: ChatViewModel, form: SettingsFor
                 form.clientDebugLog, { form.clientDebugLog = it }, accent = Tw.amber600)
         }
     },
+    SettingsCardSpec(SettingsTab.Data, "developer", "デベロッパー設定",
+        "デベロッパー設定 ヘッダーにフィードバックボタンを表示 ヘッダーにフィードバックボタンを追加し、設定のフィードバックタブだけを直接開けるようにします。") {
+        SettingsSwitchRow(
+            "ヘッダーにフィードバックボタンを表示",
+            "ヘッダーにフィードバックボタンを追加し、設定のフィードバックタブだけを直接開けるようにします。",
+            form.headerFeedbackButton,
+            { form.headerFeedbackButton = it },
+            accent = Tw.amber600,
+        )
+    },
 )
 
 private const val FEEDBACK_IMAGE_MAX_COUNT = 4

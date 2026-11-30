@@ -123,6 +123,8 @@
 
                 if(get('set-latency-metrics')) get('set-latency-metrics').checked = d.enable_latency_metrics === true;
                 if(get('set-client-debug-log')) syncClientDebugLogToggle(d.enable_client_debug_log === true, 'settings modal sync');
+                if(get('set-header-feedback-button')) get('set-header-feedback-button').checked = d.show_header_feedback_button === true;
+                syncHeaderFeedbackButtonVisibility(d.show_header_feedback_button === true);
                 if(get('set-openai')) get('set-openai').value = d.openai_key || '';
                 if(get('set-gemini')) get('set-gemini').value = d.gemini_key || '';
                 if(get('set-gemini-free')) get('set-gemini-free').value = d.gemini_free_key || '';
@@ -264,9 +266,18 @@
             setSettingsSaveEnabled(true);
             };
 
-            window.openSettingsModal = async () => {
+            let settingsTabBeforeFeedbackOnly = null;
+            window.openSettingsModal = async (options = {}) => {
+                const feedbackOnly = !!(options && options.feedbackOnly);
+                if (feedbackOnly && !get('settings-modal')?.classList.contains('is-feedback-only')) {
+                    settingsTabBeforeFeedbackOnly = activeSettingsTab || 'general';
+                } else if (!feedbackOnly) {
+                    settingsTabBeforeFeedbackOnly = null;
+                }
                 settingsModalLoaded = false;
                 setSettingsSaveEnabled(false);
+                setSettingsModalFeedbackOnly(feedbackOnly);
+                if (feedbackOnly) activateSettingsTabImmediate('feedback');
                 snapshotSidebarHistory('settings-open-before');
                 const settingsData = await ensureUserSettingsSnapshot();
                 if (settingsData) populateSettingsFormFromData(settingsData);
@@ -276,6 +287,7 @@
                 const ss = get('settings-search');
                 if (ss) { ss.value = ''; }
                 filterSettings();
+                if (feedbackOnly) activateSettingsTabImmediate('feedback');
                 populateDefaultModelOptions();
                 populateDefaultVisionModelOptions();
                 showModal('settings-modal');
@@ -318,10 +330,17 @@
                 loadSessions();
                 try { loadMcpServers(); } catch (e) {}
             };
+            window.openFeedbackOnlyModal = async () => window.openSettingsModal({ feedbackOnly: true });
             const closeSettingsModal = (skipHistory = false) => {
                 if (settingsModelPickerTarget) window.closeModelModal(true);
                 snapshotSidebarHistory('settings-close-before');
                 hideModal('settings-modal');
+                setSettingsModalFeedbackOnly(false);
+                if (settingsTabBeforeFeedbackOnly) {
+                    const prevTab = settingsTabBeforeFeedbackOnly;
+                    settingsTabBeforeFeedbackOnly = null;
+                    activateSettingsTabImmediate(prevTab);
+                }
                 revealPersistentSidebarLists();
                 snapshotSidebarHistory('settings-close-after');
                 setTimeout(() => snapshotSidebarHistory('settings-close-later-300ms'), 300);
@@ -515,6 +534,7 @@
                     server_diagnostic_log_retention_hours: Number(get('set-server-diagnostic-log-retention-hours')?.value || 1),
                     enable_server_diagnostic_log: get('set-server-diagnostic-log') ? get('set-server-diagnostic-log').checked : false,
                     enable_client_debug_log: get('set-client-debug-log') ? get('set-client-debug-log').checked : false,
+                    show_header_feedback_button: get('set-header-feedback-button') ? get('set-header-feedback-button').checked : false,
                     passkey_only_login: get('set-passkey-only-login') ? get('set-passkey-only-login').checked : false,
                     skip_2fa_on_google_login: get('set-skip-2fa-google') ? get('set-skip-2fa-google').checked : false,
                     default_2fa_method: get('set-default-2fa-method') ? get('set-default-2fa-method').value : 'totp',
@@ -619,6 +639,7 @@
 
                     showToast(saveMsg, "success");
                     syncClientDebugLogToggle(b.enable_client_debug_log, 'settings saved');
+                    syncHeaderFeedbackButtonVisibility(b.show_header_feedback_button);
 
                     // Critical changes that still might benefit from a reload for full consistency
                     if (b.new_username && b.new_username !== oldUsername) {

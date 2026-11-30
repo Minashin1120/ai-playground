@@ -77,6 +77,7 @@ internal class SettingsForm(prefs: Preferences?) {
 
     var latencyMetrics by mutableStateOf(prefs?.enableLatencyMetrics ?: false)
     var clientDebugLog by mutableStateOf(prefs?.enableClientDebugLog ?: false)
+    var headerFeedbackButton by mutableStateOf(prefs?.showHeaderFeedbackButton ?: false)
     var serverDiagnosticLogRetentionHours by mutableStateOf((prefs?.serverDiagnosticLogRetentionHours ?: 1).toString())
     var serverDiagnosticLog by mutableStateOf(prefs?.enableServerDiagnosticLog ?: false)
 
@@ -160,6 +161,7 @@ internal class SettingsForm(prefs: Preferences?) {
         .put("liquid_glass_enabled", liquidGlass)
         .put("enable_latency_metrics", latencyMetrics)
         .put("enable_client_debug_log", clientDebugLog)
+        .put("show_header_feedback_button", headerFeedbackButton)
         .put("enable_server_diagnostic_log", serverDiagnosticLog)
         .put("server_diagnostic_log_retention_hours", serverDiagnosticLogRetentionHours.toIntOrNull() ?: 0)
         .put("skip_2fa_on_google_login", skip2faGoogle)

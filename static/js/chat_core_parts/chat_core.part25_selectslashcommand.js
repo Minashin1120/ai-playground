@@ -87,6 +87,7 @@
             use_sw_cache: { label: '高速キャッシュ', tab: 'data', control: 'set-use-sw-cache' },
             enable_latency_metrics: { label: 'レスポンス速度の計測', tab: 'data', control: 'set-latency-metrics' },
             enable_client_debug_log: { label: 'デバッグログの拡張送信', tab: 'data', control: 'set-client-debug-log' },
+            show_header_feedback_button: { label: 'ヘッダーにフィードバックボタンを表示', tab: 'data', control: 'set-header-feedback-button' },
             bot_detection_enabled: { label: 'Bot Detection', tab: 'security', control: 'set-bot-detect' },
             skip_2fa_on_google_login: { label: 'Googleログイン時の2FA', tab: '2fa', control: 'set-skip-2fa-google' },
             default_2fa_method: { label: '既定の2FA方式', tab: '2fa', control: 'set-default-2fa-method' },

@@ -42,6 +42,7 @@ internal fun MobileChatHeader(
     onNewChat: () -> Unit,
     onPdf: () -> Unit,
     onOpenWeb: () -> Unit,
+    onFeedback: () -> Unit = {},
 ) {
     val web = LocalWebPalette.current
     val temporary = state.selected?.isTemporary == true || state.newThreadTemporary
@@ -94,6 +95,15 @@ internal fun MobileChatHeader(
                     .graphicsLayer { alpha = if (enabled) 1f else 0.5f },
                 contentAlignment = Alignment.Center,
             ) { Text("+", color = web.theme300, fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold) }
+            if (state.preferences?.showHeaderFeedbackButton == true && !state.localProfile) {
+                Box(
+                    Modifier
+                        .size(width = 30.dp, height = 38.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .clickable(onClickLabel = "フィードバック", role = Role.Button, onClick = onFeedback),
+                    contentAlignment = Alignment.Center,
+                ) { FaIcon(R.drawable.fa_solid_bug, "フィードバック", size = 12.dp, tint = web.twText(Tw.gray400)) }
+            }
             Box(
                 Modifier
                     .size(width = 30.dp, height = 38.dp)

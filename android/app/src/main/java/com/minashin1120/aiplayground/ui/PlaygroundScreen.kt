@@ -496,10 +496,16 @@ fun PlaygroundScreen(
                 if (state.settingsRequest > 0L) {
                     state.settingsRequestTab?.let { overlays.settingsTab = it }
                     overlays.settingsCard = state.settingsRequestCard
+                    overlays.settingsFeedbackOnly = false
                     overlays.settingsOpen = true
                 }
             }
-            LaunchedEffect(overlays.settingsOpen) { if (!overlays.settingsOpen) overlays.settingsCard = null }
+            LaunchedEffect(overlays.settingsOpen) {
+                if (!overlays.settingsOpen) {
+                    overlays.settingsCard = null
+                    overlays.settingsFeedbackOnly = false
+                }
+            }
             LaunchedEffect(state.notice) {
                 state.notice?.let {
                     val duration = noticeAccessibility?.calculateRecommendedTimeoutMillis(
@@ -596,16 +602,22 @@ fun PlaygroundScreen(
                 try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                 catch (_: Exception) { model.notify("ブラウザーを開けません。") }
             }
+            val openFeedbackOnly: () -> Unit = {
+                overlays.settingsTab = "フィードバック"
+                overlays.settingsFeedbackOnly = true
+                overlays.settingsOpen = true
+            }
             fun sidebarActions(onNavigate: () -> Unit) = SidebarActions(
                 onNavigate = onNavigate,
                 onChangelog = { overlays.changelogOpen = true; onOpenChangelog() },
                 onHistory = { overlays.historyOpen = true },
                 onLowBandwidth = model::cycleLowBandwidth,
-                onSettings = { overlays.settingsOpen = true },
+                onSettings = { overlays.settingsFeedbackOnly = false; overlays.settingsOpen = true },
                 onLibrary = { overlays.libraryOpen = true },
                 onNewChat = { model.newChat() },
                 onBatch = { overlays.advancedOpen = true },
                 onBranches = { if (state.selected == null) model.notify("チャットを選択してください") else overlays.branchOpen = true },
+                onFeedback = openFeedbackOnly,
                 onPdf = sharePdf,
                 onExternal = openExternal,
                 onSearch = model::search,
@@ -642,7 +654,7 @@ fun PlaygroundScreen(
                     topBar = {
                         // Web shows `header.main-chrome-header` below the md breakpoint only.
                         if (showThreads && !wide) MobileChatHeader(state, onMenu = openDrawer, onNewChat = { model.newChat() }, onPdf = sharePdf,
-                            onOpenWeb = { onWeb(webChatPath(state)) })
+                            onOpenWeb = { onWeb(webChatPath(state)) }, onFeedback = openFeedbackOnly)
                     }, snackbarHost = {},
                     bottomBar = {
                         if (showThreads && state.viewingProject == null) CompositionLocalProvider(LocalComposerEstimator provides model::estimatePromptTokens,
@@ -655,7 +667,7 @@ fun PlaygroundScreen(
                                     else { overlays.markerMaskMode = true; overlays.markerTarget = image }
                                 } else maskPicker.launch("image/*")
                             },
-                            onSettings = { overlays.settingsTab = "一般"; overlays.settingsOpen = true },
+                            onSettings = { overlays.settingsTab = "一般"; overlays.settingsFeedbackOnly = false; overlays.settingsOpen = true },
                             onChatInstructions = { model.ensureThread { overlays.threadSettings = true } },
                             onCompressionSettings = { overlays.compressionOpen = true },
                             onTemporarySettings = { model.requestSettings(SettingsTab.General.id, "temp-chat") },
@@ -783,6 +795,7 @@ fun PlaygroundScreen(
                                                                 if (target?.richPaste == true) overlays.richPasteOpen = true
                                                                 else {
                                                                     overlays.settingsTab = SettingsTab.entries.firstOrNull { it.id == target?.tab }?.label ?: "一般"
+                                                                    overlays.settingsFeedbackOnly = false
                                                                     overlays.settingsOpen = true
                                                                 }
                                                             },

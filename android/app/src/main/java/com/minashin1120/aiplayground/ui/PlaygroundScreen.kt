@@ -76,6 +76,7 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -174,6 +175,8 @@ fun PlaygroundScreen(
     val imageSplit by model.imageSplit.collectAsStateWithLifecycle()
     val sharedTextPreview by model.sharedTextPreview.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val minimalPromptMode = state.preferences?.effectivePromptBarMode == "minimal"
     val gestureNavigation = remember(context) {
         val modeId = context.resources.getIdentifier("config_navBarInteractionMode", "integer", "android")
@@ -580,7 +583,7 @@ fun PlaygroundScreen(
                     overlays.legalKind != null -> overlays.legalKind = null
                     overlays.historyOpen -> overlays.historyOpen = false
                     overlays.branchOpen -> overlays.branchOpen = false
-                    state.viewingProject != null -> model.closeProjectView()
+                    state.viewingProject != null -> { focusManager.clearFocus(force = true); keyboardController?.hide(); model.closeProjectView() }
                     !wide && drawer.currentValue == DrawerValue.Open -> closeDrawer()
                     state.canGoBackInChats -> model.goBackInChats()
                 }
@@ -747,7 +750,7 @@ fun PlaygroundScreen(
                                                     state = state,
                                                     model = model,
                                                     project = viewingProject,
-                                                    onBack = { model.closeProjectView() },
+                                                    onBack = { focusManager.clearFocus(force = true); keyboardController?.hide(); model.closeProjectView() },
                                                     onNewChat = { model.startNewChatInProject(viewingProject) },
                                                     onEdit = { overlays.projectEditing = viewingProject; overlays.projectEditorOpen = true },
                                                     onDelete = { overlays.projectDeleting = viewingProject },
@@ -765,7 +768,7 @@ fun PlaygroundScreen(
                                                         val ref = file.url.ifBlank { file.filepath }
                                                         overlays.viewingFile = FileViewRequest(ref, file.filename, file.filename.substringAfterLast('.', ""), file.mime)
                                                     },
-                                                    onOpenThread = { thread -> model.openThread(thread) },
+                                                    onOpenThread = { thread -> focusManager.clearFocus(force = true); keyboardController?.hide(); model.openThread(thread) },
                                                     onAddExistingChat = {
                                                         model.openAddProjectChatPicker(viewingProject.uuid)
                                                         overlays.addingChatToProject = viewingProject

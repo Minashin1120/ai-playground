@@ -263,6 +263,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         composer.quoteMessage(text, sourceMessageId, sourceKey)
     fun navigateToQuote() = composer.navigateToQuote()
     fun clearQuote() = composer.clearQuote()
+    fun consumeComposerFocusRequest(requestId: Long) = composer.consumeComposerFocusRequest(requestId)
     fun chooseModel(model: String) = composer.chooseModel(model)
     fun chooseModelByUser(model: String) = composer.chooseModelByUser(model)
     fun applyPromptPreset(id: String) {

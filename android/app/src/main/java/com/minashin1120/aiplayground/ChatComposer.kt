@@ -62,6 +62,9 @@ internal class ChatComposer(
         mutable.update { it.copy(quoteNavigationRequest = it.quoteNavigationRequest + 1) }
     }
     fun clearQuote() { mutable.update { it.copy(quote = "", quoteSourceId = null, quoteMessageId = null) } }
+    fun consumeComposerFocusRequest(requestId: Long) {
+        mutable.update { if (it.composerFocusRequest == requestId) it.copy(composerFocusRequest = 0L) else it }
+    }
 
     /**
      * Web `applySavedUserSystemPromptSettings`: after the user system prompt is saved from Settings or

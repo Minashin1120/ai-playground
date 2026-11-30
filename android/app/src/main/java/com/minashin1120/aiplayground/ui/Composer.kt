@@ -164,7 +164,11 @@ fun Composer(
     LaunchedEffect(slashFilter, mention) { paletteIndex = 0 }
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(state.composerFocusRequest) {
-        if (state.composerFocusRequest > 0L) runCatching { focusRequester.requestFocus() }
+        val requestId = state.composerFocusRequest
+        if (requestId > 0L) {
+            runCatching { focusRequester.requestFocus() }
+            model.consumeComposerFocusRequest(requestId)
+        }
     }
     // Web minimal mode: ＋ opens `#minimal-options-popup`; Thinking opens `#thinking-slide-bar`.
     var minimalOptionsOpen by remember { mutableStateOf(false) }

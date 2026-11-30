@@ -103,6 +103,7 @@ internal class ChatProjects(
                 viewingProject = summary ?: current.viewingProject,
                 activeProjectId = uuid,
                 activeProjectName = summary?.name ?: current.activeProjectName,
+                composerFocusRequest = 0L,
                 projectThreads = emptyList(),
                 projectThreadsNextPage = null,
                 projectThreadsQuery = "",
@@ -155,6 +156,7 @@ internal class ChatProjects(
         mutable.update { current ->
             current.copy(
                 viewingProject = null,
+                composerFocusRequest = 0L,
                 activeProjectId = if (keepContext || current.selected != null) current.activeProjectId else null,
                 activeProjectName = if (keepContext || current.selected != null) current.activeProjectName else "",
             )

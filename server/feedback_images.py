@@ -9,6 +9,29 @@ _FEEDBACK_IMAGES_DIR = 'images'
 _FEEDBACK_IMAGES_MAX_COUNT = 4
 _FEEDBACK_IMAGE_MAX_BYTES = 5 * 1024 * 1024
 _FEEDBACK_IMAGES_WINDOW = 3600
+_FEEDBACK_IMAGE_NAME_RE = re.compile(r'\d{2}\.(?:png|jpg|webp|gif)')
+_FEEDBACK_IMAGE_MIMES = {
+    'png': 'image/png',
+    'jpg': 'image/jpeg',
+    'webp': 'image/webp',
+    'gif': 'image/gif',
+}
+
+
+def _serve_feedback_image(directory, name):
+    """Serves a single validated feedback/reply image file with safe headers."""
+    name = str(name or '')
+    if not _FEEDBACK_IMAGE_NAME_RE.fullmatch(name):
+        return jsonify({'error': 'not_found'}), 404
+    path = os.path.join(directory, name)
+    if not os.path.isfile(path):
+        return jsonify({'error': 'not_found'}), 404
+    ext = name.rsplit('.', 1)[-1].lower()
+    mime = _FEEDBACK_IMAGE_MIMES.get(ext, 'application/octet-stream')
+    resp = send_file(path, mimetype=mime, max_age=0)
+    resp.headers['X-Content-Type-Options'] = 'nosniff'
+    resp.headers['Cache-Control'] = 'private, no-store'
+    return resp
 
 
 def _feedback_image_kind(head):
@@ -117,3 +140,26 @@ def feedback_reply_images(fid, reply_id):
     except Exception as e:
         log_force(f"FEEDBACK-INFO-ERROR: feedback={fb.public_id} err={e}")
     return jsonify(result)
+
+
+@app.route('/api/feedback/<fid>/images/<name>', methods=['GET'])
+@login_required
+def feedback_image_get(fid, name):
+    """Downloads an image attached to feedback ``fid`` (sender or administrator only)."""
+    fb = _feedback_by_ref(fid)
+    is_admin = bool(getattr(current_user, 'is_admin', False))
+    if not fb or not fb.public_id or (fb.user_id != current_user.id and not is_admin):
+        return jsonify({'error': 'not_found'}), 404
+    return _serve_feedback_image(_feedback_images_path(fb.public_id), name)
+
+
+@app.route('/api/feedback/<fid>/replies/<int:reply_id>/images/<name>', methods=['GET'])
+@login_required
+def feedback_reply_image_get(fid, reply_id, name):
+    """Downloads an image attached to reply ``reply_id`` of feedback ``fid`` (sender or administrator only)."""
+    fb = _feedback_by_ref(fid)
+    reply = db.session.get(FeedbackReply, reply_id)
+    is_admin = bool(getattr(current_user, 'is_admin', False))
+    if not fb or not fb.public_id or not reply or reply.feedback_id != fb.id or (fb.user_id != current_user.id and not is_admin):
+        return jsonify({'error': 'not_found'}), 404
+    return _serve_feedback_image(_feedback_reply_images_path(fb.public_id, reply.id), name)

@@ -26,9 +26,9 @@
 | `chat_core.part12_toggleoptions.js` | SysPromptなどの切替（`toggleOptions`）、モデルに応じた選択の復元、高速モード・Batchトグル、モデル別の項目制御 | オプション切替・モデル別の表示制御を変更するとき |
 | `chat_core.part13_importfileselection.js` | DOMContentLoaded 初期処理（前半）。テーマ初期化、アカウントエクスポート/インポートのファイル選択、一時チャット、セッション管理UI | 初期化・アカウントファイル選択を変更するとき |
 | `chat_core.part14_collectautosystempromptconfigfromform.js` | アカウント移行（エクスポート/インポート/重複修復）続き、管理者スレッド暗号化、自動システムプロンプト設定、テーマ設定バインド | アカウント移行・自動プロンプト・テーマ設定を変更するとき |
-| `chat_core.part15_openbotadminmodal.js` | `MODAL_CONFIG`（URLルート↔モーダル対応）と `closeModalById`、`popstate` ハンドラ（戻る/進むでモーダル開閉・スレッド復元）、Bot管理画面の入口 | モーダルのURL・戻る操作を変更するとき |
-| `chat_core.part16_stopsilencemonitor.js` | 2FA（TOTP/WebAuthn）、音声再生（`RealTimeAudioPlayer`）、`RealtimeVoiceSession` の開始処理（スレッド作成・ブラウザー直結の試行・サーバーセッションへのフォールバック）、録音・無音監視、フィードバック管理 | 認証・音声セッション開始・音声再生を変更するとき |
-| `chat_core.part17_geminidirectsession.js` | `RealtimeVoiceSession` のGemini Liveブラウザー直結（エフェメラルトークン、WebSocket、再接続、文字起こし・音声イベント処理） | Gemini Liveの直結・再接続を変更するとき |
+| `chat_core.part15_openbotadminmodal.js` | `MODAL_CONFIG`（URLルート↔モーダル対応）と `closeModalById`、`popstate` ハンドラ（戻る/進むでモーダル開閉・スレッド復元）、Bot管理画面の入口、フィードバック管理全般（検索・チャット要約・返信・削除） | モーダルのURL・戻る操作・フィードバック管理を変更するとき |
+| `chat_core.part16_setuptotp.js` | 2FA（TOTP/WebAuthn）、アカウント削除、プロンプト入力イベント、リッチペースト、画像ビューア、マイク波形描画 | 2FA・アカウント削除・リッチペースト・マイク波形を変更するとき |
+| `chat_core.part17_realtimevoicesession.js` | 録音・無音監視（`startSilenceMonitor`）、音声再生（`RealTimeAudioPlayer`）、`RealtimeVoiceSession` の開始処理および Gemini Live 直結（エフェメラルトークン・WebSocket・再接続） | 音声セッション開始・音声再生・Gemini Live直結を変更するとき |
 | `chat_core.part18_stopsilencemonitorrest.js` | `RealtimeVoiceSession` の残り（サーバーストリーム・音声送信・保存・後始末）、マイク／PCM変換、Lyria RealTimeスタジオの開始部分 | 音声セッションの保存・Lyriaを変更するとき |
 | `chat_core.part19_handlestreammessage.js` | 音声セッションの応答処理、Lyria RealTime スタジオ、音声スタジオUI（`VoiceStudio`）、ファイルライブラリ／Skillモーダルの閉じる・選択更新 | 音声セッション・音声スタジオ・ライブラリ初期化を変更するとき |
 | `chat_core.part20_setlibbtnlabel.js` | ファイルライブラリの選択UI・ラベル、ファイルプレビュー・画像ビューア、画像編集・Object Remover用マスク作成モーダル、カメラキャプチャ、アップロード行の描画 | ファイル表示・ライブラリ選択・マスク作成を変更するとき |

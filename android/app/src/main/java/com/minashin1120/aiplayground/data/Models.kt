@@ -307,6 +307,7 @@ data class FeedbackItem(
     val createdAt: String,
     /** Images attached to the feedback (0 for answers of an older server). */
     val imageCount: Int = 0,
+    val images: List<String> = emptyList(),
     // Shown to administrators only (Web `#fb-admin-list`); the server sends the paths to administrators only.
     val userId: Int? = null,
     val agentName: String = "",
@@ -328,6 +329,7 @@ data class FeedbackReply(
     val author: String = "",
     val logFile: String = "",
     val imageCount: Int = 0,
+    val images: List<String> = emptyList(),
     val imageDir: String = "",
     val chatFile: String = "",
 )
@@ -522,6 +524,7 @@ fun parseFeedbackItems(json: JSONObject): List<FeedbackItem> {
             adminReply = row.nullableString("admin_reply"),
             createdAt = row.nullableString("created_at"),
             imageCount = row.optInt("image_count"),
+            images = row.optJSONArray("images")?.let { arr -> (0 until arr.length()).mapNotNull { arr.optString(it).takeIf(String::isNotBlank) } }.orEmpty(),
             userId = if (row.isNull("user_id")) null else row.optInt("user_id"),
             agentName = row.nullableString("agent_name"),
             handledBy = row.nullableString("handled_by"),
@@ -547,6 +550,7 @@ private fun parseFeedbackReplies(row: JSONObject): List<FeedbackReply> {
             logFile = reply.nullableString("log_file"),
             chatFile = reply.nullableString("chat_file"),
             imageCount = reply.optInt("image_count"),
+            images = reply.optJSONArray("images")?.let { arr -> (0 until arr.length()).mapNotNull { arr.optString(it).takeIf(String::isNotBlank) } }.orEmpty(),
             imageDir = reply.nullableString("image_dir"),
         )
     }

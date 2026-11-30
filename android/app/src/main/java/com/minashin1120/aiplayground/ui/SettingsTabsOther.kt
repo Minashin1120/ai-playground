@@ -562,9 +562,35 @@ private const val FEEDBACK_LOGS_DESCRIPTION = "保存期間内の操作ログと
 private const val FEEDBACK_REPLY_LOGS_LABEL = "保存期間内の操作ログを一緒に送信する"
 private const val FEEDBACK_REPLY_LOGS_ON = "チェックしたときだけ、「ログの収集を強化」で記録した保存期間内のログを返信と一緒に送信します。"
 private const val FEEDBACK_REPLY_LOGS_OFF = "「ログの収集を強化」がオフのため、ログは送信できません。"
+private const val FEEDBACK_SEARCH_PLACEHOLDER = "タイトル・本文・返信・IDで検索"
+private const val FEEDBACK_SUMMARY_DESCRIPTION = "表示中のフィードバックのタイトル・本文・返信・画像（ログ除く）をファイルとしてチャットに添付し、要約用プロンプトを入力します。送信前に内容やモデルを編集できます。"
+
+private fun feedbackMatchesQuery(item: FeedbackItem, query: String, isAdmin: Boolean): Boolean {
+    val tokens = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    if (tokens.isEmpty()) return true
+    val parts = mutableListOf(
+        item.publicId,
+        item.title,
+        item.message,
+        item.status,
+        if (item.status == "resolved_unreleased") "resolved（non-released）" else "",
+        item.createdAt,
+    )
+    if (isAdmin) {
+        if (item.agentName.isNotBlank()) parts += "agent:${item.agentName}"
+        if (item.handledBy.isNotBlank()) parts += item.handledBy
+        if (item.userId != null) parts += "user:${item.userId}"
+    }
+    item.replies.forEach { r ->
+        parts += r.message
+        if (isAdmin && r.author.isNotBlank()) parts += r.author
+    }
+    val haystack = parts.joinToString("\n").lowercase()
+    return tokens.all { haystack.contains(it) }
+}
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-internal fun feedbackCards(state: ChatState, model: ChatViewModel, notify: (String) -> Unit, form: SettingsForm): List<SettingsCardSpec> = listOfNotNull(
+internal fun feedbackCards(state: ChatState, model: ChatViewModel, notify: (String) -> Unit, form: SettingsForm, onDismiss: () -> Unit = {}): List<SettingsCardSpec> = listOfNotNull(
     SettingsCardSpec(SettingsTab.Feedback, "send", "フィードバック送信",
         "フィードバック送信 タイトル (任意) バグ報告・要望などを入力してください $FEEDBACK_LOGS_LABEL $FEEDBACK_LOGS_DESCRIPTION $FEEDBACK_CHAT_COPY_LABEL $FEEDBACK_CHAT_COPY_DESCRIPTION 画像を添付 $FEEDBACK_IMAGES_NOTE 送信",
         titleIcon = R.drawable.fa_solid_bug) {
@@ -626,24 +652,42 @@ internal fun feedbackCards(state: ChatState, model: ChatViewModel, notify: (Stri
             SettingsDesc(if (log.enabled) "記録中です。フィードバック・返信でログの添付を選択した場合に送信します。（${log.usage}）" else "記録していません。")
         }
     },
-    SettingsCardSpec(SettingsTab.Feedback, "mine", "あなたのフィードバック", "あなたのフィードバック 返信内容 画像を添付 $FEEDBACK_REPLY_LOGS_LABEL 返信 削除") {
+    SettingsCardSpec(SettingsTab.Feedback, "mine", "あなたのフィードバック", "あなたのフィードバック 検索 チャットで要約 返信内容 画像を添付 $FEEDBACK_REPLY_LOGS_LABEL 返信 削除") {
         val web = LocalWebPalette.current
         var deleting by remember { mutableStateOf<FeedbackItem?>(null) }
+        var searchQuery by remember { mutableStateOf("") }
         val focusId = state.feedbackFocusId
         val requesters = remember { mutableMapOf<Int, BringIntoViewRequester>() }
         LaunchedEffect(focusId, state.feedbackItems) {
             val targetId = focusId ?: return@LaunchedEffect
             val target = state.feedbackItems.firstOrNull { it.publicId == targetId || it.id.toString() == targetId }
             if (target != null) {
+                searchQuery = ""
                 delay(420)
                 requesters[target.id]?.bringIntoView()
                 delay(1600)
                 model.clearFeedbackFocus()
             }
         }
+        val filteredItems = if (state.feedbackAdmin) emptyList() else state.feedbackItems.filter { feedbackMatchesQuery(it, searchQuery, isAdmin = false) }
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // Web `loadFeedback`: an administrator's feedback is listed in the administrator card only.
-            if (!state.feedbackAdmin) state.feedbackItems.forEach { item ->
+            if (!state.feedbackAdmin) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SettingsTextField(searchQuery, { searchQuery = it }, Modifier.weight(1f), placeholder = FEEDBACK_SEARCH_PLACEHOLDER, fontSize = 12.sp)
+                        SettingsSmallButton(
+                            "チャットで要約",
+                            { model.prepareFeedbackSummaryInChat(filteredItems, isAdmin = false, onPrepared = onDismiss) },
+                            tone = SettingsButtonTone.Blue,
+                            enabled = !state.feedbackBusy && filteredItems.isNotEmpty(),
+                            icon = R.drawable.fa_solid_comments,
+                        )
+                    }
+                    SettingsDesc(FEEDBACK_SUMMARY_DESCRIPTION)
+                }
+                if (filteredItems.isEmpty()) SettingsDesc("該当するフィードバックはありません。")
+                filteredItems.forEach { item ->
                 val shape = RoundedCornerShape(4.dp)
                 val focused = focusId != null && (item.publicId == focusId || item.id.toString() == focusId)
                 val requester = remember(item.id) { BringIntoViewRequester() }
@@ -669,6 +713,7 @@ internal fun feedbackCards(state: ChatState, model: ChatViewModel, notify: (Stri
                         tone = SettingsButtonTone.Red, fontSize = 10.sp, enabled = !state.feedbackBusy)
                 }
             }
+            }
         }
         deleting?.let { item ->
             BrowserConfirmDialog(FEEDBACK_DELETE_CONFIRM) { ok ->
@@ -678,9 +723,10 @@ internal fun feedbackCards(state: ChatState, model: ChatViewModel, notify: (Stri
         }
     },
     if (!state.feedbackAdmin) null else SettingsCardSpec(SettingsTab.Feedback, "admin", "管理者: すべてのフィードバック",
-        "管理者: すべてのフィードバック 状態を保存 返信内容 画像を添付 $FEEDBACK_REPLY_LOGS_LABEL 返信 削除") {
+        "管理者: すべてのフィードバック 検索 チャットで要約 状態を保存 返信内容 画像を添付 $FEEDBACK_REPLY_LOGS_LABEL 返信 削除") {
         var deleting by remember { mutableStateOf<FeedbackItem?>(null) }
         var statusFilter by remember { mutableStateOf("all") }
+        var searchQuery by remember { mutableStateOf("") }
         val focusId = state.feedbackFocusId
         val requesters = remember { mutableMapOf<Int, BringIntoViewRequester>() }
         LaunchedEffect(focusId, state.feedbackItems) {
@@ -688,6 +734,7 @@ internal fun feedbackCards(state: ChatState, model: ChatViewModel, notify: (Stri
             val target = state.feedbackItems.firstOrNull { it.publicId == targetId || it.id.toString() == targetId }
             if (target != null) {
                 statusFilter = "all"
+                searchQuery = ""
                 delay(420)
                 requesters[target.id]?.bringIntoView()
                 delay(1600)
@@ -695,12 +742,26 @@ internal fun feedbackCards(state: ChatState, model: ChatViewModel, notify: (Stri
             }
         }
         val filteredItems = state.feedbackItems.filter { item ->
-            statusFilter == "all" || if (statusFilter == "unresolved")
+            val statusOk = statusFilter == "all" || if (statusFilter == "unresolved")
                 item.status in listOf("new", "in_review", "replied") else item.status == statusFilter
+            statusOk && feedbackMatchesQuery(item, searchQuery, isAdmin = true)
         }
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("状態で絞り込み", fontSize = 12.sp, color = LocalWebPalette.current.text)
             SettingsSelect(statusFilter, webOptions("all" to "すべて", "unresolved" to "未解決") + FEEDBACK_STATUS_OPTIONS, { statusFilter = it })
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SettingsTextField(searchQuery, { searchQuery = it }, Modifier.weight(1f), placeholder = FEEDBACK_SEARCH_PLACEHOLDER, fontSize = 12.sp)
+                    SettingsSmallButton(
+                        "チャットで要約",
+                        { model.prepareFeedbackSummaryInChat(filteredItems, isAdmin = true, onPrepared = onDismiss) },
+                        tone = SettingsButtonTone.Blue,
+                        enabled = !state.feedbackBusy && filteredItems.isNotEmpty(),
+                        icon = R.drawable.fa_solid_comments,
+                    )
+                }
+                SettingsDesc(FEEDBACK_SUMMARY_DESCRIPTION)
+            }
             if (filteredItems.isEmpty()) SettingsDesc("該当するフィードバックはありません。")
             filteredItems.forEach { item ->
                 key(item.id) {

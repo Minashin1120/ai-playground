@@ -160,6 +160,8 @@ internal class ChatGraph(
         notifyOffline = { message -> notifyOffline(message) },
         report = { e, message -> report(e, message) },
         observeResponses = { client -> observeServerResponses(client) },
+        uploadPrepared = { sources -> attachmentUploader.uploadPrepared(sources) },
+        insertDraftText = { text -> composer.insertSharedText(text) },
     )
     /** 添付アップロード本体（キュー・転送・進捗）。 */
     internal val attachmentUploader: ChatAttachmentUploader = ChatAttachmentUploader(

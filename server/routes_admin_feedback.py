@@ -119,6 +119,7 @@ def _feedback_reply_json(reply, public_id, is_admin):
         'log_file': _feedback_display_path(log_path) if log_path else None,
         'chat_file': _feedback_display_path(_feedback_chat_copy_path(public_id, reply.id)) if is_admin and reply.id else None,
         'image_count': len(images),
+        'images': images,
         'image_dir': os.path.relpath(image_dir, app.root_path) if is_admin and images else None,
     }
 
@@ -334,10 +335,12 @@ def feedback():
         safe_db_commit()
     res = []
     for f in items:
+        fb_images = _feedback_image_names(f.public_id)
         res.append({
             'log_file': _feedback_display_path(_feedback_activity_log_path(f.public_id)) if is_admin else None,
             'chat_file': _feedback_display_path(_feedback_chat_copy_path(f.public_id)) if is_admin else None,
-            'image_count': len(_feedback_image_names(f.public_id)),
+            'image_count': len(fb_images),
+            'images': fb_images,
             'image_dir': os.path.relpath(_feedback_images_path(f.public_id), app.root_path) if is_admin and os.path.isdir(_feedback_images_path(f.public_id)) else None,
             'id': f.id,
             'public_id': f.public_id,

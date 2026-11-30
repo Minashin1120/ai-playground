@@ -251,6 +251,59 @@ internal class ChatAttachmentUploader(
         } ?: if (source.size > CHAT_UPLOAD_CHUNK_THRESHOLD_BYTES) uploadInChunks(source) else uploadWhole(source)
     }
 
+    /** Uploads prepared in-memory/local files into the chat composer with the same progress bar and pipeline. */
+    suspend fun uploadPrepared(sources: List<LocalUpload>): Int {
+        if (sources.isEmpty() || state.value.banned) return 0
+        if (state.value.offline && !uploadsLocal()) {
+            mutable.update { it.copy(notice = "オフライン中はファイルをアップロードできません。") }
+            return 0
+        }
+        var succeeded = 0
+        mutable.update {
+            it.copy(
+                uploading = true, uploadSent = 0, uploadTotal = 0, uploadName = "",
+                uploadCompleted = 0, uploadCount = sources.size,
+            )
+        }
+        try {
+            for (source in sources) {
+                mutable.update {
+                    it.copy(
+                        uploadName = source.name, uploadSent = 0,
+                        uploadTotal = if (source.size > 0) source.size else 0,
+                    )
+                }
+                try {
+                    val uploaded = withContext(Dispatchers.IO) {
+                        storeLocal(source.name, source.mime, source.size, source.opener)
+                    } ?: if (source.size > CHAT_UPLOAD_CHUNK_THRESHOLD_BYTES) uploadInChunks(source) else uploadWhole(source)
+                    mutable.update { it.withUploadedAttachment(Attachment(source.name, uploaded, source.mime)) }
+                    maybeSyncUploadedAttachment(uploaded)
+                    succeeded++
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    report(e, "添付のアップロードに失敗しました")
+                } finally {
+                    mutable.update {
+                        it.copy(
+                            uploadCompleted = it.uploadCompleted + 1,
+                            uploadName = "", uploadSent = 0, uploadTotal = 0,
+                        )
+                    }
+                }
+            }
+        } finally {
+            mutable.update {
+                it.copy(
+                    uploading = false, uploadSent = 0, uploadTotal = 0, uploadName = "",
+                    uploadCompleted = 0, uploadCount = 0,
+                )
+            }
+        }
+        return succeeded
+    }
+
     /** Web `uploadMaskFile`: the chosen mask image is uploaded as it is. */
     fun uploadMask(uri: Uri) {
         if (state.value.banned || (state.value.offline && !uploadsLocal())) return

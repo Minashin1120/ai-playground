@@ -75,7 +75,61 @@ class FeedbackImagesTests(unittest.TestCase):
         self.assertEqual([item['file'] for item in info['images']], ['01.png', '02.jpg', '03.webp'])
         listed = client.get('/api/feedback', base_url='https://localhost').get_json()['items'][0]
         self.assertEqual(listed['image_count'], 3)
+        self.assertEqual(listed['images'], ['01.png', '02.jpg', '03.webp'])
         self.assertIsNone(listed['image_dir'])
+
+    def test_download_feedback_and_reply_images_enforces_access(self):
+        client = self.client(self.user_ids[0])
+        other = self.client(self.user_ids[1])
+        public_id = self.send(client)
+        self.assertEqual(self.upload(client, public_id, [('a.png', PNG)]).status_code, 200)
+        reply_res = client.post(
+            f'/api/feedback/{public_id}/replies',
+            json={'message': 'follow up'},
+            headers={'X-CSRF-Token': 'csrf-test-token'},
+            base_url='https://localhost',
+        )
+        self.assertEqual(reply_res.status_code, 200)
+        reply_id = reply_res.get_json()['reply_id']
+        reply_upload = client.post(
+            f'/api/feedback/{public_id}/replies/{reply_id}/images',
+            data={'images': [(io.BytesIO(JPG), 'r.jpg')]},
+            content_type='multipart/form-data',
+            headers={'X-CSRF-Token': 'csrf-test-token'},
+            base_url='https://localhost',
+        )
+        self.assertEqual(reply_upload.status_code, 200)
+
+        listed = client.get('/api/feedback', base_url='https://localhost').get_json()['items'][0]
+        self.assertEqual(listed['images'], ['01.png'])
+        self.assertEqual(listed['replies'][0]['images'], ['01.jpg'])
+
+        # Sender can download both feedback and reply images.
+        r1 = client.get(f'/api/feedback/{public_id}/images/01.png', base_url='https://localhost')
+        self.assertEqual(r1.status_code, 200)
+        self.assertEqual(r1.data, PNG)
+        self.assertEqual(r1.mimetype, 'image/png')
+        self.assertEqual(r1.headers.get('X-Content-Type-Options'), 'nosniff')
+
+        r2 = client.get(f'/api/feedback/{public_id}/replies/{reply_id}/images/01.jpg', base_url='https://localhost')
+        self.assertEqual(r2.status_code, 200)
+        self.assertEqual(r2.data, JPG)
+        self.assertEqual(r2.mimetype, 'image/jpeg')
+
+        # Invalid filename is rejected.
+        self.assertEqual(client.get(f'/api/feedback/{public_id}/images/feedback.json', base_url='https://localhost').status_code, 404)
+
+        # Other non-admin user cannot download either image.
+        self.assertEqual(other.get(f'/api/feedback/{public_id}/images/01.png', base_url='https://localhost').status_code, 404)
+        self.assertEqual(other.get(f'/api/feedback/{public_id}/replies/{reply_id}/images/01.jpg', base_url='https://localhost').status_code, 404)
+
+        # Administrator can download both images.
+        with self.target.app.app_context():
+            admin_user = self.target.db.session.get(self.target.User, self.user_ids[1])
+            admin_user.is_admin = True
+            self.target.db.session.commit()
+        self.assertEqual(other.get(f'/api/feedback/{public_id}/images/01.png', base_url='https://localhost').status_code, 200)
+        self.assertEqual(other.get(f'/api/feedback/{public_id}/replies/{reply_id}/images/01.jpg', base_url='https://localhost').status_code, 200)
 
     def test_rejects_other_types_large_files_too_many_and_other_users(self):
         client = self.client(self.user_ids[0])

@@ -337,6 +337,13 @@
                 const reveal = () => {
                     const row = findRow();
                     if (!row) return false;
+                    if (row.hidden) {
+                        if (get('fb-search')) get('fb-search').value = '';
+                        if (get('fb-admin-search')) get('fb-admin-search').value = '';
+                        if (get('fb-admin-status-filter')) get('fb-admin-status-filter').value = 'all';
+                        filterUserFeedback();
+                        filterAdminFeedback();
+                    }
                     if (typeof jumpToSetting === 'function') {
                         jumpToSetting('feedback', row);
                     } else {
@@ -506,25 +513,244 @@
                 };
             }
 
-            function filterAdminFeedback() {
-                const status = get('fb-admin-status-filter').value;
+            let fbLoadedItems = [];
+            let fbLoadedIsAdmin = false;
+            const FB_SUMMARY_PROMPT_WITH_IMAGES = '添付したフィードバック一覧と関連画像の内容を確認し、全体の概要、主な要望・不具合の傾向、優先度や対応状況が分かるように要約してください。';
+            const FB_SUMMARY_PROMPT_TEXT_ONLY = '添付したフィードバック一覧の内容を確認し、全体の概要、主な要望・不具合の傾向、優先度や対応状況が分かるように要約してください。';
+
+            function feedbackSearchHaystack(item, isAdmin) {
+                const parts = [
+                    item.public_id || '',
+                    item.title || '',
+                    item.message || '',
+                    item.status || '',
+                    item.status === 'resolved_unreleased' ? 'resolved（non-released）' : '',
+                    item.created_at || '',
+                ];
+                if (isAdmin) {
+                    if (item.agent_name) parts.push(`agent:${item.agent_name}`);
+                    if (item.handled_by) parts.push(item.handled_by);
+                    if (item.user_id !== undefined && item.user_id !== null) parts.push(`user:${item.user_id}`);
+                }
+                (item.replies || []).forEach(r => {
+                    parts.push(r.message || '');
+                    if (isAdmin && r.author) parts.push(r.author);
+                });
+                return parts.join('\n').toLowerCase();
+            }
+
+            function feedbackMatchesQuery(item, query, isAdmin) {
+                const tokens = String(query || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+                if (!tokens.length) return true;
+                const haystack = feedbackSearchHaystack(item, isAdmin);
+                return tokens.every(tok => haystack.includes(tok));
+            }
+
+            function feedbackMatchesStatus(item, status) {
+                const st = item.status || 'new';
+                return status === 'all' || (status === 'unresolved'
+                    ? ['new', 'in_review', 'replied'].includes(st)
+                    : st === status);
+            }
+
+            function filterUserFeedback() {
+                const list = get('fb-list');
+                const empty = get('fb-empty');
+                const btn = get('fb-summarize-btn');
+                if (!list) return;
+                const query = get('fb-search') ? get('fb-search').value : '';
+                const loaded = (typeof fbLoadedItems !== 'undefined' && Array.isArray(fbLoadedItems)) ? fbLoadedItems : [];
+                const byId = new Map(loaded.map(i => [String(i.public_id || i.id || ''), i]));
                 let visible = 0;
-                get('fb-admin-list').querySelectorAll('[data-feedback-status]').forEach(row => {
-                    const matches = status === 'all' || (status === 'unresolved'
-                        ? ['new', 'in_review', 'replied'].includes(row.dataset.feedbackStatus)
-                        : row.dataset.feedbackStatus === status);
+                list.querySelectorAll('[data-feedback-id]').forEach(row => {
+                    const item = byId.get(row.dataset.feedbackId || '');
+                    const matches = !item || feedbackMatchesQuery(item, query, false);
                     row.hidden = !matches;
                     if (matches) visible++;
                 });
-                get('fb-admin-empty').classList.toggle('hidden', visible !== 0);
+                const isAdmin = typeof fbLoadedIsAdmin !== 'undefined' && fbLoadedIsAdmin;
+                if (empty) empty.classList.toggle('hidden', isAdmin || visible !== 0);
+                if (btn) btn.disabled = visible === 0;
             }
-            get('fb-admin-status-filter').onchange = filterAdminFeedback;
+
+            function filterAdminFeedback() {
+                const adminList = get('fb-admin-list');
+                const empty = get('fb-admin-empty');
+                const btn = get('fb-admin-summarize-btn');
+                if (!adminList) return;
+                const status = get('fb-admin-status-filter') ? get('fb-admin-status-filter').value : 'all';
+                const query = get('fb-admin-search') ? get('fb-admin-search').value : '';
+                const loaded = (typeof fbLoadedItems !== 'undefined' && Array.isArray(fbLoadedItems)) ? fbLoadedItems : [];
+                const byId = new Map(loaded.map(i => [String(i.public_id || i.id || ''), i]));
+                let visible = 0;
+                adminList.querySelectorAll('[data-feedback-status]').forEach(row => {
+                    const item = byId.get(row.dataset.feedbackId || '');
+                    const statusOk = item
+                        ? feedbackMatchesStatus(item, status)
+                        : (status === 'all' || (status === 'unresolved'
+                            ? ['new', 'in_review', 'replied'].includes(row.dataset.feedbackStatus)
+                            : row.dataset.feedbackStatus === status));
+                    const queryOk = !item || feedbackMatchesQuery(item, query, true);
+                    const matches = statusOk && queryOk;
+                    row.hidden = !matches;
+                    if (matches) visible++;
+                });
+                if (empty) empty.classList.toggle('hidden', visible !== 0);
+                if (btn) btn.disabled = visible === 0;
+            }
+
+            function buildFeedbackSummaryMarkdown(items, isAdmin) {
+                const lines = [`# フィードバック一覧（${items.length}件）`, ''];
+                items.forEach((item, idx) => {
+                    const fid = String(item.public_id || item.id || '');
+                    const statusText = item.status === 'resolved_unreleased' ? 'resolved（non-released）' : (item.status || 'new');
+                    lines.push(`## ${idx + 1}. ${item.title || 'No Title'}`);
+                    lines.push(`- ID: ${fid}`);
+                    lines.push(`- ステータス: ${statusText}`);
+                    if (item.created_at) lines.push(`- 作成日時: ${item.created_at}`);
+                    const fbImgs = Array.isArray(item.images) ? item.images : [];
+                    if (fbImgs.length) {
+                        lines.push(`- 添付画像: ${fbImgs.map(name => `feedback_${fid}_${name}`).join(', ')}`);
+                    }
+                    lines.push('', '### 本文', String(item.message || ''), '');
+                    const replies = Array.isArray(item.replies) ? item.replies : [];
+                    if (replies.length) {
+                        lines.push('### 返信', '');
+                        replies.forEach((r, rIdx) => {
+                            const who = r.role === 'admin'
+                                ? (isAdmin && r.author ? `管理者 (${r.author})` : '管理者')
+                                : (isAdmin ? '送信者' : 'あなた');
+                            lines.push(`#### 返信 ${rIdx + 1}（${who}${r.created_at ? ` / ${r.created_at}` : ''}）`);
+                            const rImgs = Array.isArray(r.images) ? r.images : [];
+                            if (rImgs.length) {
+                                lines.push(`- 添付画像: ${rImgs.map(name => `feedback_${fid}_reply_${r.id}_${name}`).join(', ')}`);
+                            }
+                            lines.push('', String(r.message || ''), '');
+                        });
+                    }
+                });
+                return lines.join('\n');
+            }
+
+            function feedbackImageMimeFromName(name) {
+                const ext = String(name || '').split('.').pop().toLowerCase();
+                if (ext === 'png') return 'image/png';
+                if (ext === 'jpg' || ext === 'jpeg') return 'image/jpeg';
+                if (ext === 'webp') return 'image/webp';
+                if (ext === 'gif') return 'image/gif';
+                return 'application/octet-stream';
+            }
+
+            async function prepareFeedbackSummaryInChat(isAdmin, buttonEl) {
+                const status = isAdmin && get('fb-admin-status-filter') ? get('fb-admin-status-filter').value : 'all';
+                const query = isAdmin
+                    ? (get('fb-admin-search') ? get('fb-admin-search').value : '')
+                    : (get('fb-search') ? get('fb-search').value : '');
+                const loaded = (typeof fbLoadedItems !== 'undefined' && Array.isArray(fbLoadedItems)) ? fbLoadedItems : [];
+                const items = loaded.filter(item =>
+                    (!isAdmin || feedbackMatchesStatus(item, status)) && feedbackMatchesQuery(item, query, isAdmin)
+                );
+                if (!items.length) {
+                    showToast('要約対象のフィードバックがありません', 'error', true);
+                    return;
+                }
+                const origHtml = buttonEl ? buttonEl.innerHTML : '';
+                if (buttonEl) {
+                    buttonEl.disabled = true;
+                    buttonEl.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i>準備中...';
+                }
+                try {
+                    const now = new Date();
+                    const pad = n => String(n).padStart(2, '0');
+                    const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+                    const mdText = buildFeedbackSummaryMarkdown(items, isAdmin);
+                    const docFile = new File([mdText], `feedback_summary_${stamp}.md`, { type: 'text/markdown;charset=utf-8', lastModified: Date.now() });
+
+                    const imageSpecs = [];
+                    items.forEach(item => {
+                        const fid = String(item.public_id || item.id || '');
+                        if (!fid) return;
+                        (Array.isArray(item.images) ? item.images : []).forEach(name => {
+                            imageSpecs.push({
+                                url: `/api/feedback/${encodeURIComponent(fid)}/images/${encodeURIComponent(name)}`,
+                                filename: `feedback_${fid}_${name}`,
+                            });
+                        });
+                        (Array.isArray(item.replies) ? item.replies : []).forEach(r => {
+                            if (!r || !r.id) return;
+                            (Array.isArray(r.images) ? r.images : []).forEach(name => {
+                                imageSpecs.push({
+                                    url: `/api/feedback/${encodeURIComponent(fid)}/replies/${encodeURIComponent(r.id)}/images/${encodeURIComponent(name)}`,
+                                    filename: `feedback_${fid}_reply_${r.id}_${name}`,
+                                });
+                            });
+                        });
+                    });
+
+                    const imageFiles = [];
+                    let failedImages = 0;
+                    for (const spec of imageSpecs) {
+                        try {
+                            const res = await apiFetch(spec.url);
+                            if (!res.ok) { failedImages++; continue; }
+                            const mimeHeader = res.headers ? res.headers.get('content-type') : null;
+                            const mime = (mimeHeader && mimeHeader.startsWith('image/')) ? mimeHeader : feedbackImageMimeFromName(spec.filename);
+                            const buffer = await res.arrayBuffer();
+                            imageFiles.push(new File([buffer], spec.filename, { type: mime, lastModified: Date.now() }));
+                        } catch (e) {
+                            failedImages++;
+                        }
+                    }
+
+                    const promptText = imageFiles.length ? FB_SUMMARY_PROMPT_WITH_IMAGES : FB_SUMMARY_PROMPT_TEXT_ONLY;
+                    const promptInput = get('prompt-input');
+                    if (promptInput) {
+                        const existing = promptInput.value || '';
+                        promptInput.value = existing.trim() ? `${existing.trimEnd()}\n\n${promptText}` : promptText;
+                        promptInput.dispatchEvent(new Event('input', { bubbles: true }));
+                    }
+                    if (typeof closeSettingsModal === 'function') closeSettingsModal();
+                    const filesToAttach = [docFile, ...imageFiles];
+                    await handleFiles(filesToAttach, { openModal: false });
+                    if (promptInput) {
+                        try { promptInput.focus(); } catch (_) {}
+                    }
+                    const summaryLabel = imageFiles.length
+                        ? `フィードバック（${items.length}件・画像${imageFiles.length}枚）`
+                        : `フィードバック（${items.length}件）`;
+                    if (failedImages > 0) {
+                        showToast(`${summaryLabel}をチャットに添付しました（画像${failedImages}枚の取得に失敗）。内容を確認して送信してください。`, 'info');
+                    } else {
+                        showToast(`${summaryLabel}をチャットに添付しました。内容を確認して送信してください。`, 'success');
+                    }
+                } catch (e) {
+                    console.error('[FeedbackSummary] failed:', e);
+                    showToast('フィードバックの要約準備に失敗しました', 'error', true);
+                } finally {
+                    if (buttonEl) {
+                        buttonEl.innerHTML = origHtml;
+                        buttonEl.disabled = false;
+                    }
+                    filterUserFeedback();
+                    filterAdminFeedback();
+                }
+            }
+
+            if (get('fb-search')) get('fb-search').oninput = filterUserFeedback;
+            if (get('fb-summarize-btn')) get('fb-summarize-btn').onclick = () => prepareFeedbackSummaryInChat(false, get('fb-summarize-btn'));
+            if (get('fb-admin-status-filter')) get('fb-admin-status-filter').onchange = filterAdminFeedback;
+            if (get('fb-admin-search')) get('fb-admin-search').oninput = filterAdminFeedback;
+            if (get('fb-admin-summarize-btn')) get('fb-admin-summarize-btn').onclick = () => prepareFeedbackSummaryInChat(true, get('fb-admin-summarize-btn'));
 
             async function loadFeedback() {
                 fbReplyPickers.forEach(picker => picker.clear());
                 fbReplyPickers = [];
                 const res = await apiFetch("/api/feedback?all=1");
                 const data = await res.json();
+                fbLoadedItems = Array.isArray(data.items) ? data.items : [];
+                fbLoadedIsAdmin = !!data.is_admin;
+                const mineControls = get('fb-mine-controls');
+                if (mineControls) mineControls.classList.toggle('hidden', fbLoadedIsAdmin);
                 const list = get('fb-list');
                 list.innerHTML = '';
                 (data.items || []).filter(i => !data.is_admin || i.user_id === undefined || i.user_id === null || true).forEach(item => {
@@ -532,11 +758,13 @@
                     const el = document.createElement('div');
                     el.className = 'p-2 rounded border border-gray-700 bg-gray-800/50';
                     if (item.public_id) el.dataset.feedbackId = String(item.public_id);
+                    else if (item.id !== undefined && item.id !== null) el.dataset.feedbackId = String(item.id);
                     el.innerHTML = `<div class="text-[11px] text-gray-400">ID: <span class="select-all font-mono">${escapeHtml(item.public_id||'')}</span> / ${item.created_at}</div><div class="font-bold text-sm">${escapeHtml(item.title||'No Title')}</div><div class="text-sm whitespace-pre-wrap">${escapeHtml(item.message)}</div><div class="text-[11px] text-gray-400 mt-1">Status: ${escapeHtml(item.status === "resolved_unreleased" ? "resolved（non-released）" : item.status)}</div>${item.image_count ? `<div class="text-[11px] text-gray-400 mt-1">添付画像: ${item.image_count}枚</div>` : ''}${feedbackRepliesHtml(item, false)}${feedbackReplyFormHtml()}<div class="mt-2"><button type="button" class="fb-delete bg-red-700 hover:bg-red-600 text-white px-2 py-1 rounded text-[10px]">削除</button></div>`;
                     el.querySelector('.fb-delete').onclick = () => deleteFeedback(item.public_id);
                     bindFeedbackReply(item, el);
                     list.appendChild(el);
                 });
+                filterUserFeedback();
 
                 const adminPanel = get('fb-admin-panel');
                 const adminList = get('fb-admin-list');
@@ -548,6 +776,7 @@
                         el.className = 'p-2 rounded border border-gray-700 bg-gray-800/50 space-y-2';
                         el.dataset.feedbackStatus = item.status || 'new';
                         if (item.public_id) el.dataset.feedbackId = String(item.public_id);
+                        else if (item.id !== undefined && item.id !== null) el.dataset.feedbackId = String(item.id);
                         el.innerHTML = `
                             <div class="text-[11px] text-gray-400">ID: <span class="select-all font-mono">${escapeHtml(item.public_id||'')}</span> / ${item.agent_name ? `agent:${escapeHtml(item.agent_name)}` : `user:${item.user_id}`} / ${item.created_at}${item.handled_by ? ` / 対応: ${escapeHtml(item.handled_by)}` : ''}</div>
                             <div class="font-bold text-sm">${escapeHtml(item.title||'No Title')}</div>
@@ -584,493 +813,3 @@
                 }
             }
 
-            window.setupTOTP = async () => {
-                const r = await apiFetch("/api/2fa/totp/setup", {method:'POST'});
-                const d = await r.json();
-                get('totp-qr').src = d.qr_image;
-                get('totp-secret-disp').innerText = d.secret;
-                get('totp-setup-area').classList.remove('hidden');
-            };
-
-            window.enableTOTP = async () => {
-                const c = get('totp-verify-code').value;
-                if(!c) return;
-                const r = await apiFetch("/api/2fa/totp/enable", {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({code:c})});
-                if(r.ok) {
-                    showToast("TOTPが有効になりました", "success");
-                    get('totp-setup-area').classList.add('hidden');
-                    get('totp-verify-code').value = '';
-                    openSettingsModal(); // Refresh UI
-                }
-                else showToast("認証コードが正しくありません", "error", true);
-            };
-
-            window.registerWebAuthn = async () => {
-                const btn = get('register-webauthn-btn');
-                const nameInput = get('webauthn-name');
-                const passkeyName = nameInput ? String(nameInput.value || '').trim() : '';
-                try {
-                    if (btn) btn.disabled = true;
-                    const optsRes = await apiFetch('/api/2fa/webauthn/register/options', {method:'POST'});
-                    const options = await optsRes.json();
-                    if (!optsRes.ok) {
-                        showToast(options.error || 'パスキー登録の準備に失敗しました', 'error', true);
-                        return;
-                    }
-                    const webauthnJSON = await ensureWebAuthnJson();
-                    const credential = await webauthnJSON.create({ publicKey: options });
-                    const verifyRes = await apiFetch('/api/2fa/webauthn/register/verify', {
-                        method: 'POST',
-                        headers: {'Content-Type': 'application/json'},
-                        body: JSON.stringify(Object.assign({}, credential, { name: passkeyName }))
-                    });
-                    const d = await verifyRes.json().catch(() => ({}));
-                    if (verifyRes.ok) {
-                        if (nameInput) nameInput.value = '';
-                        showToast('パスキーを登録しました', 'success');
-                        openSettingsModal();
-                    } else {
-                        showToast(d.error || 'パスキー登録に失敗しました', 'error', true);
-                    }
-                } catch(e) {
-                    showToast(`WebAuthn Error: ${e}`, 'error', true);
-                } finally {
-                    if (btn) btn.disabled = false;
-                }
-            };
-            window.removeWebAuthnCredential = async (credId) => {
-                if (!credId) return;
-                if (!confirm('このパスキーを削除しますか？')) return;
-                const res = await apiFetch('/api/2fa/webauthn/remove', {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({ id: credId })
-                });
-                const d = await res.json().catch(() => ({}));
-                if (res.ok) {
-                    showToast('パスキーを削除しました', 'success');
-                    openSettingsModal();
-                    return;
-                }
-                showToast(d.error || 'パスキー削除に失敗しました', 'error', true);
-            };
-
-            if (get('delete-account-btn')) {
-                get('delete-account-btn').onclick = async () => {
-                    if(!confirm("本当にアカウントを削除しますか？\nこの操作は取り消せません。")) return;
-                    let res;
-                    try {
-                        res = await apiFetch(CHAT_CONFIG.urls.deleteAccount, {method:'POST'});
-                    } catch (e) {
-                        showToast('通信エラーが発生しました。時間をおいて再度お試しください。', 'error', true);
-                        return;
-                    }
-                    if (res.ok) {
-                        location.href = "/";
-                        return;
-                    }
-                    let d = {};
-                    try { d = await res.json(); } catch (e) {}
-                    if (d && d.error === 'turnstile_required') {
-                        showToast('アカウントを削除できませんでした。しばらく待ってから再度お試しください。', 'error', true);
-                        return;
-                    }
-                    showToast(d.error || 'アカウントを削除できませんでした。時間をおいて再度お試しください。', 'error', true);
-                };
-            }
-            get('prompt-input').onkeydown = (e) => {
-                if (e.isComposing) return;
-
-                const input = get('prompt-input');
-
-                // Slash command keyboard navigation
-                if (slashSuggestionsVisible) {
-                    const box = get('slash-command-suggestions');
-                    if (e.key === 'ArrowDown') {
-                        e.preventDefault();
-                        slashSelectedIndex = Math.min(slashSelectedIndex + 1, visibleSlashCommands(lastSlashFilter || '').length - 1);
-                        showSlashCommandSuggestions(slashCommandSuggestionFilter(extractSlashCommandToken(input.value), input.value));
-                        return;
-                    }
-                    if (e.key === 'ArrowUp') {
-                        e.preventDefault();
-                        slashSelectedIndex = Math.max(slashSelectedIndex - 1, 0);
-                        showSlashCommandSuggestions(slashCommandSuggestionFilter(extractSlashCommandToken(input.value), input.value));
-                        return;
-                    }
-                    if (e.key === 'Enter') {
-                        e.preventDefault();
-                        // Pick the currently highlighted (or first)
-                        const filtered = visibleSlashCommands(slashCommandSuggestionFilter(extractSlashCommandToken(input.value), input.value));
-                        if (filtered[slashSelectedIndex]) {
-                            selectSlashCommand(filtered[slashSelectedIndex].id);
-                        } else if (filtered.length > 0) {
-                            selectSlashCommand(filtered[0].id);
-                        }
-                        return;
-                    }
-                    if (e.key === 'Escape') {
-                        e.preventDefault();
-                        hideSlashCommandSuggestions();
-                        return;
-                    }
-                }
-
-                // Skill suggestion keyboard navigation
-                if (skillSuggestionsVisible) {
-                    const val = input.value.trim();
-                    if (e.key === 'ArrowDown') {
-                        e.preventDefault();
-                        skillSelectedIndex = skillSelectedIndex + 1;
-                        showSkillSuggestions(val.substring(1));
-                        return;
-                    }
-                    if (e.key === 'ArrowUp') {
-                        e.preventDefault();
-                        skillSelectedIndex = Math.max(skillSelectedIndex - 1, 0);
-                        showSkillSuggestions(val.substring(1));
-                        return;
-                    }
-                    if (e.key === 'Enter') {
-                        e.preventDefault();
-                        const filter = val.substring(1).toLowerCase();
-                        const filtered = loadedSkills.filter(g =>
-                            g.name.toLowerCase().includes(filter) || (g.description && g.description.toLowerCase().includes(filter))
-                        );
-                        if (filtered[skillSelectedIndex]) {
-                            selectSkillSuggestion(filtered[skillSelectedIndex]);
-                        } else if (filtered.length > 0) {
-                            selectSkillSuggestion(filtered[0]);
-                        }
-                        return;
-                    }
-                    if (e.key === 'Escape') {
-                        e.preventDefault();
-                        hideSkillSuggestions();
-                        return;
-                    }
-                }
-
-                // Cancel pending slash command mode with Escape
-                if (e.key === 'Escape' && pendingSlashCommand) {
-                    e.preventDefault();
-                    hidePendingSlashCommandIndicator();
-                    // Optionally clear the input if user wants a fresh start
-                    // input.value = '';
-                    return;
-                }
-
-                if (e.key === 'ArrowUp' && (input.selectionStart === 0 || e.ctrlKey)) {
-                    if (promptHistory.length > 0) {
-                        if (historyIndex === -1) {
-                            tempPrompt = input.value;
-                        }
-                        if (historyIndex < promptHistory.length - 1) {
-                            e.preventDefault();
-                            historyIndex++;
-                            input.value = promptHistory[historyIndex];
-                            input.dispatchEvent(new Event('input'));
-                        }
-                    }
-                } else if (e.key === 'ArrowDown' && (input.selectionEnd === input.value.length || e.ctrlKey)) {
-                    if (historyIndex > -1) {
-                        e.preventDefault();
-                        historyIndex--;
-                        if (historyIndex === -1) {
-                            input.value = tempPrompt;
-                        } else {
-                            input.value = promptHistory[historyIndex];
-                        }
-                        input.dispatchEvent(new Event('input'));
-                    }
-                }
-
-                if (enterToSend) {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                        e.preventDefault();
-                        sendMessage();
-                    }
-                } else if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-                    e.preventDefault();
-                    sendMessage();
-                }
-            };
-            if (get('prompt-input')) {
-                get('prompt-input').addEventListener('input', function() {
-                    this.style.height = 'auto';
-                    this.style.height = (this.scrollHeight) + 'px';
-                    schedulePromptTokenEstimate();
-                    if (codingModeEnabled) {
-                        syncCodingModeUi(true, { persist: false });
-                    }
-
-                    // Slash command / skill suggestion triggers
-                    const val = this.value.trim();
-                    if (pendingSlashCommand) {
-                        if (skillSuggestionsVisible) hideSkillSuggestions();
-                        if (slashSuggestionsVisible) hideSlashCommandSuggestions();
-                        lastSlashFilter = null;
-                    } else if (val.startsWith('@')) {
-                        const filter = val.substring(1);
-                        showSkillSuggestions(filter);
-                        if (slashSuggestionsVisible) hideSlashCommandSuggestions();
-                        lastSlashFilter = null;
-                    } else if (val.startsWith('/')) {
-                        const filter = slashCommandSuggestionFilter(extractSlashCommandToken(val), this.value);
-                        // The command is only committed by pressing Enter or
-                        // clicking a palette item, never while typing. Also,
-                        // rebuild the list only when the command name being
-                        // typed changes; typing the instruction text after the
-                        // command must not re-render the palette each key.
-                        if (!slashSuggestionsVisible || filter !== lastSlashFilter) {
-                            lastSlashFilter = filter;
-                            showSlashCommandSuggestions(filter);
-                        }
-                        if (skillSuggestionsVisible) hideSkillSuggestions();
-                    } else {
-                        if (skillSuggestionsVisible) hideSkillSuggestions();
-                        if (slashSuggestionsVisible) hideSlashCommandSuggestions();
-                        lastSlashFilter = null;
-                    }
-                });
-
-                get('prompt-input').addEventListener('blur', () => {
-                    // Delay to allow click on suggestion items
-                    setTimeout(() => {
-                        if (slashSuggestionsVisible) hideSlashCommandSuggestions();
-                        if (skillSuggestionsVisible) hideSkillSuggestions();
-                    }, 150);
-                });
-            }
-            if (get('cancel-edit-btn')) get('cancel-edit-btn').onclick = cancelEdit;
-            updatePromptPlaceholder();
-            if (aiSettingsConversation.length > 0) {
-                pendingSlashCommand = 'settings';
-                showPendingSlashCommandIndicator('settings');
-            }
-            if (get('search-box')) {
-                get('search-box').addEventListener('input', (event) => {
-                    const el = get('search-box');
-                    if (el && isUserInitiatedSearchInput(event)) {
-                        markThreadSearchUserEdited(el);
-                    } else if (el && !el.dataset.userEdited) {
-                        discardAutofilledThreadSearch('cleared-autofill-search-box-input');
-                        return;
-                    }
-                    if (isSettingsModalOpen()) {
-                        snapshotSidebarHistory('ignore-search-input-settings-open');
-                        return;
-                    }
-                    clearTimeout(searchTimeout);
-                    searchTimeout = setTimeout(() => { loadThreads(false); }, 300);
-                });
-                hardenThreadSearchInputs();
-            }
-            if (get('mobile-new-chat-btn')) get('mobile-new-chat-btn').onclick = () => startNewChat();
-            if (get('sts-mic-btn')) get('sts-mic-btn').onclick = () => { if (isStsModel()) get('mic-btn').click(); };
-            if (get('sts-cancel-btn')) get('sts-cancel-btn').onclick = () => { if (isStsModel()) cancelRecording(); };
-            if (get('prompt-input')) {
-                get('prompt-input').addEventListener('paste', async (e) => {
-                    const items = (e.clipboardData || window.clipboardData).items;
-                    const files = [];
-                    for (let i = 0; i < items.length; i++) {
-                        if (items[i].kind === 'file') {
-                            const file = items[i].getAsFile();
-                            if (file) files.push(file);
-                        }
-                    }
-                    if (files.length > 0) {
-                        e.preventDefault();
-                        await handleFiles(files, { openModal: false });
-                    }
-                });
-            }
-            if (get('rich-paste-btn')) get('rich-paste-btn').onclick = () => openRichPasteModal();
-            if (get('rich-paste-modal-close')) get('rich-paste-modal-close').onclick = () => closeRichPasteModal();
-            if (get('rich-paste-close-btn')) get('rich-paste-close-btn').onclick = () => closeRichPasteModal();
-            if (get('rich-paste-focus-btn')) get('rich-paste-focus-btn').onclick = () => focusRichPasteEditor();
-            if (get('rich-paste-clear-btn')) get('rich-paste-clear-btn').onclick = () => clearRichPasteEditor(true);
-            if (get('rich-paste-preview-btn')) get('rich-paste-preview-btn').onclick = () => openRichPastePreviewTab();
-            if (get('rich-paste-send-btn')) get('rich-paste-send-btn').onclick = () => sendRichPasteToModel();
-            if (get('rich-paste-send-server-btn')) get('rich-paste-send-server-btn').onclick = () => sendRichPasteToModel({ serverSide: true });
-            if (get('rich-paste-import-btn')) get('rich-paste-import-btn').onclick = async () => {
-                try {
-                    const inserted = await readClipboardRichContent();
-                    if (!inserted) {
-                        showToast('クリップボードにリッチテキストが見つかりませんでした。Ctrl+V で貼り付けてください。', 'warning', true);
-                    }
-                } catch (e) {
-                    const msg = (e && e.message) ? e.message : 'クリップボードの取り込みに失敗しました';
-                    showToast(msg, 'error', true);
-                }
-            };
-            if (get('rich-paste-prompt')) {
-                const promptEl = get('rich-paste-prompt');
-                promptEl.addEventListener('input', () => {
-                    if (!richPastePromptPreferenceSyncing) {
-                        queueRichPastePromptPreferenceSave();
-                    }
-                });
-            }
-            if (get('rich-paste-use-default')) {
-                const checkbox = get('rich-paste-use-default');
-                checkbox.addEventListener('change', () => {
-                    if (!richPastePromptPreferenceSyncing) {
-                        queueRichPastePromptPreferenceSave();
-                    }
-                });
-            }
-            if (get('rich-paste-capture')) {
-                const capture = get('rich-paste-capture');
-                capture.addEventListener('paste', async (e) => {
-                    const clipboard = e.clipboardData || window.clipboardData;
-                    if (!clipboard) return;
-                    e.preventDefault();
-                    try {
-                        const inserted = await ingestRichPasteClipboardData(clipboard);
-                        if (!inserted) {
-                            showToast('クリップボードに貼り付け可能な内容がありませんでした', 'warning', true);
-                        }
-                        updateRichPasteStatus();
-                    } catch (err) {
-                        showToast('貼り付けの取り込みに失敗しました', 'error', true);
-                    }
-                });
-                capture.addEventListener('input', () => {
-                    capture.value = '';
-                });
-            }
-            get('chat-container').addEventListener('click', (e) => {
-                const img = e.target.closest('img.chat-image');
-                const viewerSrc = img ? (img.dataset.viewerSrc || img.currentSrc || img.src) : '';
-                if (img && viewerSrc) {
-                    e.preventDefault();
-                    openImageViewer(viewerSrc, '.chat-image', img);
-                }
-            });
-            const viewerContentEl = document.querySelector('.viewer-content');
-            if (viewerContentEl) {
-                viewerContentEl.addEventListener('touchstart', onViewerTouchStart, { passive: false });
-                viewerContentEl.addEventListener('touchmove', onViewerTouchMove, { passive: false });
-                viewerContentEl.addEventListener('touchend', onViewerTouchEnd);
-                viewerContentEl.addEventListener('touchcancel', onViewerTouchEnd);
-            }
-            get('image-viewer').addEventListener('click', (e) => {
-                if (suppressViewerCloseClick) { suppressViewerCloseClick = false; return; }
-                // Close if clicking the background area, but not the image or UI controls
-                if (e.target.id === 'image-viewer' || e.target.classList.contains('viewer-content')) {
-                    closeImageViewer();
-                }
-            });
-            get('file-viewer').addEventListener('click', (e) => {
-                if (e.target.id === 'file-viewer') closeFileViewer();
-            });
-            document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeImageViewer(); });
-
-            // Microphone / STT or STS
-            let mediaRecorder;
-            let audioChunks = [];
-            let stsCancelPending = false;
-            let stsSilenceInterval = null;
-            let stsAudioCtx = null;
-            let stsAnalyser = null;
-            let stsSource = null;
-            let stsLastSoundTs = 0;
-            let stsHasSound = false;
-            let stsPlaybackAudio = null;
-            let micVizAudioCtx = null;
-            let micVizAnalyser = null;
-            let micVizSource = null;
-            let micVizAnimationFrame = null;
-            let micVizData = null;
-            let micVizBars = null;
-            let micIndicatorHideTimer = null;
-            function ensureMicWaveformBars() {
-                const wave = get('mic-waveform');
-                if (!wave) return [];
-                if (Array.isArray(micVizBars) && micVizBars.length) return micVizBars;
-                wave.innerHTML = '';
-                const bars = [];
-                for (let i = 0; i < 24; i++) {
-                    const bar = document.createElement('span');
-                    bar.className = 'block rounded-full';
-                    bar.style.background = 'rgba(252, 165, 165, 0.92)';
-                    bar.style.width = '2px';
-                    bar.style.transition = 'height 75ms linear, opacity 75ms linear';
-                    bar.style.height = '2px';
-                    bar.style.opacity = '0.4';
-                    bars.push(bar);
-                    wave.appendChild(bar);
-                }
-                micVizBars = bars;
-                return bars;
-            }
-            function setMicRecordingIndicator(text, mode = 'hidden') {
-                const box = get('mic-recording-indicator');
-                const label = get('mic-recording-text');
-                if (!box) return;
-                if (micIndicatorHideTimer) {
-                    clearTimeout(micIndicatorHideTimer);
-                    micIndicatorHideTimer = null;
-                }
-                if (mode === 'hidden') {
-                    box.classList.add('hidden');
-                    return;
-                }
-                if (label && text) label.innerText = text;
-                box.classList.remove('hidden');
-                if (mode === 'recording') box.style.color = 'rgb(252 165 165)';
-                else if (mode === 'processing') box.style.color = 'rgb(253 224 71)';
-                else box.style.color = 'rgb(209 213 219)';
-            }
-            function resetMicWaveformBars() {
-                const bars = ensureMicWaveformBars();
-                bars.forEach((bar) => {
-                    bar.style.height = '2px';
-                    bar.style.opacity = '0.35';
-                });
-            }
-            function stopMicWaveform() {
-                if (micVizAnimationFrame) {
-                    cancelAnimationFrame(micVizAnimationFrame);
-                    micVizAnimationFrame = null;
-                }
-                if (micVizSource) { try { micVizSource.disconnect(); } catch (e) {} micVizSource = null; }
-                if (micVizAudioCtx) { try { micVizAudioCtx.close(); } catch (e) {} micVizAudioCtx = null; }
-                micVizAnalyser = null;
-                micVizData = null;
-                resetMicWaveformBars();
-            }
-            function startMicWaveform(stream) {
-                stopMicWaveform();
-                const bars = ensureMicWaveformBars();
-                if (!bars.length) return;
-                const AC = window.AudioContext || window.webkitAudioContext;
-                if (!AC) return;
-                try {
-                    micVizAudioCtx = new AC();
-                    micVizAnalyser = micVizAudioCtx.createAnalyser();
-                    micVizAnalyser.fftSize = 256;
-                    micVizAnalyser.smoothingTimeConstant = 0;
-                    micVizSource = micVizAudioCtx.createMediaStreamSource(stream);
-                    micVizSource.connect(micVizAnalyser);
-                    micVizData = new Uint8Array(micVizAnalyser.frequencyBinCount);
-                } catch (e) {
-                    stopMicWaveform();
-                    return;
-                }
-                const render = () => {
-                    if (!micVizAnalyser || !micVizData) return;
-                    micVizAnalyser.getByteFrequencyData(micVizData);
-                    const step = Math.max(1, Math.floor(micVizData.length / bars.length));
-                    for (let i = 0; i < bars.length; i++) {
-                        const raw = micVizData[Math.min(micVizData.length - 1, i * step)] || 0;
-                        const level = raw / 255;
-                        const px = Math.max(2, Math.round(2 + (level * 10)));
-                        bars[i].style.height = `${px}px`;
-                        bars[i].style.opacity = `${0.35 + level * 0.65}`;
-                    }
-                    micVizAnimationFrame = requestAnimationFrame(render);
-                };
-                render();
-            }

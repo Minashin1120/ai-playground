@@ -696,6 +696,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     fun submitFeedback(title: String, message: String, chatId: String? = null, images: List<Uri> = emptyList(), attachLogs: Boolean = false, onStored: () -> Unit = {}) =
         feedback.submitFeedback(title, message, chatId, images, attachLogs, onStored)
 
+    /** Web `prepareFeedbackSummaryInChat`: attaches feedback markdown and images (excluding logs) and fills the prompt bar. */
+    fun prepareFeedbackSummaryInChat(items: List<FeedbackItem>, isAdmin: Boolean, onPrepared: () -> Unit) =
+        feedback.prepareSummaryInChat(items, isAdmin, onPrepared)
+
     fun loadMcpServers() = preferences.loadMcpServers()
     fun setMcpServerEnabled(server: McpServerInfo, enabled: Boolean) = preferences.setMcpServerEnabled(server, enabled)
 

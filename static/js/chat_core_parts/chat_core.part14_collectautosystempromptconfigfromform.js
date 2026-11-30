@@ -335,13 +335,13 @@
                 if (settingsModelPickerTarget) window.closeModelModal(true);
                 snapshotSidebarHistory('settings-close-before');
                 hideModal('settings-modal');
+                revealPersistentSidebarLists();
                 setSettingsModalFeedbackOnly(false);
                 if (settingsTabBeforeFeedbackOnly) {
                     const prevTab = settingsTabBeforeFeedbackOnly;
                     settingsTabBeforeFeedbackOnly = null;
                     activateSettingsTabImmediate(prevTab);
                 }
-                revealPersistentSidebarLists();
                 snapshotSidebarHistory('settings-close-after');
                 setTimeout(() => snapshotSidebarHistory('settings-close-later-300ms'), 300);
                 if (!skipHistory && location.pathname === '/settings') {

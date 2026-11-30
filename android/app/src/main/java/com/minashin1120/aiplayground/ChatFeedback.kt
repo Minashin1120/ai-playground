@@ -20,8 +20,14 @@ import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * Feedback (Web `#feedback-modal` and `#fb-admin-list`): list, status change, reply, delete, the
@@ -44,6 +50,8 @@ internal class ChatFeedback(
     private val notifyOffline: (String) -> Boolean,
     private val report: suspend (Throwable, String?) -> Unit,
     private val observeResponses: (PlaygroundApi) -> Unit,
+    private val uploadPrepared: suspend (List<LocalUpload>) -> Int,
+    private val insertDraftText: (String) -> Unit,
 ) {
     private var apiOrigin: HttpUrl? = null
     private var feedbackApi: PlaygroundApi? = null
@@ -84,6 +92,145 @@ internal class ChatFeedback(
         feedbackApi?.discardIdleConnections()
     }
 
+    private fun feedbackImageMime(name: String): String = when (name.substringAfterLast('.', "").lowercase(Locale.ROOT)) {
+        "png" -> "image/png"
+        "jpg", "jpeg" -> "image/jpeg"
+        "webp" -> "image/webp"
+        "gif" -> "image/gif"
+        else -> "application/octet-stream"
+    }
+
+    private fun buildFeedbackSummaryMarkdown(items: List<FeedbackItem>, isAdmin: Boolean): String {
+        val lines = mutableListOf("# フィードバック一覧（${items.size}件）", "")
+        items.forEachIndexed { idx, item ->
+            val fid = item.publicId.ifBlank { item.id.toString() }
+            val statusText = if (item.status == "resolved_unreleased") "resolved（non-released）" else item.status.ifBlank { "new" }
+            lines += "## ${idx + 1}. ${item.title.ifBlank { "No Title" }}"
+            lines += "- ID: $fid"
+            lines += "- ステータス: $statusText"
+            if (item.createdAt.isNotBlank()) lines += "- 作成日時: ${item.createdAt}"
+            if (item.images.isNotEmpty()) {
+                lines += "- 添付画像: ${item.images.joinToString(", ") { "feedback_${fid}_$it" }}"
+            }
+            lines += ""
+            lines += "### 本文"
+            lines += item.message
+            lines += ""
+            if (item.replies.isNotEmpty()) {
+                lines += "### 返信"
+                lines += ""
+                item.replies.forEachIndexed { rIdx, r ->
+                    val who = when {
+                        r.role == "admin" -> if (isAdmin && r.author.isNotBlank()) "管理者 (${r.author})" else "管理者"
+                        isAdmin -> "送信者"
+                        else -> "あなた"
+                    }
+                    val ts = if (r.createdAt.isNotBlank()) " / ${r.createdAt}" else ""
+                    lines += "#### 返信 ${rIdx + 1}（$who$ts）"
+                    if (r.images.isNotEmpty()) {
+                        lines += "- 添付画像: ${r.images.joinToString(", ") { "feedback_${fid}_reply_${r.id}_$it" }}"
+                    }
+                    lines += ""
+                    lines += r.message
+                    lines += ""
+                }
+            }
+        }
+        return lines.joinToString("\n")
+    }
+
+    /** Web `prepareFeedbackSummaryInChat`: attaches feedback markdown and images (excluding logs) and fills the prompt bar without auto-sending. */
+    fun prepareSummaryInChat(items: List<FeedbackItem>, isAdmin: Boolean, onPrepared: () -> Unit) {
+        if (items.isEmpty()) {
+            notify("要約対象のフィードバックがありません")
+            return
+        }
+        scope.launch {
+            if (notifyOffline("オフライン中はフィードバックの要約を準備できません。")) return@launch
+            mutable.update { it.copy(feedbackBusy = true) }
+            try {
+                val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+                val docBytes = buildFeedbackSummaryMarkdown(items, isAdmin).toByteArray(Charsets.UTF_8)
+                val docUpload = LocalUpload("feedback_summary_$stamp.md", docBytes.size.toLong(), "text/markdown") {
+                    ByteArrayInputStream(docBytes)
+                }
+
+                val imageUploads = mutableListOf<LocalUpload>()
+                var failedImages = 0
+                val authToken = token()
+                for (item in items) {
+                    val fid = item.publicId.ifBlank { item.id.toString() }
+                    val encodedFid = URLEncoder.encode(fid, "UTF-8")
+                    for (name in item.images) {
+                        val encodedName = URLEncoder.encode(name, "UTF-8")
+                        val bytes = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val out = ByteArrayOutputStream()
+                                api.downloadTo("/api/feedback/$encodedFid/images/$encodedName", authToken, out) {}
+                                out.toByteArray()
+                            }.getOrNull()
+                        }
+                        if (bytes == null || bytes.isEmpty()) {
+                            failedImages++
+                        } else {
+                            val fileName = "feedback_${fid}_$name"
+                            imageUploads += LocalUpload(fileName, bytes.size.toLong(), feedbackImageMime(name)) {
+                                ByteArrayInputStream(bytes)
+                            }
+                        }
+                    }
+                    for (reply in item.replies) {
+                        if (reply.id <= 0) continue
+                        for (name in reply.images) {
+                            val encodedName = URLEncoder.encode(name, "UTF-8")
+                            val bytes = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    val out = ByteArrayOutputStream()
+                                    api.downloadTo("/api/feedback/$encodedFid/replies/${reply.id}/images/$encodedName", authToken, out) {}
+                                    out.toByteArray()
+                                }.getOrNull()
+                            }
+                            if (bytes == null || bytes.isEmpty()) {
+                                failedImages++
+                            } else {
+                                val fileName = "feedback_${fid}_reply_${reply.id}_$name"
+                                imageUploads += LocalUpload(fileName, bytes.size.toLong(), feedbackImageMime(name)) {
+                                    ByteArrayInputStream(bytes)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                val promptText = if (imageUploads.isNotEmpty()) {
+                    "添付したフィードバック一覧と関連画像の内容を確認し、全体の概要、主な要望・不具合の傾向、優先度や対応状況が分かるように要約してください。"
+                } else {
+                    "添付したフィードバック一覧の内容を確認し、全体の概要、主な要望・不具合の傾向、優先度や対応状況が分かるように要約してください。"
+                }
+                insertDraftText(promptText)
+                onPrepared()
+                uploadPrepared(listOf(docUpload) + imageUploads)
+                val summaryLabel = if (imageUploads.isNotEmpty()) {
+                    "フィードバック（${items.size}件・画像${imageUploads.size}枚）"
+                } else {
+                    "フィードバック（${items.size}件）"
+                }
+                if (failedImages > 0) {
+                    notify("${summaryLabel}をチャットに添付しました（画像${failedImages}枚の取得に失敗）。内容を確認して送信してください。")
+                } else {
+                    notify("${summaryLabel}をチャットに添付しました。内容を確認して送信してください。")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                report(e, "フィードバックの要約準備に失敗しました")
+            } finally {
+                mutable.update { it.copy(feedbackBusy = false) }
+            }
+        }
+    }
+
+    /** Web `loadFeedback`: `all=1` returns every feedback to an administrator, otherwise the user's own. */
     fun loadFeedback() {
         scope.launch {
             if (notifyOffline("オフライン中はフィードバックを読み込めません。")) return@launch

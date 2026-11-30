@@ -308,7 +308,7 @@ def background_append_history_document_text(history, img_list):
                 if ext_h == '.docx':
                     text_h = _extract_docx_as_numbered(data_h)
                 elif ext_h == '.pptx':
-                    text_h = _extract_text_from_pptx(data_h)
+                    text_h = _extract_pptx_with_layout(data_h) or _extract_text_from_pptx(data_h)
                 elif ext_h == '.pdf':
                     text_h = _extract_text_from_pdf(data_h)
                 else:

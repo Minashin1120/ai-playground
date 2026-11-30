@@ -636,19 +636,24 @@ class DocxPdfEditToolTests(unittest.TestCase):
         props = schema["function"]["parameters"]["properties"]
         self.assertIn("paragraph_edits", props)
         self.assertIn("text_edits", props)
+        self.assertIn("slide_edits", props)
         self.assertIn("style", props["paragraph_edits"]["items"]["properties"])
         self.assertIn("find", props["text_edits"]["items"]["properties"])
         self.assertIn("replace", props["text_edits"]["items"]["properties"])
+        self.assertIn("shape_id", props["slide_edits"]["items"]["properties"])
+        self.assertIn("vertical_align", props["slide_edits"]["items"]["properties"])
 
     def test_gemini_edit_tool_accepts_paragraph_and_text_edits(self):
         app_source = read_app_source()
         idx = app_source.index("def _gemini_edit_file_tool(")
-        branch = app_source[idx:idx + 4000]
+        branch = app_source[idx:idx + 4500]
         self.assertIn("cell_edits: Optional[list[dict]] = None", branch)
         self.assertIn("paragraph_edits: Optional[list[dict]] = None", branch)
         self.assertIn("text_edits: Optional[list[dict]] = None", branch)
+        self.assertIn("slide_edits: Optional[list[dict]] = None", branch)
         self.assertIn('"paragraph_edits": paragraph_edits', branch)
         self.assertIn('"text_edits": text_edits', branch)
+        self.assertIn('"slide_edits": slide_edits', branch)
 
     def test_gemini_edit_tool_declaration_has_items_for_array_properties(self):
         from google.genai import types, Client
@@ -660,6 +665,7 @@ class DocxPdfEditToolTests(unittest.TestCase):
             cell_edits: Optional[list[dict]] = None,
             paragraph_edits: Optional[list[dict]] = None,
             text_edits: Optional[list[dict]] = None,
+            slide_edits: Optional[list[dict]] = None,
         ) -> str:
             """Sample docstring."""
             return "ok"
@@ -667,11 +673,201 @@ class DocxPdfEditToolTests(unittest.TestCase):
         _sample_gemini_edit_file_tool.__name__ = "edit_file"
         client = Client(api_key="fake")
         decl = types.FunctionDeclaration.from_callable(client=client, callable=_sample_gemini_edit_file_tool)
-        for key in ("cell_edits", "paragraph_edits", "text_edits"):
+        for key in ("cell_edits", "paragraph_edits", "text_edits", "slide_edits"):
             prop = decl.parameters.properties.get(key)
             self.assertIsNotNone(prop, f"Property {key} missing")
             self.assertEqual(prop.type, types.Type.ARRAY)
             self.assertIsNotNone(prop.items, f"Property {key} must have items definition")
+
+
+class PptxEditFileTests(unittest.TestCase):
+    def _make_sample_pptx(self):
+        import zipfile
+
+        pres_xml = (
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" '
+            'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+            '<p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst>'
+            '<p:sldSz cx="9144000" cy="5143500"/>'
+            '</p:presentation>'
+        )
+        rels_xml = (
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            '<Relationship Id="rId1" '
+            'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" '
+            'Target="slides/slide1.xml"/>'
+            '</Relationships>'
+        )
+        slide1_xml = (
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" '
+            'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+            '<p:cSld><p:spTree>'
+            '<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>'
+            '<p:grpSpPr/>'
+            '<p:sp>'
+            '<p:nvSpPr><p:cNvPr id="54" name="Title"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>'
+            '<p:spPr>'
+            '<a:xfrm><a:off x="127000" y="254000"/><a:ext cx="2540000" cy="635000"/></a:xfrm>'
+            '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>'
+            '</p:spPr>'
+            '<p:txBody>'
+            '<a:bodyPr anchor="t"/>'
+            '<a:lstStyle/>'
+            '<a:p><a:pPr algn="l"/><a:r><a:rPr sz="1800" b="1"/><a:t>Hello Box</a:t></a:r></a:p>'
+            '</p:txBody>'
+            '</p:sp>'
+            '<p:cxnSp>'
+            '<p:nvCxnSpPr>'
+            '<p:cNvPr id="59" name="Arrow 1"/>'
+            '<p:cNvCxnSpPr><a:stCxn id="54" idx="3"/><a:endCxn id="60" idx="1"/></p:cNvCxnSpPr>'
+            '<p:nvPr/>'
+            '</p:nvCxnSpPr>'
+            '<p:spPr>'
+            '<a:xfrm><a:off x="2667000" y="571500"/><a:ext cx="1270000" cy="0"/></a:xfrm>'
+            '<a:prstGeom prst="straightConnector1"><a:avLst/></a:prstGeom>'
+            '<a:ln w="12700"><a:tailEnd type="triangle"/></a:ln>'
+            '</p:spPr>'
+            '</p:cxnSp>'
+            '<p:sp>'
+            '<p:nvSpPr><p:cNvPr id="60" name="Target"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>'
+            '<p:spPr>'
+            '<a:xfrm><a:off x="3937000" y="254000"/><a:ext cx="2540000" cy="635000"/></a:xfrm>'
+            '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>'
+            '</p:spPr>'
+            '<p:txBody><a:bodyPr anchor="t"/><a:lstStyle/><a:p><a:r><a:t>Box 2</a:t></a:r></a:p></p:txBody>'
+            '</p:sp>'
+            '</p:spTree></p:cSld></p:sld>'
+        )
+        buf = BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("ppt/presentation.xml", pres_xml.encode("utf-8"))
+            zf.writestr("ppt/_rels/presentation.xml.rels", rels_xml.encode("utf-8"))
+            zf.writestr("ppt/slides/slide1.xml", slide1_xml.encode("utf-8"))
+            zf.writestr("ppt/theme/theme1.xml", b"<theme-untouched/>")
+        return buf.getvalue()
+
+    def test_extract_pptx_with_layout_shows_size_ids_coords_and_connectors(self):
+        data = self._make_sample_pptx()
+        out = target._extract_pptx_with_layout(data)
+        self.assertIsNotNone(out)
+        self.assertIn("Slide size: 720.0 x 405.0 pt", out)
+        self.assertIn("[Slide 1]", out)
+        self.assertIn("[id=54] shape(rect) pos=(10.0, 20.0) size=(200.0, 50.0) pt anchor=t algn=l | Hello Box", out)
+        self.assertIn("[id=59] connector(straightConnector1)", out)
+        self.assertIn("stCxn=54:3", out)
+        self.assertIn("endCxn=60:1", out)
+        self.assertIn("tailEnd=triangle", out)
+
+    def test_apply_pptx_slide_edits_geometry_alignment_connector_and_style(self):
+        import zipfile
+
+        data = self._make_sample_pptx()
+        edited, errors = target._apply_pptx_slide_edits(
+            data,
+            [
+                {
+                    "slide": 1,
+                    "shape_id": "54",
+                    "left": 30.0,
+                    "top": 40.0,
+                    "width": 220.0,
+                    "height": 60.0,
+                    "text_align": "center",
+                    "vertical_align": "middle",
+                    "text": "Centered Title",
+                    "style": {
+                        "font": {"color": "#112233", "size": 20},
+                        "fill": {"color": "#FFEEAA"},
+                        "margins": {"left": 4, "right": 4, "top": 2, "bottom": 2},
+                    },
+                },
+                {
+                    "slide": 1,
+                    "shape_id": "59",
+                    "left": 250.0,
+                    "top": 70.0,
+                    "width": 60.0,
+                    "height": 0.0,
+                    "disconnect": True,
+                },
+                {
+                    "slide": 1,
+                    "shape_id": "60",
+                    "dx": 10.0,
+                    "dy": -5.0,
+                },
+            ],
+        )
+        self.assertEqual(errors, [])
+        self.assertTrue(edited.startswith(b"PK"))
+
+        # Verify untouched ZIP entry is preserved byte-for-byte
+        with zipfile.ZipFile(BytesIO(edited)) as zf:
+            self.assertEqual(zf.read("ppt/theme/theme1.xml"), b"<theme-untouched/>")
+
+        # Verify re-extracted layout reflects all edits
+        out = target._extract_pptx_with_layout(edited)
+        self.assertIn("[id=54] shape(rect) pos=(30.0, 40.0) size=(220.0, 60.0) pt anchor=ctr algn=ctr | Centered Title", out)
+        self.assertIn("[id=59] connector(straightConnector1) pos=(250.0, 70.0) size=(60.0, 0.0) pt tailEnd=triangle", out)
+        self.assertNotIn("stCxn=", out)
+        self.assertNotIn("endCxn=", out)
+        self.assertIn("[id=60] shape(rect) pos=(320.0, 15.0) size=(200.0, 50.0) pt", out)
+
+    def test_apply_pptx_slide_edits_delete_and_partial_errors(self):
+        data = self._make_sample_pptx()
+        edited, errors = target._apply_pptx_slide_edits(
+            data,
+            [
+                {"slide": 1, "shape_id": "60", "action": "delete"},
+                {"slide": 99, "shape_id": "54", "left": 10},
+                {"slide": 1, "shape_id": "999", "left": 10},
+            ],
+        )
+        self.assertEqual(len(errors), 2)
+        out = target._extract_pptx_with_layout(edited)
+        self.assertIn("[id=54]", out)
+        self.assertNotIn("[id=60]", out)
+
+    def test_execute_edit_file_tool_pptx_end_to_end(self):
+        data = self._make_sample_pptx()
+        saved = {}
+
+        def fake_save(user_id, payload, make_name, encrypt):
+            saved["bytes"] = payload
+            saved["name"] = make_name()
+            return saved["name"], f"/files/{user_id}/{saved['name']}"
+
+        loaded = [{"name": "1/slides.pptx", "path": "1/slides.pptx", "send_name": "プレゼン.pptx"}]
+        with patch.object(target, "_get_file_disk_info", return_value={"exists": True, "size": len(data)}), \
+             patch.object(target, "_load_user_file_bytes", return_value=data), \
+             patch.object(target, "_save_user_generated_bytes_verified", side_effect=fake_save):
+            # Missing slide_edits returns helpful error
+            err_res = target._execute_edit_file_tool(
+                1, {"source": "プレゼン.pptx"}, encrypt=False, loaded_files=loaded
+            )
+            self.assertFalse(err_res["ok"])
+            self.assertIn("slide_edits", err_res["error"])
+
+            # Valid slide_edits succeeds and preserves .pptx extension & display name
+            ok_res = target._execute_edit_file_tool(
+                1,
+                {
+                    "source": "プレゼン.pptx",
+                    "slide_edits": [
+                        {"slide": 1, "shape_id": "54", "text_align": "center", "vertical_align": "middle"}
+                    ],
+                },
+                encrypt=False,
+                loaded_files=loaded,
+            )
+            self.assertTrue(ok_res["ok"])
+            self.assertEqual(ok_res["display_name"], "プレゼン.pptx")
+            self.assertTrue(saved["name"].endswith(".pptx"))
+            out = target._extract_pptx_with_layout(saved["bytes"])
+            self.assertIn("anchor=ctr algn=ctr", out)
 
 
 if __name__ == "__main__":

@@ -138,7 +138,13 @@ def background_load_attachments(img_list, options, user_id, is_llm_model, is_mis
                     'mtime': info.get("mtime")
                 })
             elif is_pptx:
-                extracted = None if is_mistral_ocr else _extract_text_from_pptx(data)
+                # Render slides with shape IDs and coordinates (pt) so the model
+                # can inspect layout and edit shapes with edit_file's slide_edits.
+                extracted = (
+                    None
+                    if is_mistral_ocr
+                    else (_extract_pptx_with_layout(data) or _extract_text_from_pptx(data))
+                )
                 loaded_files.append({
                     'name': clean_fn,
                     'path': clean_fn,

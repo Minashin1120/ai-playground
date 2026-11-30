@@ -20,7 +20,8 @@
 | `providers.py` | モデル種別判定、Mistral OCR、Gemini 文字起こし、PCM/WAV 変換、生成バイトの保存 | プロバイダ分岐、OCR、STT、音声形式 |
 | `ideogram.py` | Ideogram 画像生成・Precise Edit・背景削除のリクエスト組み立て（モデル別のエンドポイント・サイズ・品質）、HTTP呼び出し、エラー文言 | Ideogramモデルの追加・パラメータ変更、生成エラー |
 | `create_file.py` | チャットの `create_file` ツール（txt/md/pdf/docx/xlsx をライブラリへ保存） | ファイル作成ツール |
-| `edit_file.py` | チャットの `edit_file` ツール（xlsx/docx/pdf の編集） | ファイル編集ツール |
+| `edit_file_pptx.py` | PowerPoint（`.pptx`）のレイアウト抽出（図形ID・座標・配置）と `edit_file` の `slide_edits` 適用 | PPTX 編集・抽出 |
+| `edit_file.py` | チャットの `edit_file` ツール（xlsx/docx/pptx/pdf の編集） | ファイル編集ツール |
 | `agentic_media.py` | エージェント画像の SVG サニタイズ、sandbox 画像 URL の書き換え、生成音声の保存 | 画像エージェント、SVG、sandbox 画像 |
 | `settings_ai.py` | 設定モーダルの AI アシスタント、文字起こし設定、Vision 解析、Realtime 音声の補助 | 設定の AI 更新、文字起こしプロンプト |
 | `lyria.py` | Lyria RealTime のサーバー側セッション（Google へ WebSocket、ブラウザへ SSE）、ワーカー間の Redis 中継、保存 | リアルタイム音楽 |

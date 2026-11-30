@@ -737,6 +737,10 @@ th {{ background: #f3f4f6; }}
     return pdf_bytes
 
 
+def _edit_file_allowed_ext(ext):
+    return _create_file_allowed_ext(ext) or ext == ".pptx"
+
+
 def _execute_edit_file_tool(user_id, args, encrypt, loaded_files=None, history=None, thread_id=None):
     """Edit an uploaded or previously created file.
 
@@ -780,9 +784,9 @@ def _execute_edit_file_tool(user_id, args, encrypt, loaded_files=None, history=N
     if not rel_path:
         return {"ok": False, "error": f"添付ファイルのパスが不明です: {source}"}
     orig_ext = os.path.splitext(rel_path)[1].lower()
-    if not _create_file_allowed_ext(orig_ext):
+    if not _edit_file_allowed_ext(orig_ext):
         return {"ok": False, "error": f"対応していないファイル形式です: {orig_ext or '(拡張子なし)'}"}
-    format_name = _infer_create_file_format(rel_path)
+    format_name = "pptx" if orig_ext == ".pptx" else _infer_create_file_format(rel_path)
     # Base the output name on the user-facing attachment name so the edited
     # file keeps the original document's identity (not the random on-disk name).
     # _sanitize_file_display_name preserves non-ASCII (e.g. Japanese) names,
@@ -804,7 +808,28 @@ def _execute_edit_file_tool(user_id, args, encrypt, loaded_files=None, history=N
     extra_files = []
     paragraph_edits = args.get("paragraph_edits")
     text_edits = args.get("text_edits")
-    if format_name == "xlsx":
+    slide_edits = args.get("slide_edits")
+    if format_name == "pptx":
+        # PowerPoint: targeted in-place slide/shape edits that preserve theme & layout.
+        if not isinstance(slide_edits, list) or not slide_edits:
+            return {
+                "ok": False,
+                "error": (
+                    "pptxファイルの編集には slide_edits（変更するスライド・図形のリスト）を指定してください。"
+                ),
+            }
+        info = _get_file_disk_info(rel_path)
+        original = _load_user_file_bytes(rel_path, info)
+        if not original:
+            return {"ok": False, "error": "元ファイルの読み込みに失敗しました。"}
+        try:
+            data, edit_errors = _apply_pptx_slide_edits(original, slide_edits)
+        except Exception as exc:
+            logger.warning("edit_file pptx apply failed: %s", exc)
+            return {"ok": False, "error": f"PowerPointファイルの編集に失敗しました: {str(exc)[:200]}"}
+        if edit_errors:
+            edit_note = "一部の編集を適用できませんでした: " + "; ".join(edit_errors[:5])
+    elif format_name == "xlsx":
         # Excel: targeted in-place edits that preserve formatting.
         cell_edits = args.get("cell_edits")
         if not isinstance(cell_edits, list) or not cell_edits:
@@ -947,6 +972,8 @@ def _build_edit_file_tool_schema(flat=False):
                 "セル番地は添付時に表示される表の列名ヘッダー行（A, B, C, ...）と行番号で指定します（例: B5, AD15）。"
                 "Word(docx)ファイルは paragraph_edits で変更する段落（[N] 番号またはテキスト）のリストを指定します。"
                 "元の書式はそのまま維持され、各段落の style に新しい書式（太字・色・配置など）を追加できます。編集後は元の Word ファイルと PDF 版の両方が保存されます。"
+                "PowerPoint(pptx)ファイルは slide_edits で変更するスライド番号（slide）と図形ID（shape_id、[id=N] の N）のリストを指定します。"
+                "元のテーマ・背景・書式を維持したまま、図形や矢印（コネクタ）の位置・サイズ（left/top/width/height/dx/dy、単位 pt）・回転・反転・接続先・テキスト・水平/垂直配置（text_align/vertical_align）・色や余白を編集できます。"
                 "PDFファイルは text_edits で検索・置換のリストを指定すると、レイアウトを保ったままテキストを置き換えます（ベストエフォート。見つからない場合はエラーになります）。"
                 "テキスト・Markdown・コード・CSV・TSV・JSON は content に編集後の全文を指定します。"
                 "PDF/DOCX の書式を保たない全文置き換えは content に Markdown 形式の全文を指定します。"
@@ -1111,6 +1138,7 @@ def _build_edit_file_tool_schema(flat=False):
                             "required": ["find", "replace"],
                         },
                     },
+                    "slide_edits": _PPTX_SLIDE_EDITS_SCHEMA_PROP,
                     "content": {
                         "type": "string",
                         "description": "テキスト系・PDF・DOCX ファイル用の編集後の新しい内容。",

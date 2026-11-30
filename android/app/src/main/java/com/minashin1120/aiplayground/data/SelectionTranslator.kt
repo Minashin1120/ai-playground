@@ -56,7 +56,7 @@ class SelectionTranslator(context: Context) {
         if (prefs.getString(ChatViewModel.PREF_PROFILE_MODE, ChatViewModel.PROFILE_SERVER) == ChatViewModel.PROFILE_LOCAL) {
             return onDevice(profiles, profiles.local(), ChatViewModel.LOCAL_PROFILE_NAME, null).answerOnce(setting.model, prompt, options, attachments, onContent)
         }
-        val session = withContext(Dispatchers.IO) { TokenStore(app).load() }
+        val session = withContext(Dispatchers.IO) { TokenStore(app).let { it.load() ?: it.loadForOffline() } }
             ?: throw Unavailable("AI Playground にログインしてからお使いください。", openApp = true)
         (session.origin ?: prefs.getString(ChatViewModel.PREF_SERVER_ORIGIN, null))?.let(::parseServerOrigin)?.let(ServerOrigin::set)
         val api = PlaygroundApi()

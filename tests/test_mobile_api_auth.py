@@ -349,9 +349,26 @@ class MobileApiTestsAuth(MobileApiTests):
         self.assertEqual(self.call('/api/mobile/v1/me', token).status_code, 200)
         with mock.patch.dict(target.app.config, MAINTENANCE_MODE=True):
             self.assertEqual(self.call('/api/mobile/v1/me', token).json['error'], 'maintenance')
+        # Active sessions slide forward from last_seen_at instead of expiring 30 days after login.
         with target.app.app_context():
             row = target.UserSession.query.filter(target.UserSession.session_id.startswith('android:')).one()
             row.created_at = datetime.utcnow() - timedelta(days=31)
+            row.last_seen_at = datetime.utcnow() - timedelta(days=1)
+            target.db.session.commit()
+        me_active = self.call('/api/mobile/v1/me', token)
+        self.assertEqual(me_active.status_code, 200)
+        expires_at = datetime.fromisoformat(me_active.json['expires_at'].rstrip('Z'))
+        self.assertGreater(expires_at, datetime.utcnow() + timedelta(days=29))
+        prefs_active = self.call('/api/mobile/v1/preferences', token)
+        self.assertEqual(prefs_active.status_code, 200)
+        prefs_expires = datetime.fromisoformat(prefs_active.json['session_expires_at'].rstrip('Z'))
+        self.assertGreater(prefs_expires, datetime.utcnow() + timedelta(days=29))
+
+        # Inactive sessions with no activity for > 30 days still expire.
+        with target.app.app_context():
+            row = target.UserSession.query.filter(target.UserSession.session_id.startswith('android:')).one()
+            row.created_at = datetime.utcnow() - timedelta(days=31)
+            row.last_seen_at = datetime.utcnow() - timedelta(days=31)
             target.db.session.commit()
         self.assertEqual(self.call('/api/mobile/v1/me', token).status_code, 401)
 

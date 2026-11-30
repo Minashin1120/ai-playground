@@ -61,7 +61,7 @@ internal class ChatStartup(
             mutable.update { it.copy(starting = false) }
             return@launch
         }
-        val session: StoredSession? = withContext(Dispatchers.IO) { store.load() }
+        val session: StoredSession? = withContext(Dispatchers.IO) { store.load() ?: store.loadForOffline() }
         saveSession(session)
         // A signed-in account is shown from the device cache at once; the server refreshes it in the background,
         // so the startup spinner never waits for the sequential requests below.
@@ -84,8 +84,6 @@ internal class ChatStartup(
                     if (!accountSetup.restoreOfflineAccount()) lifecycle.report(error)
                 }
             }
-        } else if (withContext(Dispatchers.IO) { store.loadForOffline() } != null) {
-            accountSetup.restoreOfflineAccount()
         }
         preferences.refreshOfflineCacheStats()
         mutable.update { it.copy(starting = false) }

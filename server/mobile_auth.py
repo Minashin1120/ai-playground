@@ -163,6 +163,15 @@ def _mobile_error(code, status=400, retry_after=MOBILE_POLL_INTERVAL):
     return response
 
 
+def _mobile_session_expires_at(row):
+    anchor = row.last_seen_at or row.created_at
+    if row.created_at and anchor and anchor < row.created_at:
+        anchor = row.created_at
+    if not anchor:
+        return None
+    return anchor + timedelta(seconds=MOBILE_TOKEN_TTL)
+
+
 @login_manager.request_loader
 def _load_mobile_user(req):
     # The early guard enforces a cookie-free, explicitly scoped HTTPS request.
@@ -171,7 +180,8 @@ def _load_mobile_user(req):
     token = req.headers.get('Authorization', '')[7:]
     sid = 'android:' + _mobile_digest(token)
     row = UserSession.query.filter_by(session_id=sid, is_revoked=False).first()
-    if not row or row.created_at + timedelta(seconds=MOBILE_TOKEN_TTL) <= datetime.utcnow():
+    expires_at = _mobile_session_expires_at(row) if row else None
+    if not row or not expires_at or expires_at <= datetime.utcnow():
         return None
     user = db.session.get(User, row.user_id)
     if user is not None:

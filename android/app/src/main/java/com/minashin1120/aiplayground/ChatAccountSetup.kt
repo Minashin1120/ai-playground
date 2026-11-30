@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.time.Instant
 
 /**
  * アカウント読込と初回設定（Web `loadAccount` / `loadSetup` / `finishSetup` / オフライン復元）だけを持つ：
@@ -52,6 +53,7 @@ internal class ChatAccountSetup(
     private val startBatchPolling: () -> Unit,
     private val startCacheSyncIfAllowed: () -> Unit,
     private val report: suspend (Throwable) -> Unit,
+    private val onSessionExpiresAt: (Long) -> Unit = {},
 ) {
     suspend fun loadSetup() {
         chatHistory.clear()
@@ -131,6 +133,9 @@ internal class ChatAccountSetup(
             .takeIf { chosen -> account.models.any { it.id == chosen && it.selectable } }
             ?: account.models.firstOrNull { it.selectable }?.id.orEmpty()
         if (!state.value.localProfile) {
+            runCatching { Instant.parse(me.optString("expires_at")).toEpochMilli() }.getOrNull()
+                ?.takeIf { it > 0L }
+                ?.let(onSessionExpiresAt)
             withContext(Dispatchers.IO) { offlineCache.saveAccount(account.id, me) }
             prefs.edit().putString("offline_cache_account_id", account.id.toString()).apply()
             markConnectionReachable()

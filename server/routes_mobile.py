@@ -173,7 +173,7 @@ def mobile_token():
 def mobile_me():
     models = [_mobile_model_metadata(model_id) for model_id in sorted(ALL_VALID_MODEL_IDS)]
     return jsonify({'id': current_user.id, 'username': current_user.username,
-                    'expires_at': (g.mobile_session.created_at + timedelta(seconds=MOBILE_TOKEN_TTL)).isoformat() + 'Z',
+                    'expires_at': _mobile_session_expires_at(g.mobile_session).isoformat() + 'Z',
                     'e2ee_enabled': bool(current_user.enable_e2ee),
                     'encryption_mode': 'server_managed_at_rest',
                     'default_model': current_user.default_model,
@@ -327,7 +327,7 @@ def _mobile_preferences_payload():
         'skip_2fa_on_google_login': bool(user.skip_2fa_on_google_login),
         'default_2fa_method': user.default_2fa_method or 'totp',
         'session_created_at': g.mobile_session.created_at.isoformat() + 'Z',
-        'session_expires_at': (g.mobile_session.created_at + timedelta(seconds=MOBILE_TOKEN_TTL)).isoformat() + 'Z',
+        'session_expires_at': _mobile_session_expires_at(g.mobile_session).isoformat() + 'Z',
         'device_name': (g.mobile_session.user_agent or '').replace('Official Android: ', '').strip() or None,
         'global_system_prompt_effective': global_prompt_effective,
         'global_system_prompt_uses_time_fallback': global_prompt_time_fallback,

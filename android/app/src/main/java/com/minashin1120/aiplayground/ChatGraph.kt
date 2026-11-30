@@ -343,6 +343,14 @@ internal class ChatGraph(
         startBatchPolling = { startBatchPolling() },
         startCacheSyncIfAllowed = { startCacheSyncIfAllowed() },
         report = { e -> report(e) },
+        onSessionExpiresAt = { expiresAt ->
+            val current = session
+            if (current != null && expiresAt > current.expiresAt) {
+                val updated = current.copy(expiresAt = expiresAt)
+                session = updated
+                viewModelScope.launch(Dispatchers.IO) { runCatching { store.save(updated) } }
+            }
+        },
     )
     /** スレッド一覧と検索（デバウンス・ページ送り・オフラインキャッシュ・端末モードの端末チャット）。 */
     internal val threadList: ChatThreadList = ChatThreadList(

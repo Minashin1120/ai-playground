@@ -183,6 +183,7 @@ internal fun parseDocxDocument(bytes: ByteArray): DocxDocument {
 
     var inRun = false
     var inRunPr = false
+    var inText = false
     var runBold = false
     var runItalic = false
     var runUnderline = false
@@ -273,6 +274,7 @@ internal fun parseDocxDocument(bytes: ByteArray): DocxDocument {
                         runSizeSp = (halfPts / 2f).coerceIn(9f, 36f)
                     }
                 }
+                "w:t" -> if (inCell || inRun) inText = true
                 "w:tab" -> {
                     if (inCell) cellCurrentPara.append("  ")
                     else if (inRun) runText.append("    ")
@@ -284,17 +286,19 @@ internal fun parseDocxDocument(bytes: ByteArray): DocxDocument {
             }
             XmlPullParser.TEXT -> {
                 val t = xml.text
-                if (!t.isNullOrEmpty()) {
+                if (inText && !t.isNullOrEmpty()) {
                     if (inCell) cellCurrentPara.append(t)
                     else if (inRun) runText.append(t)
                 }
             }
             XmlPullParser.END_TAG -> when (xml.name) {
+                "w:t" -> inText = false
                 "w:rPr" -> inRunPr = false
                 "w:r" -> if (inRun) {
                     flushRun()
                     inRun = false
                     inRunPr = false
+                    inText = false
                 }
                 "w:p" -> {
                     if (inCell) {

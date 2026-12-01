@@ -453,7 +453,11 @@ fun PlaygroundScreen(
             }
             val viewerClipboard = LocalClipboardManager.current
             val imageActions = ImageViewerActions(
-                onDownload = { reference -> pendingFileDownload = reference; fileSaver.launch(fileViewerTitle(reference)) },
+                onDownload = { reference ->
+                    pendingFileDownload = reference
+                    val preferredName = overlays.viewingFile?.takeIf { it.reference == reference }?.displayName.orEmpty()
+                    fileSaver.launch(fileViewerTitle(reference, preferredName))
+                },
                 onCopyUrl = { reference ->
                     viewerClipboard.setText(androidx.compose.ui.text.AnnotatedString(
                         com.minashin1120.aiplayground.data.ServerOrigin.base + "/files/" + reference.removePrefix("/files/")))
@@ -788,7 +792,13 @@ fun PlaygroundScreen(
                                                     }
                                                     Box(Modifier.weight(1f).fillMaxWidth()) {
                                                         ProvideMarkdownCodeActions(codeActions) {
-                                                            CompositionLocalProvider(LocalCanvasMode provides state.canvasMode) {
+                                                            CompositionLocalProvider(
+                                                                LocalCanvasMode provides state.canvasMode,
+                                                                LocalOpenFileRequest provides { req ->
+                                                                    if (isImageReference(req.reference)) openInApp(req.reference)
+                                                                    else overlays.viewingFile = req
+                                                                },
+                                                            ) {
                                                             Conversation(
                                                             state, model, openInApp, loader,
                                                             animationsEnabled = animationsEnabled,

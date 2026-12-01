@@ -212,7 +212,9 @@
 | `app/src/main/assets/mathjax/` | MathJax 3.2.2（`tex-svg.js`、TeX拡張、`LICENSE`）と実行用の `host.html` | MathJaxの版や設定を変えるとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/LatexText.kt` | LaTeXの読みやすい近似（MathJaxの読み込み中・組版できない式・コピー時の文字） | 近似表示を編集するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/RemoteImage.kt` | 同一originの添付画像をBearer付きで取得し、キャッシュしてプレビュー | 添付・画像プレビューを編集するとき |
-| `app/src/main/java/com/minashin1120/aiplayground/ui/FileViewer.kt` | Webの画像ビューアー（件数・前後移動・Download／Copy URL／Reuse／Close）とファイル表示パネル（テキスト・PDF・音声・動画） | ファイルや画像の表示を変更するとき |
+| `app/src/main/java/com/minashin1120/aiplayground/ui/FileViewer.kt` | Webの画像ビューアー（件数・前後移動・Download／Copy URL／Reuse／Close）とファイル表示パネル（テキスト・PDF・DOCX・XLSX・PPTX・音声・動画、上部のダウンロード・外部起動ボタン） | ファイルや画像の表示を変更するとき |
+| `app/src/main/java/com/minashin1120/aiplayground/ui/OfficeDocumentPreview.kt` | WebViewを使わないDOCX（見出し・装飾・箇条書き・表）・XLSX（シート切替・表）・PPTX（スライド）のネイティブ解析とCompose描画 | Office文書のアプリ内プレビューを変更するとき |
+| `app/src/main/java/com/minashin1120/aiplayground/ui/FileCardBlock.kt` | 回答本文の `/files/...` 作成・編集ファイルリンク行をボックス（ファイルカード）として描画し、タップでアプリ内の `FileViewerDialog` を開く | 作成・編集ファイルのカード表示を変更するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/data/ThreadPdf.kt` | スレッドのネイティブA4 PDF出力（WebView不使用） | PDF出力を編集するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/data/ImageCompression.kt` | Web相当の画像圧縮設定（保存・読み込み）と、アップロード前の縮小・再エンコード、描画済みBitmapの直接圧縮。プロンプトバー・「AIで翻訳」・画像分割が、それぞれの保存先で同じ処理を使う | 画像圧縮を編集するとき |
 | `app/src/main/res/` | アイコン、HTTPS設定、バックアップ除外、添付共有範囲 | Androidリソース・保護設定 |

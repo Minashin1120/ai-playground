@@ -176,9 +176,9 @@ fun MarkdownText(
         color = colors.text, fontSize = MarkdownBodySize, lineHeight = MarkdownLineHeight,
         letterSpacing = 0.01.em, fontFamily = WebFonts.sans,
     )
-    // Web opens every link in a new tab; here a link that no installed app can open is ignored.
+    // Web opens every link in a new tab; here internal `/files/...` links open in-app and external links use the system handler.
     val uriHandler = LocalUriHandler.current
-    val safeHandler = remember(uriHandler) { SafeUriHandler(uriHandler) }
+    val safeHandler = remember(uriHandler, onOpen) { SafeUriHandler(uriHandler, onOpen) }
     val flash = if (flashAlpha > 0f && !flashQuote.isNullOrBlank())
         QuoteFlash(flashQuote, flashAlpha, onQuoteFlashLocated) else null
     CompositionLocalProvider(LocalUriHandler provides safeHandler, LocalQuoteFlash provides flash) {
@@ -186,8 +186,18 @@ fun MarkdownText(
     }
 }
 
-private class SafeUriHandler(private val base: UriHandler) : UriHandler {
-    override fun openUri(uri: String) { runCatching { base.openUri(uri) } }
+private class SafeUriHandler(
+    private val base: UriHandler,
+    private val onOpenFile: (String) -> Unit,
+) : UriHandler {
+    override fun openUri(uri: String) {
+        val internalFile = appFileLinkReference(uri)
+        if (internalFile != null) {
+            onOpenFile(internalFile)
+            return
+        }
+        runCatching { base.openUri(uri) }
+    }
 }
 
 /** Height of one pre-wrap line box (the empty line produced by marked's `\n` between blocks). */
@@ -202,6 +212,7 @@ private fun MarkdownBlock.marginTop(): Dp = when (this) {
     MarkdownBlock.CanvasPlaceholder -> 14.4.dp
     is MarkdownBlock.Svg -> 11.2.dp
     is MarkdownBlock.Details -> 0.dp
+    is MarkdownBlock.FileCard -> 6.dp
     else -> 0.dp
 }
 
@@ -214,11 +225,12 @@ private fun MarkdownBlock.marginBottom(): Dp = when (this) {
     MarkdownBlock.CanvasPlaceholder -> 14.4.dp
     is MarkdownBlock.Svg -> 11.2.dp
     is MarkdownBlock.Details -> ParagraphGap
+    is MarkdownBlock.FileCard -> 8.dp
 }
 
 /** Code blocks come from a custom renderer that does not end with a newline. */
 private fun MarkdownBlock.followedByNewline(): Boolean =
-    this !is MarkdownBlock.Code && this !is MarkdownBlock.ChatError && !(this is MarkdownBlock.Svg && fromCode)
+    this !is MarkdownBlock.Code && this !is MarkdownBlock.ChatError && this !is MarkdownBlock.FileCard && !(this is MarkdownBlock.Svg && fromCode)
 
 @Composable
 private fun PreWrapBlocks(
@@ -288,6 +300,7 @@ private fun BlockContent(
         is MarkdownBlock.Svg -> SvgRenderBox(block.markup, style, block.fromCode)
         is MarkdownBlock.Details -> DetailsBlock(block, style, colors, loader, onOpen, startCollapsed)
         is MarkdownBlock.Audio -> InlineAudioPlayer(block.src, onOpen)
+        is MarkdownBlock.FileCard -> FileCardBlock(block, onOpen)
     }
 }
 

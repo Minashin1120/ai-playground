@@ -296,4 +296,40 @@ println("安全")
         assertEquals("0:59", formatAudioTime(59_999))
         assertEquals("2:05", formatAudioTime(125_000))
     }
+
+    @Test fun createdAndEditedFileLinksBecomeFileCards() {
+        val created = parseMarkdownBlocks(
+            "修正しました。\n\n📄 **ファイルを作成しました:** [志望理由書_修正版.docx](/files/1/doc_123.docx)\n",
+        )
+        assertEquals(2, created.size)
+        assertEquals(MarkdownBlock.Paragraph("修正しました。"), created[0])
+        assertEquals(
+            MarkdownBlock.FileCard("1/doc_123.docx", "志望理由書_修正版.docx", "ファイルを作成しました"),
+            created[1],
+        )
+
+        val edited = parseMarkdownBlocks("📄 **ファイルを編集しました:** [report.xlsx](/files/2/rep_9.xlsx)")
+        assertEquals(
+            listOf(MarkdownBlock.FileCard("2/rep_9.xlsx", "report.xlsx", "ファイルを編集しました")),
+            edited,
+        )
+
+        val standalone = parseMarkdownBlocks("[memo.pdf](/files/3/memo.pdf)")
+        assertEquals(
+            listOf(MarkdownBlock.FileCard("3/memo.pdf", "memo.pdf", "")),
+            standalone,
+        )
+
+        val external = parseMarkdownBlocks("[Example](https://example.com/file.docx)")
+        assertEquals(listOf(MarkdownBlock.Paragraph("[Example](https://example.com/file.docx)")), external)
+
+        val image = parseMarkdownBlocks("![図](/files/1/fig.png)")
+        assertEquals(listOf(MarkdownBlock.Image("1/fig.png", "図")), image)
+    }
+
+    @Test fun appFileLinkReferenceMatchesOnlyServerFiles() {
+        assertEquals("1/doc.docx", appFileLinkReference("/files/1/doc.docx"))
+        assertNull(appFileLinkReference("/help"))
+        assertNull(appFileLinkReference("https://example.com/files/1/doc.docx"))
+    }
 }

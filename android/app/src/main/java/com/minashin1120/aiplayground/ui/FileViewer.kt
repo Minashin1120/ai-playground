@@ -155,6 +155,7 @@ internal fun FileViewerDialog(
 ) {
     val title = fileViewerTitle(request.reference, request.displayName)
     val kind = fileViewerKind(request)
+    val officeFormat = officeDocumentFormat(title, request.ext, request.mime)
     if (kind == AttachmentKind.IMAGE) {
         ImageViewer(request, loader, onDismiss, imageActions)
         return
@@ -180,9 +181,22 @@ internal fun FileViewerDialog(
                                 Offset(0f, size.height - 1.dp.toPx()), androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx()))
                         }.padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(title, fontSize = 12.sp, color = androidx.compose.ui.graphics.Color(0xFFE5E7EB), maxLines = 1,
                             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Box(Modifier.size(32.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Color(13, 21, 40).copy(alpha = 0.7f))
+                            .border(1.dp, web.line, CircleShape)
+                            .clickable(role = Role.Button, onClickLabel = "ダウンロード") { imageActions.onDownload(request.reference) },
+                            contentAlignment = Alignment.Center) {
+                            FaIcon(R.drawable.fa_solid_download, "ダウンロード", size = 12.dp, tint = androidx.compose.ui.graphics.Color(0xFFE5E7EB))
+                        }
+                        Box(Modifier.size(32.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Color(13, 21, 40).copy(alpha = 0.7f))
+                            .border(1.dp, web.line, CircleShape)
+                            .clickable(role = Role.Button, onClickLabel = "外部アプリで開く") { onOpenExternal(request.reference) },
+                            contentAlignment = Alignment.Center) {
+                            FaIcon(R.drawable.fa_solid_up_right_from_square, "外部アプリで開く", size = 11.dp, tint = androidx.compose.ui.graphics.Color(0xFFE5E7EB))
+                        }
                         Box(Modifier.size(32.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Color(13, 21, 40).copy(alpha = 0.7f))
                             .border(1.dp, web.line, CircleShape).clickable(role = Role.Button, onClick = onDismiss),
                             contentAlignment = Alignment.Center) {
@@ -190,11 +204,18 @@ internal fun FileViewerDialog(
                         }
                     }
                     Box(Modifier.weight(1f, fill = false).fillMaxWidth().padding(10.dp)) {
-                        when (kind) {
-                            AttachmentKind.TEXT -> TextPreview(request.reference, loader)
-                            AttachmentKind.PDF -> DownloadedPreview(request.reference, download) { file, _ -> PdfPreview(file) }
-                            AttachmentKind.AUDIO -> DownloadedPreview(request.reference, download) { file, _ -> AudioPreview(file) }
-                            AttachmentKind.VIDEO -> DownloadedPreview(request.reference, download) { file, _ -> VideoPreview(file) }
+                        when {
+                            officeFormat != null -> OfficeDocumentPreview(
+                                reference = request.reference,
+                                format = officeFormat,
+                                loader = loader,
+                                onDownload = { imageActions.onDownload(request.reference) },
+                                onOpenExternal = { onOpenExternal(request.reference) },
+                            )
+                            kind == AttachmentKind.TEXT -> TextPreview(request.reference, loader)
+                            kind == AttachmentKind.PDF -> DownloadedPreview(request.reference, download) { file, _ -> PdfPreview(file) }
+                            kind == AttachmentKind.AUDIO -> DownloadedPreview(request.reference, download) { file, _ -> AudioPreview(file) }
+                            kind == AttachmentKind.VIDEO -> DownloadedPreview(request.reference, download) { file, _ -> VideoPreview(file) }
                             else -> UnsupportedPreview(onDownload = { imageActions.onDownload(request.reference) },
                                 onOpen = { onOpenExternal(request.reference) })
                         }

@@ -29,6 +29,8 @@ internal sealed interface MarkdownBlock {
     data class Details(val summary: String, val blocks: List<MarkdownBlock>, val open: Boolean) : MarkdownBlock
     /** Raw `<audio controls src>` written by the server for generated speech / music: an inline player. */
     data class Audio(val src: String) : MarkdownBlock
+    /** A created/edited file link line (`/files/...`) rendered as a native tappable card box. */
+    data class FileCard(val reference: String, val displayName: String, val label: String = "") : MarkdownBlock
 }
 
 /** One list item; [checked] is non-null for GFM task items. */
@@ -107,6 +109,45 @@ private val TABLE_SEPARATOR = Regex("^\\|?\\s*:?-+:?\\s*(\\|\\s*:?-+:?\\s*)*\\|?
 private val SETEXT = Regex("^ {0,3}(=+|-+)[ \\t]*$")
 private val TASK = Regex("^\\[([ xX])][ \\t]+(.*)$", RegexOption.DOT_MATCHES_ALL)
 private val IMAGE_TOKEN = Regex("!\\[([^\\]\\n]*)]\\(([^)\\n]+)\\)")
+private val FILE_CARD_WITH_LABEL = Regex(
+    "^\\s*(?:📄\\s*)?(?:\\*\\*)?(ファイルを作成しました|ファイルを編集しました)[:：](?:\\*\\*)?\\s*\\[([^\\]\\n]+)]\\(([^)\\s\\n]+)(?:\\s+\"[^\"]*\")?\\)\\s*$",
+)
+private val FILE_CARD_STANDALONE = Regex(
+    "^\\s*(?:📄\\s*)?\\[([^\\]\\n]+)]\\(([^)\\s\\n]+)(?:\\s+\"[^\"]*\")?\\)\\s*$",
+)
+
+/** Returns the internal file reference path if [url] points to this server's `/files/...` endpoint. */
+internal fun appFileLinkReference(url: String): String? {
+    val trimmed = url.trim()
+    if (trimmed.isEmpty()) return null
+    val isFilesPath = when {
+        trimmed.startsWith("/files/") -> true
+        trimmed.startsWith("http://") || trimmed.startsWith("https://") -> {
+            val base = com.minashin1120.aiplayground.data.ServerOrigin.base.trimEnd('/')
+            trimmed.startsWith("$base/files/")
+        }
+        else -> false
+    }
+    if (!isFilesPath) return null
+    return fileReferencePath(trimmed)
+}
+
+internal fun parseFileCardLine(line: String): MarkdownBlock.FileCard? {
+    val trimmed = line.trim()
+    if (trimmed.isEmpty() || trimmed.startsWith("![")) return null
+    FILE_CARD_WITH_LABEL.matchEntire(trimmed)?.let { m ->
+        val label = m.groupValues[1].trim()
+        val displayName = m.groupValues[2].trim()
+        val ref = appFileLinkReference(m.groupValues[3]) ?: return null
+        if (displayName.isNotEmpty()) return MarkdownBlock.FileCard(ref, displayName, label)
+    }
+    FILE_CARD_STANDALONE.matchEntire(trimmed)?.let { m ->
+        val displayName = m.groupValues[1].trim()
+        val ref = appFileLinkReference(m.groupValues[2]) ?: return null
+        if (displayName.isNotEmpty()) return MarkdownBlock.FileCard(ref, displayName, "")
+    }
+    return null
+}
 
 private fun isTableStart(lines: List<String>, index: Int): Boolean {
     if (index + 1 >= lines.size) return false
@@ -133,6 +174,7 @@ private fun splitTableRow(line: String): List<String> {
 /** Lines that end a paragraph (marked's "interrupting" block starts). */
 private fun interruptsParagraph(line: String): Boolean {
     if (line == CANVAS_PLACEHOLDER_LINE) return true
+    if (parseFileCardLine(line) != null) return true
     if (SVG_START.containsMatchIn(line) || HTML_RULE.matches(line) || DETAILS_START.containsMatchIn(line) || TABLE_START.containsMatchIn(line) || AUDIO_START.containsMatchIn(line)) return true
     if (FENCE.matches(line) || RULE.matches(line) || QUOTE.matches(line)) return true
     if (HEADING.matches(line)) return true
@@ -159,6 +201,11 @@ private fun parseBlocks(lines: List<String>): List<MarkdownBlock> {
             line.isBlank() -> index++
 
             line == CANVAS_PLACEHOLDER_LINE -> { result += MarkdownBlock.CanvasPlaceholder; index++ }
+
+            parseFileCardLine(line) != null -> {
+                parseFileCardLine(line)?.let { result += it }
+                index++
+            }
 
             // Raw SVG (an HTML block for marked): kept whole until `</svg>`.
             SVG_START.containsMatchIn(line) -> {

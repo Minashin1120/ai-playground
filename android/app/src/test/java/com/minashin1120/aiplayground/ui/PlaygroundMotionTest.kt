@@ -56,4 +56,11 @@ class PlaygroundMotionTest {
         assertEquals(0, modalBlurRadius(26, 0, 2f))
         assertEquals(26, modalBlurRadius(26, 0, -1f))
     }
+
+    @Test
+    fun modalScrimExitsWithPanelSoDarkBackdropDoesNotLinger() {
+        assertEquals(PlaygroundMotion.MODAL_SCRIM_ENTER, modalScrimDurationMs(visible = true))
+        assertEquals(PlaygroundMotion.MODAL_SCRIM_EXIT, modalScrimDurationMs(visible = false))
+        assertTrue(PlaygroundMotion.MODAL_SCRIM_EXIT <= PlaygroundMotion.MODAL_EXIT)
+    }
 }

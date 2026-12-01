@@ -2,12 +2,17 @@ package com.minashin1120.aiplayground.ui
 
 import com.minashin1120.aiplayground.data.AttachmentKind
 import com.minashin1120.aiplayground.data.attachmentKind
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.IntSize
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -168,5 +173,17 @@ class FileViewerTest {
         } finally {
             ImageOriginRegistry.clearHidden()
         }
+    }
+
+    @Test fun filePreviewContentTransformRespectsReducedMotion() {
+        val reduced = filePreviewContentTransform(reduce = true)
+        assertSame(EnterTransition.None, reduced.targetContentEnter)
+        assertSame(ExitTransition.None, reduced.initialContentExit)
+        assertNotNull(reduced.sizeTransform)
+
+        val animated = filePreviewContentTransform(reduce = false)
+        assertNotSame(EnterTransition.None, animated.targetContentEnter)
+        assertNotSame(ExitTransition.None, animated.initialContentExit)
+        assertNotNull(animated.sizeTransform)
     }
 }

@@ -11,13 +11,22 @@ import android.widget.FrameLayout
 import android.widget.MediaController
 import android.widget.VideoView
 import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
@@ -163,17 +172,19 @@ internal fun FileViewerDialog(
     // Web `#file-viewer`: a dark panel with the file name and the round close button.
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         WebModalWindow(0.dp)
-        Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(2, 6, 16).copy(alpha = 0.94f))
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),
-            contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.fillMaxSize().modalBackdropDismiss(enabled = true, onDismissRequest = onDismiss),
+            contentAlignment = Alignment.Center,
+        ) {
+            WebModalScrim(androidx.compose.ui.graphics.Color(2, 6, 16).copy(alpha = 0.94f))
             ModalPanelMotion(fullScreen = false, onDismissRequest = onDismiss) {
                 val web = LocalWebPalette.current
                 val shape = RoundedCornerShape(16.dp)
                 val screen = LocalConfiguration.current
                 Column(
                     Modifier.width(minOf(screen.screenWidthDp.dp * 0.92f, 980.dp)).heightIn(max = screen.screenHeightDp.dp * 0.86f)
-                        .clip(shape).background(androidx.compose.ui.graphics.Color(10, 16, 30).copy(alpha = 0.92f)).border(1.dp, web.line, shape)
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
+                        .modalPanelTaps()
+                        .clip(shape).background(androidx.compose.ui.graphics.Color(10, 16, 30).copy(alpha = 0.92f)).border(1.dp, web.line, shape),
                 ) {
                     Row(
                         Modifier.fillMaxWidth().drawBehind {
@@ -765,31 +776,83 @@ private fun clampImagePreviewOffset(offset: Offset, scale: Float, viewport: IntS
     )
 }
 
+internal fun filePreviewContentTransform(reduce: Boolean): ContentTransform = if (reduce) {
+    (EnterTransition.None togetherWith ExitTransition.None) using
+        SizeTransform(clip = true) { _, _ -> snap<IntSize>() }
+} else {
+    (
+        fadeIn(tween(PlaygroundMotion.MEDIUM, delayMillis = 40, easing = PlaygroundMotion.WebEaseOut)) +
+            scaleIn(tween(PlaygroundMotion.LONG, easing = PlaygroundMotion.WebEaseOut), initialScale = 0.985f)
+        ) togetherWith fadeOut(tween(PlaygroundMotion.SHORT, easing = PlaygroundMotion.WebStandard)) using
+        SizeTransform(clip = true) { _, _ ->
+            tween<IntSize>(PlaygroundMotion.LONG, easing = PlaygroundMotion.WebEaseOut)
+        }
+}
+
+@Composable
+internal fun <T : Any> FilePreviewContentTransition(
+    targetState: T,
+    contentKey: (T) -> Any = { it::class },
+    modifier: Modifier = Modifier,
+    content: @Composable (T) -> Unit,
+) {
+    val reduce = LocalReduceMotion.current
+    AnimatedContent(
+        targetState = targetState,
+        modifier = modifier.fillMaxWidth(),
+        transitionSpec = { filePreviewContentTransform(reduce) },
+        contentAlignment = Alignment.TopCenter,
+        label = "file preview content",
+        contentKey = contentKey,
+    ) { state ->
+        content(state)
+    }
+}
+
+private sealed interface TextPreviewState {
+    data object Loading : TextPreviewState
+    data object Failed : TextPreviewState
+    data class Ready(val text: String) : TextPreviewState
+}
+
 @Composable
 private fun TextPreview(reference: String, loader: FileBytesLoader) {
-    var text by remember(reference) { mutableStateOf<String?>(null) }
-    var failed by remember(reference) { mutableStateOf(false) }
+    var state by remember(reference) { mutableStateOf<TextPreviewState>(TextPreviewState.Loading) }
     LaunchedEffect(reference) {
+        state = TextPreviewState.Loading
         val bytes = runCatching { loader(reference, false, 2L * 1024 * 1024) }.getOrNull()
         val decoded = bytes?.let { decodePreviewText(it) }
-        if (decoded != null) text = decoded else failed = true
+        state = if (decoded != null) TextPreviewState.Ready(decoded) else TextPreviewState.Failed
     }
-    when {
-        failed -> Text("このファイルはテキストとして表示できません。外部アプリで開いてください。",
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        text == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
-        }
-        else -> SelectionContainer {
-            val body = text ?: return@SelectionContainer
-            Text(
-                body,
-                style = MaterialTheme.typography.bodySmall,
-                fontFamily = FontFamily.Monospace,
-                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+    FilePreviewContentTransition(targetState = state) { current ->
+        when (current) {
+            TextPreviewState.Failed -> Text(
+                "このファイルはテキストとして表示できません。外部アプリで開いてください。",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            TextPreviewState.Loading -> Box(
+                Modifier.fillMaxWidth().heightIn(min = 180.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator()
+            }
+            is TextPreviewState.Ready -> SelectionContainer {
+                Text(
+                    current.text,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                )
+            }
         }
     }
+}
+
+private sealed interface DownloadPreviewState {
+    data object Loading : DownloadPreviewState
+    data class Error(val message: String) : DownloadPreviewState
+    data class Ready(val file: File, val mime: String) : DownloadPreviewState
 }
 
 @Composable
@@ -798,61 +861,90 @@ private fun DownloadedPreview(
     download: suspend (String) -> Pair<File, String>,
     content: @Composable (File, String) -> Unit,
 ) {
-    var ready by remember(reference) { mutableStateOf<Pair<File, String>?>(null) }
-    var error by remember(reference) { mutableStateOf<String?>(null) }
+    var state by remember(reference) { mutableStateOf<DownloadPreviewState>(DownloadPreviewState.Loading) }
     LaunchedEffect(reference) {
+        state = DownloadPreviewState.Loading
         runCatching { download(reference) }
-            .onSuccess { ready = it }
-            .onFailure { error = it.message?.ifBlank { null } ?: "ファイルを読み込めませんでした。" }
+            .onSuccess { state = DownloadPreviewState.Ready(it.first, it.second) }
+            .onFailure {
+                state = DownloadPreviewState.Error(it.message?.ifBlank { null } ?: "ファイルを読み込めませんでした。")
+            }
     }
-    val local = ready
-    when {
-        error != null -> Text(error!!, style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        local == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
+    FilePreviewContentTransition(targetState = state) { current ->
+        when (current) {
+            is DownloadPreviewState.Error -> Text(
+                current.message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            DownloadPreviewState.Loading -> Box(
+                Modifier.fillMaxWidth().heightIn(min = 180.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator()
+            }
+            is DownloadPreviewState.Ready -> content(current.file, current.mime)
         }
-        else -> content(local.first, local.second)
     }
+}
+
+private sealed interface PdfPreviewState {
+    data object Loading : PdfPreviewState
+    data class Error(val message: String) : PdfPreviewState
+    data class Ready(val pages: List<Bitmap>, val truncated: Boolean) : PdfPreviewState
 }
 
 @Composable
 private fun PdfPreview(file: File) {
     var pages by remember(file) { mutableStateOf<List<Bitmap>>(emptyList()) }
-    var truncated by remember(file) { mutableStateOf(false) }
-    var error by remember(file) { mutableStateOf<String?>(null) }
+    var state by remember(file) { mutableStateOf<PdfPreviewState>(PdfPreviewState.Loading) }
     DisposableEffect(pages) {
         val held = pages
         onDispose { held.forEach { if (!it.isRecycled) it.recycle() } }
     }
     LaunchedEffect(file) {
+        state = PdfPreviewState.Loading
         val rendered = withContext(Dispatchers.IO) {
             runCatching { renderPdfPages(file, 40) }.getOrElse { return@withContext null }
         }
         if (rendered == null) {
-            error = "PDFを表示できませんでした。外部アプリで開いてください。"
+            state = PdfPreviewState.Error("PDFを表示できませんでした。外部アプリで開いてください。")
         } else {
-            truncated = rendered.second
             pages = rendered.first
+            state = PdfPreviewState.Ready(rendered.first, rendered.second)
         }
     }
-    when {
-        error != null -> Text(error!!, style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        pages.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
-        }
-        else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (truncated) item(key = "truncated") {
-                Text("先頭40ページまで表示しています。続きは外部アプリで開けます。",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+    FilePreviewContentTransition(targetState = state) { current ->
+        when (current) {
+            is PdfPreviewState.Error -> Text(
+                current.message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            PdfPreviewState.Loading -> Box(
+                Modifier.fillMaxWidth().heightIn(min = 180.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator()
             }
-            items(pages.size, key = { "pdf-$it" }) { index ->
-                val page = pages[index]
-                if (!page.isRecycled) {
-                    Image(page.asImageBitmap(), "ページ ${index + 1}",
-                        modifier = Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth)
+            is PdfPreviewState.Ready -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (current.truncated) item(key = "truncated") {
+                    Text(
+                        "先頭40ページまで表示しています。続きは外部アプリで開けます。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                items(current.pages.size, key = { "pdf-$it" }) { index ->
+                    val page = current.pages[index]
+                    if (!page.isRecycled) {
+                        Image(
+                            page.asImageBitmap(),
+                            "ページ ${index + 1}",
+                            modifier = Modifier.fillMaxWidth(),
+                            contentScale = ContentScale.FillWidth,
+                        )
+                    }
                 }
             }
         }

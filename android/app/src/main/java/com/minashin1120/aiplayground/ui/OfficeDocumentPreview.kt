@@ -491,6 +491,14 @@ private fun parseColorHexOrNull(hex: String?): Color? {
     return Color((0xFF000000L or rgb).toInt())
 }
 
+private sealed interface OfficePreviewState {
+    data object Loading : OfficePreviewState
+    data class Error(val message: String) : OfficePreviewState
+    data class Docx(val document: DocxDocument) : OfficePreviewState
+    data class Xlsx(val workbook: XlsxWorkbook) : OfficePreviewState
+    data class Pptx(val presentation: PptxPresentation) : OfficePreviewState
+}
+
 @Composable
 internal fun OfficeDocumentPreview(
     reference: String,
@@ -499,22 +507,13 @@ internal fun OfficeDocumentPreview(
     onDownload: () -> Unit,
     onOpenExternal: () -> Unit,
 ) {
-    var docx by remember(reference, format) { mutableStateOf<DocxDocument?>(null) }
-    var xlsx by remember(reference, format) { mutableStateOf<XlsxWorkbook?>(null) }
-    var pptx by remember(reference, format) { mutableStateOf<PptxPresentation?>(null) }
-    var error by remember(reference, format) { mutableStateOf<String?>(null) }
-    var loading by remember(reference, format) { mutableStateOf(true) }
+    var state by remember(reference, format) { mutableStateOf<OfficePreviewState>(OfficePreviewState.Loading) }
 
     LaunchedEffect(reference, format) {
-        loading = true
-        error = null
-        docx = null
-        xlsx = null
-        pptx = null
+        state = OfficePreviewState.Loading
         val bytes = runCatching { loader(reference, false, MAX_OFFICE_DOWNLOAD_BYTES) }.getOrNull()
         if (bytes == null) {
-            error = "ファイルを読み込めませんでした。"
-            loading = false
+            state = OfficePreviewState.Error("ファイルを読み込めませんでした。")
             return@LaunchedEffect
         }
         val parsed = withContext(Dispatchers.Default) {
@@ -527,42 +526,47 @@ internal fun OfficeDocumentPreview(
                 }
             }
         }
-        parsed.onSuccess { value ->
-            when (value) {
-                is DocxDocument -> if (value.blocks.isEmpty()) error = "文書の内容が空です。" else docx = value
-                is XlsxWorkbook -> if (value.sheets.all { it.rows.isEmpty() }) error = "シートの内容が空です。" else xlsx = value
-                is PptxPresentation -> if (value.slides.isEmpty()) error = "スライドの内容が空です。" else pptx = value
-                else -> error = "この形式はプレビューできません。"
-            }
-        }.onFailure {
-            error = "ファイルを解析できませんでした。"
-        }
-        loading = false
+        state = parsed.fold(
+            onSuccess = { value ->
+                when (value) {
+                    is DocxDocument -> if (value.blocks.isEmpty()) OfficePreviewState.Error("文書の内容が空です。") else OfficePreviewState.Docx(value)
+                    is XlsxWorkbook -> if (value.sheets.all { it.rows.isEmpty() }) OfficePreviewState.Error("シートの内容が空です。") else OfficePreviewState.Xlsx(value)
+                    is PptxPresentation -> if (value.slides.isEmpty()) OfficePreviewState.Error("スライドの内容が空です。") else OfficePreviewState.Pptx(value)
+                    else -> OfficePreviewState.Error("この形式はプレビューできません。")
+                }
+            },
+            onFailure = { OfficePreviewState.Error("ファイルを解析できませんでした。") },
+        )
     }
 
-    when {
-        loading -> Box(Modifier.fillMaxWidth().heightIn(min = 180.dp), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
-        }
-        error != null -> Column(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(error!!, fontSize = 12.sp, color = Color(0xFFCBD5F5))
-            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("ダウンロード" to onDownload, "外部アプリで開く" to onOpenExternal).forEach { (label, action) ->
-                    val shape = RoundedCornerShape(4.dp)
-                    Text(
-                        label, fontSize = 12.sp, color = Color.White,
-                        modifier = Modifier.clip(shape).background(Tw.gray800).border(1.dp, Tw.gray700, shape)
-                            .clickable(role = Role.Button, onClick = action).padding(horizontal = 12.dp, vertical = 4.dp),
-                    )
+    FilePreviewContentTransition(targetState = state) { current ->
+        when (current) {
+            OfficePreviewState.Loading -> Box(
+                Modifier.fillMaxWidth().heightIn(min = 180.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator()
+            }
+            is OfficePreviewState.Error -> Column(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(current.message, fontSize = 12.sp, color = Color(0xFFCBD5F5))
+                Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("ダウンロード" to onDownload, "外部アプリで開く" to onOpenExternal).forEach { (label, action) ->
+                        val shape = RoundedCornerShape(4.dp)
+                        Text(
+                            label, fontSize = 12.sp, color = Color.White,
+                            modifier = Modifier.clip(shape).background(Tw.gray800).border(1.dp, Tw.gray700, shape)
+                                .clickable(role = Role.Button, onClick = action).padding(horizontal = 12.dp, vertical = 4.dp),
+                        )
+                    }
                 }
             }
+            is OfficePreviewState.Docx -> DocxDocumentView(current.document)
+            is OfficePreviewState.Xlsx -> XlsxWorkbookView(current.workbook)
+            is OfficePreviewState.Pptx -> PptxPresentationView(current.presentation)
         }
-        docx != null -> DocxDocumentView(docx!!)
-        xlsx != null -> XlsxWorkbookView(xlsx!!)
-        pptx != null -> PptxPresentationView(pptx!!)
     }
 }
 

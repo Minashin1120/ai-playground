@@ -112,7 +112,7 @@ internal fun WebModalPanel(modifier: Modifier, phone: Boolean, content: @Composa
     )
 }
 
-/** Web overlay tint (`rgba(3,7,16,.72)`, light `rgba(15,23,42,.35)` unless [color] is given) fading with the modal (320ms). */
+/** Web overlay tint (`rgba(3,7,16,.72)`, light `rgba(15,23,42,.35)` unless [color] is given) fading with the modal. */
 @Composable
 internal fun WebModalScrim(color: Color? = null) {
     val web = LocalWebPalette.current
@@ -120,7 +120,7 @@ internal fun WebModalScrim(color: Color? = null) {
     val reduce = LocalReduceMotion.current
     val alpha = remember { Animatable(0f) }
     LaunchedEffect(visible) {
-        alpha.animateTo(if (visible) 1f else 0f, motionTween(reduce, PlaygroundMotion.MODAL_SCRIM_EXIT, PlaygroundMotion.WebStandard))
+        alpha.animateTo(if (visible) 1f else 0f, motionTween(reduce, modalScrimDurationMs(visible), PlaygroundMotion.WebStandard))
     }
     val tint = color ?: if (web.isLight) Color(15, 23, 42).copy(alpha = 0.35f) else Color(3, 7, 16).copy(alpha = 0.72f)
     Box(Modifier.fillMaxSize().background(tint.copy(alpha = tint.alpha * alpha.value)))
@@ -142,6 +142,7 @@ internal fun WebModalWindow(blur: Dp = 10.dp) {
     DisposableEffect(view) {
         val window = (view.parent as? DialogWindowProvider)?.window
         window?.setDimAmount(0f)
+        window?.setWindowAnimations(0)
         // Compose's Dialog window is MATCH_PARENT x WRAP_CONTENT when
         // usePlatformDefaultWidth=false. With AnimatedVisibility as the first
         // content, the height can be fixed to the first (zero-height) measure on
@@ -168,7 +169,7 @@ internal fun WebModalWindow(blur: Dp = 10.dp) {
         val start = window.attributes.blurBehindRadius
         val target = if (visible) blurPx else 0
         if (reduce || start == target) setRadius(target)
-        else animate(0f, 1f, animationSpec = tween(PlaygroundMotion.MODAL_SCRIM_EXIT, easing = PlaygroundMotion.WebStandard)) { fraction, _ ->
+        else animate(0f, 1f, animationSpec = tween(modalScrimDurationMs(visible), easing = PlaygroundMotion.WebStandard)) { fraction, _ ->
             setRadius(modalBlurRadius(start, target, fraction))
         }
     }

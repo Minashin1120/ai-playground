@@ -65,8 +65,10 @@ internal object PlaygroundMotion {
 
     /** Exit length of modal panels (Web `.modal-close`: 220ms); hosts keep the dialog composed at least this long. */
     const val MODAL_EXIT = 220
-    /** Modal scrim fade; the host must outlive both the panel and this background transition. */
-    const val MODAL_SCRIM_EXIT = 320
+    /** Modal scrim fade-in length (matches the panel's 320ms opacity enter). */
+    const val MODAL_SCRIM_ENTER = 320
+    /** Modal scrim fade-out length (matches the panel's 200ms opacity exit so no dark backdrop lingers). */
+    const val MODAL_SCRIM_EXIT = 200
 
     /** Web `--ease-out` and `--ease-standard`. */
     val WebEaseOut: Easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
@@ -151,6 +153,10 @@ internal fun modalExit(fullScreen: Boolean, reduce: Boolean, dropPx: Int = 0): E
         scaleOut(tween(PlaygroundMotion.MODAL_EXIT, easing = PlaygroundMotion.WebStandard), targetScale = 0.98f) +
         fadeOut(tween(200, easing = PlaygroundMotion.WebStandard))
 }
+
+/** Duration for modal scrim and blur transitions: enters with the panel fade-in and exits with the panel fade-out. */
+internal fun modalScrimDurationMs(visible: Boolean): Int =
+    if (visible) PlaygroundMotion.MODAL_SCRIM_ENTER else PlaygroundMotion.MODAL_SCRIM_EXIT
 
 /** Scale applied to a modal panel while a predictive back gesture is in progress. */
 internal fun predictiveBackScale(progress: Float): Float = 1f - 0.08f * progress.coerceIn(0f, 1f)

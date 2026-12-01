@@ -1,4 +1,4 @@
-
+        //! @chat-core-bundle-split: scripts/build_frontend.sh starts the next browser file here (see README.md).
         function selectSlashCommand(cmdId) {
             const input = get('prompt-input');
             if (!input) return;

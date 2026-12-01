@@ -25,6 +25,7 @@
 | [test_usage_cost_summary.py](../test_usage_cost_summary.py) | 全チャット費用の期間集計（1日・7日・2週間・1か月・3か月・1年）、旧回答の入力推定、ライブラリ除外 |
 | [test_no_hardcoded_model_prompts_regressions.py](../test_no_hardcoded_model_prompts_regressions.py) | モデルへの固定指示の直書き防止 |
 | [test_openai_batch_regressions.py](../test_openai_batch_regressions.py) | openai / batch |
+| [test_openai_inline_file_data_regressions.py](../test_openai_inline_file_data_regressions.py) | openai / inline file data |
 | [test_prompt_cache_clear.py](../test_prompt_cache_clear.py) | prompt / cache / clear |
 | [test_provider_token_estimation.py](../test_provider_token_estimation.py) | 事業者の入力計測APIと概算への切替 |
 | [test_skills_prompt_tool_regressions.py](../test_skills_prompt_tool_regressions.py) | Skillカタログ注入、プロンプトバーのSkillsスイッチ（`enable_skills`）、`use_skill` のプロバイダ別ツール |

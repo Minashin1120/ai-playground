@@ -347,6 +347,7 @@ private fun ConversationContent(
     var encryptionReauth by remember { mutableStateOf<(() -> Unit)?>(null) }
     // Choosing a quick-access model hides the welcome screen until the next chat, as on Web.
     var welcomeDismissed by remember(state.chatTransitionId) { mutableStateOf(false) }
+    var showPresetManager by remember(state.chatTransitionId) { mutableStateOf(false) }
     val pathTotals = remember(state.messages) { buildTokenTotals(state.messages) }
     val costContext = LocalContext.current
     val costPricing = remember(costContext) {
@@ -539,8 +540,23 @@ private fun ConversationContent(
                     onChoose = { id -> model.chooseModelByUser(id); welcomeDismissed = true },
                     presets = state.preferences?.promptPresets.orEmpty().map { it.id to it.name },
                     onPreset = { id -> model.applyPromptPreset(id) },
-                    onSavePreset = model::saveCurrentPromptPreset,
-                    onDeletePreset = model::deletePromptPreset,
+                    onManagePresets = { showPresetManager = true },
+                )
+            }
+            if (showPresetManager) {
+                val modelsById = remember(state.account?.models) {
+                    state.account?.models.orEmpty().associateBy({ it.id }, { it.name })
+                }
+                PromptPresetDialog(
+                    presets = state.preferences?.promptPresets.orEmpty(),
+                    currentModelName = modelsById[state.model] ?: state.model,
+                    resolveModelName = { id -> modelsById[id] ?: id },
+                    onDismiss = { showPresetManager = false },
+                    onApply = model::applyPromptPreset,
+                    onCreate = model::saveCurrentPromptPreset,
+                    onUpdate = model::updatePromptPreset,
+                    onMove = model::movePromptPreset,
+                    onDelete = model::deletePromptPreset,
                 )
             }
             // Qualified so the outer Column's scoped overload is not picked inside this Box.

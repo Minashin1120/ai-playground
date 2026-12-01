@@ -170,6 +170,7 @@
     "ui.interaction",
     "ui.panels",
     "ui.press",
+    "ui.project_view.preserved",
     "ui.selection_windows",
     "ui.settings_tab",
     "ui.show",

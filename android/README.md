@@ -171,6 +171,7 @@
 | `app/src/main/java/com/minashin1120/aiplayground/ui/RichPasteDialog.kt` | Webの「リッチ貼り付け」画面の枠（クリップボードHTMLのテキスト化、モデルへの指示、既定値の保存） | リッチ貼り付けを変更するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/ModelPicker.kt` | Webの「Select Model」（検索、固定タグバー、プロバイダー見出し、LLMを先頭にしたモデルカード、PromptCacheのロックバナー） | モデル選択画面を編集するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/SkillDialog.kt` | Webの `#skill-modal`（Skillの作成・編集）とTailwind風の入力欄 `TwInput` | Skillの編集画面を変更するとき |
+| `app/src/main/java/com/minashin1120/aiplayground/ui/PromptPresetDialog.kt` | Webの `#prompt-preset-modal`（設定プリセットの作成・適用・編集・並び替え・削除） | 設定プリセットの管理画面を変更するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/LibraryDialog.kt` | Webの `#lib-modal`（検索、表示順、お気に入りのみ、複数選択の添付・ダウンロード・名前変更・使用チャット・削除、グリッド、使用チャットのモーダル） | ファイルライブラリを変更するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/BranchManager.kt` | Webの `#branch-modal`（ツリー、ブランチ詳細、モデル別内訳、名前・固定、切替、削除、凡例と合計） | ブランチ管理を変更するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/data/Library.kt` | ライブラリの並び順、音声・動画の判定、モデルの音声・動画入力対応（Web `getModelMediaSupport`） | ライブラリの添付規則を変えるとき |

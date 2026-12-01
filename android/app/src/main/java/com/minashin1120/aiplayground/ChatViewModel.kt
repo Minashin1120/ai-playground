@@ -266,6 +266,21 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     fun consumeComposerFocusRequest(requestId: Long) = composer.consumeComposerFocusRequest(requestId)
     fun chooseModel(model: String) = composer.chooseModel(model)
     fun chooseModelByUser(model: String) = composer.chooseModelByUser(model)
+    private fun buildCurrentPresetOptions(current: ChatState): JSONObject {
+        val options = JSONObject()
+        mapOf(
+            "enable_search" to current.enableSearch, "enable_url_context" to current.enableUrlContext,
+            "enable_maps" to current.enableMaps, "enable_python" to current.enablePython,
+            "enable_file_creation" to current.enableFileCreation, "enable_thinking" to current.enableThinking,
+            "enable_system_prompt" to current.enableSystemPrompt, "enable_mcp" to current.enableMcp,
+            "gemini_free_tier" to current.geminiFreeTier, "gemini_flex" to current.geminiFlex,
+            "batch_mode" to current.batchMode, "canvas_mode" to current.canvasMode,
+            "coding_mode" to current.codingMode, "math_steps" to current.mathStepsMode,
+        ).forEach { (key, value) -> options.put(key, value) }
+        current.chipValues.forEach { (key, value) -> options.put(key, value) }
+        current.generationValues.forEach { (key, value) -> options.put(key, value) }
+        return options
+    }
     fun applyPromptPreset(id: String) {
         val preset = state.value.preferences?.promptPresets?.firstOrNull { it.id == id } ?: return
         composer.chooseModel(preset.model)
@@ -298,28 +313,45 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 }.toMap(),
             ).let(composer::applyModelRules)
         }
+        notify("プリセット「${preset.name}」を適用しました")
     }
     fun saveCurrentPromptPreset(name: String) {
         val current = state.value
-        val options = JSONObject()
-        mapOf(
-            "enable_search" to current.enableSearch, "enable_url_context" to current.enableUrlContext,
-            "enable_maps" to current.enableMaps, "enable_python" to current.enablePython,
-            "enable_file_creation" to current.enableFileCreation, "enable_thinking" to current.enableThinking,
-            "enable_system_prompt" to current.enableSystemPrompt, "enable_mcp" to current.enableMcp,
-            "gemini_free_tier" to current.geminiFreeTier, "gemini_flex" to current.geminiFlex,
-            "batch_mode" to current.batchMode, "canvas_mode" to current.canvasMode,
-            "coding_mode" to current.codingMode, "math_steps" to current.mathStepsMode,
-        ).forEach { (key, value) -> options.put(key, value) }
-        current.chipValues.forEach { (key, value) -> options.put(key, value) }
-        current.generationValues.forEach { (key, value) -> options.put(key, value) }
         val all = current.preferences?.promptPresets.orEmpty()
-        val preset = PromptPreset(UUID.randomUUID().toString(), name.trim().take(40), current.model, options)
-        if (preset.name.isNotBlank()) preferences.savePromptPresets(all + preset)
+        if (all.size >= 24) {
+            notify("プリセットは最大24件まで保存できます")
+            return
+        }
+        val cleanName = name.trim().take(40)
+        if (cleanName.isBlank()) return
+        val preset = PromptPreset(UUID.randomUUID().toString(), cleanName, current.model, buildCurrentPresetOptions(current))
+        preferences.savePromptPresets(all + preset, "設定プリセットを保存しました")
+    }
+    fun updatePromptPreset(id: String, name: String, overwriteSettings: Boolean) {
+        val current = state.value
+        val cleanName = name.trim().take(40)
+        if (cleanName.isBlank()) return
+        val all = current.preferences?.promptPresets.orEmpty()
+        val updated = all.map { preset ->
+            if (preset.id != id) preset
+            else if (overwriteSettings) preset.copy(name = cleanName, model = current.model, options = buildCurrentPresetOptions(current))
+            else preset.copy(name = cleanName)
+        }
+        preferences.savePromptPresets(updated, "設定プリセットを更新しました")
+    }
+    fun movePromptPreset(id: String, delta: Int) {
+        val all = state.value.preferences?.promptPresets.orEmpty().toMutableList()
+        val idx = all.indexOfFirst { it.id == id }
+        val target = idx + delta
+        if (idx < 0 || target !in all.indices) return
+        val item = all[idx]
+        all[idx] = all[target]
+        all[target] = item
+        preferences.savePromptPresets(all, "並び順を保存しました")
     }
     fun deletePromptPreset(id: String) {
         val all = state.value.preferences?.promptPresets.orEmpty().filterNot { it.id == id }
-        preferences.savePromptPresets(all)
+        preferences.savePromptPresets(all, "設定プリセットを削除しました")
     }
     fun toggleThinking() = composer.toggleThinking()
     fun toggleSearch() = composer.toggleSearch()

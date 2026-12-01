@@ -47,15 +47,16 @@ internal class ChatPreferences(
     /** The running full-cache sync (cancelled at the BAN and logout boundaries). */
     val activeJob: Job? get() = cacheSyncJob
 
-    fun savePromptPresets(presets: List<PromptPreset>) {
+    fun savePromptPresets(presets: List<PromptPreset>, message: String = "設定プリセットを保存しました") {
         scope.launch {
+            if (notifyOffline("オフライン中は設定プリセットを保存できません。")) return@launch
             try {
                 val rows = org.json.JSONArray()
                 presets.forEach { rows.put(JSONObject().put("id", it.id).put("name", it.name).put("model", it.model).put("options", it.options)) }
                 val reply = backend().put("/api/prompt-presets", JSONObject().put("presets", rows), token())
                 val saved = parsePresetRows(reply.optJSONArray("presets"))
                 mutable.update { current -> current.copy(preferences = current.preferences?.copy(promptPresets = saved)) }
-                notify("設定プリセットを保存しました")
+                notify(message)
             } catch (e: Exception) { report(e) }
         }
     }

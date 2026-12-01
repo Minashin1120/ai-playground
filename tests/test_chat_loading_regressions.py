@@ -133,7 +133,8 @@ class ChatLoadingRegressionTests(unittest.TestCase):
         source = _current_chat_core_source()
         loader = source[source.index("async function loadMessages(tid, opts = {})"):]
         loader = loader[:loader.index("async function loadOlderMessages()")]
-        self.assertIn("if (!opts.skipHistory) history.pushState({}, '', '/c/' + tid);", loader)
+        self.assertIn("if (!opts.skipHistory && canUpdateHistory && location.pathname !== targetChatPath) {", loader)
+        self.assertIn("history.pushState({}, '', targetChatPath);", loader)
 
         new_chat = source[source.index("function startNewChat(opts = {})"):]
         new_chat = new_chat[:new_chat.index("let threadModalLoadSeq = 0;")]

@@ -92,6 +92,7 @@ internal object ImageOriginRegistry {
         val instanceId: Any? = null,
         val crop: Boolean = false,
         val corners: ImageOriginCorners = ImageOriginCorners(),
+        val imageSize: IntSize? = null,
     )
 
     private val originByRef = HashMap<String, Origin>()
@@ -108,9 +109,12 @@ internal object ImageOriginRegistry {
         instanceId: Any? = null,
         crop: Boolean = false,
         corners: ImageOriginCorners = ImageOriginCorners(),
+        imageSize: IntSize? = null,
     ) {
         if (reference.isBlank() || boundsInScreen.width < 4f || boundsInScreen.height < 4f) return
-        originByRef[reference] = Origin(boundsInScreen, instanceId, crop, corners)
+        val resolvedSize = imageSize?.takeIf { it.width > 0 && it.height > 0 }
+            ?: originByRef[reference]?.imageSize
+        originByRef[reference] = Origin(boundsInScreen, instanceId, crop, corners, resolvedSize)
     }
 
     fun recordTap(
@@ -119,9 +123,12 @@ internal object ImageOriginRegistry {
         instanceId: Any? = null,
         crop: Boolean = false,
         corners: ImageOriginCorners = ImageOriginCorners(),
+        imageSize: IntSize? = null,
     ) {
         if (reference.isBlank() || boundsInScreen.width < 4f || boundsInScreen.height < 4f) return
-        val origin = Origin(boundsInScreen, instanceId, crop, corners)
+        val resolvedSize = imageSize?.takeIf { it.width > 0 && it.height > 0 }
+            ?: originByRef[reference]?.imageSize
+        val origin = Origin(boundsInScreen, instanceId, crop, corners, resolvedSize)
         originByRef[reference] = origin
         lastTappedRef = reference
         lastTappedOrigin = origin
@@ -252,6 +259,17 @@ fun ProtectedImage(
         }
     }
     val isCrop = contentScale == ContentScale.Crop
+    val currentImageSize = (bitmap ?: fallbackBitmap)
+        ?.takeIf { it.width > 0 && it.height > 0 }
+        ?.let { IntSize(it.width, it.height) }
+    val latestImageSize by rememberUpdatedState(currentImageSize)
+    LaunchedEffect(registerOrigin, reference, currentImageSize, lastScreenBounds, lastOriginCorners) {
+        if (!registerOrigin) return@LaunchedEffect
+        val bounds = lastScreenBounds ?: return@LaunchedEffect
+        if (currentImageSize != null) {
+            ImageOriginRegistry.update(reference, bounds, originId, isCrop, lastOriginCorners, currentImageSize)
+        }
+    }
     val trackOrigin = if (registerOrigin) {
         Modifier.onGloballyPositioned { coords ->
             val win = coords.boundsInWindow()
@@ -275,7 +293,7 @@ fun ProtectedImage(
                 }
                 lastScreenBounds = screenRect
                 lastOriginCorners = corners
-                ImageOriginRegistry.update(reference, screenRect, originId, isCrop, corners)
+                ImageOriginRegistry.update(reference, screenRect, originId, isCrop, corners, latestImageSize)
             }
         }
     } else Modifier
@@ -284,7 +302,9 @@ fun ProtectedImage(
     } else Modifier
     val click = if (onOpen != null) {
         Modifier.clickable {
-            lastScreenBounds?.let { ImageOriginRegistry.recordTap(reference, it, originId, isCrop, lastOriginCorners) }
+            lastScreenBounds?.let {
+                ImageOriginRegistry.recordTap(reference, it, originId, isCrop, lastOriginCorners, currentImageSize)
+            }
             onOpen(reference)
         }
     } else Modifier

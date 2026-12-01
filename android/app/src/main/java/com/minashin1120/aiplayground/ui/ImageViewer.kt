@@ -282,6 +282,16 @@ internal fun ImageViewer(request: FileViewRequest, loader: FileBytesLoader, onDi
             logClose("dispose")
         }
     }
+    fun resolveOpenTransition(origin: Offset, size: IntSize, imageSize: IntSize?): ImageViewerTransition? {
+        val sourceInStage = initialSourceScreenBounds?.translate(-origin.x, -origin.y)
+        return computeImageViewerTransition(
+            sourceInStage,
+            size,
+            imageSize,
+            sourceCropped = initialOrigin?.crop == true,
+            sourceCorners = initialOrigin?.corners ?: ImageOriginCorners(),
+        )
+    }
     fun resolveCloseTransition(): ImageViewerTransition? {
         val origin = stageOriginOnScreen
         val closeOrigin = ImageOriginRegistry.resolveOriginForClose(current, request.reference, initialOrigin)
@@ -291,7 +301,7 @@ internal fun ImageViewer(request: FileViewRequest, loader: FileBytesLoader, onDi
         return computeImageViewerTransition(
             closeInStage,
             stageSize,
-            pageImageSizes[current],
+            pageImageSizes[current] ?: closeOrigin?.imageSize,
             sourceCropped = closeOrigin?.crop == true,
             sourceCorners = closeOrigin?.corners ?: ImageOriginCorners(),
         )
@@ -305,18 +315,25 @@ internal fun ImageViewer(request: FileViewRequest, loader: FileBytesLoader, onDi
         if (closing || predictiveBackActive) return@LaunchedEffect
         if (measured != null) {
             val (origin, size) = measured
-            val sourceInStage = origin?.let { o -> initialSourceScreenBounds?.translate(-o.x, -o.y) }
-            activeTransition = computeImageViewerTransition(
-                sourceInStage,
-                size,
-                pageImageSizes[request.reference],
-                sourceCropped = initialOrigin?.crop == true,
-                sourceCorners = initialOrigin?.corners ?: ImageOriginCorners(),
-            )
+            if (origin != null) {
+                activeTransition = resolveOpenTransition(
+                    origin,
+                    size,
+                    pageImageSizes[request.reference] ?: initialOrigin?.imageSize,
+                )
+            }
             progress.animateTo(1f, tween(300, easing = PlaygroundMotion.WebEaseOut))
         } else {
             progress.animateTo(1f, tween(280, easing = PlaygroundMotion.WebEaseOut))
         }
+    }
+    val initialMeasuredImageSize = pageImageSizes[request.reference]
+    LaunchedEffect(request.reference, initialMeasuredImageSize) {
+        if (reduceMotion || closing || predictiveBackActive) return@LaunchedEffect
+        val imageSize = initialMeasuredImageSize ?: return@LaunchedEffect
+        val origin = stageOriginOnScreen ?: return@LaunchedEffect
+        if (stageSize.width <= 0 || stageSize.height <= 0 || progress.value >= 0.999f) return@LaunchedEffect
+        activeTransition = resolveOpenTransition(origin, stageSize, imageSize)
     }
     fun dismissAnimated(immediate: Boolean = false, reason: String = "dismiss") {
         if (closing) return

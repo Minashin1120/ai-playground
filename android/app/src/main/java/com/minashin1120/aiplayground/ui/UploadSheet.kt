@@ -136,7 +136,7 @@ internal fun UploadSheet(
                         val preview: (@Composable (Modifier) -> Unit)? = if (image) {
                             { modifier ->
                                 ProtectedImage(attachment.reference, loader, onOpen = onOpenFile, modifier = modifier,
-                                    shape = RoundedCornerShape(4.dp), contentScale = ContentScale.Crop, contentDescription = attachment.name)
+                                    compact = false, shape = RoundedCornerShape(4.dp), contentScale = ContentScale.Crop, contentDescription = attachment.name)
                             }
                         } else null
                         UploadRow(

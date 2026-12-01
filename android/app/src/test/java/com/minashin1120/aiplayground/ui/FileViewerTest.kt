@@ -127,6 +127,42 @@ class FileViewerTest {
         assertEquals(0f, openRound!!.topRightCornerRadius.x, 0.01f)
     }
 
+    @Test fun originRegistryPreservesImageSizeForCroppedPromptBarThumbnails() {
+        val ref = "1/prompt-thumb-portrait.png"
+        val cell = Rect(left = 160f, top = 1500f, right = 304f, bottom = 1644f)
+        val corners = ImageOriginCorners(24f, 24f, 24f, 24f)
+        val instance = Any()
+        ImageOriginRegistry.update(ref, cell, instance, crop = true, corners = corners, imageSize = IntSize(855, 1920))
+        // Subsequent layout updates before a bitmap reference changes must keep the known image size.
+        ImageOriginRegistry.update(ref, cell, instance, crop = true, corners = corners, imageSize = null)
+        val resolved = ImageOriginRegistry.resolveOriginForClose(ref, "other", null)
+        assertNotNull(resolved)
+        assertEquals(IntSize(855, 1920), resolved!!.imageSize)
+
+        val stage = IntSize(1080, 1800)
+        val tr = computeImageViewerTransition(
+            cell,
+            stage,
+            resolved.imageSize,
+            sourceCropped = resolved.crop,
+            sourceCorners = resolved.corners,
+        )
+        assertNotNull(tr)
+        assertEquals(1800f, tr!!.targetHeight, 0.5f)
+        assertTrue(tr.targetWidth < tr.targetHeight)
+        assertEquals(0f, tr.clipInsetX, 0.5f)
+        assertTrue(tr.clipInsetY > 400f)
+
+        val closedClip = tr.clipRectAt(0f)!!
+        assertEquals(144f, closedClip.width * tr.scale, 0.5f)
+        assertEquals(144f, closedClip.height * tr.scale, 0.5f)
+        val midClip = tr.clipRectAt(0.5f)!!
+        assertTrue(midClip.height > midClip.width)
+        val openClip = tr.clipRectAt(1f)!!
+        assertEquals(tr.targetWidth, openClip.width, 0.5f)
+        assertEquals(tr.targetHeight, openClip.height, 0.5f)
+    }
+
     @Test fun transitionFallsBackToNullWhenOriginIsOffScreenOrInvalid() {
         val stage = IntSize(1000, 2000)
         assertNull(computeImageViewerTransition(null, stage, IntSize(400, 200)))

@@ -616,7 +616,7 @@ private fun AttachmentPreview(state: ChatState, model: ChatViewModel, loader: Fi
                                 .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
                             if (isImageReference(attachment.name) || attachment.mime.startsWith("image/")) {
                                 ProtectedImage(attachment.reference, loader, onOpen = onOpen, modifier = thumb,
-                                    shape = shape, contentScale = ContentScale.Crop, contentDescription = attachment.name)
+                                    compact = false, shape = shape, contentScale = ContentScale.Crop, contentDescription = attachment.name)
                             } else Box(thumb, contentAlignment = Alignment.Center) {
                                 Text("FILE", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Tw.gray500)
                             }

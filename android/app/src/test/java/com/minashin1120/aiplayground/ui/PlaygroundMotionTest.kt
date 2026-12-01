@@ -5,6 +5,7 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.SnapSpec
 import androidx.compose.animation.core.TweenSpec
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -62,5 +63,13 @@ class PlaygroundMotionTest {
         assertEquals(PlaygroundMotion.MODAL_SCRIM_ENTER, modalScrimDurationMs(visible = true))
         assertEquals(PlaygroundMotion.MODAL_SCRIM_EXIT, modalScrimDurationMs(visible = false))
         assertTrue(PlaygroundMotion.MODAL_SCRIM_EXIT <= PlaygroundMotion.MODAL_EXIT)
+    }
+
+    @Test
+    fun retainedWhileVisibleFreezesValueDuringExitAnimation() {
+        assertTrue(retainedWhileVisible(visible = true, current = true, lastVisible = false))
+        assertFalse(retainedWhileVisible(visible = true, current = false, lastVisible = true))
+        assertTrue(retainedWhileVisible(visible = false, current = false, lastVisible = true))
+        assertFalse(retainedWhileVisible(visible = false, current = true, lastVisible = false))
     }
 }

@@ -261,6 +261,18 @@ internal fun <T : Any> rememberRetained(value: T?): T? {
     return value ?: latest.value
 }
 
+/** Pure selector for [rememberWhileVisible]: returns [current] while [visible], otherwise freezes [lastVisible]. */
+internal fun <T> retainedWhileVisible(visible: Boolean, current: T, lastVisible: T): T =
+    if (visible) current else lastVisible
+
+/** Keeps the last value seen while [visible] is true so closing animations never re-render with a reset flag. */
+@Composable
+internal fun <T> rememberWhileVisible(visible: Boolean, value: T): T {
+    val lastVisible = remember { mutableStateOf(value) }
+    SideEffect { if (visible) lastVisible.value = value }
+    return retainedWhileVisible(visible, value, lastVisible.value)
+}
+
 /** Plays [enter] once when first composed; used for rows that only ever appear (cards, chips). */
 @Composable
 internal fun AppearOnce(

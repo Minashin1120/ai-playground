@@ -293,7 +293,7 @@ fun PlaygroundScreen(
                 "project_add_chat" to (overlays.addingChatToProject != null),
                 "history" to overlays.historyOpen, "branch" to overlays.branchOpen, "alpha" to overlays.alphaOpen,
                 "legal" to (overlays.legalKind != null), "rename" to (overlays.renaming != null), "delete_thread" to (overlays.deleting != null),
-                "settings" to overlays.settingsOpen, "compression" to overlays.compressionOpen, "changelog" to overlays.changelogOpen,
+                "settings" to overlays.settingsOpen, "settings_feedback_only" to (overlays.settingsOpen && overlays.settingsFeedbackOnly), "compression" to overlays.compressionOpen, "changelog" to overlays.changelogOpen,
                 "advanced" to overlays.advancedOpen, "realtime" to overlays.realtimeOpen, "lyria" to overlays.lyriaOpen, "rich_paste" to overlays.richPasteOpen,
                 "marker" to (overlays.markerTarget != null), "vision_picker" to overlays.visionPicker, "camera" to overlays.cameraOpen,
             )
@@ -507,12 +507,6 @@ fun PlaygroundScreen(
                     overlays.settingsOpen = true
                 }
             }
-            LaunchedEffect(overlays.settingsOpen) {
-                if (!overlays.settingsOpen) {
-                    overlays.settingsCard = null
-                    overlays.settingsFeedbackOnly = false
-                }
-            }
             LaunchedEffect(state.notice) {
                 state.notice?.let {
                     val duration = noticeAccessibility?.calculateRecommendedTimeoutMillis(
@@ -610,7 +604,7 @@ fun PlaygroundScreen(
                 catch (_: Exception) { model.notify("ブラウザーを開けません。") }
             }
             val openFeedbackOnly: () -> Unit = {
-                overlays.settingsTab = "フィードバック"
+                overlays.settingsCard = null
                 overlays.settingsFeedbackOnly = true
                 overlays.settingsOpen = true
             }
@@ -619,7 +613,7 @@ fun PlaygroundScreen(
                 onChangelog = { overlays.changelogOpen = true; onOpenChangelog() },
                 onHistory = { overlays.historyOpen = true },
                 onLowBandwidth = model::cycleLowBandwidth,
-                onSettings = { overlays.settingsFeedbackOnly = false; overlays.settingsOpen = true },
+                onSettings = { overlays.settingsCard = null; overlays.settingsFeedbackOnly = false; overlays.settingsOpen = true },
                 onLibrary = { overlays.libraryOpen = true },
                 onNewChat = { model.newChat() },
                 onBatch = { overlays.advancedOpen = true },
@@ -674,7 +668,7 @@ fun PlaygroundScreen(
                                     else { overlays.markerMaskMode = true; overlays.markerTarget = image }
                                 } else maskPicker.launch("image/*")
                             },
-                            onSettings = { overlays.settingsTab = "一般"; overlays.settingsFeedbackOnly = false; overlays.settingsOpen = true },
+                            onSettings = { overlays.settingsTab = "一般"; overlays.settingsCard = null; overlays.settingsFeedbackOnly = false; overlays.settingsOpen = true },
                             onChatInstructions = { model.ensureThread { overlays.threadSettings = true } },
                             onCompressionSettings = { overlays.compressionOpen = true },
                             onTemporarySettings = { model.requestSettings(SettingsTab.General.id, "temp-chat") },
@@ -808,6 +802,7 @@ fun PlaygroundScreen(
                                                                 if (target?.richPaste == true) overlays.richPasteOpen = true
                                                                 else {
                                                                     overlays.settingsTab = SettingsTab.entries.firstOrNull { it.id == target?.tab }?.label ?: "一般"
+                                                                    overlays.settingsCard = null
                                                                     overlays.settingsFeedbackOnly = false
                                                                     overlays.settingsOpen = true
                                                                 }

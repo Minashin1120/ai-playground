@@ -1,6 +1,7 @@
 package com.minashin1120.aiplayground.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import com.minashin1120.aiplayground.AppChangelogUiState
@@ -163,6 +164,16 @@ internal fun PlaygroundDialogs(
 
     // region: Settings, studio and input dialogs
     ModalHost(overlays.settingsOpen) {
+        // Reset per-open flags only after the modal exit animation finishes so closing feedback-only
+        // mode never flashes the full settings UI mid-transition.
+        DisposableEffect(Unit) {
+            onDispose {
+                if (!overlays.settingsOpen) {
+                    overlays.settingsCard = null
+                    overlays.settingsFeedbackOnly = false
+                }
+            }
+        }
         SettingsDialog(state, model, onDismiss = { overlays.settingsOpen = false }, initialTab = overlays.settingsTab,
             initialCard = overlays.settingsCard,
             feedbackOnly = overlays.settingsFeedbackOnly,

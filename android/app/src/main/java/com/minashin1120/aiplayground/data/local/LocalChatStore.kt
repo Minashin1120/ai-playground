@@ -305,7 +305,7 @@ class LocalChatStore(private val root: File, private val crypto: EncryptedFileSt
     private fun publicMessage(row: JSONObject, encrypted: Boolean? = false): JSONObject = JSONObject()
         .put("client_uuid", row.opt("uuid") ?: JSONObject.NULL)
         .put("missing_files", JSONArray((row.optJSONArray("missing_files")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
-            + fileRefs(row).filter { !fileTarget(it).isFile }).distinct()))
+            + fileRefs(row).filter { !fileTarget(it).isFile && serverFileReference(it) == null }).distinct()))
         .put("prompt_options", row.opt("prompt_options") ?: JSONObject.NULL)
         .put("id", row.getInt("id")).put("role", row.optString("role")).put("content", row.optString("content"))
         .put("image_url", row.opt("image_url") ?: JSONObject.NULL).put("model", row.opt("model") ?: JSONObject.NULL)
@@ -388,6 +388,14 @@ class LocalChatStore(private val root: File, private val crypto: EncryptedFileSt
         val serverParent = message.parentServerId ?: message.parentId?.takeIf { serverThread != null }?.let { parent ->
             resolveMessageId(serverThread!!, PENDING_ID_BASE + parent).takeUnless { isPendingId(it) }
         }
+        // Sync may also prune an uploaded local attachment between building a request and appending a message.
+        var resolvedAliases = 0
+        val resolvedFiles = message.files.map { ref ->
+            if (isLocalReference(ref) && !fileTarget(ref).isFile) {
+                serverFileReference(ref)?.takeIf { !isLocalReference(it) }?.also { resolvedAliases++ } ?: ref
+            } else ref
+        }.distinct()
+        if (resolvedAliases > 0) Diagnostics.log("store.file_alias_resolved", "count" to resolvedAliases)
         val thoughtMetadata = JSONObject()
         if (message.thought.isNotBlank()) thoughtMetadata.put("text", message.thought)
         if (message.pricingCalls != null) thoughtMetadata.put("pricing_calls", message.pricingCalls)
@@ -395,7 +403,7 @@ class LocalChatStore(private val root: File, private val crypto: EncryptedFileSt
             .put("role", message.role).put("content", message.content)
             .put("thought_data", if (thoughtMetadata.length() == 0) JSONObject.NULL else thoughtMetadata.toString())
             .put("model", message.model.ifBlank { null } ?: JSONObject.NULL)
-            .put("image_url", if (message.files.isEmpty()) JSONObject.NULL else JSONArray(message.files).toString())
+            .put("image_url", if (resolvedFiles.isEmpty()) JSONObject.NULL else JSONArray(resolvedFiles).toString())
             .put("parent_id", message.parentId?.takeIf { serverParent == null } ?: JSONObject.NULL)
             .put("parent_server_id", serverParent ?: JSONObject.NULL)
             .put("quote_text", message.quote.ifBlank { null } ?: JSONObject.NULL)

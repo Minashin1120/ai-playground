@@ -794,7 +794,7 @@ class LocalChatBackend(
             val role = if (row.optString("role") == "assistant") "assistant" else "user"
             val current = index == chain.lastIndex
             val missing = row.optJSONArray("missing_files")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }.orEmpty()
-            val refs = messageRefs(row).filterNot { it in missing }
+            val refs = messageRefs(row).filterNot { it in missing && resolveAttachmentRef(it) == it }
             val attachments = refs.mapNotNull { rawRef ->
                 val ref = resolveAttachmentRef(rawRef)
                 if (!LocalChatStore.isLocalReference(ref)) {

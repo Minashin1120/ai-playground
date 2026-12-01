@@ -349,4 +349,35 @@ class LocalChatStoreTest {
         assertNull(store.outboxIdFor("srvE"))
         assertEquals(0, store.pendingCount())
     }
+
+    @Test fun prunedLocalAttachmentResolvesOnAppendAndIsNotMarkedMissing() {
+        val thread = store.createThread(false, "cancel-edit").getString("id")
+        val file = store.saveFile("photo.webp", "image/webp", byteArrayOf(1, 2, 3).inputStream(), 3)
+        store.appendMessage(thread, LocalChatStore.NewMessage("user", "first", null, files = listOf(file)))
+        val firstUuid = store.messages(thread).single().getString("uuid")
+        store.setServerReference(file, "1/uploaded.webp")
+        store.markPushed(thread, "srvF", mapOf(firstUuid to 21), true)
+        store.overlayPending("srvF", JSONObject("""{"messages":[{"id":21}]}"""))
+        assertFalse(store.fileExists(file))
+
+        val outbox = store.ensureOutboxThread("srvF")
+        store.appendMessage(outbox, LocalChatStore.NewMessage("user", "edited", null, files = listOf(file)))
+        val stored = store.messages(outbox).single()
+        assertEquals("""["1/uploaded.webp"]""", stored.getString("image_url"))
+        val overlay = store.overlayPending("srvF", JSONObject("""{"messages":[{"id":21}]}"""))
+        val edited = overlay.getJSONArray("messages").getJSONObject(1)
+        assertEquals("""["1/uploaded.webp"]""", edited.getString("image_url"))
+        assertEquals(0, edited.getJSONArray("missing_files").length())
+
+        // Even if a stored row still holds a pruned local reference whose alias exists, publicMessage does not mark it missing.
+        val secondThread = store.createThread(false, "legacy").getString("id")
+        val secondFile = store.saveFile("second.webp", "image/webp", byteArrayOf(4, 5, 6).inputStream(), 3)
+        store.appendMessage(secondThread, LocalChatStore.NewMessage("user", "kept", null, files = listOf(secondFile)))
+        store.setServerReference(secondFile, "1/second.webp")
+        folder.root.resolve("chats/files").listFiles()!!
+            .first { it.name.startsWith(EncryptedFileStore.sha256Hex(secondFile).take(40)) }.delete()
+        assertFalse(store.fileExists(secondFile))
+        val fetched = store.getThread(secondThread, null, null)!!.getJSONArray("messages").getJSONObject(0)
+        assertEquals(0, fetched.getJSONArray("missing_files").length())
+    }
 }

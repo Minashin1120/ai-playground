@@ -1691,7 +1691,8 @@
         #settings-modal .settings-search-clear:hover { color: var(--text); background: rgba(255,255,255,0.12); }
         #settings-modal .settings-search-clear.hidden { display: none; }
         #settings-modal.is-feedback-only .settings-toolbar,
-        #settings-modal.is-feedback-only .settings-tabs-wrap { display: none !important; }
+        #settings-modal.is-feedback-only .settings-tabs-wrap,
+        #settings-modal.is-feedback-only .settings-footer { display: none !important; }
         #settings-modal .settings-main {
             display: flex;
             flex: 1 1 auto;

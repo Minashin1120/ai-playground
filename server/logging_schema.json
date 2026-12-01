@@ -123,6 +123,7 @@
     "share.text_shape",
     "stall.stacks",
     "state",
+    "store.file_alias_resolved",
     "store.file_read",
     "store.file_written",
     "store.lock_wait",

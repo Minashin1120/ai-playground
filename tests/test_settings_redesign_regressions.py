@@ -141,6 +141,20 @@ class SettingsRedesignRegressionTests(unittest.TestCase):
         tailwind = _current_asset("css", "chat.tailwind.v4.8.*.css")
         self.assertNotIn("z-\\[200\\]", tailwind)
 
+    def test_feedback_only_modal_hides_footer_on_web_and_android(self):
+        for pattern in ("chat.custom.v4.8.*.css", "chat.custom.min.v4.8.*.css"):
+            css = _current_asset("css", pattern)
+            start = css.index("#settings-modal.is-feedback-only .settings-toolbar,")
+            block = css[start : css.index("}", start) + 1]
+            self.assertIn("#settings-modal.is-feedback-only .settings-footer", block)
+            self.assertIn("display: none !important", block)
+
+        android_dialog = (
+            APP_ROOT
+            / "android/app/src/main/java/com/minashin1120/aiplayground/ui/SettingsDialog.kt"
+        ).read_text(encoding="utf-8")
+        self.assertIn("showFooter = !activeFeedbackOnly", android_dialog)
+
 
 if __name__ == "__main__":
     unittest.main()

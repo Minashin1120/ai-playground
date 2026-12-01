@@ -172,6 +172,7 @@ fun SettingsDialog(
         subtitle = if (activeFeedbackOnly) "フィードバックの送信・履歴・ログ記録" else "アプリの動作・表示・セキュリティを管理",
         fillHeight = true,
         padBody = false,
+        showFooter = !activeFeedbackOnly,
         text = {
             val phone = LocalConfiguration.current.screenWidthDp < 768
             Column(Modifier.fillMaxSize()) {

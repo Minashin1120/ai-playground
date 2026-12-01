@@ -140,6 +140,23 @@ class ImageViewerSwipeRegressionTests(unittest.TestCase):
         self.assertIn("#image-viewer.viewer-shared-open .viewer-content", css)
         self.assertIn("#image-viewer.closing", css)
 
+    def test_vertical_swipe_to_dismiss(self):
+        script = _current_asset("js", "chat_core.v4.8.*.js")
+        css = _current_asset("css", "chat.custom.v4.8.*.css")
+
+        self.assertIn("function computeViewerSwipeDismissMetrics(dy, stageHeight)", script)
+        self.assertIn("function shouldViewerSwipeDismiss(dy, vy, stageHeight)", script)
+        self.assertIn("function resetViewerDragVisuals(viewer)", script)
+        self.assertIn("s.mode = 'dismiss';", script)
+        self.assertIn("if (s.mode === 'dismiss')", script)
+        self.assertIn("if (swipe.mode === 'dismiss')", script)
+        self.assertEqual(script.count("function onViewerTouchEnd()"), 1)
+        self.assertIn("fromSwipeDismiss: true,", script)
+        self.assertIn("viewer.classList.add('viewer-dragging')", script)
+        self.assertIn("#image-viewer.viewer-dragging", css)
+        self.assertIn("--viewer-drag-bg-alpha", css)
+        self.assertIn("--viewer-drag-chrome-opacity", css)
+
 
 if __name__ == "__main__":
     unittest.main()

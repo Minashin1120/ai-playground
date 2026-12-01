@@ -580,6 +580,8 @@
             'gemini-2.5-flash-lite', 'gemini-3-pro-image', 'gemini-2.5-flash-image'
         ]);
 
+        //! @chat-core-bundle-split: scripts/build_frontend.sh starts the next browser file here (see README.md).
+
         function isGeminiFlexModel(model) {
             return GEMINI_FLEX_MODELS.has(String(model || '').trim().toLowerCase());
         }
@@ -709,7 +711,6 @@
                 get('overlay').onclick = () => { get('sidebar').classList.remove('open'); get('overlay').classList.remove('active'); };
             }
         });
-        //! @chat-core-bundle-split: scripts/build_frontend.sh starts the next browser file here (see README.md).
 
         document.addEventListener('DOMContentLoaded', () => {
             initThemeFromServer();

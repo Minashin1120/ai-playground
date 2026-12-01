@@ -852,6 +852,20 @@
             transition: opacity 0.16s var(--ease-out);
             pointer-events: none;
         }
+        #image-viewer.viewer-dragging {
+            background: rgba(2,6,16,var(--viewer-drag-bg-alpha, 0.96));
+            transition: none;
+        }
+        #image-viewer.viewer-dragging .viewer-content {
+            animation: none;
+        }
+        #image-viewer.viewer-dragging .viewer-toolbar,
+        #image-viewer.viewer-dragging .viewer-nav,
+        #image-viewer.viewer-dragging .viewer-meta {
+            opacity: var(--viewer-drag-chrome-opacity, 1) !important;
+            transition: none !important;
+            animation: none !important;
+        }
         #image-viewer.visible .viewer-toolbar {
             animation: viewerToolbarIn 0.34s var(--ease-out) both;
         }

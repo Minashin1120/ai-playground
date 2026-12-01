@@ -150,6 +150,41 @@ class FileViewerTest {
         assertEquals(260, imageViewerCloseDurationMs(1.4f))
     }
 
+    @Test fun verticalSwipeDismissMetricsScaleAndFadeSymmetrically() {
+        val rest = computeImageViewerSwipeDismissMetrics(0f, 1000f)
+        assertEquals(0f, rest.progress, 0.0001f)
+        assertEquals(1f, rest.scale, 0.0001f)
+        assertEquals(1f, rest.backdropAlpha, 0.0001f)
+        assertEquals(1f, rest.chromeAlpha, 0.0001f)
+
+        val down = computeImageViewerSwipeDismissMetrics(225f, 1000f)
+        val up = computeImageViewerSwipeDismissMetrics(-225f, 1000f)
+        assertEquals(0.5f, down.progress, 0.001f)
+        assertEquals(down, up)
+        assertEquals(0.92f, down.scale, 0.001f)
+        assertEquals(0.64f, down.backdropAlpha, 0.001f)
+        assertEquals(0f, down.chromeAlpha, 0.001f)
+
+        val maxed = computeImageViewerSwipeDismissMetrics(900f, 1000f)
+        assertEquals(1f, maxed.progress, 0.0001f)
+        assertEquals(0.84f, maxed.scale, 0.001f)
+        assertEquals(0.28f, maxed.backdropAlpha, 0.001f)
+    }
+
+    @Test fun verticalSwipeDismissAcceptsUpOrDownDistanceAndFlick() {
+        // Distance threshold for stageHeight=1000 is clamp(160, 72, 140) == 140.
+        assertFalse(shouldImageViewerSwipeDismiss(100f, 0.1f, 1000f))
+        assertFalse(shouldImageViewerSwipeDismiss(-100f, -0.1f, 1000f))
+        assertTrue(shouldImageViewerSwipeDismiss(140f, 0f, 1000f))
+        assertTrue(shouldImageViewerSwipeDismiss(-140f, 0f, 1000f))
+        // Fast flick in the same direction closes past 24px.
+        assertTrue(shouldImageViewerSwipeDismiss(36f, 0.7f, 1000f))
+        assertTrue(shouldImageViewerSwipeDismiss(-36f, -0.7f, 1000f))
+        // Opposite velocity or tiny movement does not dismiss.
+        assertFalse(shouldImageViewerSwipeDismiss(36f, -0.8f, 1000f))
+        assertFalse(shouldImageViewerSwipeDismiss(16f, 0.9f, 1000f))
+    }
+
     @Test fun hiddenOriginMatchesReferenceAndInstance() {
         val first = Any()
         val second = Any()

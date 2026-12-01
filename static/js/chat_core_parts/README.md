@@ -19,7 +19,7 @@
 | `chat_core.part05_updatependingskeletonstatus.js` | トークン見積もり・クリックで開く詳細内訳、プロンプトバー表示・ミニマル表示の操作項目、Thinkingレベル、コード折りたたみ、低帯域モード適用、送信待ちスケルトン | トークン表示・プロンプトバー・Thinkingを変更するとき |
 | `chat_core.part06_buildminimaloptionitem.js` | ミニマル表示のプラスボタンポップアップ、Thinkingスライダー、Coding対象の表示、`applyChatDefaults`、編集時のスナップショット復元、`restoreLatestPromptOptions` | ミニマル表示・Thinking・プロンプト設定の復元を変更するとき |
 | `chat_core.part07_reconnectpendingstreamuntilavailable.js` | 送信待ちストリームの再接続、設定タブ（`TAB_LABELS`）、Botロックオーバーレイ、SWキャッシュモード（`applyCacheMode`）、Turnstile初期化 | 再接続・設定タブ・キャッシュを変更するとき |
-| `chat_core.part08_getsettingstabsmaxscroll.js` | 設定タブの横スクロール、チャットの自動スクロールと最下部移動、画像ビューア、コピーのフォールバック、引用返信 | スクロール・画像ビューア・コピー・引用を変更するとき |
+| `chat_core.part08_getsettingstabsmaxscroll.js` | 設定タブの横スクロール、チャットの自動スクロールと最下部移動、コピーのフォールバック、引用返信 | スクロール・コピー・引用を変更するとき |
 | `chat_core.part09_models.js` | モデル定義 `MODELS`、モデルタグ・スラッシュコマンド・AI設定アシスタント、Skill候補（`@`）、添付とモデルの補助、PromptCache、メディア対応、音声一覧とモデル種別判定、STS/TTS UI | モデル定義・音声・PromptCacheを変更するとき |
 | `chat_core.part10_updatestsoptions.js` | 音声（TTS/STS）オプションの更新、モデル名・タグの補助、設定モーダルのモデル／音声一覧 | 音声オプション・設定のモデル一覧を変更するとき |
 | `chat_core.part11_getmodelcapabilitysearchterms.js` | モデル一覧の描画・検索・Visionモデル選択、PromptCacheの制約、ブラウザ高速モードとBatchの選択肢制御、MCP（外部モデル連携）設定UI | モデル表示・PromptCache・MCP設定を変更するとき |
@@ -46,6 +46,7 @@
 | `chat_core.part32_mathsteps.js` | 数学ステップ解説（`parseMathSteps` / `buildMathStepsHtml` / `renderMathStepsInto` / `buildMathStepsDisplaySteps` / ステップ操作・進捗保存・「もっとやさしく」のステップ分割と復元）、`mathsvg` の画像描画、設定（マスター・チャット既定値・歯車モーダル）、PDF・コピー用の変換 | 数学ステップ・mathsvg・その設定を変更するとき |
 | `chat_core.part33_projects.js` | プロジェクト管理（サイドバーのProjects一覧、専用ビュー、作成/編集モーダル、共有ファイル追加・メモ・削除、画像ファイル用VisionモデルON/OFF＆モデル選択、所属チャット一覧、チャットのプロジェクト移動・解除、`Chat Instructions` 連動） | プロジェクトUI・共有ファイル・Vision設定を変更するとき |
 | `chat_core.part34_projects_add_chat.js` | プロジェクトへの既存チャット追加（追加モーダル、検索、1択ラジオ選択、日付毎グループ表示、所属更新） | プロジェクトのチャット追加モーダルを変更するとき |
+| `chat_core.part35_imageviewer.js` | 画像ビューア（共有原点開閉、前後切替、ピンチズーム・パン、上下スワイプ解除、ダウンロード・URLコピー・再利用・編集導線） | 画像ビューアの操作・表示・アニメーションを変更するとき |
 | `../../../scripts/build_frontend.sh` | 部品を番号順に連結し、トップレベルの `//! @chat-core-bundle-split` で配信用JSを分割・圧縮する | JS部品の編集後にビルドするとき。結合ソース・圧縮ファイルは手で編集しない |
 
 ## 再分割が必要になったら

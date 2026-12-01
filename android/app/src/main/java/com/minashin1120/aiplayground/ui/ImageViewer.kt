@@ -52,6 +52,7 @@ import androidx.compose.ui.window.DialogWindowProvider
 import com.minashin1120.aiplayground.R
 import com.minashin1120.aiplayground.data.ActivityLog
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -237,16 +238,19 @@ internal fun ImageViewer(request: FileViewRequest, loader: FileBytesLoader, onDi
     val pageImageSizes = remember(request.reference) { mutableStateMapOf<String, IntSize>() }
     // Web: while zoomed, one finger pans the image instead of swiping.
     var zoomed by remember { mutableStateOf(false) }
-    val dismissOffsetX = remember(request.reference) { Animatable(0f) }
-    val dismissOffsetY = remember(request.reference) { Animatable(0f) }
+    var dismissOffsetX by remember(request.reference) { mutableFloatStateOf(0f) }
+    var dismissOffsetY by remember(request.reference) { mutableFloatStateOf(0f) }
+    var resetJob by remember(request.reference) { mutableStateOf<Job?>(null) }
     var verticalDragging by remember(request.reference) { mutableStateOf(false) }
     var swipeDismissDir by remember(request.reference) { mutableFloatStateOf(0f) }
     LaunchedEffect(pager.settledPage) {
+        resetJob?.cancel()
+        resetJob = null
         zoomed = false
         verticalDragging = false
         swipeDismissDir = 0f
-        dismissOffsetX.snapTo(0f)
-        dismissOffsetY.snapTo(0f)
+        dismissOffsetX = 0f
+        dismissOffsetY = 0f
     }
     // ログの収集を強化: when the viewer opened, what it showed, and how long each image took to arrive.
     var lastPage by remember(request.reference) { mutableIntStateOf(index) }
@@ -319,6 +323,8 @@ internal fun ImageViewer(request: FileViewRequest, loader: FileBytesLoader, onDi
         closing = true
         predictiveBackActive = false
         verticalDragging = false
+        resetJob?.cancel()
+        resetJob = null
         logClose(reason)
         if (immediate || reduceMotion) {
             onDismiss()
@@ -343,9 +349,18 @@ internal fun ImageViewer(request: FileViewRequest, loader: FileBytesLoader, onDi
     fun resetVerticalDismiss() {
         verticalDragging = false
         swipeDismissDir = 0f
-        scope.launch {
-            launch { dismissOffsetX.animateTo(0f, tween(240, easing = PlaygroundMotion.WebEaseOut)) }
-            launch { dismissOffsetY.animateTo(0f, tween(240, easing = PlaygroundMotion.WebEaseOut)) }
+        resetJob?.cancel()
+        val startX = dismissOffsetX
+        val startY = dismissOffsetY
+        if (reduceMotion || (abs(startX) < 0.5f && abs(startY) < 0.5f)) {
+            dismissOffsetX = 0f
+            dismissOffsetY = 0f
+            resetJob = null
+            return
+        }
+        resetJob = scope.launch {
+            launch { Animatable(startX).animateTo(0f, tween(240, easing = PlaygroundMotion.WebEaseOut)) { dismissOffsetX = value } }
+            launch { Animatable(startY).animateTo(0f, tween(240, easing = PlaygroundMotion.WebEaseOut)) { dismissOffsetY = value } }
         }
     }
     val dismissOnce: () -> Unit = { dismissAnimated(immediate = false) }
@@ -386,8 +401,8 @@ internal fun ImageViewer(request: FileViewRequest, loader: FileBytesLoader, onDi
         }
         val dialogView = LocalView.current
         val p = progress.value
-        val dragX = dismissOffsetX.value
-        val dragY = dismissOffsetY.value
+        val dragX = dismissOffsetX
+        val dragY = dismissOffsetY
         val swipeMetrics = computeImageViewerSwipeDismissMetrics(dragY, stageSize.height.toFloat())
         val chromeAlpha = ((p - 0.15f) / 0.85f).coerceIn(0f, 1f) * swipeMetrics.chromeAlpha
         // Web `#image-viewer` / `.viewer-content` click: a tap anywhere but the image or the controls closes.
@@ -483,14 +498,18 @@ internal fun ImageViewer(request: FileViewRequest, loader: FileBytesLoader, onDi
                         allowVerticalDismiss = page == index && !closing && !predictiveBackActive,
                         onVerticalDragStart = {
                             if (page == index && !closing && !predictiveBackActive) {
+                                resetJob?.cancel()
+                                resetJob = null
                                 swipeDismissDir = 0f
                                 verticalDragging = true
                             }
                         },
                         onVerticalDrag = { dx, dy ->
                             if (page == index && !closing) {
-                                dismissOffsetX.snapTo(dx * 0.25f)
-                                dismissOffsetY.snapTo(dy)
+                                resetJob?.cancel()
+                                resetJob = null
+                                dismissOffsetX = dx * 0.25f
+                                dismissOffsetY = dy
                             }
                         },
                         onVerticalDragEnd = { _, dy, vy ->
@@ -565,7 +584,7 @@ private fun ImagePreview(
     transformModifier: Modifier = Modifier,
     allowVerticalDismiss: Boolean = true,
     onVerticalDragStart: () -> Unit = {},
-    onVerticalDrag: suspend (Float, Float) -> Unit = { _, _ -> },
+    onVerticalDrag: (Float, Float) -> Unit = { _, _ -> },
     onVerticalDragEnd: (Float, Float, Float) -> Unit = { _, _, _ -> },
     onVerticalDragCancel: () -> Unit = {},
 ) {

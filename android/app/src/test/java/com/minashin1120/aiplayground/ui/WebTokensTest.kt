@@ -1,8 +1,10 @@
 package com.minashin1120.aiplayground.ui
 
 import androidx.compose.ui.graphics.Color
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WebTokensTest {
@@ -65,5 +67,33 @@ class WebTokensTest {
         assertEquals(Color(0xFF131C2E), light.twText(Tw.white))
         assertEquals(Color(0xFFCDD7E4), light.twBorder(Tw.gray600))
         assertEquals(Tw.cyan200, dark.twText(Tw.cyan200))
+    }
+
+    @Test
+    fun userBubbleSelectionColorsContrastWithThemeBackground() {
+        fun luma(c: Color): Float = 0.299f * c.red + 0.587f * c.green + 0.114f * c.blue
+        fun blendOver(fg: Color, bg: Color): Color {
+            val a = fg.alpha
+            return Color(
+                red = fg.red * a + bg.red * (1f - a),
+                green = fg.green * a + bg.green * (1f - a),
+                blue = fg.blue * a + bg.blue * (1f - a),
+                alpha = 1f,
+            )
+        }
+        val themes = listOf(null, "#000000", "#ffffff", "#2563eb", "#16a34a", "#dc2626", "#fde047")
+        for (light in listOf(false, true)) {
+            for (hex in themes) {
+                val palette = webPalette(light = light, themeColor = hex)
+                val selection = userBubbleSelectionColors(palette)
+                assertEquals("handleColor for $hex (light=$light)", palette.textInverse, selection.handleColor)
+                val bg = palette.theme.t600
+                val blended = blendOver(selection.backgroundColor, bg)
+                val bgDelta = abs(luma(blended) - luma(bg))
+                assertTrue("selection highlight must stand out from bubble bg for $hex (light=$light): delta=$bgDelta", bgDelta >= 0.08f)
+                val textDelta = abs(luma(blended) - luma(palette.textInverse))
+                assertTrue("selection highlight must keep text readable for $hex (light=$light): delta=$textDelta", textDelta >= 0.35f)
+            }
+        }
     }
 }

@@ -35,9 +35,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -139,6 +142,22 @@ internal fun thoughtText(raw: String): String =
     com.minashin1120.aiplayground.data.reasoningText(raw)
 
 /**
+ * Selection colors for user prompt bubbles: their background is [WebThemeRamp.t600], which matches
+ * Material3's default primary-tinted selection highlight and hides the selection range. Use the
+ * bubble's inverse text color for handles and a luminance-contrasting tint for the highlight.
+ */
+internal fun userBubbleSelectionColors(web: WebPalette): TextSelectionColors {
+    val bg = web.theme.t600
+    val y = 0.299f * bg.red + 0.587f * bg.green + 0.114f * bg.blue
+    val highlight = if (web.textInverse == Color.White) {
+        if (y < 0.25f) Color.White.copy(alpha = 0.34f) else Color.Black.copy(alpha = 0.36f)
+    } else {
+        if (y >= 0.72f) web.textInverse.copy(alpha = 0.26f) else Color.White.copy(alpha = 0.42f)
+    }
+    return TextSelectionColors(handleColor = web.textInverse, backgroundColor = highlight)
+}
+
+/**
  * `.message-group` + `.message-bubble` (chat_core part14 `renderMessage`): right-aligned theme
  * gradient for the user, dark glass for the assistant, max 90% wide (80% from 768px). Tapping the
  * bubble shows the hover controls like a tap does in the mobile browser.
@@ -233,6 +252,8 @@ internal fun MessageBubble(
                     .padding(16.dp),
             ) {
               // One selection for the whole bubble, so a long-press selection runs across paragraphs like Web.
+              val selectionColors = if (user) remember(web) { userBubbleSelectionColors(web) } else LocalTextSelectionColors.current
+              CompositionLocalProvider(LocalTextSelectionColors provides selectionColors) {
               MessageSelection { Column {
                 if (message.quote.isNotBlank()) QuoteStrip(message.quote, onQuoteJump)
                 if (message.skillName.isNotBlank()) SkillNotice(message.skillName)
@@ -294,6 +315,7 @@ internal fun MessageBubble(
                 if (branchCount > 1) VersionSwitcher(branchIndex, branchCount, actions.onSwitchBranch)
                 MessageFooter(message, user, actions, pythonRuns, cost, pricing)
               } }
+              }
             }
             // `.msg-controls`: absolute, 12px above the bubble's top-right corner.
             val controlsAlpha by animateFloatAsState(if (controlsVisible) 1f else 0f, motionTween(LocalReduceMotion.current, 220), label = "msg controls")

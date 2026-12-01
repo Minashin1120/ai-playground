@@ -40,7 +40,7 @@ import java.util.zip.ZipInputStream
 
 private const val MAX_OFFICE_ENTRY_BYTES = 16L * 1024 * 1024
 private const val MAX_OFFICE_TOTAL_BYTES = 32L * 1024 * 1024
-private const val MAX_OFFICE_DOWNLOAD_BYTES = 24 * 1024 * 1024
+private const val MAX_OFFICE_DOWNLOAD_BYTES = 24L * 1024 * 1024
 
 internal fun officeDocumentFormat(name: String, ext: String = "", mime: String = ""): String? {
     val cleanExt = ext.trim().trimStart('.').lowercase()

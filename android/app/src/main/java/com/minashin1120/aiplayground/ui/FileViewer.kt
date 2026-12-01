@@ -22,7 +22,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -777,16 +776,20 @@ private fun clampImagePreviewOffset(offset: Offset, scale: Float, viewport: IntS
 }
 
 internal fun filePreviewContentTransform(reduce: Boolean): ContentTransform = if (reduce) {
-    (EnterTransition.None togetherWith ExitTransition.None) using
-        SizeTransform(clip = true) { _, _ -> snap<IntSize>() }
+    ContentTransform(
+        targetContentEnter = EnterTransition.None,
+        initialContentExit = ExitTransition.None,
+        sizeTransform = SizeTransform(clip = true) { _, _ -> snap<IntSize>() },
+    )
 } else {
-    (
-        fadeIn(tween(PlaygroundMotion.MEDIUM, delayMillis = 40, easing = PlaygroundMotion.WebEaseOut)) +
-            scaleIn(tween(PlaygroundMotion.LONG, easing = PlaygroundMotion.WebEaseOut), initialScale = 0.985f)
-        ) togetherWith fadeOut(tween(PlaygroundMotion.SHORT, easing = PlaygroundMotion.WebStandard)) using
-        SizeTransform(clip = true) { _, _ ->
+    ContentTransform(
+        targetContentEnter = fadeIn(tween(PlaygroundMotion.MEDIUM, delayMillis = 40, easing = PlaygroundMotion.WebEaseOut)) +
+            scaleIn(tween(PlaygroundMotion.LONG, easing = PlaygroundMotion.WebEaseOut), initialScale = 0.985f),
+        initialContentExit = fadeOut(tween(PlaygroundMotion.SHORT, easing = PlaygroundMotion.WebStandard)),
+        sizeTransform = SizeTransform(clip = true) { _, _ ->
             tween<IntSize>(PlaygroundMotion.LONG, easing = PlaygroundMotion.WebEaseOut)
-        }
+        },
+    )
 }
 
 @Composable

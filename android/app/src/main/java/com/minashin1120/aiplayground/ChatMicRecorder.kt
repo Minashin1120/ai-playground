@@ -1,10 +1,7 @@
 package com.minashin1120.aiplayground
 
 import android.app.Application
-import android.media.AudioDeviceInfo
-import android.media.AudioManager
 import android.media.MediaRecorder
-import android.os.Build
 import com.minashin1120.aiplayground.data.PlaygroundApi
 import com.minashin1120.aiplayground.data.backend.ChatBackend
 import com.minashin1120.aiplayground.data.direct.TranscriptionDirect
@@ -22,7 +19,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
-import java.io.IOException
 
 /**
  * チャット入力の音声録音と文字起こし（Web の `mic-btn`）。
@@ -63,35 +59,7 @@ internal class ChatMicRecorder(
         mutable.update { it.copy(micMode = "preparing", micLevels = emptyList()) }
         val out = File(app.cacheDir, "recording.m4a")
         try {
-            // MediaRecorder can only be pinned to a device on API 28+; below that, refuse rather than risk a headset mic.
-            if (Build.VERSION.SDK_INT < 28) throw IOException("cannot pin recording to the built-in microphone")
-            val audioManager = app.getSystemService(AudioManager::class.java)
-            val builtInMic = audioManager
-                ?.getDevices(AudioManager.GET_DEVICES_INPUTS)
-                ?.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_MIC }
-                ?: throw IOException("built-in microphone not available")
-            // Bluetooth / USB / wired headset mics are never used: pin the input to the built-in mic.
-            val unprocessed = audioManager.getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED) == "true"
-            val mediaRecorder = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(app) else @Suppress("DEPRECATION") MediaRecorder()
-            recorder = mediaRecorder
-            // UNPROCESSED turns off noise suppression / AGC so that quiet speech is kept; devices without it fall back to VOICE_RECOGNITION (least processing).
-            mediaRecorder.setAudioSource(
-                if (unprocessed) MediaRecorder.AudioSource.UNPROCESSED
-                else MediaRecorder.AudioSource.VOICE_RECOGNITION,
-            )
-            if (!mediaRecorder.setPreferredDevice(builtInMic)) throw IOException("cannot route to built-in microphone")
-            mediaRecorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-            mediaRecorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-            mediaRecorder.setAudioChannels(2)
-            mediaRecorder.setAudioSamplingRate(44_100)
-            mediaRecorder.setAudioEncodingBitRate(128_000)
-            mediaRecorder.setOutputFile(out.absolutePath)
-            mediaRecorder.prepare()
-            mediaRecorder.start()
-            val routed = mediaRecorder.routedDevice
-            if (routed != null && routed.type != AudioDeviceInfo.TYPE_BUILTIN_MIC) {
-                throw IOException("recording was routed to a non built-in microphone")
-            }
+            recorder = startBuiltInMediaRecorder(app, out, sampleRate = 44_100, baseBitRate = 128_000)
             file = out
         } catch (e: Exception) {
             recorder?.let { runCatching { it.stop() }; it.release() }

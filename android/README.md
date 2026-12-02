@@ -34,6 +34,7 @@
 | `app/src/main/java/com/minashin1120/aiplayground/ChatAttachmentFiles.kt` | 添付の読み込み・プレビュー・保存：端末内ファイル、サーバー（同じ接続先）、外部https画像、オフラインキャッシュ | 添付の表示・ダウンロードを変更するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ChatAttachmentUpload.kt` | 添付アップロードのキュー・転送（全体／分割）・進捗・キャンセル・リセット、マスク画像・編集済み添付のアップロード | 添付の送信やマスク・編集画像の反映を変更するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ChatImageSplit.kt` | 画像分割ダイアログの状態と、分割結果の添付・端末保存の流れ | 画像分割を変更するとき |
+| `app/src/main/java/com/minashin1120/aiplayground/AudioInputConfig.kt` | マイク入力の共通設定：ノイズキャンセル無効化（`UNPROCESSED`／`VOICE_RECOGNITION`・`NoiseSuppressor` 無効化）、端末内蔵マイク固定、指向性処理無効化と全内蔵マイクのマルチチャンネル録音・モノラル合成 | マイク録音・ノイズキャンセル・内蔵マイク選択を変えるとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ChatMicRecorder.kt` | チャット入力の音声録音と文字起こし（レベル表示・`/transcribe` 送信） | マイク入力や文字起こしを変えるとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ChatRealtimeSession.kt` | Web `RealtimeVoiceSession`：リアルタイム音声セッションの開始・停止、PCM音声の送受信、文字起こしと応答の反映、`/sts` の一回録音（文字起こし系モデル） | リアルタイム音声・`/sts` を変更するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ChatLyriaStudio.kt` | Web `LyriaRealtimeStudio`：重み付きプロンプト、音楽設定、再生・一時停止・停止・コンテキストリセット、音声のチャット保存 | Lyria RealTime スタジオを変更するとき |

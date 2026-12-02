@@ -1,11 +1,8 @@
 package com.minashin1120.aiplayground
 
 import android.app.Application
-import android.media.AudioFormat
-import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
-import android.os.Build
 import com.minashin1120.aiplayground.data.*
 import com.minashin1120.aiplayground.data.backend.ChatBackend
 import kotlinx.coroutines.*
@@ -119,21 +116,38 @@ internal class ChatRealtimeSession(
     }
 
     private suspend fun captureRealtimeAudio(sessionId: String, rate: Int) {
-        val min = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        if (min <= 0) throw IOException("マイクを初期化できません。")
-        val recorder = try {
-            AudioRecord(MediaRecorder.AudioSource.MIC, rate, AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT, (min * 2).coerceAtLeast(4096))
-        } catch (e: SecurityException) { throw IOException("マイクの権限が必要です。", e) }
+        val capture = openBuiltInAudioRecord(application, rate)
         try {
-            recorder.startRecording()
-            val buffer = ByteArray((rate / 5).coerceAtLeast(4096))
+            val frameSize = capture.channelCount * 2
+            val targetBytes = (rate / 5) * capture.channelCount
+            val bufferSize = ((targetBytes.coerceAtLeast(4096) + frameSize - 1) / frameSize) * frameSize
+            val buffer = ByteArray(bufferSize.coerceAtLeast(frameSize * 2))
+            val carry = ByteArray(frameSize)
+            var carryLen = 0
             while (currentCoroutineContext().isActive && state.value.realtime.active && state.value.realtime.sessionId == sessionId) {
-                val read = recorder.read(buffer, 0, buffer.size)
-                if (read > 0) api().postBytes("/api/realtime/audio?session_id=${URLEncoder.encode(sessionId, "UTF-8")}",
-                    buffer.copyOf(read), "audio/pcm", token())
+                val read = capture.recorder.read(buffer, carryLen, buffer.size - carryLen)
+                if (read > 0) {
+                    val total = carryLen + read
+                    val aligned = total - (total % frameSize)
+                    if (aligned > 0) {
+                        val mono = downmixPcm16ToMono(buffer, aligned, capture.channelCount)
+                        api().postBytes(
+                            "/api/realtime/audio?session_id=${URLEncoder.encode(sessionId, "UTF-8")}",
+                            mono,
+                            "audio/pcm",
+                            token(),
+                        )
+                    }
+                    carryLen = total - aligned
+                    if (carryLen > 0) {
+                        System.arraycopy(buffer, aligned, carry, 0, carryLen)
+                        System.arraycopy(carry, 0, buffer, 0, carryLen)
+                    }
+                }
             }
-        } finally { runCatching { recorder.stop() }; recorder.release() }
+        } finally {
+            capture.release()
+        }
     }
 
     private var rtAutoPlay = true
@@ -248,7 +262,7 @@ internal class ChatRealtimeSession(
     /** Releases the session and shows [status]; after [resetMillis] the dock returns to "Tap to speak". */
     // region: Web one-shot speech-to-speech (/sts) for transcription models
 
-    private var stsRecorder: android.media.MediaRecorder? = null
+    private var stsRecorder: MediaRecorder? = null
     private var stsFile: File? = null
     private var stsRequest: Map<String, String> = emptyMap()
     private var stsAutoPlay = true
@@ -267,16 +281,7 @@ internal class ChatRealtimeSession(
         val app = application
         val file = File(app.cacheDir, "sts_recording.m4a")
         try {
-            val recorder = if (Build.VERSION.SDK_INT >= 31) android.media.MediaRecorder(app) else android.media.MediaRecorder()
-            recorder.setAudioSource(android.media.MediaRecorder.AudioSource.MIC)
-            recorder.setOutputFormat(android.media.MediaRecorder.OutputFormat.MPEG_4)
-            recorder.setAudioEncoder(android.media.MediaRecorder.AudioEncoder.AAC)
-            recorder.setAudioSamplingRate(44_100)
-            recorder.setAudioEncodingBitRate(96_000)
-            recorder.setOutputFile(file.absolutePath)
-            recorder.prepare()
-            recorder.start()
-            stsRecorder = recorder
+            stsRecorder = startBuiltInMediaRecorder(app, file, sampleRate = 44_100, baseBitRate = 96_000)
             stsFile = file
         } catch (e: Exception) {
             stsRecorder?.release()

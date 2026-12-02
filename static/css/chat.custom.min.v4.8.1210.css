@@ -7557,10 +7557,71 @@ html[data-theme="light"] .project-thread-skeleton-shimmer {
     );
     background-size: 220% 100%;
 }
+
+/* Feedback list skeleton loading */
+.fb-skeleton-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.5rem;
+    border-radius: 0.25rem;
+    border: 1px solid rgba(55, 65, 81, 0.7);
+    background: rgba(31, 41, 55, 0.5);
+}
+.fb-skeleton-shimmer {
+    background: linear-gradient(
+        90deg,
+        rgba(148, 163, 184, 0.10) 0%,
+        rgba(148, 163, 184, 0.20) 35%,
+        rgba(var(--theme-rgb), 0.28) 50%,
+        rgba(148, 163, 184, 0.20) 65%,
+        rgba(148, 163, 184, 0.10) 100%
+    );
+    background-size: 220% 100%;
+    animation: skeleton-shimmer 1.5s var(--ease-in-out) infinite;
+}
+.fb-skeleton-line {
+    border-radius: 999px;
+}
+.fb-skeleton-meta {
+    height: 0.625rem;
+}
+.fb-skeleton-title {
+    height: 0.875rem;
+}
+.fb-skeleton-body {
+    height: 0.75rem;
+}
+.fb-skeleton-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.125rem;
+}
+.fb-skeleton-pill {
+    height: 1.5rem;
+    border-radius: 0.25rem;
+}
+html[data-theme="light"] .fb-skeleton-item {
+    border-color: rgba(15, 23, 42, 0.12);
+    background: rgba(15, 23, 42, 0.03);
+}
+html[data-theme="light"] .fb-skeleton-shimmer {
+    background: linear-gradient(
+        90deg,
+        rgba(15, 23, 42, 0.06) 0%,
+        rgba(15, 23, 42, 0.12) 35%,
+        rgba(var(--theme-rgb), 0.20) 50%,
+        rgba(15, 23, 42, 0.12) 65%,
+        rgba(15, 23, 42, 0.06) 100%
+    );
+    background-size: 220% 100%;
+}
 @media (prefers-reduced-motion: reduce) {
     #project-view.project-view-enter,
     #project-view.project-view-leave,
-    .project-thread-skeleton-shimmer {
+    .project-thread-skeleton-shimmer,
+    .fb-skeleton-shimmer {
         animation: none;
     }
     #project-chat-banner-open {

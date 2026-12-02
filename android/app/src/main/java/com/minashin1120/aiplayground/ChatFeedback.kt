@@ -234,14 +234,24 @@ internal class ChatFeedback(
     fun loadFeedback() {
         scope.launch {
             if (notifyOffline("オフライン中はフィードバックを読み込めません。")) return@launch
-            mutable.update { it.copy(feedbackBusy = true) }
+            mutable.update { it.copy(feedbackBusy = true, feedbackLoading = true, feedbackLoadFailed = false) }
             // Web `loadFeedback`: `all=1` returns every feedback to an administrator, otherwise the user's own.
             try {
                 val list = parseFeedbackList(backend().get("/api/feedback?all=1", token()))
-                mutable.update { it.copy(feedbackItems = list.items, feedbackAdmin = list.isAdmin) }
+                mutable.update {
+                    it.copy(
+                        feedbackItems = list.items,
+                        feedbackAdmin = list.isAdmin,
+                        feedbackLoaded = true,
+                        feedbackLoadFailed = false,
+                    )
+                }
             }
-            catch (e: Exception) { report(e, null) }
-            finally { mutable.update { it.copy(feedbackBusy = false) } }
+            catch (e: Exception) {
+                mutable.update { it.copy(feedbackLoadFailed = true) }
+                report(e, null)
+            }
+            finally { mutable.update { it.copy(feedbackBusy = false, feedbackLoading = false) } }
         }
     }
 

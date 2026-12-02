@@ -2,6 +2,12 @@
 
 package com.minashin1120.aiplayground.ui
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -13,7 +19,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -590,7 +598,12 @@ private fun feedbackMatchesQuery(item: FeedbackItem, query: String, isAdmin: Boo
 }
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-internal fun feedbackCards(state: ChatState, model: ChatViewModel, notify: (String) -> Unit, form: SettingsForm, onDismiss: () -> Unit = {}): List<SettingsCardSpec> = listOfNotNull(
+internal fun feedbackCards(state: ChatState, model: ChatViewModel, notify: (String) -> Unit, form: SettingsForm, onDismiss: () -> Unit = {}): List<SettingsCardSpec> {
+    val isAdmin = state.feedbackAdmin || state.preferences?.isAdmin == true
+    val showSkeleton = state.feedbackItems.isEmpty() && (
+        state.feedbackLoading || (!state.feedbackLoaded && !state.feedbackLoadFailed && !state.offline && state.account != null)
+    )
+    return listOfNotNull(
     SettingsCardSpec(SettingsTab.Feedback, "send", "フィードバック送信",
         "フィードバック送信 タイトル (任意) バグ報告・要望などを入力してください $FEEDBACK_LOGS_LABEL $FEEDBACK_LOGS_DESCRIPTION $FEEDBACK_CHAT_COPY_LABEL $FEEDBACK_CHAT_COPY_DESCRIPTION 画像を添付 $FEEDBACK_IMAGES_NOTE 送信",
         titleIcon = R.drawable.fa_solid_bug) {
@@ -669,10 +682,10 @@ internal fun feedbackCards(state: ChatState, model: ChatViewModel, notify: (Stri
                 model.clearFeedbackFocus()
             }
         }
-        val filteredItems = if (state.feedbackAdmin) emptyList() else state.feedbackItems.filter { feedbackMatchesQuery(it, searchQuery, isAdmin = false) }
+        val filteredItems = if (isAdmin) emptyList() else state.feedbackItems.filter { feedbackMatchesQuery(it, searchQuery, isAdmin = false) }
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // Web `loadFeedback`: an administrator's feedback is listed in the administrator card only.
-            if (!state.feedbackAdmin) {
+            if (!isAdmin) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SettingsTextField(searchQuery, { searchQuery = it }, Modifier.weight(1f), placeholder = FEEDBACK_SEARCH_PLACEHOLDER, fontSize = 12.sp)
@@ -680,13 +693,17 @@ internal fun feedbackCards(state: ChatState, model: ChatViewModel, notify: (Stri
                             "チャットで要約",
                             { model.prepareFeedbackSummaryInChat(filteredItems, isAdmin = false, onPrepared = onDismiss) },
                             tone = SettingsButtonTone.Blue,
-                            enabled = !state.feedbackBusy && filteredItems.isNotEmpty(),
+                            enabled = !state.feedbackBusy && !showSkeleton && filteredItems.isNotEmpty(),
                             icon = R.drawable.fa_solid_comments,
                         )
                     }
                     SettingsDesc(FEEDBACK_SUMMARY_DESCRIPTION)
                 }
-                if (filteredItems.isEmpty()) SettingsDesc("該当するフィードバックはありません。")
+                when {
+                    showSkeleton -> FeedbackSkeletonList(admin = false)
+                    state.feedbackLoadFailed && state.feedbackItems.isEmpty() -> FeedbackLoadErrorBox(onRetry = model::loadFeedback)
+                    filteredItems.isEmpty() -> SettingsDesc("該当するフィードバックはありません。")
+                }
                 filteredItems.forEach { item ->
                 val shape = RoundedCornerShape(4.dp)
                 val focused = focusId != null && (item.publicId == focusId || item.id.toString() == focusId)
@@ -722,7 +739,7 @@ internal fun feedbackCards(state: ChatState, model: ChatViewModel, notify: (Stri
             }
         }
     },
-    if (!state.feedbackAdmin) null else SettingsCardSpec(SettingsTab.Feedback, "admin", "管理者: すべてのフィードバック",
+    if (!isAdmin) null else SettingsCardSpec(SettingsTab.Feedback, "admin", "管理者: すべてのフィードバック",
         "管理者: すべてのフィードバック 検索 チャットで要約 状態を保存 返信内容 画像を添付 $FEEDBACK_REPLY_LOGS_LABEL 返信 削除") {
         var deleting by remember { mutableStateOf<FeedbackItem?>(null) }
         var statusFilter by remember { mutableStateOf("all") }
@@ -756,13 +773,17 @@ internal fun feedbackCards(state: ChatState, model: ChatViewModel, notify: (Stri
                         "チャットで要約",
                         { model.prepareFeedbackSummaryInChat(filteredItems, isAdmin = true, onPrepared = onDismiss) },
                         tone = SettingsButtonTone.Blue,
-                        enabled = !state.feedbackBusy && filteredItems.isNotEmpty(),
+                        enabled = !state.feedbackBusy && !showSkeleton && filteredItems.isNotEmpty(),
                         icon = R.drawable.fa_solid_comments,
                     )
                 }
                 SettingsDesc(FEEDBACK_SUMMARY_DESCRIPTION)
             }
-            if (filteredItems.isEmpty()) SettingsDesc("該当するフィードバックはありません。")
+            when {
+                showSkeleton -> FeedbackSkeletonList(admin = true)
+                state.feedbackLoadFailed && state.feedbackItems.isEmpty() -> FeedbackLoadErrorBox(onRetry = model::loadFeedback)
+                filteredItems.isEmpty() -> SettingsDesc("該当するフィードバックはありません。")
+            }
             filteredItems.forEach { item ->
                 key(item.id) {
                     val requester = remember(item.id) { BringIntoViewRequester() }
@@ -786,7 +807,8 @@ internal fun feedbackCards(state: ChatState, model: ChatViewModel, notify: (Stri
             }
         }
     },
-)
+    )
+}
 
 /** Web `feedbackRepliesHtml`: the replies of a feedback, oldest first; [admin] shows who answered and the logs. */
 @Composable
@@ -1138,5 +1160,84 @@ private fun FeedbackIdLine(id: String, rest: String) {
             withStyle(SpanStyle(fontFamily = FontFamily.Monospace)) { append(id) }
             append(rest)
         }, fontSize = 11.sp, color = Tw.gray400)
+    }
+}
+
+/** Web `.fb-skeleton-item`: shimmer skeleton cards shown while the feedback list loads. */
+@Composable
+private fun FeedbackSkeletonList(admin: Boolean, count: Int = 3) {
+    val web = LocalWebPalette.current
+    val reduce = LocalReduceMotion.current
+    val shift = if (reduce) -1f else rememberInfiniteTransition(label = "feedback skeleton shimmer").animateFloat(
+        initialValue = -1f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1500, easing = LinearEasing), RepeatMode.Restart),
+        label = "feedback skeleton shimmer x",
+    ).value
+    val shine = web.theme.rgb(if (web.isLight) 0.20f else 0.28f)
+    val baseFill = if (web.isLight) Color(15, 23, 42).copy(alpha = 0.08f) else Color(148, 163, 184).copy(alpha = 0.14f)
+    val cardBg = if (web.isLight) Color(15, 23, 42).copy(alpha = 0.03f) else web.twBg(Tw.gray800).copy(alpha = 0.5f)
+    val cardBorder = if (web.isLight) Color(15, 23, 42).copy(alpha = 0.12f) else web.twBorder(Tw.gray700)
+    val shimmer = Modifier.drawBehind {
+        if (!reduce) {
+            val w = size.width
+            drawRect(Brush.horizontalGradient(listOf(Color.Transparent, shine, Color.Transparent), startX = shift * w, endX = shift * w + w))
+        }
+    }
+    val shape = RoundedCornerShape(4.dp)
+    val metaWidths = listOf(0.52f, 0.46f, 0.58f)
+    val titleWidths = listOf(0.68f, 0.60f, 0.74f)
+    val body1Widths = listOf(0.96f, 0.92f, 0.98f)
+    val body2Widths = listOf(0.74f, 0.64f, 0.80f)
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        repeat(count) { idx ->
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .background(cardBg)
+                    .border(1.dp, cardBorder, shape)
+                    .padding(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(Modifier.fillMaxWidth(metaWidths[idx % metaWidths.size]).height(10.dp).clip(CircleShape).background(baseFill).then(shimmer))
+                Box(Modifier.fillMaxWidth(titleWidths[idx % titleWidths.size]).height(14.dp).clip(CircleShape).background(baseFill).then(shimmer))
+                Box(Modifier.fillMaxWidth(body1Widths[idx % body1Widths.size]).height(12.dp).clip(CircleShape).background(baseFill).then(shimmer))
+                Box(Modifier.fillMaxWidth(body2Widths[idx % body2Widths.size]).height(12.dp).clip(CircleShape).background(baseFill).then(shimmer))
+                if (admin) {
+                    Row(
+                        Modifier.padding(top = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(Modifier.width(96.dp).height(24.dp).clip(shape).background(baseFill).then(shimmer))
+                        Box(Modifier.width(72.dp).height(24.dp).clip(shape).background(baseFill).then(shimmer))
+                        Box(Modifier.width(48.dp).height(24.dp).clip(shape).background(baseFill).then(shimmer))
+                    }
+                } else {
+                    Box(Modifier.fillMaxWidth(0.28f).height(10.dp).clip(CircleShape).background(baseFill).then(shimmer))
+                }
+            }
+        }
+    }
+}
+
+/** Web `renderFeedbackLoadError`: error row with a retry button when the initial feedback load fails. */
+@Composable
+private fun FeedbackLoadErrorBox(onRetry: () -> Unit) {
+    val web = LocalWebPalette.current
+    val shape = RoundedCornerShape(4.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(web.twBg(Tw.gray800).copy(alpha = 0.5f))
+            .border(1.dp, web.twBorder(Tw.gray700), shape)
+            .padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("フィードバック一覧の読み込みに失敗しました。", fontSize = 12.sp, color = web.text, modifier = Modifier.weight(1f))
+        SettingsSmallButton("再読み込み", onRetry, tone = SettingsButtonTone.Gray, fontSize = 11.sp)
     }
 }

@@ -458,7 +458,7 @@
         </div>
         <div class="settings-card">
             <h3 class="settings-card-title">あなたのフィードバック</h3>
-            <div id="fb-mine-controls" class="mb-3 space-y-2">
+            <div id="fb-mine-controls" class="mb-3 space-y-2{% if is_admin %} hidden{% endif %}">
                 <div class="flex flex-wrap items-center gap-2">
                     <input type="search" id="fb-search" class="flex-1 min-w-[180px] bg-gray-900 border border-gray-700 rounded px-2 py-1 text-xs text-white" placeholder="タイトル・本文・返信・IDで検索">
                     <button type="button" id="fb-summarize-btn" class="bg-blue-600 hover:bg-blue-500 text-white rounded px-3 py-1 text-xs shrink-0"><i class="fas fa-comments mr-1"></i>チャットで要約</button>
@@ -466,9 +466,9 @@
                 <div class="text-[10px] text-gray-500">表示中のフィードバックのタイトル・本文・返信・画像（ログ除く）をファイルとしてチャットに添付し、要約用プロンプトを入力します。送信前に内容やモデルを編集できます。</div>
             </div>
             <p id="fb-empty" class="hidden text-xs text-gray-400">該当するフィードバックはありません。</p>
-            <div id="fb-list" class="space-y-3 text-xs text-gray-300"></div>
+            <div id="fb-list" class="space-y-3 text-xs text-gray-300" aria-busy="false"></div>
         </div>
-        <div id="fb-admin-panel" class="settings-card hidden">
+        <div id="fb-admin-panel" class="settings-card{% if not is_admin %} hidden{% endif %}">
             <h3 class="settings-card-title">管理者: すべてのフィードバック</h3>
             <div class="mb-3 space-y-2">
                 <div class="flex flex-wrap items-center gap-2">
@@ -486,7 +486,7 @@
                 <div class="text-[10px] text-gray-500">表示中のフィードバックのタイトル・本文・返信・画像（ログ除く）をファイルとしてチャットに添付し、要約用プロンプトを入力します。送信前に内容やモデルを編集できます。</div>
             </div>
             <p id="fb-admin-empty" class="hidden text-xs text-gray-400">該当するフィードバックはありません。</p>
-            <div id="fb-admin-list" class="space-y-3 text-xs text-gray-300"></div>
+            <div id="fb-admin-list" class="space-y-3 text-xs text-gray-300" aria-busy="false"></div>
         </div>
     </div>
     <div class="settings-tab-panel overflow-y-auto hidden animate-fadeIn" id="tab-mcp">

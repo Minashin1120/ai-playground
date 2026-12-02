@@ -76,3 +76,135 @@ filter.value = 'new'; rows[0].dataset.feedbackStatus = 'resolved'; filter.onchan
 assert.equal(emptyHidden, false); assert.ok(rows.every(r => r.hidden));
 filter.value = 'all'; filter.onchange(); assert.equal(emptyHidden, true);
 ''')
+
+
+def test_feedback_initial_skeleton_and_error_recovery():
+    part15 = (PARTS / 'chat_core.part15_openbotadminmodal.js').read_text(encoding='utf-8')
+    snippet = part15[part15.index('            let fbLoadSeq = 0;'):]
+    run_js('''
+const assert = require('node:assert/strict');
+function makeClassList(initial = []) {
+    const set = new Set(initial);
+    return {
+        add: (...c) => c.forEach(x => set.add(x)),
+        remove: (...c) => c.forEach(x => set.delete(x)),
+        toggle: (c, force) => {
+            if (force === undefined) { if (set.has(c)) set.delete(c); else set.add(c); }
+            else if (force) set.add(c); else set.delete(c);
+        },
+        contains: c => set.has(c),
+    };
+}
+function makeEl(classes = []) {
+    return {
+        _html: '',
+        get innerHTML() { return this._html; },
+        set innerHTML(v) { this._html = String(v); this.children = []; },
+        textContent: '',
+        disabled: false,
+        attrs: {},
+        children: [],
+        dataset: {},
+        classList: makeClassList(classes),
+        setAttribute(k, v) { this.attrs[k] = String(v); },
+        querySelector() { return null; },
+        querySelectorAll() { return []; },
+        appendChild(child) { this.children.push(child); },
+    };
+}
+const document = {
+    createElement(tag) { return Object.assign(makeEl(), {tagName: tag}); },
+};
+const nodes = {
+    'fb-list': makeEl(),
+    'fb-empty': makeEl(['hidden']),
+    'fb-summarize-btn': makeEl(),
+    'fb-mine-controls': makeEl(),
+    'fb-admin-panel': makeEl(['hidden']),
+    'fb-admin-list': makeEl(),
+    'fb-admin-empty': makeEl(['hidden']),
+    'fb-admin-summarize-btn': makeEl(),
+};
+const get = id => nodes[id] || null;
+let fbReplyPickers = [];
+let fbLoadedItems = [];
+let fbLoadedIsAdmin = false;
+const escapeHtml = s => String(s || '');
+const feedbackRepliesHtml = () => '';
+const feedbackReplyFormHtml = () => '';
+const bindFeedbackReply = () => {};
+const deleteFeedback = () => {};
+const filterUserFeedback = () => {};
+const filterAdminFeedback = () => {};
+const origConsoleError = console.error;
+console.error = () => {};
+
+let resolveFetch = null;
+let shouldFail = false;
+let isAdminResp = false;
+const apiFetch = () => new Promise((resolve, reject) => {
+    resolveFetch = () => {
+        if (shouldFail) return reject(new Error('network error'));
+        resolve({
+            ok: true,
+            json: async () => ({
+                is_admin: isAdminResp,
+                items: [{ public_id: 'abc123', title: 'Test', message: 'Body', status: 'new', created_at: '2026-12-01' }],
+            }),
+        });
+    };
+});
+''' + snippet + '''
+(async () => {
+    // 1. Initial load shows shimmer skeleton immediately while request is in flight.
+    const p1 = loadFeedback();
+    assert.equal(nodes['fb-list'].attrs['aria-busy'], 'true');
+    assert.ok(nodes['fb-list'].innerHTML.includes('fb-skeleton-item'));
+    assert.ok(nodes['fb-list'].innerHTML.includes('fb-skeleton-shimmer'));
+    assert.equal(nodes['fb-summarize-btn'].disabled, true);
+
+    // 2. Failure clears skeleton and renders retry UI.
+    shouldFail = true;
+    resolveFetch();
+    await p1;
+    assert.equal(nodes['fb-list'].attrs['aria-busy'], 'false');
+    assert.equal(nodes['fb-list'].children.length, 1);
+    assert.equal(nodes['fb-list'].children[0].children[0].textContent, 'フィードバック一覧の読み込みに失敗しました。');
+    assert.equal(nodes['fb-list'].children[0].children[1].textContent, '再読み込み');
+
+    // 3. Retry shows skeleton again and populates list on success.
+    shouldFail = false;
+    const p2 = loadFeedback();
+    assert.ok(nodes['fb-list'].innerHTML.includes('fb-skeleton-item'));
+    resolveFetch();
+    await p2;
+    assert.equal(nodes['fb-list'].attrs['aria-busy'], 'false');
+    assert.equal(nodes['fb-list'].children.length, 1);
+    assert.equal(nodes['fb-list'].children[0].dataset.feedbackId, 'abc123');
+    console.error = origConsoleError;
+})().catch(e => { console.error = origConsoleError; console.error(e); process.exitCode = 1; });
+''')
+
+
+def test_feedback_skeleton_parity_across_web_and_android():
+    root = Path(__file__).resolve().parents[1]
+    tmpl = (root / 'templates/chat/overlay_settings.html').read_text(encoding='utf-8')
+    assert 'id="fb-admin-panel" class="settings-card{% if not is_admin %} hidden{% endif %}"' in tmpl
+    assert 'id="fb-mine-controls" class="mb-3 space-y-2{% if is_admin %} hidden{% endif %}"' in tmpl
+
+    css = next((root / 'static/css').glob('chat.custom.v*.css')).read_text(encoding='utf-8')
+    assert '.fb-skeleton-item' in css
+    assert '.fb-skeleton-shimmer' in css
+    assert 'skeleton-shimmer' in css
+
+    chat_state = (root / 'android/app/src/main/java/com/minashin1120/aiplayground/ChatState.kt').read_text(encoding='utf-8')
+    assert 'val feedbackLoading: Boolean = false' in chat_state
+    assert 'val feedbackLoaded: Boolean = false' in chat_state
+    assert 'val feedbackLoadFailed: Boolean = false' in chat_state
+
+    tabs_other = (root / 'android/app/src/main/java/com/minashin1120/aiplayground/ui/SettingsTabsOther.kt').read_text(encoding='utf-8')
+    assert 'private fun FeedbackSkeletonList(' in tabs_other
+    assert 'showSkeleton -> FeedbackSkeletonList(admin = false)' in tabs_other
+    assert 'showSkeleton -> FeedbackSkeletonList(admin = true)' in tabs_other
+    assert 'private fun FeedbackLoadErrorBox(' in tabs_other
+

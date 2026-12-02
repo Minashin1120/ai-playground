@@ -742,74 +742,175 @@
             if (get('fb-admin-search')) get('fb-admin-search').oninput = filterAdminFeedback;
             if (get('fb-admin-summarize-btn')) get('fb-admin-summarize-btn').onclick = () => prepareFeedbackSummaryInChat(true, get('fb-admin-summarize-btn'));
 
-            async function loadFeedback() {
-                fbReplyPickers.forEach(picker => picker.clear());
-                fbReplyPickers = [];
-                const res = await apiFetch("/api/feedback?all=1");
-                const data = await res.json();
-                fbLoadedItems = Array.isArray(data.items) ? data.items : [];
-                fbLoadedIsAdmin = !!data.is_admin;
-                const mineControls = get('fb-mine-controls');
-                if (mineControls) mineControls.classList.toggle('hidden', fbLoadedIsAdmin);
-                const list = get('fb-list');
-                list.innerHTML = '';
-                (data.items || []).filter(i => !data.is_admin || i.user_id === undefined || i.user_id === null || true).forEach(item => {
-                    if(data.is_admin) return;
-                    const el = document.createElement('div');
-                    el.className = 'p-2 rounded border border-gray-700 bg-gray-800/50';
-                    if (item.public_id) el.dataset.feedbackId = String(item.public_id);
-                    else if (item.id !== undefined && item.id !== null) el.dataset.feedbackId = String(item.id);
-                    el.innerHTML = `<div class="text-[11px] text-gray-400">ID: <span class="select-all font-mono">${escapeHtml(item.public_id||'')}</span> / ${item.created_at}</div><div class="font-bold text-sm">${escapeHtml(item.title||'No Title')}</div><div class="text-sm whitespace-pre-wrap">${escapeHtml(item.message)}</div><div class="text-[11px] text-gray-400 mt-1">Status: ${escapeHtml(item.status === "resolved_unreleased" ? "resolved（non-released）" : item.status)}</div>${item.image_count ? `<div class="text-[11px] text-gray-400 mt-1">添付画像: ${item.image_count}枚</div>` : ''}${feedbackRepliesHtml(item, false)}${feedbackReplyFormHtml()}<div class="mt-2"><button type="button" class="fb-delete bg-red-700 hover:bg-red-600 text-white px-2 py-1 rounded text-[10px]">削除</button></div>`;
-                    el.querySelector('.fb-delete').onclick = () => deleteFeedback(item.public_id);
-                    bindFeedbackReply(item, el);
-                    list.appendChild(el);
-                });
-                filterUserFeedback();
+            let fbLoadSeq = 0;
+            let fbHasLoaded = false;
 
+            function buildFeedbackSkeletonHtml(isAdmin, count = 3) {
+                const presets = [
+                    { meta: 52, title: 68, body1: 96, body2: 74 },
+                    { meta: 46, title: 60, body1: 92, body2: 64 },
+                    { meta: 58, title: 74, body1: 98, body2: 80 },
+                ];
+                return Array.from({ length: count }, (_, idx) => {
+                    const p = presets[idx % presets.length];
+                    const footer = isAdmin
+                        ? `<div class="fb-skeleton-actions"><div class="fb-skeleton-pill fb-skeleton-shimmer" style="width:6rem"></div><div class="fb-skeleton-pill fb-skeleton-shimmer" style="width:4.5rem"></div><div class="fb-skeleton-pill fb-skeleton-shimmer" style="width:3rem"></div></div>`
+                        : `<div class="fb-skeleton-line fb-skeleton-meta fb-skeleton-shimmer" style="width:28%"></div>`;
+                    return `<div class="fb-skeleton-item" aria-hidden="true"><div class="fb-skeleton-line fb-skeleton-meta fb-skeleton-shimmer" style="width:${p.meta}%"></div><div class="fb-skeleton-line fb-skeleton-title fb-skeleton-shimmer" style="width:${p.title}%"></div><div class="fb-skeleton-line fb-skeleton-body fb-skeleton-shimmer" style="width:${p.body1}%"></div><div class="fb-skeleton-line fb-skeleton-body fb-skeleton-shimmer" style="width:${p.body2}%"></div>${footer}</div>`;
+                }).join('');
+            }
+
+            function renderFeedbackLoadingSkeleton() {
+                const list = get('fb-list');
+                const empty = get('fb-empty');
+                const btn = get('fb-summarize-btn');
                 const adminPanel = get('fb-admin-panel');
                 const adminList = get('fb-admin-list');
-                if(data.is_admin) {
-                    adminPanel.classList.remove('hidden');
-                    adminList.innerHTML = '';
-                    (data.items || []).forEach(item => {
+                const adminEmpty = get('fb-admin-empty');
+                const adminBtn = get('fb-admin-summarize-btn');
+                const assumeAdmin = fbLoadedIsAdmin || !!(adminPanel && !adminPanel.classList.contains('hidden'));
+                if (assumeAdmin) {
+                    if (adminEmpty) adminEmpty.classList.add('hidden');
+                    if (adminBtn) adminBtn.disabled = true;
+                    if (adminList) {
+                        adminList.setAttribute('aria-busy', 'true');
+                        adminList.innerHTML = buildFeedbackSkeletonHtml(true);
+                    }
+                    if (empty) empty.classList.add('hidden');
+                } else {
+                    if (empty) empty.classList.add('hidden');
+                    if (btn) btn.disabled = true;
+                    if (list) {
+                        list.setAttribute('aria-busy', 'true');
+                        list.innerHTML = buildFeedbackSkeletonHtml(false);
+                    }
+                }
+            }
+
+            function renderFeedbackLoadError(container) {
+                if (!container) return;
+                container.innerHTML = '';
+                const box = document.createElement('div');
+                box.className = 'p-2 rounded border border-gray-700 bg-gray-800/50 flex items-center justify-between gap-2 text-xs text-gray-300';
+                const msg = document.createElement('span');
+                msg.textContent = 'フィードバック一覧の読み込みに失敗しました。';
+                const retry = document.createElement('button');
+                retry.type = 'button';
+                retry.className = 'bg-gray-700 hover:bg-gray-600 text-white px-2 py-1 rounded text-xs shrink-0';
+                retry.textContent = '再読み込み';
+                retry.onclick = () => loadFeedback();
+                box.appendChild(msg);
+                box.appendChild(retry);
+                container.appendChild(box);
+            }
+
+            async function loadFeedback() {
+                const seq = ++fbLoadSeq;
+                const list = get('fb-list');
+                const adminPanel = get('fb-admin-panel');
+                const adminList = get('fb-admin-list');
+                const shouldShowSkeleton = !fbHasLoaded || (
+                    (!list || !list.querySelector('[data-feedback-id]')) &&
+                    (!adminList || !adminList.querySelector('[data-feedback-id]'))
+                );
+                if (shouldShowSkeleton) {
+                    renderFeedbackLoadingSkeleton();
+                } else {
+                    if (list) list.setAttribute('aria-busy', 'true');
+                    if (adminList) adminList.setAttribute('aria-busy', 'true');
+                }
+
+                let data;
+                try {
+                    const res = await apiFetch("/api/feedback?all=1");
+                    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                    data = await res.json();
+                } catch (err) {
+                    if (seq !== fbLoadSeq) return;
+                    console.error('[feedback] load failed', err && err.message ? err.message : err);
+                    if (list) list.setAttribute('aria-busy', 'false');
+                    if (adminList) adminList.setAttribute('aria-busy', 'false');
+                    if (shouldShowSkeleton) {
+                        const assumeAdmin = fbLoadedIsAdmin || !!(adminPanel && !adminPanel.classList.contains('hidden'));
+                        renderFeedbackLoadError(assumeAdmin ? adminList : list);
+                    }
+                    return;
+                }
+                if (seq !== fbLoadSeq) return;
+
+                fbReplyPickers.forEach(picker => picker.clear());
+                fbReplyPickers = [];
+                fbLoadedItems = Array.isArray(data.items) ? data.items : [];
+                fbLoadedIsAdmin = !!data.is_admin;
+                fbHasLoaded = true;
+                const mineControls = get('fb-mine-controls');
+                if (mineControls) mineControls.classList.toggle('hidden', fbLoadedIsAdmin);
+                if (list) {
+                    list.setAttribute('aria-busy', 'false');
+                    list.innerHTML = '';
+                    (data.items || []).filter(i => !data.is_admin || i.user_id === undefined || i.user_id === null || true).forEach(item => {
+                        if (data.is_admin) return;
                         const el = document.createElement('div');
-                        el.className = 'p-2 rounded border border-gray-700 bg-gray-800/50 space-y-2';
-                        el.dataset.feedbackStatus = item.status || 'new';
+                        el.className = 'p-2 rounded border border-gray-700 bg-gray-800/50';
                         if (item.public_id) el.dataset.feedbackId = String(item.public_id);
                         else if (item.id !== undefined && item.id !== null) el.dataset.feedbackId = String(item.id);
-                        el.innerHTML = `
-                            <div class="text-[11px] text-gray-400">ID: <span class="select-all font-mono">${escapeHtml(item.public_id||'')}</span> / ${item.agent_name ? `agent:${escapeHtml(item.agent_name)}` : `user:${item.user_id}`} / ${item.created_at}${item.handled_by ? ` / 対応: ${escapeHtml(item.handled_by)}` : ''}</div>
-                            <div class="font-bold text-sm">${escapeHtml(item.title||'No Title')}</div>
-                            <div class="text-sm whitespace-pre-wrap">${escapeHtml(item.message)}</div>
-                            ${[item.log_file && `操作ログ: ${item.log_file}`, item.chat_file && `チャットのコピー: ${item.chat_file}`, item.image_dir && `添付画像（${item.image_count}枚）: ${item.image_dir}`].filter(Boolean).map(t => `<div class="text-[11px] text-amber-300">${escapeHtml(t)}</div>`).join('')}
-                            <div class="flex items-center gap-2">
-                                <select class="fb-status bg-gray-900 border border-gray-700 rounded px-2 py-1 text-xs text-white">
-                                    <option value="new">new</option>
-                                    <option value="in_review">in_review</option>
-                                    <option value="replied">replied</option>
-                                    <option value="rejected">rejected</option>
-                                    <option value="resolved">resolved</option>
-                                    <option value="resolved_unreleased">resolved（non-released）</option>
-                                </select>
-                                <button class="fb-save bg-blue-600 hover:bg-blue-500 text-white px-3 py-1 rounded text-xs">状態を保存</button>
-                                <button type="button" class="fb-delete bg-red-700 hover:bg-red-600 text-white px-3 py-1 rounded text-xs">削除</button>
-                            </div>
-                            ${feedbackRepliesHtml(item, true)}
-                            ${feedbackReplyFormHtml()}
-                        `;
-                        el.querySelector('.fb-status').value = item.status || 'new';
-                        el.querySelector('.fb-save').onclick = async () => {
-                            const status = el.querySelector('.fb-status').value;
-                            await apiFetch(`/api/feedback/${item.public_id}/update`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({status})});
-                            loadFeedback();
-                        };
-                        el.querySelector('.fb-delete').onclick = () => deleteFeedback(item.public_id);
+                        el.innerHTML = `<div class="text-[11px] text-gray-400">ID: <span class="select-all font-mono">${escapeHtml(item.public_id||'')}</span> / ${item.created_at}</div><div class="font-bold text-sm">${escapeHtml(item.title||'No Title')}</div><div class="text-sm whitespace-pre-wrap">${escapeHtml(item.message)}</div><div class="text-[11px] text-gray-400 mt-1">Status: ${escapeHtml(item.status === "resolved_unreleased" ? "resolved（non-released）" : item.status)}</div>${item.image_count ? `<div class="text-[11px] text-gray-400 mt-1">添付画像: ${item.image_count}枚</div>` : ''}${feedbackRepliesHtml(item, false)}${feedbackReplyFormHtml()}<div class="mt-2"><button type="button" class="fb-delete bg-red-700 hover:bg-red-600 text-white px-2 py-1 rounded text-[10px]">削除</button></div>`;
+                        const delBtn = el.querySelector('.fb-delete');
+                        if (delBtn) delBtn.onclick = () => deleteFeedback(item.public_id);
                         bindFeedbackReply(item, el);
-                        adminList.appendChild(el);
+                        list.appendChild(el);
                     });
-                    filterAdminFeedback();
-                } else {
-                    adminPanel.classList.add('hidden');
+                }
+                filterUserFeedback();
+
+                if (adminPanel && adminList) {
+                    adminList.setAttribute('aria-busy', 'false');
+                    if (data.is_admin) {
+                        adminPanel.classList.remove('hidden');
+                        adminList.innerHTML = '';
+                        (data.items || []).forEach(item => {
+                            const el = document.createElement('div');
+                            el.className = 'p-2 rounded border border-gray-700 bg-gray-800/50 space-y-2';
+                            el.dataset.feedbackStatus = item.status || 'new';
+                            if (item.public_id) el.dataset.feedbackId = String(item.public_id);
+                            else if (item.id !== undefined && item.id !== null) el.dataset.feedbackId = String(item.id);
+                            el.innerHTML = `
+                                <div class="text-[11px] text-gray-400">ID: <span class="select-all font-mono">${escapeHtml(item.public_id||'')}</span> / ${item.agent_name ? `agent:${escapeHtml(item.agent_name)}` : `user:${item.user_id}`} / ${item.created_at}${item.handled_by ? ` / 対応: ${escapeHtml(item.handled_by)}` : ''}</div>
+                                <div class="font-bold text-sm">${escapeHtml(item.title||'No Title')}</div>
+                                <div class="text-sm whitespace-pre-wrap">${escapeHtml(item.message)}</div>
+                                ${[item.log_file && `操作ログ: ${item.log_file}`, item.chat_file && `チャットのコピー: ${item.chat_file}`, item.image_dir && `添付画像（${item.image_count}枚）: ${item.image_dir}`].filter(Boolean).map(t => `<div class="text-[11px] text-amber-300">${escapeHtml(t)}</div>`).join('')}
+                                <div class="flex items-center gap-2">
+                                    <select class="fb-status bg-gray-900 border border-gray-700 rounded px-2 py-1 text-xs text-white">
+                                        <option value="new">new</option>
+                                        <option value="in_review">in_review</option>
+                                        <option value="replied">replied</option>
+                                        <option value="rejected">rejected</option>
+                                        <option value="resolved">resolved</option>
+                                        <option value="resolved_unreleased">resolved（non-released）</option>
+                                    </select>
+                                    <button class="fb-save bg-blue-600 hover:bg-blue-500 text-white px-3 py-1 rounded text-xs">状態を保存</button>
+                                    <button type="button" class="fb-delete bg-red-700 hover:bg-red-600 text-white px-3 py-1 rounded text-xs">削除</button>
+                                </div>
+                                ${feedbackRepliesHtml(item, true)}
+                                ${feedbackReplyFormHtml()}
+                            `;
+                            const statusEl = el.querySelector('.fb-status');
+                            if (statusEl) statusEl.value = item.status || 'new';
+                            const saveBtn = el.querySelector('.fb-save');
+                            if (saveBtn) saveBtn.onclick = async () => {
+                                const status = statusEl ? statusEl.value : 'new';
+                                await apiFetch(`/api/feedback/${item.public_id}/update`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({status})});
+                                loadFeedback();
+                            };
+                            const delBtn = el.querySelector('.fb-delete');
+                            if (delBtn) delBtn.onclick = () => deleteFeedback(item.public_id);
+                            bindFeedbackReply(item, el);
+                            adminList.appendChild(el);
+                        });
+                        filterAdminFeedback();
+                    } else {
+                        adminPanel.classList.add('hidden');
+                    }
                 }
             }
 

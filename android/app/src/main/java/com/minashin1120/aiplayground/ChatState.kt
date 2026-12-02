@@ -148,6 +148,12 @@ data class ChatState(
     val compression: CompressionSettings = CompressionSettings(),
     val mcpServers: List<McpServerInfo> = emptyList(), val mcpBusy: Boolean = false,
     val feedbackItems: List<FeedbackItem> = emptyList(), val feedbackBusy: Boolean = false,
+    /** True while `loadFeedback` is fetching the list; distinct from [feedbackBusy] (send/reply/delete/summary). */
+    val feedbackLoading: Boolean = false,
+    /** True once `loadFeedback` has succeeded at least once for the current session. */
+    val feedbackLoaded: Boolean = false,
+    /** True when the most recent `loadFeedback` request failed. */
+    val feedbackLoadFailed: Boolean = false,
     /** Web top progress bar while a feedback is being sent: 0..1 and its current step. */
     val feedbackProgress: Float? = null, val feedbackProgressText: String = "",
     /** The feedback opened from the sent notice (null when no jump is pending). */

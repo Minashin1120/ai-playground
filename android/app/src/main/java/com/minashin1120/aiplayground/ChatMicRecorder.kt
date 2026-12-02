@@ -1,7 +1,6 @@
 package com.minashin1120.aiplayground
 
 import android.app.Application
-import android.media.MediaRecorder
 import com.minashin1120.aiplayground.data.PlaygroundApi
 import com.minashin1120.aiplayground.data.backend.ChatBackend
 import com.minashin1120.aiplayground.data.direct.TranscriptionDirect
@@ -35,13 +34,13 @@ internal class ChatMicRecorder(
     private val directHttp: () -> com.minashin1120.aiplayground.data.direct.DirectHttp,
     private val notify: (String) -> Unit,
 ) {
-    private var recorder: MediaRecorder? = null
+    private var recorder: BuiltInMonoAacRecorder? = null
     private var file: File? = null
     private var levelJob: Job? = null
 
     fun cancel() {
         levelJob?.cancel()
-        recorder?.let { runCatching { it.stop() }; it.release() }
+        recorder?.cancel()
         recorder = null
         file?.delete()
         file = null
@@ -59,10 +58,10 @@ internal class ChatMicRecorder(
         mutable.update { it.copy(micMode = "preparing", micLevels = emptyList()) }
         val out = File(app.cacheDir, "recording.m4a")
         try {
-            recorder = startBuiltInMediaRecorder(app, out, sampleRate = 44_100, baseBitRate = 128_000)
+            recorder = BuiltInMonoAacRecorder.start(app, out, sampleRate = 44_100, bitRate = 128_000)
             file = out
         } catch (e: Exception) {
-            recorder?.let { runCatching { it.stop() }; it.release() }
+            recorder?.cancel()
             recorder = null
             mutable.update { it.copy(micMode = "", micLevels = emptyList()) }
             notify("Microphone access denied or not available.")
@@ -72,7 +71,7 @@ internal class ChatMicRecorder(
         levelJob?.cancel()
         levelJob = scope.launch {
             while (true) {
-                val amplitude = runCatching { recorder?.maxAmplitude ?: 0 }.getOrDefault(0)
+                val amplitude = runCatching { recorder?.consumeMaxAmplitude() ?: 0 }.getOrDefault(0)
                 val level = (amplitude / 32767f).coerceIn(0f, 1f)
                 mutable.update { it.copy(micLevels = (it.micLevels + level).takeLast(24)) }
                 delay(75)
@@ -82,12 +81,12 @@ internal class ChatMicRecorder(
 
     private fun stop() {
         levelJob?.cancel()
-        val mediaRecorder = recorder ?: return
+        val activeRecorder = recorder ?: return
         recorder = null
         val recorded = file
-        val stopped = runCatching { mediaRecorder.stop() }.isSuccess
-        mediaRecorder.release()
-        if (!stopped || recorded == null || !recorded.exists()) {
+        val stopped = runCatching { activeRecorder.stopAndRelease() }.getOrDefault(false)
+        if (!stopped || recorded == null || !recorded.exists() || recorded.length() == 0L) {
+            recorded?.delete()
             mutable.update { it.copy(micMode = "", micLevels = emptyList()) }
             notify("Audio processing error: 録音できませんでした")
             return

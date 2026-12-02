@@ -6,6 +6,10 @@ import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
+import android.media.MediaCodec
+import android.media.MediaCodecInfo
+import android.media.MediaFormat
+import android.media.MediaMuxer
 import android.media.MediaRecorder
 import android.media.MicrophoneDirection
 import android.media.MicrophoneInfo
@@ -14,10 +18,13 @@ import android.os.Build
 import android.util.Log
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.abs
 
 private const val AUDIO_INPUT_TAG = "AudioInputConfig"
 private const val MAX_AUDIO_RECORD_CHANNELS = 8
-private const val MAX_MEDIA_RECORDER_CHANNELS = 6
+private const val CODEC_TIMEOUT_US = 10_000L
 
 /**
  * 端末内蔵マイク候補の比較用メタデータ。
@@ -134,21 +141,6 @@ internal fun buildAudioRecordChannelCandidates(
 }
 
 /**
- * `MediaRecorder.setAudioChannels` で試すチャンネル数候補を降順で返す（最大 6ch、最低 1ch）。
- */
-internal fun buildMediaRecorderChannelCandidates(
-    deviceChannelCounts: IntArray,
-    deviceChannelIndexMasks: IntArray,
-    builtInMicCount: Int,
-): List<Int> {
-    val maxFromCounts = deviceChannelCounts.filter { it in 2..MAX_MEDIA_RECORDER_CHANNELS }.maxOrNull() ?: 0
-    val maxFromIndexMasks = deviceChannelIndexMasks.maxOfOrNull { Integer.bitCount(it) }?.coerceAtMost(MAX_MEDIA_RECORDER_CHANNELS) ?: 0
-    val maxFromMics = builtInMicCount.coerceIn(0, MAX_MEDIA_RECORDER_CHANNELS)
-    val targetMax = maxOf(maxFromCounts, maxFromIndexMasks, maxFromMics, 2)
-    return (targetMax downTo 1).toList()
-}
-
-/**
  * マルチチャンネル 16-bit Little-Endian PCM を全チャンネル平均でモノラル PCM へダウンミックスする。
  * [length] は `channelCount * 2` の倍数であることを前提とする（端数は切り捨てる）。
  */
@@ -174,6 +166,24 @@ internal fun downmixPcm16ToMono(input: ByteArray, length: Int, channelCount: Int
         outOffset += 2
     }
     return output
+}
+
+/**
+ * 16-bit Little-Endian PCM バッファの最大振幅（`0..32767`）を返す。
+ */
+internal fun pcm16PeakAmplitude(pcm: ByteArray, length: Int = pcm.size): Int {
+    val safeLen = length.coerceIn(0, pcm.size) and 1.inv()
+    var peak = 0
+    var i = 0
+    while (i < safeLen) {
+        val lo = pcm[i].toInt() and 0xFF
+        val hi = pcm[i + 1].toInt()
+        val sample = (hi shl 8) or lo
+        val magnitude = if (sample == Short.MIN_VALUE.toInt()) 32767 else abs(sample)
+        if (magnitude > peak) peak = magnitude
+        i += 2
+    }
+    return peak
 }
 
 private fun selectBuiltInMic(audioManager: AudioManager): AudioDeviceInfo {
@@ -292,78 +302,207 @@ internal fun openBuiltInAudioRecord(app: Application, sampleRate: Int): Configur
 }
 
 /**
- * ノイズキャンセル無効・全内蔵マイク優先・内蔵マイク固定で `MediaRecorder` を開始する。
- * API 28 未満では `MediaRecorder.setPreferredDevice` が存在しないため録音を開始しない。
+ * 全内蔵マイクからノイズキャンセル無効で録音し、全チャンネルをモノラル合成して
+ * 標準 1ch AAC (`.m4a`) ファイルとして保存するレコーダー。
+ * モノラル専用または 3ch+ 非対応のモデル・API でも確実に処理できる出力を保証する。
  */
-internal fun startBuiltInMediaRecorder(
-    app: Application,
-    outputFile: File,
-    sampleRate: Int = 44_100,
-    baseBitRate: Int = 128_000,
-): MediaRecorder {
-    if (Build.VERSION.SDK_INT < 28) {
-        throw IOException("cannot pin recording to the built-in microphone")
-    }
-    val audioManager = app.getSystemService(AudioManager::class.java)
-        ?: throw IOException("audio service not available")
-    val builtInMic = selectBuiltInMic(audioManager)
-    val unprocessed = audioManager.getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED) == "true"
-    val source = preferredRawAudioSource(unprocessed)
-    val builtInMicCount = countBuiltInMicrophones(audioManager)
-    val channelCandidates = buildMediaRecorderChannelCandidates(
-        builtInMic.channelCounts,
-        builtInMic.channelIndexMasks,
-        builtInMicCount,
-    )
+internal class BuiltInMonoAacRecorder private constructor(
+    private val capture: ConfiguredAudioRecord,
+    private val codec: MediaCodec,
+    private val muxer: MediaMuxer,
+    private val sampleRate: Int,
+) {
+    private val running = AtomicBoolean(true)
+    private val peakAmplitude = AtomicInteger(0)
+    @Volatile
+    private var failed = false
+    @Volatile
+    private var muxerStarted = false
+    private var trackIndex = -1
 
-    var lastError: Exception? = null
-    for (channels in channelCandidates) {
-        var mediaRecorder: MediaRecorder? = null
+    private val worker = Thread(::encodeLoop, "BuiltInMonoAacRecorder")
+
+    init {
+        worker.start()
+    }
+
+    /** 直近の読み取り以降の最大振幅（`0..32767`）を返してリセットする。 */
+    fun consumeMaxAmplitude(): Int = peakAmplitude.getAndSet(0)
+
+    /** 録音を終了して `.m4a` の書き出しを完了させる。正常に閉じられた場合は `true` を返す。 */
+    fun stopAndRelease(): Boolean {
+        running.set(false)
+        runCatching { worker.join(4_000) }
+        return !failed && muxerStarted
+    }
+
+    /** 録音を中止し、リソースを解放する。 */
+    fun cancel() {
+        running.set(false)
+        runCatching { capture.recorder.stop() }
+        runCatching { worker.join(2_000) }
+    }
+
+    private fun encodeLoop() {
+        val frameSize = capture.channelCount * 2
+        // 約 50ms ごとに読み取りを返し、停止要求への応答を速く保つ。
+        val readFrames = (sampleRate / 20).coerceAtLeast(512)
+        val rawBuffer = ByteArray(readFrames * frameSize)
+        val carry = ByteArray(frameSize)
+        var carryLen = 0
+        var totalMonoSamples = 0L
+        val bufferInfo = MediaCodec.BufferInfo()
+
         try {
-            mediaRecorder = if (Build.VERSION.SDK_INT >= 31) {
-                MediaRecorder(app)
-            } else {
-                @Suppress("DEPRECATION")
-                MediaRecorder()
+            while (running.get()) {
+                val read = capture.recorder.read(rawBuffer, carryLen, rawBuffer.size - carryLen)
+                if (read <= 0) continue
+                val total = carryLen + read
+                val aligned = total - (total % frameSize)
+                if (aligned > 0) {
+                    val mono = downmixPcm16ToMono(rawBuffer, aligned, capture.channelCount)
+                    updatePeak(pcm16PeakAmplitude(mono))
+                    totalMonoSamples = feedMonoPcm(mono, totalMonoSamples, bufferInfo)
+                }
+                carryLen = total - aligned
+                if (carryLen > 0) {
+                    System.arraycopy(rawBuffer, aligned, carry, 0, carryLen)
+                    System.arraycopy(carry, 0, rawBuffer, 0, carryLen)
+                }
             }
-            mediaRecorder.setAudioSource(source)
-            if (!mediaRecorder.setPreferredDevice(builtInMic)) {
-                throw IOException("cannot route to built-in microphone")
+            // EOS を送って残りのエンコード済みフレームをすべて書き出す。
+            val eosPts = totalMonoSamples * 1_000_000L / sampleRate
+            var eosQueued = false
+            for (attempt in 0 until 20) {
+                val inIdx = codec.dequeueInputBuffer(CODEC_TIMEOUT_US)
+                if (inIdx >= 0) {
+                    codec.queueInputBuffer(inIdx, 0, 0, eosPts, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                    eosQueued = true
+                    break
+                }
+                drainEncoder(bufferInfo, waitForEos = false)
             }
-            if (Build.VERSION.SDK_INT >= 29) {
-                mediaRecorder.setPreferredMicrophoneDirection(MicrophoneDirection.MIC_DIRECTION_UNSPECIFIED)
-                mediaRecorder.setPreferredMicrophoneFieldDimension(-1.0f)
+            if (eosQueued) {
+                drainEncoder(bufferInfo, waitForEos = true)
             }
-            mediaRecorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-            mediaRecorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-            mediaRecorder.setAudioChannels(channels)
-            mediaRecorder.setAudioSamplingRate(sampleRate)
-            val bitRate = if (channels <= 2) baseBitRate else (64_000 * channels).coerceAtLeast(baseBitRate)
-            mediaRecorder.setAudioEncodingBitRate(bitRate)
-            mediaRecorder.setOutputFile(outputFile.absolutePath)
-            mediaRecorder.prepare()
-            mediaRecorder.start()
-            val routed = mediaRecorder.routedDevice
-            if (routed != null && routed.type != AudioDeviceInfo.TYPE_BUILTIN_MIC) {
-                runCatching { mediaRecorder.stop() }
-                mediaRecorder.release()
-                throw IOException("recording was routed to a non built-in microphone")
-            }
-            Log.i(
-                AUDIO_INPUT_TAG,
-                "MediaRecorder started: source=$source channels=$channels bitRate=$bitRate builtInMics=$builtInMicCount",
-            )
-            return mediaRecorder
-        } catch (e: IOException) {
-            mediaRecorder?.let { runCatching { it.stop() }; it.release() }
-            if (e.message == "recording was routed to a non built-in microphone") throw e
-            lastError = e
-            Log.w(AUDIO_INPUT_TAG, "MediaRecorder channels=$channels failed: ${e.message}")
         } catch (e: Exception) {
-            mediaRecorder?.let { runCatching { it.stop() }; it.release() }
-            lastError = e
-            Log.w(AUDIO_INPUT_TAG, "MediaRecorder channels=$channels failed: ${e.message}")
+            failed = true
+            Log.w(AUDIO_INPUT_TAG, "Mono AAC recording loop failed: ${e.message}")
+        } finally {
+            capture.release()
+            runCatching { codec.stop() }
+            runCatching { codec.release() }
+            if (muxerStarted) {
+                runCatching { muxer.stop() }.onFailure { failed = true }
+            }
+            runCatching { muxer.release() }
         }
     }
-    throw IOException(lastError?.message ?: "built-in microphone recording failed", lastError)
+
+    private fun updatePeak(amplitude: Int) {
+        while (true) {
+            val current = peakAmplitude.get()
+            if (amplitude <= current) return
+            if (peakAmplitude.compareAndSet(current, amplitude)) return
+        }
+    }
+
+    private fun feedMonoPcm(
+        mono: ByteArray,
+        startSamples: Long,
+        bufferInfo: MediaCodec.BufferInfo,
+    ): Long {
+        var offset = 0
+        var samples = startSamples
+        while (offset < mono.size) {
+            val inIdx = codec.dequeueInputBuffer(CODEC_TIMEOUT_US)
+            if (inIdx >= 0) {
+                val inputBuf = codec.getInputBuffer(inIdx) ?: continue
+                inputBuf.clear()
+                val chunk = (mono.size - offset).coerceAtMost(inputBuf.remaining()) and 1.inv()
+                if (chunk > 0) {
+                    inputBuf.put(mono, offset, chunk)
+                    val ptsUs = samples * 1_000_000L / sampleRate
+                    codec.queueInputBuffer(inIdx, 0, chunk, ptsUs, 0)
+                    offset += chunk
+                    samples += chunk / 2
+                } else {
+                    codec.queueInputBuffer(inIdx, 0, 0, samples * 1_000_000L / sampleRate, 0)
+                    break
+                }
+            }
+            drainEncoder(bufferInfo, waitForEos = false)
+        }
+        return samples
+    }
+
+    private fun drainEncoder(
+        bufferInfo: MediaCodec.BufferInfo,
+        waitForEos: Boolean,
+    ) {
+        var idleRounds = 0
+        while (true) {
+            val outIdx = codec.dequeueOutputBuffer(bufferInfo, if (waitForEos) CODEC_TIMEOUT_US else 0L)
+            when {
+                outIdx == MediaCodec.INFO_TRY_AGAIN_LATER -> {
+                    if (!waitForEos) return
+                    idleRounds += 1
+                    if (idleRounds >= 200) return
+                }
+                outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                    if (!muxerStarted) {
+                        trackIndex = muxer.addTrack(codec.outputFormat)
+                        muxer.start()
+                        muxerStarted = true
+                    }
+                }
+                outIdx >= 0 -> {
+                    idleRounds = 0
+                    val encoded = codec.getOutputBuffer(outIdx)
+                    val isConfig = (bufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0
+                    if (encoded != null && !isConfig && bufferInfo.size > 0 && muxerStarted && trackIndex >= 0) {
+                        encoded.position(bufferInfo.offset)
+                        encoded.limit(bufferInfo.offset + bufferInfo.size)
+                        muxer.writeSampleData(trackIndex, encoded, bufferInfo)
+                    }
+                    codec.releaseOutputBuffer(outIdx, false)
+                    if ((bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) return
+                }
+            }
+        }
+    }
+
+    companion object {
+        fun start(
+            app: Application,
+            outputFile: File,
+            sampleRate: Int = 44_100,
+            bitRate: Int = 96_000,
+        ): BuiltInMonoAacRecorder {
+            val capture = openBuiltInAudioRecord(app, sampleRate)
+            var codec: MediaCodec? = null
+            var muxer: MediaMuxer? = null
+            try {
+                val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, sampleRate, 1).apply {
+                    setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
+                    setInteger(MediaFormat.KEY_BIT_RATE, bitRate)
+                    setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 32_768)
+                }
+                codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
+                codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                codec.start()
+                muxer = MediaMuxer(outputFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+                Log.i(
+                    AUDIO_INPUT_TAG,
+                    "BuiltInMonoAacRecorder started: inputChannels=${capture.channelCount} outputChannels=1 sampleRate=$sampleRate bitRate=$bitRate",
+                )
+                return BuiltInMonoAacRecorder(capture, codec, muxer, sampleRate)
+            } catch (e: Exception) {
+                codec?.let { runCatching { it.stop() }; runCatching { it.release() } }
+                muxer?.let { runCatching { it.release() } }
+                capture.release()
+                throw IOException(e.message ?: "mono AAC recorder init failed", e)
+            }
+        }
+    }
 }

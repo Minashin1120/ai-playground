@@ -2,7 +2,6 @@ package com.minashin1120.aiplayground
 
 import android.app.Application
 import android.media.AudioTrack
-import android.media.MediaRecorder
 import com.minashin1120.aiplayground.data.*
 import com.minashin1120.aiplayground.data.backend.ChatBackend
 import kotlinx.coroutines.*
@@ -262,7 +261,7 @@ internal class ChatRealtimeSession(
     /** Releases the session and shows [status]; after [resetMillis] the dock returns to "Tap to speak". */
     // region: Web one-shot speech-to-speech (/sts) for transcription models
 
-    private var stsRecorder: MediaRecorder? = null
+    private var stsRecorder: BuiltInMonoAacRecorder? = null
     private var stsFile: File? = null
     private var stsRequest: Map<String, String> = emptyMap()
     private var stsAutoPlay = true
@@ -281,10 +280,10 @@ internal class ChatRealtimeSession(
         val app = application
         val file = File(app.cacheDir, "sts_recording.m4a")
         try {
-            stsRecorder = startBuiltInMediaRecorder(app, file, sampleRate = 44_100, baseBitRate = 96_000)
+            stsRecorder = BuiltInMonoAacRecorder.start(app, file, sampleRate = 44_100, bitRate = 96_000)
             stsFile = file
         } catch (e: Exception) {
-            stsRecorder?.release()
+            stsRecorder?.cancel()
             stsRecorder = null
             notify("Microphone access denied or not available.")
             return
@@ -295,11 +294,13 @@ internal class ChatRealtimeSession(
     private fun stopOneShotSts(save: Boolean) {
         val recorder = stsRecorder ?: return
         stsRecorder = null
-        runCatching { recorder.stop() }
-        recorder.release()
+        val stopped = if (save) runCatching { recorder.stopAndRelease() }.getOrDefault(false) else {
+            recorder.cancel()
+            false
+        }
         val file = stsFile
         val modelId = stsRequest["model"].orEmpty()
-        if (!save || file == null || !file.exists() || file.length() == 0L) {
+        if (!save || !stopped || file == null || !file.exists() || file.length() == 0L) {
             file?.delete()
             scope.launch { finishRealtime("Canceled", 800) }
             return
@@ -376,7 +377,7 @@ internal class ChatRealtimeSession(
         if (realtimeStreamJob !== except) realtimeStreamJob?.cancel()
         realtimeStreamJob = null
         realtimeTrack?.let { track -> runCatching { track.stop(); track.release() } }; realtimeTrack = null
-        stsRecorder?.let { recorder -> runCatching { recorder.release() } }
+        stsRecorder?.cancel()
         stsRecorder = null
         stsFile?.delete(); stsFile = null
     }

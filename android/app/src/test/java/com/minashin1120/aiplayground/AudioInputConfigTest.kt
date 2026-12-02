@@ -70,16 +70,23 @@ class AudioInputConfigTest {
     }
 
     @Test
-    fun buildMediaRecorderChannelCandidatesUsesBuiltInMicCountDescending() {
-        val candidates = buildMediaRecorderChannelCandidates(
-            deviceChannelCounts = intArrayOf(1, 2),
-            deviceChannelIndexMasks = intArrayOf(),
-            builtInMicCount = 3,
-        )
+    fun pcm16PeakAmplitudeHandlesPositiveNegativeAndMinShort() {
+        val samples = shortArrayOf(0, -1200, 3400, Short.MIN_VALUE)
+        val buf = ByteBuffer.allocate(samples.size * 2).order(ByteOrder.LITTLE_ENDIAN)
+        samples.forEach { buf.putShort(it) }
         assertEquals(
-            "expected descending candidates from 3 down to 1: $candidates",
-            listOf(3, 2, 1),
-            candidates,
+            "Short.MIN_VALUE should clamp safely to 32767",
+            32767,
+            pcm16PeakAmplitude(buf.array()),
+        )
+
+        val quiet = shortArrayOf(-500, 1250, -900)
+        val quietBuf = ByteBuffer.allocate(quiet.size * 2).order(ByteOrder.LITTLE_ENDIAN)
+        quiet.forEach { quietBuf.putShort(it) }
+        assertEquals(
+            "expected peak amplitude 1250",
+            1250,
+            pcm16PeakAmplitude(quietBuf.array()),
         )
     }
 

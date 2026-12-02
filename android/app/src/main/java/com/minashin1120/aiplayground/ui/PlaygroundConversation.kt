@@ -543,7 +543,7 @@ private fun ConversationContent(
                     onManagePresets = { showPresetManager = true },
                 )
             }
-            if (showPresetManager) {
+            ModalHost(showPresetManager) {
                 val modelsById = remember(state.account?.models) {
                     state.account?.models.orEmpty().associateBy({ it.id }, { it.name })
                 }
@@ -614,7 +614,7 @@ private fun ConversationContent(
             }
         }
     }
-    encryptionReauth?.let { retry ->
+    ModalValueHost(encryptionReauth) { retry ->
         ReauthDialog(model::accountApi, onDismiss = { encryptionReauth = null }) {
             encryptionReauth = null
             retry()

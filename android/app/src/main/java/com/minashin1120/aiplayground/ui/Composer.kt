@@ -215,10 +215,12 @@ fun Composer(
         } else if (ask && isGeminiLocalPythonMode(state.model, hasAudio, hasVideo, state.enablePython)) localPythonConfirm = true
         else model.send()
     }
-    if (localPythonConfirm) GeminiLocalPythonDialog { proceed, dontShow ->
-        localPythonConfirm = false
-        if (dontShow) context.getSharedPreferences("settings_local", 0).edit().putBoolean(GEMINI_LOCAL_PY_DIALOG_PREF, false).apply()
-        if (proceed) model.send(preChecked = true)
+    ModalHost(localPythonConfirm) {
+        GeminiLocalPythonDialog { proceed, dontShow ->
+            localPythonConfirm = false
+            if (dontShow) context.getSharedPreferences("settings_local", 0).edit().putBoolean(GEMINI_LOCAL_PY_DIALOG_PREF, false).apply()
+            if (proceed) model.send(preChecked = true)
+        }
     }
     /** Web `sendMessage` (send button, and Enter when no palette is open). */
     val sendOrSlash: () -> Unit = send@{
@@ -290,11 +292,13 @@ fun Composer(
             onTemporarySettings = onTemporarySettings, onLyria = onLyria,
             onMathStepsSettings = { mathStepsConfigOpen = true },
         )
-        if (mathStepsConfigOpen) MathStepsSettingsDialog(
-            config = state.preferences?.mathStepsConfig ?: MathStepsConfig(),
-            onDismiss = { mathStepsConfigOpen = false },
-            onSave = { model.saveMathStepsConfig(it.withAllowedValues()) },
-        )
+        ModalHost(mathStepsConfigOpen) {
+            MathStepsSettingsDialog(
+                config = state.preferences?.mathStepsConfig ?: MathStepsConfig(),
+                onDismiss = { mathStepsConfigOpen = false },
+                onSave = { model.saveMathStepsConfig(it.withAllowedValues()) },
+            )
+        }
         if (thinkingSliderOpen && minimal) ThinkingSlideBar(state, model, rules, onDismiss = { thinkingSliderOpen = false })
         Column(
             Modifier
@@ -968,7 +972,7 @@ internal fun PromptTokenEstimate(state: ChatState) {
     val inputKey = listOf(model, message, quote, files.joinToString("\n"))
     var estimatedInput by remember { mutableStateOf<List<String>?>(null) }
     var snapshot by remember { mutableStateOf<PromptTokenEstimateSnapshot?>(null) }
-    snapshot?.let { PromptTokenEstimateDialog(it) { snapshot = null } }
+    ModalValueHost(snapshot) { PromptTokenEstimateDialog(it) { snapshot = null } }
     var pending by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<JSONObject?>(null) }
     val viewModel = LocalComposerEstimator.current

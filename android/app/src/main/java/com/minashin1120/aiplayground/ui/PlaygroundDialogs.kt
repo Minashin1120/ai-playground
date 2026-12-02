@@ -88,7 +88,7 @@ internal fun PlaygroundDialogs(
             }
         }
     }
-    overlays.movingThreadProject?.let { thread ->
+    ModalValueHost(overlays.movingThreadProject) { thread ->
         MoveThreadProjectDialog(
             thread = thread,
             projects = state.projects,
@@ -99,7 +99,7 @@ internal fun PlaygroundDialogs(
             },
         )
     }
-    overlays.addingChatToProject?.let { project ->
+    ModalValueHost(overlays.addingChatToProject) { project ->
         AddProjectChatDialog(
             project = project,
             candidates = state.projectAddChatCandidates,
@@ -115,7 +115,7 @@ internal fun PlaygroundDialogs(
             },
         )
     }
-    overlays.projectFileNoteEditing?.let { (projectUuid, file) ->
+    ModalValueHost(overlays.projectFileNoteEditing) { (projectUuid, file) ->
         ProjectFileNoteDialog(
             file = file,
             onDismiss = { overlays.projectFileNoteEditing = null },
@@ -125,19 +125,20 @@ internal fun PlaygroundDialogs(
             },
         )
     }
-    state.mcpDecision?.let { decision -> key(decision.id) { McpDecisionDialog(decision, model::resolveMcpDecision) } }
-    state.accountLock?.let { lock -> AccountLockOverlay(lock, model::accountLockExpired) }
-    state.sessionTurnstileUrl?.let { url ->
-        LaunchedEffect(url) { onWeb(url) }
+    ModalValueHost(state.mcpDecision) { decision -> key(decision.id) { McpDecisionDialog(decision, model::resolveMcpDecision) } }
+    ModalValueHost(state.accountLock) { lock -> AccountLockOverlay(lock, model::accountLockExpired) }
+    state.sessionTurnstileUrl?.let { url -> LaunchedEffect(url) { onWeb(url) } }
+    ModalValueHost(state.sessionTurnstileUrl) { url ->
         SessionTurnstileOverlay(onOpen = { onWeb(url) }, onDismiss = model::dismissSessionTurnstile)
     }
-    state.apiKeyPrompt?.let { modelId ->
+    val apiKeyPromptInfo = state.apiKeyPrompt?.let { modelId ->
         val useFree = state.geminiFreeTier && state.preferences?.geminiBackend != "vertex_ai"
-        apiKeyInfoFor(modelId, useFree)?.let { info ->
-            ApiKeyRequiredDialog(model.modelDisplayName(modelId), modelId, info, onSave = model::saveApiKeyAndResend,
-                onSwitch = { model.dismissApiKeyPrompt(false); overlays.modelPicker = true },
-                onCancel = { model.dismissApiKeyPrompt(true) })
-        }
+        apiKeyInfoFor(modelId, useFree)?.let { info -> modelId to info }
+    }
+    ModalValueHost(apiKeyPromptInfo) { (modelId, info) ->
+        ApiKeyRequiredDialog(model.modelDisplayName(modelId), modelId, info, onSave = model::saveApiKeyAndResend,
+            onSwitch = { model.dismissApiKeyPrompt(false); overlays.modelPicker = true },
+            onCancel = { model.dismissApiKeyPrompt(true) })
     }
     // endregion
 
@@ -157,7 +158,7 @@ internal fun PlaygroundDialogs(
             overlays.projectDeleting = null
         }
     }
-    overlays.renaming?.let { thread ->
+    ModalValueHost(overlays.renaming) { thread ->
         ThreadRenameDialog(thread.title) { title -> if (!title.isNullOrBlank()) model.renameThread(thread, title.trim()); overlays.renaming = null }
     }
     // endregion

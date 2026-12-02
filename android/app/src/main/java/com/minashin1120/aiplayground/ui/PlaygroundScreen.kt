@@ -850,12 +850,15 @@ fun PlaygroundScreen(
 
             // region: Canvas and transition overlays
             // Web `#canvas-panel` below 1024px: a full-screen layer over the header and the composer.
-            if (showThreads && state.canvasMode && LocalConfiguration.current.screenWidthDp.dp < CANVAS_SIDE_PANEL_MIN_WIDTH) {
+            ModalHost(showThreads && state.canvasMode && LocalConfiguration.current.screenWidthDp.dp < CANVAS_SIDE_PANEL_MIN_WIDTH) {
                 androidx.compose.ui.window.Dialog(onDismissRequest = model::toggleCanvas,
                     properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-                    NoticeWindowHost()
-                    CanvasPanel(canvasSourceText(state), fullScreen = true, notify = model::notify, onClose = model::toggleCanvas,
-                        modifier = Modifier.fillMaxSize().safeDrawingPadding())
+                    WebModalWindow(0.dp)
+                    WebModalScrim(colors.background)
+                    ModalPanelMotion(fullScreen = true, onDismissRequest = model::toggleCanvas) {
+                        CanvasPanel(canvasSourceText(state), fullScreen = true, notify = model::notify, onClose = model::toggleCanvas,
+                            modifier = Modifier.fillMaxSize().safeDrawingPadding())
+                    }
                 }
             }
             ChatTransitionVeil(

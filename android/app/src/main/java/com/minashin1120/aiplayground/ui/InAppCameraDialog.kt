@@ -92,7 +92,7 @@ internal fun InAppCameraDialog(
         onDismissRequest = close,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
-        NoticeWindowHost()
+        WebModalWindow(0.dp)
         if (permissionGranted) {
             val session = remember(context) { InAppCameraSession(context) }
             var zoomState by remember(session) { mutableStateOf<ZoomState?>(null) }
@@ -116,6 +116,8 @@ internal fun InAppCameraDialog(
                     unbind()
                 }
             }
+            WebModalScrim(Color.Black)
+            ModalPanelMotion(fullScreen = true, onDismissRequest = close) {
             Box(Modifier.fillMaxSize().background(Color.Black)) {
                 AndroidView(
                     factory = { viewContext -> PreviewView(viewContext).apply {
@@ -265,6 +267,7 @@ internal fun InAppCameraDialog(
                         }
                     }
                 }
+            }
             }
         }
     }

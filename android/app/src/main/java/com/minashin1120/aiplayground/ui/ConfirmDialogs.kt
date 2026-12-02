@@ -158,21 +158,24 @@ internal fun AccountLockOverlay(lock: com.minashin1120.aiplayground.data.Account
         properties = androidx.compose.ui.window.DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false, usePlatformDefaultWidth = false),
     ) {
         WebModalWindow(0.dp)
-        Box(Modifier.fillMaxSize().background(Color(3, 7, 18).copy(alpha = 0.94f)).padding(24.dp), contentAlignment = Alignment.Center) {
-            val shape = RoundedCornerShape(12.dp)
-            Column(
-                Modifier.widthIn(max = 440.dp).fillMaxWidth().clip(shape).background(Color(0xFF0F172A)).border(1.dp, Color(0xFFF59E0B), shape)
-                    .padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                FaIcon(R.drawable.fa_solid_lock, null, size = 26.dp, tint = Color(0xFFFBBF24))
-                Text("アカウントが一時的にロックされました", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFBBF24),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                Text(lock.message, fontSize = 13.sp, lineHeight = 22.1.sp, color = Color(0xFFF1F5F9), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                Text("ロック解除まで: ${remaining / 60}:${(remaining % 60).toString().padStart(2, '0')}", fontSize = 12.sp, color = Color(0xFF94A3B8),
-                    modifier = Modifier.padding(top = 2.dp))
-                Text("ロック解除までしばらくお待ちください。同じ操作を繰り返すとBANされる場合があります。", fontSize = 11.sp, lineHeight = 17.6.sp,
-                    color = Color(0xFF94A3B8), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        WebModalScrim(Color(3, 7, 18).copy(alpha = 0.94f))
+        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+            ModalPanelMotion(fullScreen = false, onDismissRequest = {}, predictiveBack = false) {
+                val shape = RoundedCornerShape(12.dp)
+                Column(
+                    Modifier.widthIn(max = 440.dp).fillMaxWidth().clip(shape).background(Color(0xFF0F172A)).border(1.dp, Color(0xFFF59E0B), shape)
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    FaIcon(R.drawable.fa_solid_lock, null, size = 26.dp, tint = Color(0xFFFBBF24))
+                    Text("アカウントが一時的にロックされました", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFBBF24),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Text(lock.message, fontSize = 13.sp, lineHeight = 22.1.sp, color = Color(0xFFF1F5F9), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Text("ロック解除まで: ${remaining / 60}:${(remaining % 60).toString().padStart(2, '0')}", fontSize = 12.sp, color = Color(0xFF94A3B8),
+                        modifier = Modifier.padding(top = 2.dp))
+                    Text("ロック解除までしばらくお待ちください。同じ操作を繰り返すとBANされる場合があります。", fontSize = 11.sp, lineHeight = 17.6.sp,
+                        color = Color(0xFF94A3B8), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                }
             }
         }
     }
@@ -189,19 +192,22 @@ internal fun SessionTurnstileOverlay(onOpen: () -> Unit, onDismiss: () -> Unit) 
         properties = androidx.compose.ui.window.DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false),
     ) {
         WebModalWindow(0.dp)
-        Box(Modifier.fillMaxSize().background(Color(3, 7, 18).copy(alpha = 0.92f)).padding(24.dp), contentAlignment = Alignment.Center) {
-            val shape = RoundedCornerShape(12.dp)
-            Column(
-                Modifier.widthIn(max = 420.dp).fillMaxWidth().clip(shape).background(Color(0xFF0F172A)).border(1.dp, Color(0xFF334155), shape)
-                    .padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text("安全性の確認中...", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color(0xFFF1F5F9))
-                Text("自動アクセス防止のため、確認を完了してください。", fontSize = 12.sp, lineHeight = 19.2.sp, color = Color(0xFF94A3B8),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    WebButton(onClick = onDismiss) { Text("閉じる") }
-                    WebButton(onClick = onOpen, variant = WebButtonVariant.Primary) { Text("確認を開く") }
+        WebModalScrim(Color(3, 7, 18).copy(alpha = 0.92f))
+        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+            ModalPanelMotion(fullScreen = false, onDismissRequest = onDismiss) {
+                val shape = RoundedCornerShape(12.dp)
+                Column(
+                    Modifier.widthIn(max = 420.dp).fillMaxWidth().clip(shape).background(Color(0xFF0F172A)).border(1.dp, Color(0xFF334155), shape)
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text("安全性の確認中...", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color(0xFFF1F5F9))
+                    Text("自動アクセス防止のため、確認を完了してください。", fontSize = 12.sp, lineHeight = 19.2.sp, color = Color(0xFF94A3B8),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        WebButton(onClick = onDismiss) { Text("閉じる") }
+                        WebButton(onClick = onOpen, variant = WebButtonVariant.Primary) { Text("確認を開く") }
+                    }
                 }
             }
         }

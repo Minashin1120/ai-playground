@@ -269,13 +269,15 @@ fun SettingsDialog(
         },
     )
     val pendingReauth = ops.reauthRetry ?: transferReauth
-    if (pendingReauth != null) ReauthDialog(model::accountApi, onDismiss = {
-        ops.reauthRetry = null
-        model.accountTransfer.reauth.value = null
-    }) {
-        ops.reauthRetry = null
-        model.accountTransfer.reauth.value = null
-        pendingReauth()
+    ModalValueHost(pendingReauth) { retry ->
+        ReauthDialog(model::accountApi, onDismiss = {
+            ops.reauthRetry = null
+            model.accountTransfer.reauth.value = null
+        }) {
+            ops.reauthRetry = null
+            model.accountTransfer.reauth.value = null
+            retry()
+        }
     }
     confirmRequest?.let { (message, action) ->
         BrowserConfirmDialog(message) { ok -> confirmRequest = null; if (ok) action() }
@@ -286,15 +288,17 @@ fun SettingsDialog(
             model.accountTransfer.confirmDedupe(ok)
         }
     }
-    transfer.settingsChanges?.let { changes ->
+    ModalValueHost(transfer.settingsChanges) { changes ->
         ImportSettingsConfirmDialog(changes) { ok -> model.accountTransfer.answerSettingsChanges(ok) }
     }
-    transfer.fileSelection?.let { request ->
+    ModalValueHost(transfer.fileSelection) { request ->
         ImportFileSelectionDialog(request) { selected -> model.accountTransfer.answerFileSelection(selected) }
     }
-    if (colorPicker) ColorPickerDialog(normalizeWebHex(form.themeColor) ?: THEME_DEFAULT, onDismiss = { colorPicker = false }) {
-        form.themeColor = it
-        colorPicker = false
+    ModalHost(colorPicker) {
+        ColorPickerDialog(normalizeWebHex(form.themeColor) ?: THEME_DEFAULT, onDismiss = { colorPicker = false }) {
+            form.themeColor = it
+            colorPicker = false
+        }
     }
     confirmCache?.let { category ->
         val label = if (category == CacheCategory.CHAT_HISTORY) "チャット履歴" else "ファイル"

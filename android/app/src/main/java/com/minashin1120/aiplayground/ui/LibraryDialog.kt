@@ -222,7 +222,7 @@ internal fun LibraryDialog(
         deleteSelected = false
         if (ok) { model.deleteLibraryFiles(selected.toList()); selected.clear() }
     }
-    usageTarget?.let { file ->
+    ModalValueHost(usageTarget) { file ->
         FileUsageDialog(file, load = { model.libraryFileUsage(file) }, onDismiss = { usageTarget = null }) { chat ->
             usageTarget = null
             onDismiss()

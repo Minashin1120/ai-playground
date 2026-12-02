@@ -203,6 +203,7 @@ internal fun ModalPanelMotion(
     fullScreen: Boolean,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
+    predictiveBack: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val reduce = LocalReduceMotion.current
@@ -211,7 +212,7 @@ internal fun ModalPanelMotion(
     transition.targetState = visible
     var backProgress by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(visible) { if (visible) backProgress = 0f }
-    PredictiveBackHandler(enabled = visible) { events ->
+    PredictiveBackHandler(enabled = visible && predictiveBack) { events ->
         try {
             events.collect { event -> backProgress = event.progress }
             onDismissRequest()

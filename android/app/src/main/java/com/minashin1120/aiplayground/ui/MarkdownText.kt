@@ -827,7 +827,7 @@ private fun CodeBlock(block: MarkdownBlock.Code, colors: MarkdownColors, startCo
     val clipboard = LocalClipboardManager.current
     val actions = LocalMarkdownCodeActions.current
     val shape = RoundedCornerShape(16.dp)
-    if (previewOpen) HtmlCodePreviewDialog(block.text) { previewOpen = false }
+    ModalHost(previewOpen) { HtmlCodePreviewDialog(block.text) { previewOpen = false } }
     Column(
         Modifier
             .fillMaxWidth()

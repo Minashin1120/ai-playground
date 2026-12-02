@@ -411,9 +411,11 @@ internal fun ImageMarkerEditor(
         fillHeight = true,
         panelMaxWidth = 760.dp,
     )
-    if (pickingColor) ColorPickerDialog(colorHex, onDismiss = { pickingColor = false }) { picked ->
-        colorHex = normalizeMarkerHex(picked)
-        pickingColor = false
+    ModalHost(pickingColor) {
+        ColorPickerDialog(colorHex, onDismiss = { pickingColor = false }) { picked ->
+            colorHex = normalizeMarkerHex(picked)
+            pickingColor = false
+        }
     }
 }
 

@@ -174,7 +174,7 @@ Androidアプリも同じ考え方で復元します。アカウント設定の�
 |---|---|
 | `templates/chat/composer_controls.html` | プロンプトバーの各スイッチとモデル選択行 |
 | `static/js/chat_core_parts/chat_core.part06_buildminimaloptionitem.js` | `applyChatDefaults`、編集時のスナップショット復元、`restoreLatestPromptOptions` |
-| `static/js/chat_core_parts/chat_core.part25_updatethreadhighlighting.js` / `chat_core.part26_ensurecurrentchatheaderticker.js` | 会話の読み込み、分岐切替、新規チャット、スレッド設定 |
+| `static/js/chat_core_parts/chat_core.part27_updatethreadhighlighting.js` / `chat_core.part28_ensurecurrentchatheaderticker.js` | 会話の読み込み、分岐切替、新規チャット、スレッド設定 |
 | `static/js/chat_core_parts/chat_core.part11_getmodelcapabilitysearchterms.js` | 高速モードの退避・復元、MCPチップの表示制御 |
 | `static/js/chat_core_parts/chat_core.part12_toggleoptions.js` | モデル別の項目制御、SysPrompt の復元フラグ、初期化 |
 | `static/js/chat_core_parts/chat_core.part02_syncthemeinputs.js` | 設定のキャッシュ、ユーザーシステムプロンプト保存時の同期 |

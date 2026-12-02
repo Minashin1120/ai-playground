@@ -109,12 +109,12 @@ AI Chat Playground の「数学ステップ解説（Math Steps）」機能につ
 
 | ファイルパス | 行番号 | 主な役割・定義内容 |
 |---|---|---|
-| `app/static/js/chat_core_parts/chat_core.part30_mathsteps.js` | L1-L994 | **Web版数学ステップ機能の全フロントエンドロジック**<br>- L7-L136: 定数・正規化・`expanded` の平坦化（`normalizeMathStepsExpanded`, `buildMathStepsDisplaySteps`）<br>- L137-L229: ステップ見出し解析（`parseMathSteps`）<br>- L300-L432: ステップ本文解決・UIのHTML生成（`mathStepsStepMarkdown`, `buildMathStepsHtml`）<br>- L434-L549: DOM差分更新・メッセージへの描画（`paintMathStepsRoot`, `renderMathStepsInto`）<br>- L551-L632: 進捗保存と復元送信（`postMathStepsProgress`, `forgetMathStepsVariants`）<br>- L637-L697: 「もっとやさしく」分割リクエスト（`requestMathStepsSimplify`）<br>- L702-L759: クリックイベント制御（前へ/次へ/最初から/分割/復元）<br>- L761-L879: プロンプトバーのチップ・設定モーダル連動<br>- L892-L929: PDFエクスポート・クリップボード用展開ヘルパー<br>- L933-L994: 初期化処理（`initMathSteps`） |
+| `app/static/js/chat_core_parts/chat_core.part32_mathsteps.js` | L1-L994 | **Web版数学ステップ機能の全フロントエンドロジック**<br>- L7-L136: 定数・正規化・`expanded` の平坦化（`normalizeMathStepsExpanded`, `buildMathStepsDisplaySteps`）<br>- L137-L229: ステップ見出し解析（`parseMathSteps`）<br>- L300-L432: ステップ本文解決・UIのHTML生成（`mathStepsStepMarkdown`, `buildMathStepsHtml`）<br>- L434-L549: DOM差分更新・メッセージへの描画（`paintMathStepsRoot`, `renderMathStepsInto`）<br>- L551-L632: 進捗保存と復元送信（`postMathStepsProgress`, `forgetMathStepsVariants`）<br>- L637-L697: 「もっとやさしく」分割リクエスト（`requestMathStepsSimplify`）<br>- L702-L759: クリックイベント制御（前へ/次へ/最初から/分割/復元）<br>- L761-L879: プロンプトバーのチップ・設定モーダル連動<br>- L892-L929: PDFエクスポート・クリップボード用展開ヘルパー<br>- L933-L994: 初期化処理（`initMathSteps`） |
 | `app/templates/chat/composer_controls.html` | L18-L26 | プロンプトバーの「数学ステップ」トグルチップおよび設定歯車ボタンのHTML |
 | `app/templates/chat/overlay_dialogs.html` | L146-L198 | 「数学ステップの設定」モーダルダイアログのHTML（セレクトボックス・チェックボックス） |
 | `app/templates/chat/overlay_settings.html` | （該当箇所） | 全体設定モーダル内の既定値スイッチ（`#set-default-math-steps`） |
 | `app/templates/setup.html` | L675-L676 | 初期セットアップ画面での設定項目マッピング |
-| `app/static/css/chat.custom.v4.8.1168.css` | （末尾付近） | 数学ステップ用CSSクラス（`.math-steps-root`, `.math-steps-next`, `.mathsvg-render` 等）、ライトテーマ対応、視差効果軽減（`prefers-reduced-motion`） |
+| `app/static/css/chat.custom.v4.8.*.css` | （末尾付近） | 数学ステップ用CSSクラス（`.math-steps-root`, `.math-steps-next`, `.mathsvg-render` 等）、ライトテーマ対応、視差効果軽減（`prefers-reduced-motion`） |
 
 ---
 
@@ -163,7 +163,7 @@ AI Chat Playground の「数学ステップ解説（Math Steps）」機能につ
    - 「## ステップ N 見出し」規約とコードフェンス保護
    - 設定に応じた動的プロンプトパラメータ展開
    - 「もっとやさしく（Simplify）」専用プロンプトの設計
-4. [Webフロントエンド実装（chat_core.part30）](web_frontend.md)
+4. [Webフロントエンド実装（chat_core.part32）](web_frontend.md)
    - UI構造とDOM差分更新ライフサイクル
    - KaTeX数式レンダリングと `mathsvg` の安全な描画（サニタイズ処理）
    - 楽観的進捗更新とデバウンス送信

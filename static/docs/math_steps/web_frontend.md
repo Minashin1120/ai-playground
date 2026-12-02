@@ -1,12 +1,12 @@
 # 数学ステップ解説：Webフロントエンド実装
 
-本ドキュメントでは、Web版クライアントにおける「数学ステップ解説」のフロントエンド実装（`static/js/chat_core_parts/chat_core.part30_mathsteps.js`）、UI構造、KaTeX数式および `mathsvg` の描画、サニタイズ処理、進捗同期、およびエクスポート仕様を解説します。
+本ドキュメントでは、Web版クライアントにおける「数学ステップ解説」のフロントエンド実装（`static/js/chat_core_parts/chat_core.part32_mathsteps.js`）、UI構造、KaTeX数式および `mathsvg` の描画、サニタイズ処理、進捗同期、およびエクスポート仕様を解説します。
 
 ---
 
 ## 1. フロントエンド構成とモジュール設計
 
-Web版の実装は、JavaScript分割構成ルールに基づき `static/js/chat_core_parts/chat_core.part30_mathsteps.js`（994行）に集約されています。
+Web版の実装は、JavaScript分割構成ルールに基づき `static/js/chat_core_parts/chat_core.part32_mathsteps.js`（994行）に集約されています。
 
 ### 主な内部状態と管理構造
 ```javascript
@@ -113,7 +113,7 @@ OSのアクセシビリティ設定（`prefers-reduced-motion: reduce`）が有�
 
 ## 6. CSSとスタイリング設計
 
-`static/css/chat.custom.v4.8.1168.css` に定義されているスタイルは、モーダルデザインガイドおよびカラーパレットに準拠しています。
+`static/css/chat.custom.v4.8.*.css` に定義されているスタイルは、モーダルデザインガイドおよびカラーパレットに準拠しています。
 
 - **ダークモード / ライトモード対応**: `@media (prefers-color-scheme: light)` によるコントラスト調整。
 - **モバイル対応**: 画面幅 640px 以下の環境では、ボタンの最小高さが `3.25rem` に拡張され、親指でタップしやすいサイズになります。

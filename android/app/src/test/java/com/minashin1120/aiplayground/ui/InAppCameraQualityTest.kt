@@ -1,36 +1,33 @@
 package com.minashin1120.aiplayground.ui
 
-import android.hardware.camera2.CameraMetadata
-import androidx.camera.extensions.ExtensionMode
+import androidx.camera.core.ImageCapture
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class InAppCameraQualityTest {
     @Test
-    fun selectsAutoExtensionBeforeHdr() {
-        assertEquals(ExtensionMode.AUTO, selectCameraExtensionMode { it == ExtensionMode.AUTO || it == ExtensionMode.HDR })
+    fun usesMaximizeQualityCaptureMode() {
+        assertEquals(
+            "In-app camera must use CAPTURE_MODE_MAXIMIZE_QUALITY",
+            ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY,
+            IN_APP_CAMERA_CAPTURE_MODE,
+        )
     }
 
     @Test
-    fun fallsBackToHdrWhenAutoIsUnavailable() {
-        assertEquals(ExtensionMode.HDR, selectCameraExtensionMode { it == ExtensionMode.HDR })
-    }
-
-    @Test
-    fun returnsNoneWhenNoQualityExtensionIsAvailable() {
-        assertEquals(ExtensionMode.NONE, selectCameraExtensionMode { false })
-    }
-
-    @Test
-    fun detectsOpticalStabilizationSupport() {
-        assertTrue(supportsOpticalStabilization(intArrayOf(
-            CameraMetadata.LENS_OPTICAL_STABILIZATION_MODE_OFF,
-            CameraMetadata.LENS_OPTICAL_STABILIZATION_MODE_ON,
-        )))
-        assertFalse(supportsOpticalStabilization(intArrayOf(CameraMetadata.LENS_OPTICAL_STABILIZATION_MODE_OFF)))
-        assertFalse(supportsOpticalStabilization(intArrayOf()))
-        assertFalse(supportsOpticalStabilization(null))
+    fun selectsHighestAvailableFourByThreeResolution() {
+        val selector = createInAppCameraResolutionSelector()
+        assertEquals(
+            "In-app camera must prefer 4:3 with auto fallback",
+            AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY,
+            selector.aspectRatioStrategy,
+        )
+        assertEquals(
+            "In-app camera must select the highest available resolution",
+            ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY,
+            selector.resolutionStrategy,
+        )
     }
 }

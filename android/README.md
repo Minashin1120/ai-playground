@@ -113,7 +113,7 @@
 | `app/src/main/java/com/minashin1120/aiplayground/ui/PlaygroundScreen.kt`, `PlaygroundDialogs.kt`, `PlaygroundOverlays.kt`, `PlaygroundAuthScreens.kt`, `PlaygroundConversation.kt`, `ChatComponents.kt` | Compose画面の組み立て（ドロワー／タブレット2ペイン）、ダイアログ・シート・確認の開閉条件とその状態（`PlaygroundDialogs.kt` / `PlaygroundOverlays.kt`）、認証・初期設定・BAN・接続バナー画面、メッセージ操作、Coding差分（Live Code Changes）とBatch完了バナー、生成中の回答 | 画面構造と操作を編集するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/ProjectView.kt`, `ProjectDialogs.kt` | プロジェクト専用ビュー（ヘッダー、システムプロンプト、共有ファイル、プロジェクト単位の画像Vision設定、プロジェクト内チャット一覧）、チャット上部のプロジェクトバナー、プロジェクト作成・編集／チャット移動／ファイルメモ編集ダイアログ | プロジェクトのUIやダイアログを変更するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/InAppCameraDialog.kt` | CameraXを使うアプリ内カメラのプレビュー、権限、ズーム、無音撮影、端末の向きに応じた撮影、画質優先の撮影設定、連続撮影と撮影分の一覧・添付・クリア、撮影分を画像分割へ渡す切り替え | カメラ撮影を変更するとき |
-| `app/src/main/java/com/minashin1120/aiplayground/ui/InAppCameraSession.kt` | CameraXのプレビュー・撮影の接続、CameraX Extensions（AUTO／HDR）の自動適用とフォールバック、光学手ぶれ補正（OIS）の有効化、ライフサイクルに応じた向きの検知、撮影の向き、ズーム・フォーカス | カメラの端末連携や撮影設定を変更するとき |
+| `app/src/main/java/com/minashin1120/aiplayground/ui/InAppCameraSession.kt` | CameraXのプレビュー・撮影の接続、ライフサイクルに応じた向きの検知、撮影の向き、ズーム・フォーカス | カメラの端末連携や撮影設定を変更するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/data/CapturedPhotoOrientation.kt` | 撮影したJPEGのEXIFの向きを画素へ反映 | 撮影後の画像の向きを変更するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/data/ChatAutoScroll.kt` | Web `part05` の会話の自動追従（上へのスクロールで停止、下端付近で再開、「一番下へ」の表示条件） | 生成中のスクロールの動きを変えるとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/InlineVideoPlayer.kt` | 回答バブル内の動画取得・再試行とネイティブ動画プレイヤー | 回答内の動画再生を変更するとき |

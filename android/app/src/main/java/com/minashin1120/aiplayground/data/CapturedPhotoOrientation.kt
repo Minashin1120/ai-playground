@@ -10,7 +10,7 @@ import java.io.IOException
 
 private const val CAPTURED_PHOTO_MAX_PIXELS = 25_000_000L
 private const val CAPTURED_PHOTO_MAX_SAMPLE = 16
-private const val CAPTURED_PHOTO_JPEG_QUALITY = 100
+private const val CAPTURED_PHOTO_JPEG_QUALITY = 98
 
 /** CameraX stores rotation in JPEG EXIF. Re-encoding for upload discards that tag. */
 internal fun normalizeCapturedPhotoOrientation(file: File) {

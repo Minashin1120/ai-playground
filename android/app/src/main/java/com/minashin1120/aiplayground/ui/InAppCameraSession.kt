@@ -2,17 +2,9 @@ package com.minashin1120.aiplayground.ui
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.hardware.camera2.CameraCharacteristics
-import android.hardware.camera2.CameraMetadata
-import android.hardware.camera2.CaptureRequest
 import android.view.GestureDetector
 import android.view.OrientationEventListener
 import android.view.ScaleGestureDetector
-import androidx.annotation.OptIn
-import androidx.camera.camera2.interop.Camera2CameraControl
-import androidx.camera.camera2.interop.Camera2CameraInfo
-import androidx.camera.camera2.interop.CaptureRequestOptions
-import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.FocusMeteringAction
@@ -24,8 +16,6 @@ import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
-import androidx.camera.extensions.ExtensionMode
-import androidx.camera.extensions.ExtensionsManager
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
@@ -37,13 +27,13 @@ import com.minashin1120.aiplayground.data.ActivityLog
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.Executor
 
-internal val PREFERRED_CAMERA_EXTENSION_MODES = listOf(ExtensionMode.AUTO, ExtensionMode.HDR)
+internal const val IN_APP_CAMERA_CAPTURE_MODE = ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY
 
-internal fun selectCameraExtensionMode(isAvailable: (Int) -> Boolean): Int =
-    PREFERRED_CAMERA_EXTENSION_MODES.firstOrNull(isAvailable) ?: ExtensionMode.NONE
-
-internal fun supportsOpticalStabilization(availableModes: IntArray?): Boolean =
-    availableModes?.contains(CameraMetadata.LENS_OPTICAL_STABILIZATION_MODE_ON) == true
+internal fun createInAppCameraResolutionSelector(): ResolutionSelector =
+    ResolutionSelector.Builder()
+        .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+        .setResolutionStrategy(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY)
+        .build()
 
 internal data class CameraFocusState(
     val request: Int,
@@ -59,11 +49,8 @@ internal class InAppCameraSession(private val context: Context) {
     private val preview = Preview.Builder().setResolutionSelector(ResolutionSelector.Builder()
         .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY).build()).build()
     private val imageCapture: ImageCapture = ImageCapture.Builder()
-        .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
-        .setJpegQuality(100)
-        .setResolutionSelector(ResolutionSelector.Builder()
-            .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
-            .setResolutionStrategy(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY).build())
+        .setCaptureMode(IN_APP_CAMERA_CAPTURE_MODE)
+        .setResolutionSelector(createInAppCameraResolutionSelector())
         .build()
     val zoomState = MutableLiveData<ZoomState>()
     val focusState = MutableLiveData<CameraFocusState?>()
@@ -169,72 +156,28 @@ internal class InAppCameraSession(private val context: Context) {
         owner.lifecycle.addObserver(observer)
         ActivityLog.log("state", "camera" to true, "phase" to "start")
 
-        fun bindWithSelector(ready: ProcessCameraProvider, selector: CameraSelector, extensionMode: Int): Camera {
-            ready.unbind(preview, imageCapture)
-            val bound = ready.bindToLifecycle(owner, selector, preview, imageCapture)
-            enableOpticalStabilizationIfSupported(bound)
-            camera = bound
-            bound.cameraInfo.zoomState.observe(owner) { zoomState.value = it }
-            val resolution = imageCapture.resolutionInfo?.resolution
-            ActivityLog.log(
-                "state",
-                "camera" to true,
-                "phase" to "done",
-                "reason_code" to extensionMode,
-                "w" to (resolution?.width ?: 0),
-                "h" to (resolution?.height ?: 0),
-            )
-            return bound
-        }
-
-        fun bindBestAvailable(ready: ProcessCameraProvider, extensions: ExtensionsManager?) {
-            if (disposed || owner.lifecycle.currentState == Lifecycle.State.DESTROYED) return
-            val baseSelector = CameraSelector.DEFAULT_BACK_CAMERA
-            val preferredMode = extensions?.let { manager ->
-                selectCameraExtensionMode { mode ->
-                    runCatching { manager.isExtensionAvailable(baseSelector, mode) }.getOrDefault(false)
-                }
-            } ?: ExtensionMode.NONE
-            if (preferredMode != ExtensionMode.NONE && extensions != null) {
-                try {
-                    val extensionSelector = extensions.getExtensionEnabledCameraSelector(baseSelector, preferredMode)
-                    bindWithSelector(ready, extensionSelector, preferredMode)
-                    return
-                } catch (_: Exception) {
-                    ActivityLog.log("media.error", "source" to "camera", "type" to "image", "phase" to "error", "reason_code" to preferredMode)
-                    runCatching { ready.unbind(preview, imageCapture) }
-                }
-            }
-            try {
-                bindWithSelector(ready, baseSelector, ExtensionMode.NONE)
-            } catch (_: Exception) {
-                ActivityLog.log("media.error", "source" to "camera", "type" to "image", "phase" to "error", "reason_code" to ExtensionMode.NONE)
-                onError()
-            }
-        }
-
         val future = ProcessCameraProvider.getInstance(context)
         future.addListener({
             if (disposed || owner.lifecycle.currentState == Lifecycle.State.DESTROYED) return@addListener
-            val ready = try {
-                future.get()
+            try {
+                val ready = future.get()
+                provider = ready
+                ready.unbind(preview, imageCapture)
+                val bound = ready.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, imageCapture)
+                camera = bound
+                bound.cameraInfo.zoomState.observe(owner) { zoomState.value = it }
+                val resolution = imageCapture.resolutionInfo?.resolution
+                ActivityLog.log(
+                    "state",
+                    "camera" to true,
+                    "phase" to "done",
+                    "w" to (resolution?.width ?: 0),
+                    "h" to (resolution?.height ?: 0),
+                )
             } catch (_: Exception) {
                 ActivityLog.log("media.error", "source" to "camera", "type" to "image", "phase" to "error")
                 onError()
-                return@addListener
             }
-            provider = ready
-            val extensionsFuture = try {
-                ExtensionsManager.getInstanceAsync(context, ready)
-            } catch (_: Exception) {
-                bindBestAvailable(ready, null)
-                return@addListener
-            }
-            extensionsFuture.addListener({
-                if (disposed || owner.lifecycle.currentState == Lifecycle.State.DESTROYED) return@addListener
-                val extensions = runCatching { extensionsFuture.get() }.getOrNull()
-                bindBestAvailable(ready, extensions)
-            }, mainExecutor)
         }, mainExecutor)
         return {
             disposed = true
@@ -247,23 +190,6 @@ internal class InAppCameraSession(private val context: Context) {
             camera = null
             focusState.value = null
             ActivityLog.log("state", "camera" to false, "phase" to "done")
-        }
-    }
-
-    @OptIn(ExperimentalCamera2Interop::class)
-    private fun enableOpticalStabilizationIfSupported(activeCamera: Camera) {
-        runCatching {
-            val modes = Camera2CameraInfo.from(activeCamera.cameraInfo)
-                .getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION)
-            if (!supportsOpticalStabilization(modes)) return
-            Camera2CameraControl.from(activeCamera.cameraControl).addCaptureRequestOptions(
-                CaptureRequestOptions.Builder()
-                    .setCaptureRequestOption(
-                        CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
-                        CameraMetadata.LENS_OPTICAL_STABILIZATION_MODE_ON,
-                    )
-                    .build(),
-            )
         }
     }
 

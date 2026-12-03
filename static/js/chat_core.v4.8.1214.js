@@ -15004,41 +15004,114 @@
                 }
             };
             let isPromptExpanded = false;
-            function setPromptExpanded(expanded, { focus = false } = {}) {
-                const next = Boolean(expanded);
-                isPromptExpanded = next;
-                if (document.body) {
-                    document.body.classList.toggle('prompt-expanded', next);
+            let promptExpandCloseTimer = null;
+            let promptExpandOpenRaf = 0;
+            function prefersReducedPromptMotion() {
+                try {
+                    return Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+                } catch (_) {
+                    return false;
                 }
-                const backdrop = get('prompt-expand-backdrop');
-                if (backdrop) {
-                    backdrop.classList.toggle('hidden', !next);
-                    backdrop.setAttribute('aria-hidden', next ? 'false' : 'true');
-                }
+            }
+            function syncPromptExpandButton(expanded) {
                 const expandBtn = get('prompt-expand-btn');
-                if (expandBtn) {
-                    const label = next ? '入力欄を元に戻す' : '入力欄を拡大';
-                    expandBtn.setAttribute('aria-expanded', next ? 'true' : 'false');
-                    expandBtn.setAttribute('title', label);
-                    expandBtn.setAttribute('aria-label', label);
-                    const icon = expandBtn.querySelector('i');
-                    if (icon) {
-                        icon.classList.toggle('fa-expand-alt', !next);
-                        icon.classList.toggle('fa-compress-alt', next);
-                    }
+                if (!expandBtn) return;
+                const label = expanded ? '入力欄を元に戻す' : '入力欄を拡大';
+                expandBtn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+                expandBtn.setAttribute('title', label);
+                expandBtn.setAttribute('aria-label', label);
+                const icon = expandBtn.querySelector('i');
+                if (icon) {
+                    icon.classList.toggle('fa-expand-alt', !expanded);
+                    icon.classList.toggle('fa-compress-alt', expanded);
                 }
+            }
+            function setPromptExpanded(expanded, { focus = false, immediate = false } = {}) {
+                const next = Boolean(expanded);
+                const body = document.body;
+                const backdrop = get('prompt-expand-backdrop');
                 const input = get('prompt-input');
-                if (input) {
-                    if (next) {
-                        input.style.height = '';
-                    } else {
-                        input.style.height = 'auto';
-                        input.style.height = (input.scrollHeight) + 'px';
-                    }
-                    if (focus) {
-                        try { input.focus(); } catch (_) {}
-                    }
+                if (promptExpandCloseTimer !== null) {
+                    clearTimeout(promptExpandCloseTimer);
+                    promptExpandCloseTimer = null;
                 }
+                if (promptExpandOpenRaf) {
+                    cancelAnimationFrame(promptExpandOpenRaf);
+                    promptExpandOpenRaf = 0;
+                }
+                const reduce = Boolean(immediate || prefersReducedPromptMotion());
+
+                if (next) {
+                    isPromptExpanded = true;
+                    syncPromptExpandButton(true);
+                    if (backdrop) {
+                        backdrop.classList.remove('hidden');
+                        backdrop.setAttribute('aria-hidden', 'false');
+                    }
+                    if (body) {
+                        body.classList.remove('prompt-expanded-closing');
+                        const alreadyExpanded = body.classList.contains('prompt-expanded');
+                        if (!alreadyExpanded) {
+                            body.classList.remove('prompt-expanded-open');
+                            body.classList.add('prompt-expanded');
+                        }
+                        if (reduce || alreadyExpanded) {
+                            body.classList.add('prompt-expanded-open');
+                        } else {
+                            void body.offsetWidth;
+                            promptExpandOpenRaf = requestAnimationFrame(() => {
+                                promptExpandOpenRaf = 0;
+                                if (isPromptExpanded && document.body) {
+                                    document.body.classList.add('prompt-expanded-open');
+                                }
+                            });
+                        }
+                    }
+                    if (input) {
+                        input.style.height = '';
+                        if (focus) {
+                            try { input.focus(); } catch (_) {}
+                        }
+                    }
+                    return;
+                }
+
+                const wasExpanded = isPromptExpanded || Boolean(body && body.classList.contains('prompt-expanded'));
+                isPromptExpanded = false;
+                syncPromptExpandButton(false);
+
+                const finishClose = () => {
+                    if (document.body) {
+                        document.body.classList.remove('prompt-expanded', 'prompt-expanded-open', 'prompt-expanded-closing');
+                    }
+                    const currentBackdrop = get('prompt-expand-backdrop');
+                    if (currentBackdrop) {
+                        currentBackdrop.classList.add('hidden');
+                        currentBackdrop.setAttribute('aria-hidden', 'true');
+                    }
+                    const currentInput = get('prompt-input');
+                    if (currentInput) {
+                        currentInput.style.height = 'auto';
+                        currentInput.style.height = (currentInput.scrollHeight) + 'px';
+                        if (focus) {
+                            try { currentInput.focus(); } catch (_) {}
+                        }
+                    }
+                };
+
+                if (!wasExpanded || reduce) {
+                    finishClose();
+                    return;
+                }
+
+                if (body) {
+                    body.classList.remove('prompt-expanded-open');
+                    body.classList.add('prompt-expanded-closing');
+                }
+                promptExpandCloseTimer = setTimeout(() => {
+                    promptExpandCloseTimer = null;
+                    finishClose();
+                }, 220);
             }
             window.setPromptExpanded = setPromptExpanded;
             const promptExpandBtn = get('prompt-expand-btn');

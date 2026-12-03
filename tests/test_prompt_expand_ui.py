@@ -30,7 +30,11 @@ def test_web_prompt_expand_template_and_styles():
 
     assert ".composer-right-actions" in css
     assert ".composer-expand-btn" in css
+    assert "@media (hover: hover) and (pointer: fine)" in css
+    assert ".composer-input-shell:hover .composer-expand-btn" in css
     assert "body.prompt-expanded .composer-dock" in css
+    assert "body.prompt-expanded.prompt-expanded-open .composer-dock" in css
+    assert "body.prompt-expanded.prompt-expanded-closing .composer-dock" in css
     assert "body.prompt-expanded #prompt-input" in css
     assert "field-sizing: fixed !important;" in css
     assert ".fa-expand-alt" in icon_css
@@ -46,6 +50,8 @@ def test_web_prompt_expand_js_hooks():
     assert "window.setPromptExpanded = setPromptExpanded;" in part16
     assert "get('prompt-expand-btn')" in part16
     assert "get('prompt-expand-backdrop')" in part16
+    assert "prompt-expanded-open" in part16
+    assert "prompt-expanded-closing" in part16
     assert "fa-compress-alt" in part16
     assert "window.setPromptExpanded(false)" in part25
     assert "window.setPromptExpanded(false)" in part09
@@ -63,9 +69,14 @@ def test_android_prompt_expand_parity():
 
     assert expand_icon.is_file()
     assert compress_icon.is_file()
+    assert "ModalHost(promptExpanded && !voiceDock)" in composer_kt
     assert "ExpandedPromptDialog(" in composer_kt
     assert "ExpandPromptButton(" in composer_kt
     assert "Alignment.TopEnd" in composer_kt
+    assert "ModalPanelMotion(" in expanded_kt
+    assert "WebModalScrim(" in expanded_kt
+    assert "modalBackdropDismiss(" in expanded_kt
+    assert "modalPanelTaps()" in expanded_kt
     assert "R.drawable.fa_solid_expand_alt" in expanded_kt
     assert "R.drawable.fa_solid_compress_alt" in expanded_kt
     assert "入力欄を拡大" in expanded_kt

@@ -82,35 +82,42 @@ internal fun ExpandedPromptDialog(
     content: @Composable ColumnScope.(MutableInteractionSource, FocusRequester) -> Unit,
 ) {
     val web = LocalWebPalette.current
+    val visible = LocalModalVisible.current
     val interaction = remember { MutableInteractionSource() }
     val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
+    LaunchedEffect(visible) { if (visible) runCatching { focusRequester.requestFocus() } }
     val panelShape = RoundedCornerShape(if (phone) 16.dp else 20.dp)
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
-        WebModalWindow()
-        Box(
-            Modifier.fillMaxSize()
-                .background(if (web.isLight) Color(15, 23, 42).copy(alpha = 0.36f) else Color(2, 6, 23).copy(alpha = 0.62f))
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),
-        ) {
-            Column(
-                Modifier.fillMaxSize().safeDrawingPadding().imePadding()
-                    .padding(if (phone) 7.2.dp else 12.dp)
-                    .clip(panelShape)
-                    .background(if (web.isLight) Color(248, 250, 252).copy(alpha = 0.98f) else Color(10, 15, 28).copy(alpha = 0.96f))
-                    .border(
-                        1.dp,
-                        if (web.isLight) Color(15, 23, 42).copy(alpha = 0.16f) else Color(148, 163, 184).copy(alpha = 0.24f),
-                        panelShape,
-                    )
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
-                    .padding(if (phone) 8.dp else 12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+        WebModalWindow(blur = 4.dp)
+        Box(Modifier.fillMaxSize().modalBackdropDismiss(true, onDismiss)) {
+            WebModalScrim(
+                color = if (web.isLight) Color(15, 23, 42).copy(alpha = 0.36f)
+                else Color(2, 6, 23).copy(alpha = 0.62f),
+            )
+            ModalPanelMotion(
+                fullScreen = phone,
+                onDismissRequest = onDismiss,
+                modifier = Modifier.fillMaxSize(),
             ) {
-                content(interaction, focusRequester)
+                Column(
+                    Modifier.fillMaxSize().safeDrawingPadding().imePadding()
+                        .padding(if (phone) 7.2.dp else 12.dp)
+                        .clip(panelShape)
+                        .background(if (web.isLight) Color(248, 250, 252).copy(alpha = 0.98f) else Color(10, 15, 28).copy(alpha = 0.96f))
+                        .border(
+                            1.dp,
+                            if (web.isLight) Color(15, 23, 42).copy(alpha = 0.16f) else Color(148, 163, 184).copy(alpha = 0.24f),
+                            panelShape,
+                        )
+                        .modalPanelTaps()
+                        .padding(if (phone) 8.dp else 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    content(interaction, focusRequester)
+                }
             }
         }
     }

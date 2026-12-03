@@ -7653,7 +7653,23 @@ html[data-theme="light"] .fb-skeleton-shimmer {
     border: 1px solid rgba(148, 163, 184, 0.18); background: rgba(148, 163, 184, 0.08) !important;
     color: #94a3b8 !important; font-size: 0.7rem; line-height: 1; cursor: pointer;
     box-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
-    transition: background 0.18s var(--ease-standard), border-color 0.18s var(--ease-standard), color 0.18s var(--ease-standard), transform 0.18s var(--ease-out);
+    transition: background 0.18s var(--ease-standard), border-color 0.18s var(--ease-standard), color 0.18s var(--ease-standard), transform 0.18s var(--ease-out), opacity 0.18s var(--ease-standard), visibility 0.18s var(--ease-standard);
+}
+@media (hover: hover) and (pointer: fine) {
+    .composer-expand-btn {
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+        transform: scale(0.92);
+    }
+    .composer-input-shell:hover .composer-expand-btn,
+    .composer-expand-btn:focus-visible,
+    body.prompt-expanded .composer-expand-btn {
+        opacity: 1;
+        visibility: visible;
+        pointer-events: auto;
+        transform: scale(1);
+    }
 }
 .composer-expand-btn:hover {
     background: rgba(var(--theme-rgb), 0.16) !important; border-color: rgba(var(--theme-rgb), 0.34); color: var(--theme-200) !important;
@@ -7672,7 +7688,11 @@ html[data-theme="light"] body.prompt-expanded .composer-expand-btn {
 .prompt-expand-backdrop {
     position: fixed; inset: 0; z-index: 44;
     background: rgba(2, 6, 23, 0.62); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+    opacity: 0;
+    transition: opacity 0.24s var(--ease-standard);
 }
+body.prompt-expanded-open .prompt-expand-backdrop { opacity: 1; }
+body.prompt-expanded-closing .prompt-expand-backdrop { opacity: 0; transition-duration: 0.2s; pointer-events: none; }
 html[data-theme="light"] .prompt-expand-backdrop { background: rgba(15, 23, 42, 0.36); }
 html.performance-blur-disabled .prompt-expand-backdrop,
 html.performance-lite-mode .prompt-expand-backdrop { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
@@ -7683,6 +7703,21 @@ body.prompt-expanded .composer-dock {
     border-radius: 20px !important; border: 1px solid rgba(148, 163, 184, 0.24) !important;
     padding: 0.75rem !important; background: rgba(10, 15, 28, 0.96) !important;
     box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55) !important; overflow: hidden;
+    transform-origin: bottom center;
+    opacity: 0;
+    transform: translateY(20px) scale(0.97);
+    transition: transform 0.32s var(--ease-out), opacity 0.24s var(--ease-standard);
+    will-change: transform, opacity;
+}
+body.prompt-expanded.prompt-expanded-open .composer-dock {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+}
+body.prompt-expanded.prompt-expanded-closing .composer-dock {
+    opacity: 0;
+    transform: translateY(16px) scale(0.975);
+    transition: transform 0.22s var(--ease-standard), opacity 0.18s var(--ease-standard);
+    pointer-events: none;
 }
 html[data-theme="light"] body.prompt-expanded .composer-dock {
     background: rgba(248, 250, 252, 0.98) !important; border-color: rgba(15, 23, 42, 0.16) !important;
@@ -7720,4 +7755,10 @@ body.prompt-expanded #prompt-input {
         padding: 0.5rem !important; border-radius: 16px !important;
     }
 }
-@media (prefers-reduced-motion: reduce) { .composer-expand-btn { transition: none; } }
+@media (prefers-reduced-motion: reduce) {
+    .composer-expand-btn,
+    .prompt-expand-backdrop,
+    body.prompt-expanded .composer-dock { transition: none; }
+    body.prompt-expanded .composer-dock,
+    body.prompt-expanded.prompt-expanded-closing .composer-dock { transform: none; }
+}

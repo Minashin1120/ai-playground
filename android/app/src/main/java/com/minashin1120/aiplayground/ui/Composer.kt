@@ -398,7 +398,7 @@ fun Composer(
                 if (state.micMode == "preparing" || state.micMode == "recording") MicRecordingIndicator(state.micMode, state.micLevels, phone)
             }
         }
-        if (promptExpanded && !voiceDock) {
+        ModalHost(promptExpanded && !voiceDock) {
             ExpandedPromptDialog(phone = phone, onDismiss = { promptExpanded = false }) { expandedInteraction, expandedFocusRequester ->
                 if (state.quote.isNotBlank()) QuoteBar(state.quote, canNavigate = true, onNavigate = { promptExpanded = false; model.navigateToQuote() }, onClear = model::clearQuote)
                 if (state.codingMode) CodingTargetBar(codingBarText(state.draft, history, codingSelection), codingSelection != null) { model.selectCodingTarget(null) }

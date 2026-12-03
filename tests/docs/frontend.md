@@ -19,6 +19,7 @@
 | [test_modal_performance_regressions.py](../test_modal_performance_regressions.py) | modal / performance |
 | [test_processing_time_regressions.py](../test_processing_time_regressions.py) | 回答処理時間の表示・内訳モーダル |
 | [test_progress_spinner_regressions.py](../test_progress_spinner_regressions.py) | progress / spinner |
+| [test_prompt_expand_ui.py](../test_prompt_expand_ui.py) | プロンプト入力欄の右上拡大／縮小ボタンとほぼフル画面展開（Web・Android） |
 | [test_prompt_options_record_regressions.py](../test_prompt_options_record_regressions.py) | prompt / options / record |
 | [test_prompt_send_motion.py](../test_prompt_send_motion.py) | 送信時の入力欄と吹き出しのアニメーション |
 | [test_pwa_regressions.py](../test_pwa_regressions.py) | pwa |

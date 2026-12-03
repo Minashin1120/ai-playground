@@ -1,4 +1,4 @@
-var Zi=Object.defineProperty;var r=(e,t)=>Zi(e,"name",{value:t,configurable:!0});const get=r(e=>document.getElementById(e),"get"),nativeConsoleLog=typeof console.log=="function"?console.
+var is=Object.defineProperty;var r=(e,t)=>is(e,"name",{value:t,configurable:!0});const get=r(e=>document.getElementById(e),"get"),nativeConsoleLog=typeof console.log=="function"?console.
 log.bind(console):function(){},nativeConsoleInfo=typeof console.info=="function"?console.info.bind(console):
 nativeConsoleLog;let settingsModalLoaded=!1;const setSettingsSaveEnabled=r(e=>{["set-default-model-p\
 icker","set-default-vision-model-picker"].forEach(n=>{const i=get(n);i&&(i.disabled=!e)});const t=get(
@@ -2999,23 +2999,23 @@ gemini")&&(t.includes("native-audio")||t.includes("live"))?"gemini":null},"getSt
 const n=get("sts-status"),i=get("sts-mic-btn");n&&e&&(n.innerText=e),i&&(t?(i.classList.add("bg-red-\
 600","animate-pulse"),i.classList.remove("bg-cyan-600")):(i.classList.remove("bg-red-600","animate-p\
 ulse"),i.classList.add("bg-cyan-600")))}r(setStsStatus,"setStsStatus");function updateStsUi(){const e=isStsModel(),
-t=e&&voiceStudioUiEnabled!==!1,n=get("input-row"),i=get("sts-panel"),a=get("file-preview");e?(n&&n.classList.
-add("hidden"),a&&a.classList.add("hidden"),i&&(i.classList.remove("hidden"),i.classList.toggle("voic\
-e-dock",t)),!t&&window.VoiceStudio&&window.VoiceStudio.closeIfOpen(),window.VoiceStudio&&window.VoiceStudio.
-syncDock(),setStsStatus("Tap to speak",!1)):(n&&n.classList.remove("hidden"),i&&i.classList.add("hid\
-den"),window.VoiceStudio&&window.VoiceStudio.closeIfOpen())}r(updateStsUi,"updateStsUi");function updateStsOptions(){
-if(!isStsModel())return;const e=get("model-select").value||"",t=getStsProvider(e),n=get("sts-voice"),
-i=get("sts-speed-wrap"),a=get("sts-speed"),o=get("sts-speed-label"),l=get("sts-rate-wrap"),c=get("st\
-s-rate-in"),d=get("sts-rate-out"),m=get("sts-thinking-wrap"),g=get("sts-note"),b=get("sts-voice-wrap"),
-y=get("sts-auto-play-wrap"),w=get("sts-mode-label"),x=isTranscriptionModel()||isGeminiLiveTranscribeModel()||
-isXaiLiveTranscribeModel(),k=get("sts-lang-wrap"),S=get("sts-reasoning-wrap");if(S&&S.classList.toggle(
-"hidden",!OPENAI_REASONING_STS_MODELS.has(e)),x){w&&(w.textContent="Realtime Speech-to-Text"),b&&b.classList.
-add("hidden"),y&&y.classList.add("hidden"),i&&i.classList.add("hidden"),l&&l.classList.add("hidden"),
-m&&m.classList.add("hidden"),k&&k.classList.add("hidden");const C=get("sts-transcribe-wrap"),A=get("\
-sts-custom-vocab-wrap");C&&C.classList.toggle("hidden",!isGeminiLiveTranscribeModel()),A&&A.classList.
-toggle("hidden",!isGeminiLiveTranscribeModel()&&!isXaiLiveTranscribeModel()),g&&(g.textContent=isGeminiLiveTranscribeModel()?
-"\u30EA\u30A2\u30EB\u30BF\u30A4\u30E0\u4F4E\u9045\u5EF6\u6587\u5B57\u8D77\u3053\u3057\uFF0816kHz PCM / \u6700\u592710\u5206\uFF09":
-isXaiLiveTranscribeModel()?"xAI \u30B9\u30C8\u30EA\u30FC\u30DF\u30F3\u30B0\u6587\u5B57\u8D77\u3053\u3057\uFF0816kHz PCM\uFF09":
+t=e&&voiceStudioUiEnabled!==!1,n=get("input-row"),i=get("sts-panel"),a=get("file-preview");e?(window.
+setPromptExpanded&&window.setPromptExpanded(!1),n&&n.classList.add("hidden"),a&&a.classList.add("hid\
+den"),i&&(i.classList.remove("hidden"),i.classList.toggle("voice-dock",t)),!t&&window.VoiceStudio&&window.
+VoiceStudio.closeIfOpen(),window.VoiceStudio&&window.VoiceStudio.syncDock(),setStsStatus("Tap to spe\
+ak",!1)):(n&&n.classList.remove("hidden"),i&&i.classList.add("hidden"),window.VoiceStudio&&window.VoiceStudio.
+closeIfOpen())}r(updateStsUi,"updateStsUi");function updateStsOptions(){if(!isStsModel())return;const e=get(
+"model-select").value||"",t=getStsProvider(e),n=get("sts-voice"),i=get("sts-speed-wrap"),a=get("sts-\
+speed"),o=get("sts-speed-label"),l=get("sts-rate-wrap"),c=get("sts-rate-in"),d=get("sts-rate-out"),m=get(
+"sts-thinking-wrap"),g=get("sts-note"),b=get("sts-voice-wrap"),y=get("sts-auto-play-wrap"),w=get("st\
+s-mode-label"),x=isTranscriptionModel()||isGeminiLiveTranscribeModel()||isXaiLiveTranscribeModel(),k=get(
+"sts-lang-wrap"),S=get("sts-reasoning-wrap");if(S&&S.classList.toggle("hidden",!OPENAI_REASONING_STS_MODELS.
+has(e)),x){w&&(w.textContent="Realtime Speech-to-Text"),b&&b.classList.add("hidden"),y&&y.classList.
+add("hidden"),i&&i.classList.add("hidden"),l&&l.classList.add("hidden"),m&&m.classList.add("hidden"),
+k&&k.classList.add("hidden");const C=get("sts-transcribe-wrap"),A=get("sts-custom-vocab-wrap");C&&C.
+classList.toggle("hidden",!isGeminiLiveTranscribeModel()),A&&A.classList.toggle("hidden",!isGeminiLiveTranscribeModel()&&
+!isXaiLiveTranscribeModel()),g&&(g.textContent=isGeminiLiveTranscribeModel()?"\u30EA\u30A2\u30EB\u30BF\u30A4\u30E0\u4F4E\u9045\u5EF6\u6587\u5B57\u8D77\u3053\u3057\uFF0816kHz P\
+CM / \u6700\u592710\u5206\uFF09":isXaiLiveTranscribeModel()?"xAI \u30B9\u30C8\u30EA\u30FC\u30DF\u30F3\u30B0\u6587\u5B57\u8D77\u3053\u3057\uFF0816kHz PCM\uFF09":
 e==="grok-voice-transcribe-2.0-file"?"xAI \u97F3\u58F0\u30D5\u30A1\u30A4\u30EB\u6587\u5B57\u8D77\u3053\u3057\uFF08\u9332\u97F3\u5358\u4F4D\uFF09":
 e==="gpt-live-transcribe"?"\u4F4E\u9045\u5EF6\u30E9\u30A4\u30D6\u6587\u5B57\u8D77\u3053\u3057\uFF0824kHz PCM\uFF09":
 e==="gpt-realtime-whisper"?"\u30B9\u30C8\u30EA\u30FC\u30DF\u30F3\u30B0\u97F3\u58F0\u8A8D\u8B58\u30E2\u30C7\u30EB\u306B\u3088\u308B\u6587\u5B57\u8D77\u3053\u3057\uFF0824kHz PCM\uFF09":

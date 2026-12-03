@@ -1033,6 +1033,7 @@
             const stsPanel = get('sts-panel');
             const filePreview = get('file-preview');
             if (sts) {
+                if (window.setPromptExpanded) window.setPromptExpanded(false);
                 if (inputRow) inputRow.classList.add('hidden');
                 if (filePreview) filePreview.classList.add('hidden');
                 // Studio mode docks the voice controls inline with the chat;

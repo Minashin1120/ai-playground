@@ -896,6 +896,7 @@
                 showToast("ファイルの送信・処理中です。しばらくお待ちください。", "warning", true);
                 return;
             }
+            if (window.setPromptExpanded) window.setPromptExpanded(false);
             // Lyria RealTime has no text-chat generation; route to the studio.
             if (isLyriaRealtimeModel()) {
                 const promptText = get('prompt-input').value;

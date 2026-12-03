@@ -8632,6 +8632,7 @@
             const stsPanel = get('sts-panel');
             const filePreview = get('file-preview');
             if (sts) {
+                if (window.setPromptExpanded) window.setPromptExpanded(false);
                 if (inputRow) inputRow.classList.add('hidden');
                 if (filePreview) filePreview.classList.add('hidden');
                 // Studio mode docks the voice controls inline with the chat;
@@ -14960,6 +14961,13 @@
                     return;
                 }
 
+                // Collapse fullscreen prompt editor with Escape
+                if (e.key === 'Escape' && isPromptExpanded) {
+                    e.preventDefault();
+                    setPromptExpanded(false, { focus: true });
+                    return;
+                }
+
                 if (e.key === 'ArrowUp' && (input.selectionStart === 0 || e.ctrlKey)) {
                     if (promptHistory.length > 0) {
                         if (historyIndex === -1) {
@@ -14995,10 +15003,63 @@
                     sendMessage();
                 }
             };
+            let isPromptExpanded = false;
+            function setPromptExpanded(expanded, { focus = false } = {}) {
+                const next = Boolean(expanded);
+                isPromptExpanded = next;
+                if (document.body) {
+                    document.body.classList.toggle('prompt-expanded', next);
+                }
+                const backdrop = get('prompt-expand-backdrop');
+                if (backdrop) {
+                    backdrop.classList.toggle('hidden', !next);
+                    backdrop.setAttribute('aria-hidden', next ? 'false' : 'true');
+                }
+                const expandBtn = get('prompt-expand-btn');
+                if (expandBtn) {
+                    const label = next ? '入力欄を元に戻す' : '入力欄を拡大';
+                    expandBtn.setAttribute('aria-expanded', next ? 'true' : 'false');
+                    expandBtn.setAttribute('title', label);
+                    expandBtn.setAttribute('aria-label', label);
+                    const icon = expandBtn.querySelector('i');
+                    if (icon) {
+                        icon.classList.toggle('fa-expand-alt', !next);
+                        icon.classList.toggle('fa-compress-alt', next);
+                    }
+                }
+                const input = get('prompt-input');
+                if (input) {
+                    if (next) {
+                        input.style.height = '';
+                    } else {
+                        input.style.height = 'auto';
+                        input.style.height = (input.scrollHeight) + 'px';
+                    }
+                    if (focus) {
+                        try { input.focus(); } catch (_) {}
+                    }
+                }
+            }
+            window.setPromptExpanded = setPromptExpanded;
+            const promptExpandBtn = get('prompt-expand-btn');
+            if (promptExpandBtn) {
+                promptExpandBtn.addEventListener('click', () => {
+                    setPromptExpanded(!isPromptExpanded, { focus: true });
+                });
+            }
+            const promptExpandBackdrop = get('prompt-expand-backdrop');
+            if (promptExpandBackdrop) {
+                promptExpandBackdrop.addEventListener('click', () => {
+                    if (isPromptExpanded) setPromptExpanded(false);
+                });
+            }
+
             if (get('prompt-input')) {
                 get('prompt-input').addEventListener('input', function() {
-                    this.style.height = 'auto';
-                    this.style.height = (this.scrollHeight) + 'px';
+                    if (!isPromptExpanded) {
+                        this.style.height = 'auto';
+                        this.style.height = (this.scrollHeight) + 'px';
+                    }
                     schedulePromptTokenEstimate();
                     if (codingModeEnabled) {
                         syncCodingModeUi(true, { persist: false });
@@ -23127,6 +23188,7 @@
                 showToast("ファイルの送信・処理中です。しばらくお待ちください。", "warning", true);
                 return;
             }
+            if (window.setPromptExpanded) window.setPromptExpanded(false);
             // Lyria RealTime has no text-chat generation; route to the studio.
             if (isLyriaRealtimeModel()) {
                 const promptText = get('prompt-input').value;

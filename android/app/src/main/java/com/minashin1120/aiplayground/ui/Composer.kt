@@ -174,8 +174,11 @@ fun Composer(
     var minimalOptionsOpen by remember { mutableStateOf(false) }
     var mathStepsConfigOpen by remember { mutableStateOf(false) }
     var thinkingSliderOpen by remember { mutableStateOf(false) }
+    var promptExpanded by rememberSaveable { mutableStateOf(false) }
     var dockHeight by remember { mutableIntStateOf(0) }
+    val voiceDock = state.realtime.active || isRealtimeAudioModel(selectedModel)
     LaunchedEffect(minimal) { if (!minimal) { minimalOptionsOpen = false; thinkingSliderOpen = false } }
+    LaunchedEffect(voiceDock) { if (voiceDock) promptExpanded = false }
     val runLocal: (String) -> Unit = { id ->
         when (id) {
             "options" -> { thinkingSliderOpen = false; minimalOptionsOpen = true }
@@ -225,6 +228,7 @@ fun Composer(
     /** Web `sendMessage` (send button, and Enter when no palette is open). */
     val sendOrSlash: () -> Unit = send@{
         if (!model.beginSend()) return@send
+        promptExpanded = false
         if (isIdeogramBackgroundRemoval(state.model, state.generationValues)) {
             model.send(preChecked = true)
             return@send
@@ -350,7 +354,6 @@ fun Composer(
                 onOpenLyriaStudio = onLyria, minimal = minimal)
             // Web voice dock: realtime audio models replace the text row with inline voice controls.
             // Web `updateStsUi`: voice models always replace the text row; the studio setting only changes the dock's extras.
-            val voiceDock = state.realtime.active || isRealtimeAudioModel(selectedModel)
             if (voiceDock) RealtimeVoiceDock(state, model, realtimeOptions, onRealtimeOptions,
                 onStart = onRealtimeStart, onExpand = onRealtime)
             else Column {
@@ -390,7 +393,39 @@ fun Composer(
                 }
                 InputRow(state, model, rules, phone, minimal, pickFiles, onRichPaste, onMask, onVoice,
                     onPlus = { thinkingSliderOpen = false; minimalOptionsOpen = !minimalOptionsOpen }, onSend = sendOrSlash,
-                    onEnter = onEnter, onKey = onPaletteKey, interaction = inputInteraction, focusRequester = focusRequester)
+                    onEnter = onEnter, onKey = onPaletteKey, interaction = inputInteraction, focusRequester = focusRequester,
+                    expanded = false, onToggleExpand = { promptExpanded = true })
+                if (state.micMode == "preparing" || state.micMode == "recording") MicRecordingIndicator(state.micMode, state.micLevels, phone)
+            }
+        }
+        if (promptExpanded && !voiceDock) {
+            ExpandedPromptDialog(phone = phone, onDismiss = { promptExpanded = false }) { expandedInteraction, expandedFocusRequester ->
+                if (state.quote.isNotBlank()) QuoteBar(state.quote, canNavigate = true, onNavigate = { promptExpanded = false; model.navigateToQuote() }, onClear = model::clearQuote)
+                if (state.codingMode) CodingTargetBar(codingBarText(state.draft, history, codingSelection), codingSelection != null) { model.selectCodingTarget(null) }
+                if (state.editingMessageId != null) EditBar(onCancel = model::cancelEdit)
+                AttachmentPreview(state, model, loader, onOpenFile, onEdit = pickFiles)
+                if (state.micMode == "transcribing") TranscribingRow()
+                if (state.imageMask != null) MaskPreview(state.imageMask.substringAfterLast('/')) { model.setImageMask(null) }
+                state.selectedSkill?.let { SkillIndicator(it.name) { model.chooseSkill(null) } }
+                if (slashMatches.isNotEmpty()) SuggestionPalette("コマンド",
+                    slashMatches.map { PaletteItem(it.label, it.description, slashIcon(it.iconName), mono = true) },
+                    paletteIndex) { index -> slashMatches.getOrNull(index)?.let(selectSlash) }
+                pendingSlash?.let { id ->
+                    SlashCommandIndicator(SLASH_COMMANDS.firstOrNull { it.id == id }?.label ?: "/$id") { model.setPendingSlashCommand(null) }
+                }
+                if (state.xLinkPrompt) XLinkBanner(onResolve = model::resolveXLinkPrompt)
+                if (mentionCandidates.isNotEmpty()) SuggestionPalette("Skill",
+                    mentionCandidates.map { PaletteItem(it.name, it.description, R.drawable.fa_solid_wand_magic_sparkles) },
+                    paletteIndex) { index -> mentionCandidates.getOrNull(index)?.let(model::applySkillMention) }
+                InputRow(
+                    state = state, model = model, rules = rules, phone = phone, minimal = minimal,
+                    pickFiles = pickFiles, onRichPaste = onRichPaste, onMask = onMask, onVoice = onVoice,
+                    onPlus = { promptExpanded = false; thinkingSliderOpen = false; minimalOptionsOpen = true },
+                    onSend = sendOrSlash, onEnter = onEnter, onKey = onPaletteKey,
+                    interaction = expandedInteraction, focusRequester = expandedFocusRequester,
+                    expanded = true, onToggleExpand = { promptExpanded = false },
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
                 if (state.micMode == "preparing" || state.micMode == "recording") MicRecordingIndicator(state.micMode, state.micLevels, phone)
             }
         }
@@ -757,6 +792,9 @@ private fun InputRow(
     onKey: (KeyEvent) -> Boolean,
     interaction: MutableInteractionSource,
     focusRequester: FocusRequester,
+    expanded: Boolean = false,
+    onToggleExpand: () -> Unit = {},
+    modifier: Modifier = Modifier,
 ) {
     val web = LocalWebPalette.current
     val reduce = LocalReduceMotion.current
@@ -773,34 +811,54 @@ private fun InputRow(
     val toolSize = if (phone) 34.88.dp else 38.08.dp
     val toolShape = RoundedCornerShape(if (phone) 11.dp else 13.dp)
     val uploadActive = state.uploading
-    Row(
-        Modifier.fillMaxWidth().padding(top = 1.28.dp).heightIn(min = 46.4.dp).clip(shellShape)
+    val expandTopClearance = if (phone) 25.6.dp else 27.2.dp
+    Box(
+        modifier
+            .fillMaxWidth()
+            .then(if (expanded) Modifier.fillMaxHeight() else Modifier.padding(top = 1.28.dp).heightIn(min = 46.4.dp))
+            .clip(shellShape)
             .then(
                 if (web.isLight) Modifier.background(Color.White)
                 else Modifier.background(Brush.linearGradient(listOf(Color(21, 31, 55).copy(alpha = 0.82f), Color(7, 12, 25).copy(alpha = 0.93f))))
             )
             .border(1.dp, shellBorder, shellShape)
             .padding(4.48.dp),
-        verticalAlignment = Alignment.Bottom,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        ToolButton(
-            if (minimal) R.drawable.fa_solid_plus else R.drawable.fa_solid_paperclip,
-            if (minimal) "オプション" else "Upload", toolSize, toolShape,
-            // The options popup also contains local settings that work without the server.
-            enabled = minimal || !state.offline,
-            onClick = if (minimal) onPlus else pickFiles,
-        )
-        if (!minimal) {
-            ToolButton(R.drawable.fa_solid_paste, "リッチ貼り付け → PDF化", toolSize, toolShape, onClick = onRichPaste,
-                tint = Color(0xFFFBBF24), plain = true)
-            if (rules.mask && (isGptImageModel(state.model) || isIdeogramObjectRemoval(state.model, state.generationValues))) ToolButton(R.drawable.fa_solid_mask, "Mask", toolSize, toolShape, onClick = onMask,
-                enabled = !uploadActive, tint = Color(0xFFA9B5C7))
-            ToolButton(R.drawable.fa_solid_microphone, "Voice Input", toolSize, toolShape, onClick = onVoice, enabled = !uploadActive,
-                active = state.micMode == "recording")
+        Row(
+            Modifier.fillMaxWidth().then(if (expanded) Modifier.fillMaxHeight() else Modifier),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            ToolButton(
+                if (minimal) R.drawable.fa_solid_plus else R.drawable.fa_solid_paperclip,
+                if (minimal) "オプション" else "Upload", toolSize, toolShape,
+                // The options popup also contains local settings that work without the server.
+                enabled = minimal || !state.offline,
+                onClick = if (minimal) onPlus else pickFiles,
+            )
+            if (!minimal) {
+                ToolButton(R.drawable.fa_solid_paste, "リッチ貼り付け → PDF化", toolSize, toolShape, onClick = onRichPaste,
+                    tint = Color(0xFFFBBF24), plain = true)
+                if (rules.mask && (isGptImageModel(state.model) || isIdeogramObjectRemoval(state.model, state.generationValues))) ToolButton(R.drawable.fa_solid_mask, "Mask", toolSize, toolShape, onClick = onMask,
+                    enabled = !uploadActive, tint = Color(0xFFA9B5C7))
+                ToolButton(R.drawable.fa_solid_microphone, "Voice Input", toolSize, toolShape, onClick = onVoice, enabled = !uploadActive,
+                    active = state.micMode == "recording")
+            }
+            PromptField(
+                state, model, focused, interaction, onEnter, onKey, focusRequester,
+                expanded = expanded,
+                modifier = Modifier.weight(1f).then(if (expanded) Modifier.fillMaxHeight() else Modifier),
+            )
+            Box(Modifier.padding(top = expandTopClearance)) {
+                SendStopButton(state, phone, onSend, onStop = model::stop, enabled = !uploadActive)
+            }
         }
-        PromptField(state, model, focused, interaction, onEnter, onKey, focusRequester, Modifier.weight(1f))
-        SendStopButton(state, phone, onSend, onStop = model::stop, enabled = !uploadActive)
+        ExpandPromptButton(
+            expanded = expanded,
+            phone = phone,
+            onClick = onToggleExpand,
+            modifier = Modifier.align(Alignment.TopEnd),
+        )
     }
 }
 
@@ -843,7 +901,7 @@ private fun ToolButton(
     }
 }
 
-/** `#prompt-input`: grows to 150px, then scrolls. */
+/** `#prompt-input`: grows to 150px, then scrolls (or fills the screen when expanded). */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PromptField(
@@ -854,6 +912,7 @@ private fun PromptField(
     onSend: () -> Unit,
     onKey: (KeyEvent) -> Boolean,
     focusRequester: FocusRequester,
+    expanded: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val web = LocalWebPalette.current
@@ -895,8 +954,8 @@ private fun PromptField(
         keyboardOptions = KeyboardOptions(imeAction = if (enterToSend) ImeAction.Send else ImeAction.Default),
         onKeyboardAction = { defaultAction -> if (enterToSend) onSend() else defaultAction() },
         modifier = modifier
-            .onGloballyPositioned { sendMotion?.source = it.boundsInWindow() }
-            .heightIn(min = 37.6.dp, max = 150.dp)
+            .onGloballyPositioned { if (!expanded) sendMotion?.source = it.boundsInWindow() }
+            .then(if (expanded) Modifier.fillMaxHeight() else Modifier.heightIn(min = 37.6.dp, max = 150.dp))
             .focusRequester(focusRequester)
             // Web `#prompt-input` paste: files (keyboard images, screenshots, copied files) become attachments.
             .contentReceiver { content ->
@@ -919,7 +978,11 @@ private fun PromptField(
             }
             .semantics { contentDescription = "メッセージ入力" },
         decorator = { inner ->
-            Box(Modifier.padding(horizontal = 6.72.dp, vertical = 7.2.dp), contentAlignment = Alignment.CenterStart) {
+            Box(
+                Modifier.then(if (expanded) Modifier.fillMaxSize() else Modifier)
+                    .padding(horizontal = 6.72.dp, vertical = 7.2.dp),
+                contentAlignment = if (expanded) Alignment.TopStart else Alignment.CenterStart,
+            ) {
                 if (displayedField.text.isEmpty()) Text(placeholder, style = style.copy(color = if (web.isLight) web.muted else Color(0xFF7F8DA4)),
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 inner()

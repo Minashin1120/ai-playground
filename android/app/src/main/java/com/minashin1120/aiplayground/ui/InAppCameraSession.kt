@@ -2,9 +2,17 @@ package com.minashin1120.aiplayground.ui
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraMetadata
+import android.hardware.camera2.CaptureRequest
+import android.os.Build
 import android.view.GestureDetector
 import android.view.OrientationEventListener
 import android.view.ScaleGestureDetector
+import androidx.annotation.OptIn
+import androidx.camera.camera2.interop.Camera2CameraInfo
+import androidx.camera.camera2.interop.Camera2Interop
+import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.FocusMeteringAction
@@ -29,10 +37,20 @@ import java.util.concurrent.Executor
 
 internal const val IN_APP_CAMERA_CAPTURE_MODE = ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY
 
+internal data class CameraIspQualitySupport(
+    val highQualityNoiseReduction: Boolean = false,
+    val highQualityEdge: Boolean = false,
+    val highQualityDistortionCorrection: Boolean = false,
+)
+
+internal fun supportsHighQualityMode(availableModes: IntArray?, highQualityMode: Int): Boolean =
+    availableModes?.contains(highQualityMode) == true
+
 internal fun createInAppCameraResolutionSelector(): ResolutionSelector =
     ResolutionSelector.Builder()
         .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
         .setResolutionStrategy(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY)
+        .setAllowedResolutionMode(ResolutionSelector.PREFER_HIGHER_RESOLUTION_OVER_CAPTURE_RATE)
         .build()
 
 internal data class CameraFocusState(
@@ -48,16 +66,13 @@ internal data class CameraFocusState(
 internal class InAppCameraSession(private val context: Context) {
     private val preview = Preview.Builder().setResolutionSelector(ResolutionSelector.Builder()
         .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY).build()).build()
-    private val imageCapture: ImageCapture = ImageCapture.Builder()
-        .setCaptureMode(IN_APP_CAMERA_CAPTURE_MODE)
-        .setResolutionSelector(createInAppCameraResolutionSelector())
-        .build()
+    private var desiredRotation = android.view.Surface.ROTATION_0
+    private var captureRotationLocked = false
+    private var imageCapture: ImageCapture = buildImageCapture(CameraIspQualitySupport())
     val zoomState = MutableLiveData<ZoomState>()
     val focusState = MutableLiveData<CameraFocusState?>()
     private var focusRequest = 0
     private var camera: Camera? = null
-    private var desiredRotation = android.view.Surface.ROTATION_0
-    private var captureRotationLocked = false
     private val orientationListener = object : OrientationEventListener(context) {
         override fun onOrientationChanged(orientation: Int) {
             if (orientation == ORIENTATION_UNKNOWN) return
@@ -163,6 +178,8 @@ internal class InAppCameraSession(private val context: Context) {
                 val ready = future.get()
                 provider = ready
                 ready.unbind(preview, imageCapture)
+                val ispSupport = detectIspQualitySupport(ready)
+                imageCapture = buildImageCapture(ispSupport)
                 val bound = ready.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, imageCapture)
                 camera = bound
                 bound.cameraInfo.zoomState.observe(owner) { zoomState.value = it }
@@ -190,6 +207,66 @@ internal class InAppCameraSession(private val context: Context) {
             camera = null
             focusState.value = null
             ActivityLog.log("state", "camera" to false, "phase" to "done")
+        }
+    }
+
+    @OptIn(ExperimentalCamera2Interop::class)
+    private fun detectIspQualitySupport(provider: ProcessCameraProvider): CameraIspQualitySupport =
+        runCatching {
+            val info = Camera2CameraInfo.from(provider.getCameraInfo(CameraSelector.DEFAULT_BACK_CAMERA))
+            val noiseModes = info.getCameraCharacteristic(
+                CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES,
+            )
+            val edgeModes = info.getCameraCharacteristic(
+                CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES,
+            )
+            val distortionHighQuality = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                supportsHighQualityMode(
+                    info.getCameraCharacteristic(CameraCharacteristics.DISTORTION_CORRECTION_AVAILABLE_MODES),
+                    CameraMetadata.DISTORTION_CORRECTION_MODE_HIGH_QUALITY,
+                )
+            } else {
+                false
+            }
+            CameraIspQualitySupport(
+                highQualityNoiseReduction = supportsHighQualityMode(
+                    noiseModes,
+                    CameraMetadata.NOISE_REDUCTION_MODE_HIGH_QUALITY,
+                ),
+                highQualityEdge = supportsHighQualityMode(
+                    edgeModes,
+                    CameraMetadata.EDGE_MODE_HIGH_QUALITY,
+                ),
+                highQualityDistortionCorrection = distortionHighQuality,
+            )
+        }.getOrDefault(CameraIspQualitySupport())
+
+    @OptIn(ExperimentalCamera2Interop::class)
+    private fun buildImageCapture(support: CameraIspQualitySupport): ImageCapture {
+        val builder = ImageCapture.Builder()
+            .setCaptureMode(IN_APP_CAMERA_CAPTURE_MODE)
+            .setResolutionSelector(createInAppCameraResolutionSelector())
+        val extender = Camera2Interop.Extender(builder)
+        if (support.highQualityNoiseReduction) {
+            extender.setCaptureRequestOption(
+                CaptureRequest.NOISE_REDUCTION_MODE,
+                CameraMetadata.NOISE_REDUCTION_MODE_HIGH_QUALITY,
+            )
+        }
+        if (support.highQualityEdge) {
+            extender.setCaptureRequestOption(
+                CaptureRequest.EDGE_MODE,
+                CameraMetadata.EDGE_MODE_HIGH_QUALITY,
+            )
+        }
+        if (support.highQualityDistortionCorrection && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            extender.setCaptureRequestOption(
+                CaptureRequest.DISTORTION_CORRECTION_MODE,
+                CameraMetadata.DISTORTION_CORRECTION_MODE_HIGH_QUALITY,
+            )
+        }
+        return builder.build().apply {
+            targetRotation = desiredRotation
         }
     }
 

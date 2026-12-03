@@ -449,6 +449,7 @@ VALID_THINKING_LEVELS = {"minimal", "low", "medium", "high"}
 VALID_REASONING_EFFORTS = {"none", "low", "medium", "high", "xhigh", "max"}
 VALID_SAFETY_SETTINGS = {"default", "none"}
 VALID_STT_MODELS = {
+    "sarashina3.2-asr",
     "gpt-transcribe",
     "gpt-4o-mini-transcribe",
     "gpt-4o-transcribe",

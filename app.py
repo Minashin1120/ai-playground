@@ -592,6 +592,13 @@ def _resolve_chat_model_auth(user, model_key, gemini_free_tier=False):
         else:
             api_key, is_env = user_or_admin_env("ideogram_api_key", "IDEOGRAM_API_KEY")
             key_source = "env_fallback" if is_env else ("ideogram_common" if api_key else None)
+    elif is_sarashina_model_key(mk_l):
+        provider = "sarashina"
+        if model_key_override:
+            api_key, key_source = model_key_override, "model_specific"
+        else:
+            api_key, is_env = user_or_admin_env("sarashina_api_key", "SARASHINA_API_KEY")
+            key_source = "env_fallback" if is_env else ("sarashina_common" if api_key else None)
     else:
         if model_key_override:
             api_key, key_source = model_key_override, "model_specific"
@@ -616,6 +623,7 @@ def _resolve_chat_model_auth(user, model_key, gemini_free_tier=False):
             "google": "Google",
             "mistral": "Mistral",
             "ideogram": "Ideogram",
+            "sarashina": "Sarashina",
         }
         error_message = f"{provider_labels.get(provider, provider)} APIキーが設定されていません。"
 
@@ -860,8 +868,8 @@ class _StaticAssetSessionInterface(SecureCookieSessionInterface):
         return super().save_session(flask_app, session_obj, response)
 
 app.session_interface = _StaticAssetSessionInterface()
-app.config['APP_VERSION'] = os.getenv('APP_VERSION', '2026-12-03-003')
-app.config['SYSTEM_VERSION'] = 'V4.8.1214'
+app.config['APP_VERSION'] = os.getenv('APP_VERSION', '2026-12-03-004')
+app.config['SYSTEM_VERSION'] = 'V4.8.1215'
 app.config['SESSION_COOKIE_SECURE'] = True
 app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
@@ -1021,6 +1029,7 @@ _SERVER_PARTS = [
     "crypto.py",
     "providers.py",
     "ideogram.py",
+    "sarashina.py",
     "create_file.py",
     "edit_file_pptx.py",
     "edit_file.py",
@@ -1080,6 +1089,7 @@ _SERVER_PARTS = [
     "background_stream_openai_images.py",
     "background_stream_openai.py",
     "background_stream_openai_search.py",
+    "background_stream_sarashina.py",
     "background_stream_tail.py",
     "background_stream_tts.py",
     "background.py",

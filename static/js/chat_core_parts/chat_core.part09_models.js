@@ -183,6 +183,22 @@
                 ]
             },
             {
+                category: "Sarashina (SB Intuitions)",
+                icon: "fas fa-globe text-sky-400",
+                description: "SB Intuitions Sarashina3 / 3.2 (Chat, Vision, Guard, Embedding, Rerank, Translate, TTS, ASR).",
+                items: [
+                    { id: "sarashina3.2-mini-thinking", implementedAt: "2026-12-03", implementedRank: 11808, quickEmoji: "🧠", name: "Sarashina3.2 mini thinking", desc: "Thinking (128k, effort, tools).", price: "Free Beta" },
+                    { id: "sarashina3.2v-nano-thinking", implementedAt: "2026-12-03", implementedRank: 11807, quickEmoji: "👁️", name: "Sarashina3.2v nano thinking", desc: "Vision thinking (32k, 1 img).", price: "Free Beta" },
+                    { id: "sarashina3-nano", implementedAt: "2026-12-03", implementedRank: 11806, quickEmoji: "⚡", name: "Sarashina3 nano", desc: "Fast Japanese chat (128k).", price: "Free Beta" },
+                    { id: "sarashina3-guard", implementedAt: "2026-12-03", implementedRank: 11805, quickEmoji: "🛡️", name: "Sarashina3 guard", desc: "Safety guard (64k, T1–T12).", price: "Free Beta" },
+                    { id: "sarashina3-embedding", implementedAt: "2026-12-03", implementedRank: 11804, quickEmoji: "📐", name: "Sarashina3 embedding", desc: "1536d embedding (8k).", price: "Free Beta" },
+                    { id: "sarashina3-rerank", implementedAt: "2026-12-03", implementedRank: 11803, quickEmoji: "📊", name: "Sarashina3 rerank", desc: "Reranker (1–20 docs).", price: "Free Beta" },
+                    { id: "sarashina3.2-translate", implementedAt: "2026-12-03", implementedRank: 11802, quickEmoji: "🌐", name: "Sarashina3.2 translate", desc: "JA↔EN translate (5k chars).", price: "Free Beta" },
+                    { id: "sarashina3.2-tts", implementedAt: "2026-12-03", implementedRank: 11801, quickEmoji: "🔊", name: "Sarashina3.2 TTS", desc: "Japanese TTS (2–700 chars).", price: "Free Beta" },
+                    { id: "sarashina3.2-asr", implementedAt: "2026-12-03", implementedRank: 11800, quickEmoji: "🎙️", name: "Sarashina3.2 ASR", desc: "Japanese ASR (<=60s audio).", price: "Free Beta" }
+                ]
+            },
+            {
                 category: "Anthropic Claude",
                 icon: "fas fa-brain text-orange-400",
                 description: "Anthropic's latest deep reasoning models",
@@ -414,6 +430,7 @@
             if (id.startsWith('kimi')) return { provider: 'kimi', keyField: 'kimi_key', inputId: 'set-kimi', label: 'Kimi (Moonshot) API Key' };
             if (id.startsWith('mistral')) return { provider: 'mistral', keyField: 'mistral_key', inputId: 'set-mistral', label: 'Mistral API Key' };
             if (id.startsWith('ideogram')) return { provider: 'ideogram', keyField: 'ideogram_key', inputId: 'set-ideogram', label: 'Ideogram API Key' };
+            if (id.startsWith('sarashina')) return { provider: 'sarashina', keyField: 'sarashina_key', inputId: 'set-sarashina', label: 'Sarashina API Key' };
             if (id.startsWith('claude')) return { provider: 'anthropic', keyField: 'anthropic_key', inputId: 'set-anthropic', label: 'Anthropic API Key' };
             if (id.startsWith('grok')) return { provider: 'xai', keyField: 'xai_key', inputId: 'set-xai', label: 'xAI (Grok) API Key' };
             if (id.startsWith('google')) return { provider: 'google', keyField: 'google_key', inputId: 'set-google-key', label: 'Google API Key (TTS)' };
@@ -871,10 +888,59 @@
             const m = String(model != null ? model : ((get('model-select') && get('model-select').value) || '')).toLowerCase();
             return m === 'mistral-ocr-4-0' || m === 'mistral-ocr-latest' || m.startsWith('mistral-ocr');
         };
+        const _sarKey = (m) => String(m != null ? m : ((get('model-select') && get('model-select').value) || '')).toLowerCase().trim();
+        const isSarashinaModelKey = (m) => _sarKey(m).startsWith('sarashina');
+        const isSarashinaThinkingModel = (m) => ['sarashina3.2-mini-thinking', 'sarashina3.2v-nano-thinking'].includes(_sarKey(m));
+        const isSarashinaNonChatModel = (m) => ['sarashina3-embedding', 'sarashina3-rerank', 'sarashina3.2-translate', 'sarashina3.2-asr', 'sarashina3.2-tts'].includes(_sarKey(m));
+        const updateSarashinaTaskUi = (model) => {
+            const w = get('sarashina-task-options'), k = _sarKey(model);
+            if (!w) return;
+            const flags = { 'sarashina-emb-wrap': k === 'sarashina3-embedding', 'sarashina-rerank-wrap': k === 'sarashina3-rerank', 'sarashina-translate-wrap': k === 'sarashina3.2-translate', 'sarashina-asr-wrap': k === 'sarashina3.2-asr' };
+            w.classList.toggle('hidden', !Object.values(flags).some(Boolean));
+            Object.entries(flags).forEach(([id, on]) => { const el = get(id); if (el) el.classList.toggle('hidden', !on); });
+            const iw = get('sarashina-rerank-inst-wrap'), tt = get('sarashina-rerank-task-type');
+            if (iw && tt) iw.classList.toggle('hidden', k !== 'sarashina3-rerank' || tt.value !== 'CUSTOMIZE');
+        };
+        const applySarashinaToggleOptions = (model, ml, c) => {
+            if (!isSarashinaModelKey(model)) return;
+            [c.searchChk, c.pyChk].forEach(e => { if (e) { e.checked = false; e.disabled = true; } });
+            [c.searchCont, c.pyCont].forEach(e => { if (e) e.classList.add('opacity-50', 'pointer-events-none'); });
+            if (isSarashinaThinkingModel(model)) {
+                c.setMode('effort');
+                if (c.thinkOpts) c.thinkOpts.classList.remove('hidden');
+                if (c.thinkChk) { c.thinkChk.checked = true; c.thinkChk.disabled = true; }
+            } else {
+                if (c.thinkOpts) c.thinkOpts.classList.add('hidden');
+                if (c.reasonOpts) c.reasonOpts.classList.add('hidden');
+            }
+            if ((isSarashinaNonChatModel(model) || ml === 'sarashina3-guard') && c.sysChk && c.sysLbl) {
+                c.sysChk.checked = false; c.sysChk.disabled = true; c.sysLbl.classList.add('opacity-50');
+            }
+            if (c.vmi) c.vmi.classList.toggle('hidden', ml !== 'sarashina3.2-mini-thinking' && ml !== 'sarashina3-nano');
+        };
+        const collectSarashinaPayload = () => {
+            const k = _sarKey(), out = {}, p = 'sarashina';
+            [['3-embedding','_embedding_task_type','-emb-task-type'],
+             ['3-rerank','_rerank_task_type','-rerank-task-type'],
+             ['3-rerank','_rerank_instruction','-rerank-instruction'],
+             ['3-rerank','_rerank_documents','-rerank-documents'],
+             ['3.2-translate','_translate_source','-translate-source'],
+             ['3.2-translate','_translate_target','-translate-target'],
+             ['3.2-translate','_translate_style','-translate-style'],
+             ['3.2-tts','_tts_format','-tts-format'],
+             ['3.2-tts','_tts_seed','-tts-seed'],
+             ['3.2-asr','_asr_response_format','-asr-format'],
+             ['3.2-asr','_asr_keywords','-asr-keywords'],
+             ['3.2-asr','_asr_biasing_threshold','-asr-threshold']].forEach(([m, f, id]) => {
+                const el = get(p + id); out[p + f] = k === p + m && el ? el.value : null;
+            });
+            return out;
+        };
         const isLlmModel = () => {
             const m = (get('model-select').value || '').toLowerCase();
             if (isMistralOcrModel(m)) return false;
             if (isIdeogramModelKey(m)) return false;
+            if (isSarashinaNonChatModel(m)) return false;
             if (
                 m.includes('tts') ||
                 m.includes('transcribe') ||

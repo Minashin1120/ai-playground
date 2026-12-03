@@ -276,7 +276,9 @@ def background_stream_tail(local):
             if not isinstance(raw, str) or not raw:
                 continue
             # Skip abnormal signatures to protect DB TEXT column and history payload.
-            if len(raw) > max_item_chars:
+            # Sarashina encrypted reasoning blobs can exceed 4KB; keep them intact up to max_json_bytes.
+            item_limit = max_json_bytes - 1024 if raw.startswith(SARASHINA_REASONING_SIG_PREFIX) else max_item_chars
+            if len(raw) > item_limit:
                 continue
             compact.append(raw)
             if len(compact) >= max_items:

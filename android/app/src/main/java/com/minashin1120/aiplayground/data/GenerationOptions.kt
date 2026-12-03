@@ -131,6 +131,7 @@ fun ttsProvider(model: String): String? {
         m.contains("google-tts") -> "google"
         m.contains("gemini") && m.contains("tts") -> "gemini"
         m.contains("grok-tts") || m.contains("xai-tts") -> "xai"
+        m == "sarashina3.2-tts" || (m.startsWith("sarashina") && m.contains("tts")) -> "sarashina"
         m.contains("tts") -> "openai"
         else -> null
     }
@@ -141,6 +142,7 @@ fun ttsDefaults(provider: String): Pair<String, String> = when (provider) {
     "gemini" -> "Kore" to ""
     "google" -> "auto" to "ja-JP"
     "xai" -> "Eve" to "ja"
+    "sarashina" -> "ja_f_1" to ""
     else -> "alloy" to ""
 }
 
@@ -261,6 +263,45 @@ fun generationPanels(modelId: String, values: Map<String, String> = emptyMap()):
             check("ocr_include_image_base64", "画像抽出", true),
         ), "※ 履歴は送信しません"))
     }
+    if (m == "sarashina3-embedding") {
+        add(GenPanel("sarashina-embedding", listOf(
+            select("sarashina_embedding_task_type", "Task Type", "RETRIEVAL_QUERY",
+                "RETRIEVAL_QUERY" to "RETRIEVAL_QUERY",
+                "RETRIEVAL_DOCUMENT" to "RETRIEVAL_DOCUMENT",
+                "SEMANTIC_SIMILARITY" to "SEMANTIC_SIMILARITY",
+                "QUESTION_ANSWERING" to "QUESTION_ANSWERING",
+                "FACT_VERIFICATION" to "FACT_VERIFICATION",
+                "CLASSIFICATION" to "CLASSIFICATION",
+                "CLUSTERING" to "CLUSTERING"),
+        ), "1536次元ベクトル（コサイン類似度推奨）"))
+    }
+    if (m == "sarashina3-rerank") {
+        val isCustom = (values["sarashina_rerank_task_type"] ?: "GENERAL_RETRIEVAL") == "CUSTOMIZE"
+        add(GenPanel("sarashina-rerank", listOf(
+            select("sarashina_rerank_task_type", "Task Type", "GENERAL_RETRIEVAL",
+                "GENERAL_RETRIEVAL" to "GENERAL_RETRIEVAL",
+                "GENERAL_QA" to "GENERAL_QA",
+                "NEWS_RETRIEVAL" to "NEWS_RETRIEVAL",
+                "SEMANTIC_SIMILARITY" to "SEMANTIC_SIMILARITY",
+                "CUSTOMIZE" to "CUSTOMIZE"),
+            GenField("sarashina_rerank_instruction", "指示", GenField.Kind.Text, placeholder = "独自のリランキング指示", width = 220, hidden = !isCustom),
+            GenField("sarashina_rerank_documents", "文書", GenField.Kind.Text, placeholder = "1〜20件（改行または --- 区切り）", width = 260),
+        ), "入力欄にクエリ、上に文書リストを入力してください"))
+    }
+    if (m == "sarashina3.2-translate") {
+        add(GenPanel("sarashina-translate", listOf(
+            select("sarashina_translate_source", "翻訳元", "", "" to "自動判定", "ja" to "日本語 (ja)", "en" to "英語 (en)"),
+            select("sarashina_translate_target", "翻訳先", "", "" to "自動判定", "ja" to "日本語 (ja)", "en" to "英語 (en)"),
+            select("sarashina_translate_style", "文体", "auto", "auto" to "auto", "plain" to "plain（常体）", "polite" to "polite（敬体・β）"),
+        ), "日英・英日翻訳（最大5,000文字）"))
+    }
+    if (m == "sarashina3.2-asr") {
+        add(GenPanel("sarashina-asr", listOf(
+            select("sarashina_asr_response_format", "形式", "verbose_json", "verbose_json" to "verbose_json", "json" to "json", "text" to "text"),
+            GenField("sarashina_asr_keywords", "Keywords", GenField.Kind.Text, placeholder = "固有名詞（カンマ区切り、最大200語）", width = 220),
+            GenField("sarashina_asr_biasing_threshold", "閾値", GenField.Kind.Text, "0.5", placeholder = "0.5", width = 72),
+        ), "音声ファイルを添付してください（60秒以内）"))
+    }
     imageInputLimits(m)?.let { (title, lines) -> add(GenPanel("image-input-limits", limitsTitle = title, limits = lines)) }
     ttsProvider(m)?.let { provider -> add(ttsPanel(m, provider, values)) }
 }
@@ -275,6 +316,7 @@ private fun ttsPanel(model: String, provider: String, values: Map<String, String
         "gemini" -> GEMINI_TTS_VOICES.map { it to it }
         "google" -> listOf("auto" to "Auto (Studio/Neural2)", "custom" to "Custom Voice Name")
         "xai" -> GROK_TTS_VOICES.map { it to it }
+        "sarashina" -> listOf("ja_f_1" to "ja_f_1（女性 1）", "ja_f_2" to "ja_f_2（女性 2）", "ja_m_1" to "ja_m_1（男性 1）")
         else -> OPENAI_TTS_VOICES.map { it to it }
     }
     val customShown = provider == "xai" || interactions || (provider == "google" && values["tts_voice"] == "custom")
@@ -290,9 +332,12 @@ private fun ttsPanel(model: String, provider: String, values: Map<String, String
         GenField("tts_style", "Style", GenField.Kind.Text, placeholder = "e.g. warm and cheerful", width = 224, hidden = !interactions),
         GenField("tts_language", "Lang", GenField.Kind.Text, defaultLanguage, placeholder = "ja-JP", width = 80, hidden = provider != "google" && provider != "xai"),
         GenField("tts_speed", "Speed", GenField.Kind.Range, "1", min = min, max = max, step = 0.05, enabled = provider != "gemini"),
+        select("sarashina_tts_format", "Format", "wav", "wav" to "WAV", "mp3" to "MP3", "flac" to "FLAC", "opus" to "Opus", "pcm" to "PCM", hidden = provider != "sarashina"),
+        GenField("sarashina_tts_seed", "Seed", GenField.Kind.Text, placeholder = "自動", width = 80, hidden = provider != "sarashina"),
     ), note = when (provider) {
         "gemini" -> if (interactions) "(本文はそのまま読み上げ。話し方はStyleで指定・速度はStyleで調整)" else "(Gemini TTSは速度変更非対応)"
         "xai" -> "xAI TTS supports speed 0.7–1.5 and speech tags"
+        "sarashina" -> "2〜700文字（日本語）"
         else -> ""
     }, large = true)
 }
@@ -323,6 +368,7 @@ fun imageInputLimits(model: String): Pair<String, List<String>>? {
             "画像がない場合は直前の画像を編集します。背景削除と Object Remover も利用できます")
         else "Ideogram 入力" to listOf("生成・編集では画像入力は Ideogram 4.6 / 4.5 のみ。背景削除と Object Remover は全モデルで利用できます")
         m.contains("grok") -> "Grok 画像入力制限" to listOf("最大 20MiB / PNG・JPG のみ / 枚数制限なし")
+        m == "sarashina3.2v-nano-thinking" -> "Sarashina3.2v 画像入力制限" to listOf("PNG / JPEG のみ・1リクエスト1枚まで", "総ピクセル数 50,176〜2,304,000 / アスペクト比 1:200〜200:1")
         else -> null
     }
 }

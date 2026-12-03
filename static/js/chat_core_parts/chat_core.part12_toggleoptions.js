@@ -113,7 +113,7 @@
                             } else if (opt.value === 'xhigh') {
                                 opt.classList.toggle('hidden', !isGrok46 && !modelLower.includes('multi-agent') && !isGpt56Model && !isGpt6Model);
                             } else if (opt.value === 'medium') {
-                                opt.classList.toggle('hidden', !(modelLower.includes('grok-4.3') || isGrok45 || isGrok46 || modelLower.includes('grok-4.20-0309-reasoning') || modelLower.includes('grok-build') || modelLower.includes('multi-agent') || modelLower.includes('gpt-5') || isGpt6Model || modelLower.includes('o1') || modelLower.includes('o3')));
+                                opt.classList.toggle('hidden', !(isSarashinaThinkingModel(model) || modelLower.includes('grok-4.3') || isGrok45 || isGrok46 || modelLower.includes('grok-4.20-0309-reasoning') || modelLower.includes('grok-build') || modelLower.includes('multi-agent') || modelLower.includes('gpt-5') || isGpt6Model || modelLower.includes('o1') || modelLower.includes('o3')));
                             } else if (opt.value === 'none') {
                                 opt.classList.toggle('hidden', !modelLower.includes('grok-4.3') && !modelLower.includes('grok-build') && !modelLower.includes('gpt-5') && !gpt6AllowsNone && !isDeepSeekFlash && !isDeepSeekPro);
                             } else if (opt.value === 'low') {
@@ -329,6 +329,8 @@
                     [searchChk, pyChk].forEach(chk => { if (chk) { chk.checked = false; chk.disabled = true; } });
                     [searchCont, pyCont].forEach(cont => { if (cont) cont.classList.add('opacity-50', 'pointer-events-none'); });
                 }
+                applySarashinaToggleOptions(model, modelLower, { searchChk, pyChk, searchCont, pyCont, thinkOpts, thinkChk, reasonOpts, sysChk, sysLbl, vmi, setMode: setComposerThinkingMode });
+                updateSarashinaTaskUi(model);
                 const maskBtn = get('mask-btn');
                 if (maskBtn) {
                     if (isGptImageModel() || isIdeogramObjectRemoval()) {
@@ -445,6 +447,12 @@
                 promptControlsToggleBtn.onclick = () => togglePromptControlDetails();
             }
             if (get('tts-voice')) get('tts-voice').addEventListener('change', updateTtsUi);
+            if (get('sarashina-rerank-task-type')) {
+                get('sarashina-rerank-task-type').addEventListener('change', () => {
+                    const instWrap = get('sarashina-rerank-inst-wrap');
+                    if (instWrap) instWrap.classList.toggle('hidden', get('sarashina-rerank-task-type').value !== 'CUSTOMIZE');
+                });
+            }
             if (get('gpt-image-format')) get('gpt-image-format').addEventListener('change', () => updateGptImageUi());
             if (get('gemini-image-size')) get('gemini-image-size').addEventListener('change', () => updateGeminiImageUi());
             if (get('tts-speed') && get('tts-speed-label')) {

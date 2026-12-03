@@ -391,6 +391,7 @@ internal fun SetupScreen(state: ChatState, model: ChatViewModel, onWeb: (String)
     var kimi by rememberSaveable { mutableStateOf("") }
     var mistral by rememberSaveable { mutableStateOf("") }
     var ideogram by rememberSaveable { mutableStateOf("") }
+    var sarashina by rememberSaveable { mutableStateOf("") }
     var zai by rememberSaveable { mutableStateOf("") }
     var xai by rememberSaveable { mutableStateOf("") }
     var google by rememberSaveable { mutableStateOf("") }
@@ -460,6 +461,7 @@ internal fun SetupScreen(state: ChatState, model: ChatViewModel, onWeb: (String)
         item { SetupSecretField("Kimi", kimi, { kimi = it }) }
         item { SetupSecretField("Mistral", mistral, { mistral = it }) }
         item { SetupSecretField("Ideogram", ideogram, { ideogram = it }) }
+        item { SetupSecretField("Sarashina", sarashina, { sarashina = it }) }
         item { SetupSecretField("Z.AI", zai, { zai = it }) }
         item { SetupSecretField("xAI", xai, { xai = it }) }
         item { SetupSecretField("Google API", google, { google = it }) }
@@ -485,7 +487,7 @@ internal fun SetupScreen(state: ChatState, model: ChatViewModel, onWeb: (String)
             state.authError?.let { Text(it, color = colors.error) }
             Button(
                 onClick = {
-                    model.finishSetup(selectedModel, openai, gemini, anthropic, deepseek, kimi, mistral, ideogram, zai, xai,
+                    model.finishSetup(selectedModel, openai, gemini, anthropic, deepseek, kimi, mistral, ideogram, sarashina, zai, xai,
                         google, googleProject, vertexProject, vertexLocation, vertexJson, e2ee)
                 }, enabled = !state.authBusy, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
             ) { Text(if (state.authBusy) "保存しています…" else "セットアップを完了") }

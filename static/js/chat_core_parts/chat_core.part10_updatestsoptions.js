@@ -142,6 +142,7 @@
             if (m.includes('google-tts')) return 'google';
             if (m.includes('gemini') && m.includes('tts')) return 'gemini';
             if (m.includes('grok-tts') || m.includes('xai-tts')) return 'xai';
+            if (m === 'sarashina3.2-tts' || (m.startsWith('sarashina') && m.includes('tts'))) return 'sarashina';
             if (m.includes('tts')) return 'openai';
             return null;
         }
@@ -176,6 +177,10 @@
             const speedLabel = get('tts-speed-label');
             const speedNote = get('tts-speed-note');
             const styleWrap = get('tts-style-wrap');
+            const sarashinaFmtWrap = get('sarashina-tts-format-wrap');
+            const sarashinaSeedWrap = get('sarashina-tts-seed-wrap');
+            if (sarashinaFmtWrap) sarashinaFmtWrap.classList.toggle('hidden', provider !== 'sarashina');
+            if (sarashinaSeedWrap) sarashinaSeedWrap.classList.toggle('hidden', provider !== 'sarashina');
             const interactionsTts = provider === 'gemini' && GEMINI_INTERACTIONS_TTS_MODELS.has(model);
             if (styleWrap) styleWrap.classList.toggle('hidden', !interactionsTts);
             if (voiceCustom) {
@@ -238,6 +243,22 @@
                     speedInput.disabled = false;
                 }
                 if (speedNote) speedNote.textContent = 'xAI TTS supports speed 0.7–1.5 and speech tags';
+            } else if (provider === 'sarashina') {
+                setSelectOptions(voiceSel, [
+                    { value: 'ja_f_1', label: 'ja_f_1（日本語 女性 1）' },
+                    { value: 'ja_f_2', label: 'ja_f_2（日本語 女性 2）' },
+                    { value: 'ja_m_1', label: 'ja_m_1（日本語 男性 1）' }
+                ], ['ja_f_1', 'ja_f_2', 'ja_m_1'].includes(voiceSel.value) ? voiceSel.value : 'ja_f_1');
+                if (voiceCustomWrap) voiceCustomWrap.classList.add('hidden');
+                if (langWrap) langWrap.classList.add('hidden');
+                if (speedInput) {
+                    speedInput.min = 0.25; speedInput.max = 4; speedInput.step = 0.05;
+                    if (!speedInput.value) speedInput.value = 1;
+                    if (Number(speedInput.value) < 0.25) speedInput.value = 0.25;
+                    if (Number(speedInput.value) > 4) speedInput.value = 4;
+                    speedInput.disabled = false;
+                }
+                if (speedNote) speedNote.textContent = '2〜700文字（日本語）';
             }
             if (speedInput && speedLabel) {
                 speedLabel.textContent = `${Number(speedInput.value || 1).toFixed(2)}x`;

@@ -284,4 +284,14 @@ ALL_VALID_MODEL_IDS = {
     "kimi-k3",
     # Mistral Document OCR
     "mistral-ocr-4-0",
+    # Sarashina (SB Intuitions)
+    "sarashina3.2-mini-thinking",
+    "sarashina3.2v-nano-thinking",
+    "sarashina3-nano",
+    "sarashina3-guard",
+    "sarashina3-embedding",
+    "sarashina3-rerank",
+    "sarashina3.2-translate",
+    "sarashina3.2-tts",
+    "sarashina3.2-asr",
 }

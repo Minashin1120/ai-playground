@@ -61,6 +61,20 @@ fun isMistralOcrModel(model: String): Boolean {
 
 fun isIdeogramModelKey(model: String): Boolean = model.lowercase(Locale.ROOT).startsWith("ideogram-")
 
+fun isSarashinaModelKey(model: String): Boolean = model.lowercase(Locale.ROOT).startsWith("sarashina")
+
+fun isSarashinaThinkingModelKey(model: String): Boolean =
+    model.lowercase(Locale.ROOT) in setOf("sarashina3.2-mini-thinking", "sarashina3.2v-nano-thinking")
+
+fun isSarashinaNonChatModelKey(model: String): Boolean =
+    model.lowercase(Locale.ROOT) in setOf(
+        "sarashina3-embedding",
+        "sarashina3-rerank",
+        "sarashina3.2-translate",
+        "sarashina3.2-tts",
+        "sarashina3.2-asr",
+    )
+
 fun isGeminiImageModelKey(model: String): Boolean {
     val m = model.lowercase(Locale.ROOT)
     return m.contains("gemini") && (m.contains("image") || m.contains("nano"))
@@ -78,12 +92,12 @@ fun isGeminiEmbeddingModelKey(model: String): Boolean = model.lowercase(Locale.R
 /** Web `isLlmModel`. */
 fun isLlmModel(model: String): Boolean {
     val m = model.lowercase(Locale.ROOT)
-    if (isMistralOcrModel(m) || isIdeogramModelKey(m)) return false
+    if (isMistralOcrModel(m) || isIdeogramModelKey(m) || isSarashinaNonChatModelKey(m)) return false
     if (listOf("tts", "transcribe", "realtime", "voice-agent", "native-audio", "live", "image", "video").any { m.contains(it) } ||
         isGeminiVideoModelKey(m) || isGeminiMusicModelKey(m) || isGeminiEmbeddingModelKey(m)) return false
     if (m.contains("gemini") && (m.contains("image") || m.contains("nano"))) return false
     return m.contains("gpt") || m.contains("gemini") || m.contains("grok") || m.contains("deepseek") || m.startsWith("glm-") ||
-        m.startsWith("deep-research-") || m.startsWith("antigravity-")
+        m.startsWith("sarashina") || m.startsWith("deep-research-") || m.startsWith("antigravity-")
 }
 
 /** Web `isBatchModelKey`. */
@@ -123,6 +137,7 @@ fun modelApiProvider(model: String): String? {
     if (m.contains("claude")) return "anthropic"
     if (m.contains("deepseek")) return "deepseek"
     if (m.startsWith("glm-")) return "zai"
+    if (m.startsWith("sarashina")) return "sarashina"
     if (m.contains("grok") && !m.contains("gpt")) return "xai"
     if (m.contains("google-tts")) return "google"
     if (m.contains("gemini") || m.startsWith("veo-") || m.startsWith("lyria-") || m.startsWith("deep-research-") || m.startsWith("antigravity-")) return "gemini"
@@ -258,6 +273,18 @@ fun composerRules(model: String, mcpEnabledServer: Boolean, geminiBackend: Strin
     if (isZai) {
         listOf(search, python).forEach { it.off(); it.disabled = true; it.dimmed = true }
     }
+    val isSarashina = isSarashinaModelKey(ml)
+    val isSarashinaThinking = isSarashinaThinkingModelKey(ml)
+    if (isSarashina) {
+        listOf(search, python).forEach { it.off(); it.disabled = true; it.dimmed = true }
+        effortVisible = isSarashinaThinking
+        if (!isSarashinaThinking) {
+            thinking.visible = false
+        }
+        if (isSarashinaNonChatModelKey(ml) || ml == "sarashina3-guard") {
+            sys.off(); sys.disabled = true; sys.dimmed = true
+        }
+    }
 
     val gpt56 = ml == "gpt-5.6" || ml.startsWith("gpt-5.6-")
     val gpt6 = ml.startsWith("gpt-6")
@@ -270,7 +297,7 @@ fun composerRules(model: String, mcpEnabledServer: Boolean, geminiBackend: Strin
         when (value) {
             "max" -> gpt56 || gpt6 || deepSeekFlash || deepSeekPro
             "xhigh" -> grok46 || ml.contains("multi-agent") || gpt56 || gpt6
-            "medium" -> ml.contains("grok-4.3") || grok45 || grok46 || ml.contains("grok-4.20-0309-reasoning") ||
+            "medium" -> isSarashinaThinking || ml.contains("grok-4.3") || grok45 || grok46 || ml.contains("grok-4.20-0309-reasoning") ||
                 ml.contains("grok-build") || ml.contains("multi-agent") || ml.contains("gpt-5") || gpt6 || ml.contains("o1") || ml.contains("o3")
             "none" -> ml.contains("grok-4.3") || ml.contains("grok-build") || ml.contains("gpt-5") || gpt6AllowsNone || deepSeekFlash || deepSeekPro
             "low" -> !deepSeekPro

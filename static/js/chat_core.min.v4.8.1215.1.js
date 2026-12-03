@@ -25,15 +25,15 @@ replace("/files/thumb/","/files/"),"fullFileUrl");document.addEventListener("err
 if(!c||c.tagName!=="IMG")return;const d=c.currentSrc||c.src||"";if(!t(d)){const k=c.closest&&c.closest(
 ".svg-code-render");if(k){k.dataset.svgState="error";return}const S=c.closest&&c.closest(".chat-imag\
 e-frame");if(S){S.dataset.chatImageState="error",S.removeAttribute("aria-busy");const C=S.querySelector(
-".chat-image-loading"),A=C&&C.querySelector("span");A&&(A.textContent="\u753B\u50CF\u3092\u8AAD\u307F\u8FBC\u3081\u307E\u305B\u3093\u3067\u3057\u305F");
+".chat-image-loading"),E=C&&C.querySelector("span");E&&(E.textContent="\u753B\u50CF\u3092\u8AAD\u307F\u8FBC\u3081\u307E\u305B\u3093\u3067\u3057\u305F");
 const j=C&&C.querySelector("i");j&&(j.className="fas fa-image")}return}l.stopImmediatePropagation(),
 l.preventDefault();const m=String(d).split("?")[0],g=c.getAttribute("data-viewer-filename")||m.split(
 "/").pop(),b=r(k=>{const S=c.closest&&c.closest(".chat-image-frame");S&&(S.dataset.chatImageState="f\
 ailed",S.removeAttribute("aria-busy"));const C=i(g,!!k);try{c.replaceWith(C)}catch{}},"showWarning"),
 y=r(()=>{const k=c.closest&&c.closest(".chat-image-frame");k&&(k.dataset.chatImageState="busy",k.removeAttribute(
 "aria-busy"));const S=a(g);try{c.replaceWith(S)}catch{}},"showBusyWarning"),w=r((k,S)=>{const C=c.cloneNode(
-!1);C.setAttribute("data-file-retry",String(S));const A=k+(k.includes("?")?"&":"?")+"retry="+Date.now()+
-"_"+S;C.setAttribute("src",A);try{c.replaceWith(C)}catch{}},"retryLoad"),x=r(k=>{if(k===429||k===503){
+!1);C.setAttribute("data-file-retry",String(S));const E=k+(k.includes("?")?"&":"?")+"retry="+Date.now()+
+"_"+S;C.setAttribute("src",E);try{c.replaceWith(C)}catch{}},"retryLoad"),x=r(k=>{if(k===429||k===503){
 y();return}if(k===409){b(!0);return}if(k===404||k===410||k===403){b(!1);return}const S=parseInt(c.getAttribute&&
 c.getAttribute("data-file-retry")||"0",10);if(S<2){w(d,S+1);return}if(d.includes("/files/thumb/")&&!c.
 getAttribute("data-file-fallback")){c.setAttribute("data-file-fallback","1"),w(o(d),0);return}b(!1)},
@@ -323,10 +323,10 @@ rgbToHex(mix(t,0,.18),mix(n,0,.18),mix(i,0,.18)),y=o?rgbToHex(mix(t,255,l*.22),m
 i,255,l*.22)):rgbToHex(mix(t,0,.32),mix(n,0,.32),mix(i,0,.32)),w=o?"#ffffff":"#031413",x=o?"rgba(255\
 , 255, 255, 0.18)":`rgba(${t}, ${n}, ${i}, 0.28)`,k=o?"rgba(255, 255, 255, 0.28)":`rgba(${t}, ${n}, ${i}\
 , 0.4)`,S=o?rgbToHex(mix(t,255,l*.18),mix(n,255,l*.18),mix(i,255,l*.18)):e,C=o?rgbToHex(mix(t,255,l*
-.28),mix(n,255,l*.28),mix(n,255,l*.28)):b,A=`linear-gradient(135deg, ${S}, ${C})`,j=o?"rgba(255, 255\
+.28),mix(n,255,l*.28),mix(n,255,l*.28)):b,E=`linear-gradient(135deg, ${S}, ${C})`,j=o?"rgba(255, 255\
 , 255, 0.09)":`rgba(${t}, ${n}, ${i}, 0.14)`,H=o?"rgba(255, 255, 255, 0.20)":`rgba(${t}, ${n}, ${i},\
  0.28)`;return{base:e,light:m,lighter:g,dark:b,darker:y,rgb:`${t}, ${n}, ${i}`,textInverse:w,bubbleBorder:x,
-btnBorder:k,btnBg:A,btnBgStart:S,btnBgEnd:C,tabActiveBg:j,tabActiveBorder:H}},"deriveTheme"),applyThemeColor=r(
+btnBorder:k,btnBg:E,btnBgStart:S,btnBgEnd:C,tabActiveBg:j,tabActiveBorder:H}},"deriveTheme"),applyThemeColor=r(
 (e,t=!1)=>{const n=normalizeHex(e)||THEME_DEFAULT,i=deriveTheme(n),a=document.documentElement;[["--t\
 heme-500",i.base],["--theme-600",i.dark],["--theme-700",i.darker],["--theme-300",i.light],["--theme-\
 200",i.lighter],["--theme-rgb",i.rgb],["--text-inverse",i.textInverse],["--theme-bubble-border",i.bubbleBorder],
@@ -552,10 +552,10 @@ ransparent",a.appendChild(i.content.cloneNode(!0)),document.body.appendChild(a);
 from(a.querySelectorAll("*")).slice(0,5e3)],l=[],c=new Map;let d=0;const m=r(x=>Array.from(x.childNodes||
 []).reduce((k,S)=>S&&S.nodeType===Node.TEXT_NODE?k+String(S.textContent||"").replace(/\s+/g," ").trim().
 length:k,0),"directTextLength");o.forEach(x=>{if(!x||x===a||!x.style)return;const k=window.getComputedStyle(
-x),S=m(x);if(S>0){const A=parseRichPasteCssColor(k.color);if(A&&A.a>=.5){const j=richPasteColorCss(A),
-H=c.get(j)||{color:A,weight:0};H.weight+=S,c.set(j,H),d+=S}}if(!!(String(x.style.backgroundColor||"").
-trim()||String(x.style.background||"").trim())){const A=parseRichPasteCssColor(k.backgroundColor);if(A&&
-A.a>=.72){const j=String(x.textContent||"").replace(/\s+/g," ").trim().length;l.push({color:A,weight:Math.
+x),S=m(x);if(S>0){const E=parseRichPasteCssColor(k.color);if(E&&E.a>=.5){const j=richPasteColorCss(E),
+H=c.get(j)||{color:E,weight:0};H.weight+=S,c.set(j,H),d+=S}}if(!!(String(x.style.backgroundColor||"").
+trim()||String(x.style.background||"").trim())){const E=parseRichPasteCssColor(k.backgroundColor);if(E&&
+E.a>=.72){const j=String(x.textContent||"").replace(/\s+/g," ").trim().length;l.push({color:E,weight:Math.
 max(1,j)})}}});const g=Array.from(c.values()).sort((x,k)=>k.weight-x.weight),b=g.length?g[0].color:null,
 y=g.reduce((x,k)=>x+(richPasteColorLuminance(k.color)>=.6?k.weight:0),0);l.sort((x,k)=>k.weight-x.weight);
 let w=l.length?l[0].color:null;return w||(w=d>0&&y/d>=.55?{r:11,g:11,b:12,a:1}:t),makeRichPasteTheme(
@@ -933,16 +933,16 @@ nd); font-weight: bold; }
                 </div>
             `,document.body.appendChild(b),await waitForRichPasteMedia(b,4e3),i(15);try{const y=new m(
 {unit:"mm",format:"a4",orientation:"portrait",compress:!0}),w=y.internal.pageSize.getWidth(),x=y.internal.
-pageSize.getHeight(),k=794,S=Math.floor(x/w*k),C=b.scrollHeight||b.offsetHeight;let A=0,j=!0;const H=Math.
-ceil(C/S);let J=0;for(;A<C;){if(richPasteAbortController&&richPasteAbortController.signal.aborted)throw new DOMException(
-"Aborted","AbortError");const I=Math.min(S,C-A),O=(await new Promise((P,F)=>{const V=setTimeout(()=>F(
+pageSize.getHeight(),k=794,S=Math.floor(x/w*k),C=b.scrollHeight||b.offsetHeight;let E=0,j=!0;const H=Math.
+ceil(C/S);let J=0;for(;E<C;){if(richPasteAbortController&&richPasteAbortController.signal.aborted)throw new DOMException(
+"Aborted","AbortError");const I=Math.min(S,C-E),O=(await new Promise((P,F)=>{const V=setTimeout(()=>F(
 new Error("PDF chunk rendering timed out")),12e4);g(b,{scale:1,useCORS:!0,allowTaint:!1,backgroundColor:c.
-background,logging:!1,imageTimeout:5e3,x:0,y:A,width:k,height:I,windowWidth:k,scrollX:0,scrollY:0,signal:richPasteAbortController?
+background,logging:!1,imageTimeout:5e3,x:0,y:E,width:k,height:I,windowWidth:k,scrollX:0,scrollY:0,signal:richPasteAbortController?
 richPasteAbortController.signal:void 0,onclone:r(B=>{prepareRichPastePdfClone(B,c);const U=B.querySelector(
 ".pdf-root-wrapper");U&&(U.style.position="relative",U.style.left="0",U.style.top="0")},"onclone")}).
 then(B=>{clearTimeout(V),P(B)}).catch(B=>{clearTimeout(V),F(B)})})).toDataURL("image/jpeg",.95),R=y.
 getImageProperties(O),N=Math.min(x,R.height*w/R.width);j||y.addPage(),y.addImage(O,"JPEG",0,0,w,N),j=
-!1,A+=I,J++;const K=Math.min(100,15+Math.round(J/H*85));i(K),await new Promise(P=>setTimeout(P,100))}
+!1,E+=I,J++;const K=Math.min(100,15+Math.round(J/H*85));i(K),await new Promise(P=>setTimeout(P,100))}
 return i(100),{blob:y.output("blob"),fileName:buildRichPastePdfFilename()}}finally{e&&(e.classList.add(
 "hidden"),e.style.display="none"),b&&b.parentNode&&document.body.removeChild(b)}},"renderRichPastePd\
 fBlob"),createRichPastePdfBlob=r(async()=>await renderRichPastePdfBlob(),"createRichPastePdfBlob"),buildRichPasteServerPayload=r(
@@ -2071,8 +2071,8 @@ ordKey"),l=r(y=>{const w=performance.now();if(!(w-e.lastMoveSample<80)){if(e.las
 sqrt(x*x+k*k)/(S/1e3);e.speedMax=Math.max(e.speedMax,C),e.speedSum+=C,e.speedSamples+=1}}e.lastMove=
 {x:y.clientX,y:y.clientY,t:w}}},"recordMove"),c=r(()=>{const y=Math.max(1,performance.now()-e.windowStart),
 w=e.clickTimes.length,x=e.keyTimes.length,k=e.speedSamples?e.speedSum/e.speedSamples:0;let S=0,C=1;if(e.
-clickIntervals.length>=3){const A=e.clickIntervals.reduce((H,J)=>H+J,0)/e.clickIntervals.length,j=e.
-clickIntervals.reduce((H,J)=>H+Math.pow(J-A,2),0)/e.clickIntervals.length;S=A,C=A>0?Math.sqrt(j)/A:1}
+clickIntervals.length>=3){const E=e.clickIntervals.reduce((H,J)=>H+J,0)/e.clickIntervals.length,j=e.
+clickIntervals.reduce((H,J)=>H+Math.pow(J-E,2),0)/e.clickIntervals.length;S=E,C=E>0?Math.sqrt(j)/E:1}
 return{window_ms:Math.round(y),clicks:e.clicks,keys:e.keys,moves:e.moves,fast_clicks:e.fastClicks,fast_keys:e.
 fastKeys,untrusted_input:!!e.untrustedInput,click_burst:w,key_burst:x,avg_click_ms:S,click_cv:C,event_rate:(e.
 clicks+e.keys+e.moves)/(y/1e3),pointer_speed_max:e.speedMax,pointer_speed_avg:k}},"computeStats"),d=r(
@@ -2567,85 +2567,102 @@ s-reasoning flagship model with 1M context, vision, tool calling.",price:"In $3.
 Document OCR (PDF / image / DOCX / PPTX). Not a chat completion model.",items:[{id:"mistral-ocr-4-0",
 implementedAt:"2026-08-15",implementedRank:8130,quickEmoji:"\u{1F4C4}",name:"Mistral OCR 4",desc:"Do\
 cument AI OCR with markdown, tables, headers/footers, and paragraph bounding boxes. Chat history is \
-not sent.",price:"$4 / 1,000 pages ($5 / 1,000 annotated pages)"}]},{category:"Anthropic Claude",icon:"\
-fas fa-brain text-orange-400",description:"Anthropic's latest deep reasoning models",items:[{id:"cla\
-ude-opus-4-6",implementedAt:"2026-05-01",implementedRank:480,name:"Claude Opus 4.6",desc:"Most capab\
-le model for deep reasoning and complex tasks.",price:"In $5.00/1M, Out $25.00/1M"},{id:"claude-sonn\
-et-4-6",implementedAt:"2026-05-01",implementedRank:481,name:"Claude Sonnet 4.6",desc:"Excellent bala\
-nce of speed and intelligence with adaptive thinking.",price:"In $3.00/1M, Out $15.00/1M"}]},{category:"\
-Audio (TTS)",icon:"fas fa-microphone text-red-400",description:"Text-to-Speech models",items:[{id:"g\
-emini-3.8-flash-tts",implementedAt:"2026-09-29",implementedRank:10423,quickEmoji:"\u{1F5E3}\uFE0F",name:"\
-Gemini 3.8 Flash TTS",desc:"Studio-grade expressive Google TTS with long-form multi-speaker stabilit\
-y.",price:"Text In $0.50/1M, Audio Out $9.00/1M"},{id:"gemini-3.8-flash-lite-tts",implementedAt:"202\
-6-09-29",implementedRank:10424,name:"Gemini 3.8 Flash-Lite TTS",desc:"Fast, cost-efficient Google TT\
-S for high-volume speech.",price:"Text In $0.50/1M, Audio Out $6.00/1M"},{id:"gemini-3.1-flash-tts-p\
-review",implementedAt:"2026-04-17",implementedRank:4250,name:"Gemini 3.1 Flash TTS",desc:"Google TTS\
- (Preview).",price:"Text In $1.00/1M, Audio Out $20.00/1M"},{id:"gpt-4o-mini-tts",implementedAt:"202\
-6-03-01",implementedRank:250,name:"GPT-4o Mini TTS",desc:"OpenAI TTS.",price:"Text In $0.60/1M, Audi\
-o Out $12.00/1M"},{id:"gemini-2.5-flash-preview-tts",implementedAt:"2026-02-10",implementedRank:160,
-name:"Gemini 2.5 Flash TTS",desc:"Google TTS (Preview).",price:"Text In $0.50/1M, Audio Out $10.00/1\
-M"},{id:"gemini-2.5-pro-preview-tts",implementedAt:"2026-02-10",implementedRank:161,name:"Gemini 2.5\
- Pro TTS",desc:"Google TTS Pro (Preview).",price:"Text In $1.00/1M, Audio Out $20.00/1M"},{id:"googl\
-e-tts-studio",implementedAt:"2026-01-20",implementedRank:110,name:"Google TTS (Studio)",desc:"High f\
-idelity studio voices.",price:"$160 / 1M chars"},{id:"google-tts-neural",implementedAt:"2026-01-20",
-implementedRank:111,name:"Google TTS (Neural2)",desc:"Standard neural voices.",price:"$16 / 1M chars"},
-{id:"grok-tts",implementedAt:"2026-05-27",implementedRank:5560,quickEmoji:"\u{1F50A}",name:"Grok TTS",
-desc:"xAI Text-to-Speech with expressive voices.",price:"$15.00 / 1M chars"}]},{category:"OpenAI Tra\
-nscription",icon:"fas fa-closed-captioning text-emerald-400",description:"Speech-to-text models (aud\
-io in / text out)",items:[{id:"gpt-transcribe",implementedAt:"2026-07-29",implementedRank:6330,name:"\
-GPT Transcribe",desc:"High-accuracy file and committed-turn transcription.",price:"$0.0045 / minute"},
-{id:"gpt-live-transcribe",implementedAt:"2026-07-29",implementedRank:6331,name:"GPT Live Transcribe",
-desc:"Low-latency realtime transcription.",price:"$0.017 / minute"}]},{category:"Realtime Audio (STS\
-)",icon:"fas fa-headset text-cyan-400",description:"Realtime voice models (audio in / audio out)",items:[
-{id:"gpt-live-1",implementedAt:"2026-09-29",implementedRank:10425,quickEmoji:"\u{1F4DE}",name:"GPT-L\
-ive 1",desc:"Full-duplex voice conversations with smooth interruption handling; reasoning is delegat\
-ed to GPT-5.6 Luna.",price:"$0.05 / minute + backend usage"},{id:"gpt-realtime-2.1",implementedAt:"2\
-026-09-29",implementedRank:10421,quickEmoji:"\u{1F399}\uFE0F",name:"OpenAI Realtime 2.1",desc:"Speec\
-h-to-speech reasoning model with improved alphanumeric recognition, noise handling and interruptions\
-.",price:"Audio In $32/1M, Audio Out $64/1M"},{id:"gpt-realtime-2.1-mini",implementedAt:"2026-09-29",
-implementedRank:10422,name:"OpenAI Realtime 2.1 Mini",desc:"Faster, lower-cost realtime voice model.",
-price:"Audio In $10/1M, Audio Out $20/1M"},{id:"gpt-realtime-2",implementedAt:"2026-05-11",implementedRank:5080,
-name:"OpenAI Realtime 2",desc:"Previous-generation speech-to-speech reasoning model.",price:"Audio I\
-n $32/1M, Audio Out $64/1M"},{id:"gpt-realtime-translate",implementedAt:"2026-05-11",implementedRank:5081,
-name:"OpenAI Realtime Translate",desc:"Streaming speech-to-speech translation.",price:"$0.034 / minu\
-te"},{id:"gpt-realtime-whisper",implementedAt:"2026-05-11",implementedRank:5082,name:"OpenAI Realtim\
-e Whisper",desc:"Streaming speech-to-text (transcription).",price:"$0.017 / minute"},{id:"gpt-realti\
-me-1.5",implementedAt:"2026-02-24",implementedRank:2530,name:"OpenAI Realtime 1.5",desc:"Latest Open\
-AI speech-to-speech flagship model.",price:"Audio In $32/1M, Audio Out $64/1M"},{id:"gpt-realtime",implementedAt:"\
-2026-02-24",implementedRank:2531,name:"OpenAI Realtime",desc:"OpenAI realtime speech-to-speech model\
-.",price:"Audio In $32/1M, Audio Out $64/1M"},{id:"gpt-realtime-mini",implementedAt:"2026-02-24",implementedRank:2532,
-name:"OpenAI Realtime Mini",desc:"Lower-latency, smaller realtime model.",price:"Audio In $10/1M, Au\
-dio Out $20/1M"},{id:"gemini-2.5-flash-native-audio-preview-12-2025",implementedAt:"2026-01-15",implementedRank:90,
-name:"Gemini 2.5 Flash Native Audio (Live)",desc:"Google Live native audio model.",price:"Audio In $\
-3.00/1M, Audio Out $12.00/1M"},{id:"gemini-3.1-flash-live-preview",implementedAt:"2026-03-29",implementedRank:3870,
-name:"Gemini 3.1 Flash Live",desc:"Google Live native audio model.",price:"Audio In $3.00/1M (~$0.00\
-5/min), Out $12.00/1M"},{id:"gemini-3.8-live",implementedAt:"2026-09-20",implementedRank:9181,quickEmoji:"\
-\u{1F534}",name:"Gemini 3.8 Flash Live",desc:"Low-latency audio-to-audio Live API model with interle\
-aved reasoning and asynchronous function calling.",price:"See Gemini API pricing"},{id:"gemini-3.8-l\
-ive-extended-thinking",implementedAt:"2026-09-20",implementedRank:9182,quickEmoji:"\u{1F9E0}",name:"\
-Gemini 3.8 Live Extended Thinking",desc:"Live audio-to-audio model with configurable background reas\
-oning for complex multi-step interactions.",price:"See Gemini API pricing"},{id:"gemini-3.5-live-tra\
-nslate-preview",implementedAt:"2026-08-25",implementedRank:8523,quickEmoji:"\u{1F310}",name:"Gemini \
-3.5 Live Translate",desc:"Low-latency real-time speech-to-speech translation supporting 70+ language\
-s.",price:"Audio In $3.50/1M, Audio Out $21.00/1M"},{id:"grok-voice-3.0",implementedAt:"2026-10-15",
-implementedRank:10911,quickEmoji:"\u{1F3A4}",name:"Grok Voice 3.0",desc:"Current xAI speech-to-speec\
-h model.",price:"$0.08 / min ($4.80 / hr) audio + $0.004 / text input"},{id:"grok-voice-think-fast-2\
-.0",implementedAt:"2026-08-25",implementedRank:8502,name:"Grok Voice Think Fast 2.0",desc:"Previous \
-xAI speech-to-speech model.",price:"$0.08 / min ($4.80 / hr) audio + $0.004 / text input"},{id:"grok\
--voice-transcribe-2.0",implementedAt:"2026-09-24",implementedRank:10261,name:"Grok Voice Transcribe \
-2.0 (Live)",desc:"xAI streaming speech-to-text.",price:"$0.20 / hr"},{id:"grok-voice-transcribe-2.0-\
-file",implementedAt:"2026-10-09",implementedRank:10721,name:"Grok Voice Transcribe 2.0",desc:"xAI sp\
-eech-to-text for recorded clips and files.",price:"$0.10 / hr"},{id:"grok-voice-latest",implementedAt:"\
-2026-05-27",implementedRank:5550,name:"Grok Voice Latest",desc:"Alias for Grok Voice 3.0.",price:"$0\
-.08 / min ($4.80 / hr) audio + $0.004 / text input"},{id:"grok-voice-think-fast-1.0",implementedAt:"\
-2026-05-11",implementedRank:5140,name:"Grok Voice Think Fast 1.0",desc:"Deprecated xAI realtime voic\
-e model retained for history compatibility.",price:"$0.05 / min ($3.00 / hr)",deprecated:!0},{id:"gr\
-ok-voice-fast-1.0",implementedAt:"2026-05-01",implementedRank:500,name:"Grok Voice Fast 1.0",desc:"L\
-egacy xAI realtime voice model retained for history compatibility.",price:"$0.05 / min ($3.00 / hr)",
-deprecated:!0},{id:"grok-voice-agent",implementedAt:"2026-04-01",implementedRank:380,name:"Grok Voic\
-e Agent",desc:"xAI realtime voice agent API.",price:"$0.05 / min (Realtime)",deprecated:!0}]},{category:"\
-Gemini Agent / Specialized",icon:"fas fa-robot text-indigo-400",description:"Gemini agent and specia\
-lized models",items:[{id:"gemini-robotics-er-2-preview",implementedAt:"2026-08-25",implementedRank:8515,
+not sent.",price:"$4 / 1,000 pages ($5 / 1,000 annotated pages)"}]},{category:"Sarashina (SB Intuiti\
+ons)",icon:"fas fa-globe text-sky-400",description:"SB Intuitions Sarashina3 / 3.2 (Chat, Vision, Gu\
+ard, Embedding, Rerank, Translate, TTS, ASR).",items:[{id:"sarashina3.2-mini-thinking",implementedAt:"\
+2026-12-03",implementedRank:11808,quickEmoji:"\u{1F9E0}",name:"Sarashina3.2 mini thinking",desc:"Thi\
+nking (128k, effort, tools).",price:"Free Beta"},{id:"sarashina3.2v-nano-thinking",implementedAt:"20\
+26-12-03",implementedRank:11807,quickEmoji:"\u{1F441}\uFE0F",name:"Sarashina3.2v nano thinking",desc:"\
+Vision thinking (32k, 1 img).",price:"Free Beta"},{id:"sarashina3-nano",implementedAt:"2026-12-03",implementedRank:11806,
+quickEmoji:"\u26A1",name:"Sarashina3 nano",desc:"Fast Japanese chat (128k).",price:"Free Beta"},{id:"\
+sarashina3-guard",implementedAt:"2026-12-03",implementedRank:11805,quickEmoji:"\u{1F6E1}\uFE0F",name:"\
+Sarashina3 guard",desc:"Safety guard (64k, T1\u2013T12).",price:"Free Beta"},{id:"sarashina3-embeddi\
+ng",implementedAt:"2026-12-03",implementedRank:11804,quickEmoji:"\u{1F4D0}",name:"Sarashina3 embeddi\
+ng",desc:"1536d embedding (8k).",price:"Free Beta"},{id:"sarashina3-rerank",implementedAt:"2026-12-0\
+3",implementedRank:11803,quickEmoji:"\u{1F4CA}",name:"Sarashina3 rerank",desc:"Reranker (1\u201320 docs).",
+price:"Free Beta"},{id:"sarashina3.2-translate",implementedAt:"2026-12-03",implementedRank:11802,quickEmoji:"\
+\u{1F310}",name:"Sarashina3.2 translate",desc:"JA\u2194EN translate (5k chars).",price:"Free Beta"},
+{id:"sarashina3.2-tts",implementedAt:"2026-12-03",implementedRank:11801,quickEmoji:"\u{1F50A}",name:"\
+Sarashina3.2 TTS",desc:"Japanese TTS (2\u2013700 chars).",price:"Free Beta"},{id:"sarashina3.2-asr",
+implementedAt:"2026-12-03",implementedRank:11800,quickEmoji:"\u{1F399}\uFE0F",name:"Sarashina3.2 ASR",
+desc:"Japanese ASR (<=60s audio).",price:"Free Beta"}]},{category:"Anthropic Claude",icon:"fas fa-br\
+ain text-orange-400",description:"Anthropic's latest deep reasoning models",items:[{id:"claude-opus-\
+4-6",implementedAt:"2026-05-01",implementedRank:480,name:"Claude Opus 4.6",desc:"Most capable model \
+for deep reasoning and complex tasks.",price:"In $5.00/1M, Out $25.00/1M"},{id:"claude-sonnet-4-6",implementedAt:"\
+2026-05-01",implementedRank:481,name:"Claude Sonnet 4.6",desc:"Excellent balance of speed and intell\
+igence with adaptive thinking.",price:"In $3.00/1M, Out $15.00/1M"}]},{category:"Audio (TTS)",icon:"\
+fas fa-microphone text-red-400",description:"Text-to-Speech models",items:[{id:"gemini-3.8-flash-tts",
+implementedAt:"2026-09-29",implementedRank:10423,quickEmoji:"\u{1F5E3}\uFE0F",name:"Gemini 3.8 Flash\
+ TTS",desc:"Studio-grade expressive Google TTS with long-form multi-speaker stability.",price:"Text \
+In $0.50/1M, Audio Out $9.00/1M"},{id:"gemini-3.8-flash-lite-tts",implementedAt:"2026-09-29",implementedRank:10424,
+name:"Gemini 3.8 Flash-Lite TTS",desc:"Fast, cost-efficient Google TTS for high-volume speech.",price:"\
+Text In $0.50/1M, Audio Out $6.00/1M"},{id:"gemini-3.1-flash-tts-preview",implementedAt:"2026-04-17",
+implementedRank:4250,name:"Gemini 3.1 Flash TTS",desc:"Google TTS (Preview).",price:"Text In $1.00/1\
+M, Audio Out $20.00/1M"},{id:"gpt-4o-mini-tts",implementedAt:"2026-03-01",implementedRank:250,name:"\
+GPT-4o Mini TTS",desc:"OpenAI TTS.",price:"Text In $0.60/1M, Audio Out $12.00/1M"},{id:"gemini-2.5-f\
+lash-preview-tts",implementedAt:"2026-02-10",implementedRank:160,name:"Gemini 2.5 Flash TTS",desc:"G\
+oogle TTS (Preview).",price:"Text In $0.50/1M, Audio Out $10.00/1M"},{id:"gemini-2.5-pro-preview-tts",
+implementedAt:"2026-02-10",implementedRank:161,name:"Gemini 2.5 Pro TTS",desc:"Google TTS Pro (Previ\
+ew).",price:"Text In $1.00/1M, Audio Out $20.00/1M"},{id:"google-tts-studio",implementedAt:"2026-01-\
+20",implementedRank:110,name:"Google TTS (Studio)",desc:"High fidelity studio voices.",price:"$160 /\
+ 1M chars"},{id:"google-tts-neural",implementedAt:"2026-01-20",implementedRank:111,name:"Google TTS \
+(Neural2)",desc:"Standard neural voices.",price:"$16 / 1M chars"},{id:"grok-tts",implementedAt:"2026\
+-05-27",implementedRank:5560,quickEmoji:"\u{1F50A}",name:"Grok TTS",desc:"xAI Text-to-Speech with ex\
+pressive voices.",price:"$15.00 / 1M chars"}]},{category:"OpenAI Transcription",icon:"fas fa-closed-\
+captioning text-emerald-400",description:"Speech-to-text models (audio in / text out)",items:[{id:"g\
+pt-transcribe",implementedAt:"2026-07-29",implementedRank:6330,name:"GPT Transcribe",desc:"High-accu\
+racy file and committed-turn transcription.",price:"$0.0045 / minute"},{id:"gpt-live-transcribe",implementedAt:"\
+2026-07-29",implementedRank:6331,name:"GPT Live Transcribe",desc:"Low-latency realtime transcription\
+.",price:"$0.017 / minute"}]},{category:"Realtime Audio (STS)",icon:"fas fa-headset text-cyan-400",description:"\
+Realtime voice models (audio in / audio out)",items:[{id:"gpt-live-1",implementedAt:"2026-09-29",implementedRank:10425,
+quickEmoji:"\u{1F4DE}",name:"GPT-Live 1",desc:"Full-duplex voice conversations with smooth interrupt\
+ion handling; reasoning is delegated to GPT-5.6 Luna.",price:"$0.05 / minute + backend usage"},{id:"\
+gpt-realtime-2.1",implementedAt:"2026-09-29",implementedRank:10421,quickEmoji:"\u{1F399}\uFE0F",name:"\
+OpenAI Realtime 2.1",desc:"Speech-to-speech reasoning model with improved alphanumeric recognition, \
+noise handling and interruptions.",price:"Audio In $32/1M, Audio Out $64/1M"},{id:"gpt-realtime-2.1-\
+mini",implementedAt:"2026-09-29",implementedRank:10422,name:"OpenAI Realtime 2.1 Mini",desc:"Faster,\
+ lower-cost realtime voice model.",price:"Audio In $10/1M, Audio Out $20/1M"},{id:"gpt-realtime-2",implementedAt:"\
+2026-05-11",implementedRank:5080,name:"OpenAI Realtime 2",desc:"Previous-generation speech-to-speech\
+ reasoning model.",price:"Audio In $32/1M, Audio Out $64/1M"},{id:"gpt-realtime-translate",implementedAt:"\
+2026-05-11",implementedRank:5081,name:"OpenAI Realtime Translate",desc:"Streaming speech-to-speech t\
+ranslation.",price:"$0.034 / minute"},{id:"gpt-realtime-whisper",implementedAt:"2026-05-11",implementedRank:5082,
+name:"OpenAI Realtime Whisper",desc:"Streaming speech-to-text (transcription).",price:"$0.017 / minu\
+te"},{id:"gpt-realtime-1.5",implementedAt:"2026-02-24",implementedRank:2530,name:"OpenAI Realtime 1.\
+5",desc:"Latest OpenAI speech-to-speech flagship model.",price:"Audio In $32/1M, Audio Out $64/1M"},
+{id:"gpt-realtime",implementedAt:"2026-02-24",implementedRank:2531,name:"OpenAI Realtime",desc:"Open\
+AI realtime speech-to-speech model.",price:"Audio In $32/1M, Audio Out $64/1M"},{id:"gpt-realtime-mi\
+ni",implementedAt:"2026-02-24",implementedRank:2532,name:"OpenAI Realtime Mini",desc:"Lower-latency,\
+ smaller realtime model.",price:"Audio In $10/1M, Audio Out $20/1M"},{id:"gemini-2.5-flash-native-au\
+dio-preview-12-2025",implementedAt:"2026-01-15",implementedRank:90,name:"Gemini 2.5 Flash Native Aud\
+io (Live)",desc:"Google Live native audio model.",price:"Audio In $3.00/1M, Audio Out $12.00/1M"},{id:"\
+gemini-3.1-flash-live-preview",implementedAt:"2026-03-29",implementedRank:3870,name:"Gemini 3.1 Flas\
+h Live",desc:"Google Live native audio model.",price:"Audio In $3.00/1M (~$0.005/min), Out $12.00/1M"},
+{id:"gemini-3.8-live",implementedAt:"2026-09-20",implementedRank:9181,quickEmoji:"\u{1F534}",name:"G\
+emini 3.8 Flash Live",desc:"Low-latency audio-to-audio Live API model with interleaved reasoning and\
+ asynchronous function calling.",price:"See Gemini API pricing"},{id:"gemini-3.8-live-extended-think\
+ing",implementedAt:"2026-09-20",implementedRank:9182,quickEmoji:"\u{1F9E0}",name:"Gemini 3.8 Live Ex\
+tended Thinking",desc:"Live audio-to-audio model with configurable background reasoning for complex \
+multi-step interactions.",price:"See Gemini API pricing"},{id:"gemini-3.5-live-translate-preview",implementedAt:"\
+2026-08-25",implementedRank:8523,quickEmoji:"\u{1F310}",name:"Gemini 3.5 Live Translate",desc:"Low-l\
+atency real-time speech-to-speech translation supporting 70+ languages.",price:"Audio In $3.50/1M, A\
+udio Out $21.00/1M"},{id:"grok-voice-3.0",implementedAt:"2026-10-15",implementedRank:10911,quickEmoji:"\
+\u{1F3A4}",name:"Grok Voice 3.0",desc:"Current xAI speech-to-speech model.",price:"$0.08 / min ($4.8\
+0 / hr) audio + $0.004 / text input"},{id:"grok-voice-think-fast-2.0",implementedAt:"2026-08-25",implementedRank:8502,
+name:"Grok Voice Think Fast 2.0",desc:"Previous xAI speech-to-speech model.",price:"$0.08 / min ($4.\
+80 / hr) audio + $0.004 / text input"},{id:"grok-voice-transcribe-2.0",implementedAt:"2026-09-24",implementedRank:10261,
+name:"Grok Voice Transcribe 2.0 (Live)",desc:"xAI streaming speech-to-text.",price:"$0.20 / hr"},{id:"\
+grok-voice-transcribe-2.0-file",implementedAt:"2026-10-09",implementedRank:10721,name:"Grok Voice Tr\
+anscribe 2.0",desc:"xAI speech-to-text for recorded clips and files.",price:"$0.10 / hr"},{id:"grok-\
+voice-latest",implementedAt:"2026-05-27",implementedRank:5550,name:"Grok Voice Latest",desc:"Alias f\
+or Grok Voice 3.0.",price:"$0.08 / min ($4.80 / hr) audio + $0.004 / text input"},{id:"grok-voice-th\
+ink-fast-1.0",implementedAt:"2026-05-11",implementedRank:5140,name:"Grok Voice Think Fast 1.0",desc:"\
+Deprecated xAI realtime voice model retained for history compatibility.",price:"$0.05 / min ($3.00 /\
+ hr)",deprecated:!0},{id:"grok-voice-fast-1.0",implementedAt:"2026-05-01",implementedRank:500,name:"\
+Grok Voice Fast 1.0",desc:"Legacy xAI realtime voice model retained for history compatibility.",price:"\
+$0.05 / min ($3.00 / hr)",deprecated:!0},{id:"grok-voice-agent",implementedAt:"2026-04-01",implementedRank:380,
+name:"Grok Voice Agent",desc:"xAI realtime voice agent API.",price:"$0.05 / min (Realtime)",deprecated:!0}]},
+{category:"Gemini Agent / Specialized",icon:"fas fa-robot text-indigo-400",description:"Gemini agent\
+ and specialized models",items:[{id:"gemini-robotics-er-2-preview",implementedAt:"2026-08-25",implementedRank:8515,
 name:"Gemini Robotics ER 2",desc:"Embodied reasoning model for robots with advanced video understand\
 ing.",price:"In $2.00/1M, Out $8.00/1M"},{id:"deep-research-preview-04-2026",implementedAt:"2026-08-\
 25",implementedRank:8514,quickEmoji:"\u{1F50E}",name:"Gemini Deep Research",desc:"Agentic multi-step\
@@ -2762,21 +2779,22 @@ keyField:"zai_key",inputId:"set-zai",label:"Z.AI API Key"}:t.startsWith("kimi")?
 kimi_key",inputId:"set-kimi",label:"Kimi (Moonshot) API Key"}:t.startsWith("mistral")?{provider:"mis\
 tral",keyField:"mistral_key",inputId:"set-mistral",label:"Mistral API Key"}:t.startsWith("ideogram")?
 {provider:"ideogram",keyField:"ideogram_key",inputId:"set-ideogram",label:"Ideogram API Key"}:t.startsWith(
-"claude")?{provider:"anthropic",keyField:"anthropic_key",inputId:"set-anthropic",label:"Anthropic AP\
-I Key"}:t.startsWith("grok")?{provider:"xai",keyField:"xai_key",inputId:"set-xai",label:"xAI (Grok) \
-API Key"}:t.startsWith("google")?{provider:"google",keyField:"google_key",inputId:"set-google-key",label:"\
-Google API Key (TTS)"}:{provider:"openai",keyField:"openai_key",inputId:"set-openai",label:"OpenAI A\
-PI Key"}:null},"getModelProviderInfo"),setModelApiKeyPanelOpen=r(e=>{const t=get("model-api-keys-pan\
-el"),n=get("toggle-model-api-keys-btn");if(!t||!n)return;const i=!!e;t.classList.toggle("hidden",!i),
-n.innerText=i?"\u30E2\u30C7\u30EB\u5225API\u30AD\u30FC\u8A2D\u5B9A\u3092\u9589\u3058\u308B":"\u30E2\u30C7\u30EB\u5225\u306EAP\
-I\u30AD\u30FC\u3092\u8A2D\u5B9A\u3059\u308B"},"setModelApiKeyPanelOpen"),syncModelApiKeyModelOptions=r(
-()=>{const e=get("model-api-key-model");if(!e)return;const t=e.value||"";e.innerHTML="";const n=document.
-createElement("option");n.value="",n.textContent="\u30E2\u30C7\u30EB\u3092\u9078\u629E",e.appendChild(
-n),MODELS.forEach(i=>{const a=Array.isArray(i.items)?i.items.filter(l=>!l.deprecated):[];if(!a.length)
-return;const o=document.createElement("optgroup");o.label=String(i.category||"Models"),a.forEach(l=>{
-const c=String(l.id||"").trim();if(!c)return;const d=document.createElement("option");d.value=c,d.textContent=
-`${String(l.name||c)} (${c})`,o.appendChild(d)}),o.children.length>0&&e.appendChild(o)}),t&&Array.from(
-e.options).some(a=>a.value===t)&&(e.value=t)},"syncModelApiKeyModelOptions"),renderModelApiKeyList=r(
+"sarashina")?{provider:"sarashina",keyField:"sarashina_key",inputId:"set-sarashina",label:"Sarashina\
+ API Key"}:t.startsWith("claude")?{provider:"anthropic",keyField:"anthropic_key",inputId:"set-anthro\
+pic",label:"Anthropic API Key"}:t.startsWith("grok")?{provider:"xai",keyField:"xai_key",inputId:"set\
+-xai",label:"xAI (Grok) API Key"}:t.startsWith("google")?{provider:"google",keyField:"google_key",inputId:"\
+set-google-key",label:"Google API Key (TTS)"}:{provider:"openai",keyField:"openai_key",inputId:"set-\
+openai",label:"OpenAI API Key"}:null},"getModelProviderInfo"),setModelApiKeyPanelOpen=r(e=>{const t=get(
+"model-api-keys-panel"),n=get("toggle-model-api-keys-btn");if(!t||!n)return;const i=!!e;t.classList.
+toggle("hidden",!i),n.innerText=i?"\u30E2\u30C7\u30EB\u5225API\u30AD\u30FC\u8A2D\u5B9A\u3092\u9589\u3058\u308B":
+"\u30E2\u30C7\u30EB\u5225\u306EAPI\u30AD\u30FC\u3092\u8A2D\u5B9A\u3059\u308B"},"setModelApiKeyPanelO\
+pen"),syncModelApiKeyModelOptions=r(()=>{const e=get("model-api-key-model");if(!e)return;const t=e.value||
+"";e.innerHTML="";const n=document.createElement("option");n.value="",n.textContent="\u30E2\u30C7\u30EB\u3092\u9078\u629E",
+e.appendChild(n),MODELS.forEach(i=>{const a=Array.isArray(i.items)?i.items.filter(l=>!l.deprecated):
+[];if(!a.length)return;const o=document.createElement("optgroup");o.label=String(i.category||"Models"),
+a.forEach(l=>{const c=String(l.id||"").trim();if(!c)return;const d=document.createElement("option");
+d.value=c,d.textContent=`${String(l.name||c)} (${c})`,o.appendChild(d)}),o.children.length>0&&e.appendChild(
+o)}),t&&Array.from(e.options).some(a=>a.value===t)&&(e.value=t)},"syncModelApiKeyModelOptions"),renderModelApiKeyList=r(
 ()=>{const e=get("model-api-key-list");if(!e)return;modelApiKeyMap=normalizeModelApiKeyMap(modelApiKeyMap);
 const t=Object.entries(modelApiKeyMap).sort((n,i)=>n[0].localeCompare(i[0]));if(e.innerHTML="",!t.length){
 const n=document.createElement("div");n.className="text-[11px] text-gray-500",n.textContent="\u30E2\u30C7\u30EB\u5225\u30AD\u30FC\u306F\
@@ -2937,20 +2955,47 @@ deia","Achernar","Alnilam","Schedar","Gacrux","Pulcherrima","Achird","Zubenelgen
 value||"").includes("gpt-image"),"isGptImageModel"),isGeminiImageModel=r(()=>isGeminiImageModelKey(get(
 "model-select").value),"isGeminiImageModel"),isMistralOcrModel=r(e=>{const t=String(e!=null?e:get("m\
 odel-select")&&get("model-select").value||"").toLowerCase();return t==="mistral-ocr-4-0"||t==="mistr\
-al-ocr-latest"||t.startsWith("mistral-ocr")},"isMistralOcrModel"),isLlmModel=r(()=>{const e=(get("mo\
-del-select").value||"").toLowerCase();return isMistralOcrModel(e)||isIdeogramModelKey(e)||e.includes(
-"tts")||e.includes("transcribe")||e.includes("realtime")||e.includes("voice-agent")||e.includes("nat\
-ive-audio")||e.includes("live")||e.includes("image")||e.includes("video")||isGeminiVideoModelKey(e)||
-isGeminiMusicModelKey(e)||isGeminiEmbeddingModelKey(e)||e.includes("gemini")&&(e.includes("image")||
-e.includes("nano"))?!1:e.includes("gpt")||e.includes("gemini")||e.includes("grok")||e.includes("deep\
-seek")||e.startsWith("glm-")||e.startsWith("deep-research-")||e.startsWith("antigravity-")},"isLlmMo\
-del"),isGrokImageModel=r(()=>{const e=(get("model-select").value||"").toLowerCase();return e.includes(
-"grok")&&(e.includes("imagine")||e.includes("image"))&&!e.includes("video")},"isGrokImageModel"),isIdeogramModelKey=r(
-e=>String(e||"").toLowerCase().startsWith("ideogram-"),"isIdeogramModelKey"),isIdeogramModel=r(e=>isIdeogramModelKey(
-e!=null?e:get("model-select").value),"isIdeogramModel"),isIdeogramBackgroundRemoval=r(e=>{var t;return isIdeogramModel(
-e)&&((t=get("ideogram-image-operation"))==null?void 0:t.value)==="remove_background"},"isIdeogramBac\
-kgroundRemoval"),isIdeogramObjectRemoval=r(e=>{var t;return isIdeogramModel(e)&&((t=get("ideogram-im\
-age-operation"))==null?void 0:t.value)==="remove_object"},"isIdeogramObjectRemoval"),ideogramPromptForSend=r(
+al-ocr-latest"||t.startsWith("mistral-ocr")},"isMistralOcrModel"),_sarKey=r(e=>String(e!=null?e:get(
+"model-select")&&get("model-select").value||"").toLowerCase().trim(),"_sarKey"),isSarashinaModelKey=r(
+e=>_sarKey(e).startsWith("sarashina"),"isSarashinaModelKey"),isSarashinaThinkingModel=r(e=>["sarashi\
+na3.2-mini-thinking","sarashina3.2v-nano-thinking"].includes(_sarKey(e)),"isSarashinaThinkingModel"),
+isSarashinaNonChatModel=r(e=>["sarashina3-embedding","sarashina3-rerank","sarashina3.2-translate","s\
+arashina3.2-asr","sarashina3.2-tts"].includes(_sarKey(e)),"isSarashinaNonChatModel"),updateSarashinaTaskUi=r(
+e=>{const t=get("sarashina-task-options"),n=_sarKey(e);if(!t)return;const i={"sarashina-emb-wrap":n===
+"sarashina3-embedding","sarashina-rerank-wrap":n==="sarashina3-rerank","sarashina-translate-wrap":n===
+"sarashina3.2-translate","sarashina-asr-wrap":n==="sarashina3.2-asr"};t.classList.toggle("hidden",!Object.
+values(i).some(Boolean)),Object.entries(i).forEach(([l,c])=>{const d=get(l);d&&d.classList.toggle("h\
+idden",!c)});const a=get("sarashina-rerank-inst-wrap"),o=get("sarashina-rerank-task-type");a&&o&&a.classList.
+toggle("hidden",n!=="sarashina3-rerank"||o.value!=="CUSTOMIZE")},"updateSarashinaTaskUi"),applySarashinaToggleOptions=r(
+(e,t,n)=>{isSarashinaModelKey(e)&&([n.searchChk,n.pyChk].forEach(i=>{i&&(i.checked=!1,i.disabled=!0)}),
+[n.searchCont,n.pyCont].forEach(i=>{i&&i.classList.add("opacity-50","pointer-events-none")}),isSarashinaThinkingModel(
+e)?(n.setMode("effort"),n.thinkOpts&&n.thinkOpts.classList.remove("hidden"),n.thinkChk&&(n.thinkChk.
+checked=!0,n.thinkChk.disabled=!0)):(n.thinkOpts&&n.thinkOpts.classList.add("hidden"),n.reasonOpts&&
+n.reasonOpts.classList.add("hidden")),(isSarashinaNonChatModel(e)||t==="sarashina3-guard")&&n.sysChk&&
+n.sysLbl&&(n.sysChk.checked=!1,n.sysChk.disabled=!0,n.sysLbl.classList.add("opacity-50")),n.vmi&&n.vmi.
+classList.toggle("hidden",t!=="sarashina3.2-mini-thinking"&&t!=="sarashina3-nano"))},"applySarashina\
+ToggleOptions"),collectSarashinaPayload=r(()=>{const e=_sarKey(),t={},n="sarashina";return[["3-embed\
+ding","_embedding_task_type","-emb-task-type"],["3-rerank","_rerank_task_type","-rerank-task-type"],
+["3-rerank","_rerank_instruction","-rerank-instruction"],["3-rerank","_rerank_documents","-rerank-do\
+cuments"],["3.2-translate","_translate_source","-translate-source"],["3.2-translate","_translate_tar\
+get","-translate-target"],["3.2-translate","_translate_style","-translate-style"],["3.2-tts","_tts_f\
+ormat","-tts-format"],["3.2-tts","_tts_seed","-tts-seed"],["3.2-asr","_asr_response_format","-asr-fo\
+rmat"],["3.2-asr","_asr_keywords","-asr-keywords"],["3.2-asr","_asr_biasing_threshold","-asr-thresho\
+ld"]].forEach(([i,a,o])=>{const l=get(n+o);t[n+a]=e===n+i&&l?l.value:null}),t},"collectSarashinaPayl\
+oad"),isLlmModel=r(()=>{const e=(get("model-select").value||"").toLowerCase();return isMistralOcrModel(
+e)||isIdeogramModelKey(e)||isSarashinaNonChatModel(e)||e.includes("tts")||e.includes("transcribe")||
+e.includes("realtime")||e.includes("voice-agent")||e.includes("native-audio")||e.includes("live")||e.
+includes("image")||e.includes("video")||isGeminiVideoModelKey(e)||isGeminiMusicModelKey(e)||isGeminiEmbeddingModelKey(
+e)||e.includes("gemini")&&(e.includes("image")||e.includes("nano"))?!1:e.includes("gpt")||e.includes(
+"gemini")||e.includes("grok")||e.includes("deepseek")||e.startsWith("glm-")||e.startsWith("deep-rese\
+arch-")||e.startsWith("antigravity-")},"isLlmModel"),isGrokImageModel=r(()=>{const e=(get("model-sel\
+ect").value||"").toLowerCase();return e.includes("grok")&&(e.includes("imagine")||e.includes("image"))&&
+!e.includes("video")},"isGrokImageModel"),isIdeogramModelKey=r(e=>String(e||"").toLowerCase().startsWith(
+"ideogram-"),"isIdeogramModelKey"),isIdeogramModel=r(e=>isIdeogramModelKey(e!=null?e:get("model-sele\
+ct").value),"isIdeogramModel"),isIdeogramBackgroundRemoval=r(e=>{var t;return isIdeogramModel(e)&&((t=
+get("ideogram-image-operation"))==null?void 0:t.value)==="remove_background"},"isIdeogramBackgroundR\
+emoval"),isIdeogramObjectRemoval=r(e=>{var t;return isIdeogramModel(e)&&((t=get("ideogram-image-oper\
+ation"))==null?void 0:t.value)==="remove_object"},"isIdeogramObjectRemoval"),ideogramPromptForSend=r(
 e=>isIdeogramBackgroundRemoval()?"\u80CC\u666F\u3092\u524A\u9664":isIdeogramObjectRemoval()?"\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3092\
 \u524A\u9664":e,"ideogramPromptForSend");let ideogramDisabledDraft=null;function updateIdeogramPromptInputUi(){
 const e=get("prompt-input");if(!e)return;const t=isIdeogramBackgroundRemoval()||isIdeogramObjectRemoval();
@@ -3012,8 +3057,8 @@ s-mode-label"),x=isTranscriptionModel()||isGeminiLiveTranscribeModel()||isXaiLiv
 "sts-lang-wrap"),S=get("sts-reasoning-wrap");if(S&&S.classList.toggle("hidden",!OPENAI_REASONING_STS_MODELS.
 has(e)),x){w&&(w.textContent="Realtime Speech-to-Text"),b&&b.classList.add("hidden"),y&&y.classList.
 add("hidden"),i&&i.classList.add("hidden"),l&&l.classList.add("hidden"),m&&m.classList.add("hidden"),
-k&&k.classList.add("hidden");const C=get("sts-transcribe-wrap"),A=get("sts-custom-vocab-wrap");C&&C.
-classList.toggle("hidden",!isGeminiLiveTranscribeModel()),A&&A.classList.toggle("hidden",!isGeminiLiveTranscribeModel()&&
+k&&k.classList.add("hidden");const C=get("sts-transcribe-wrap"),E=get("sts-custom-vocab-wrap");C&&C.
+classList.toggle("hidden",!isGeminiLiveTranscribeModel()),E&&E.classList.toggle("hidden",!isGeminiLiveTranscribeModel()&&
 !isXaiLiveTranscribeModel()),g&&(g.textContent=isGeminiLiveTranscribeModel()?"\u30EA\u30A2\u30EB\u30BF\u30A4\u30E0\u4F4E\u9045\u5EF6\u6587\u5B57\u8D77\u3053\u3057\uFF0816kHz P\
 CM / \u6700\u592710\u5206\uFF09":isXaiLiveTranscribeModel()?"xAI \u30B9\u30C8\u30EA\u30FC\u30DF\u30F3\u30B0\u6587\u5B57\u8D77\u3053\u3057\uFF0816kHz PCM\uFF09":
 e==="grok-voice-transcribe-2.0-file"?"xAI \u97F3\u58F0\u30D5\u30A1\u30A4\u30EB\u6587\u5B57\u8D77\u3053\u3057\uFF08\u9332\u97F3\u5358\u4F4D\uFF09":
@@ -3041,13 +3086,13 @@ textContent="Speech-to-Speech Live"),b&&b.classList.remove("hidden"),y&&y.classL
 setSelectOptions(n,GEMINI_STS_VOICES,n.value||"Kore"),i&&i.classList.add("hidden"),l&&l.classList.add(
 "hidden"),m&&m.classList.remove("hidden"),k&&k.classList.add("hidden"),g&&(g.textContent="Gemini Liv\
 e\u306F\u97F3\u58F0\u901F\u5EA6\u5909\u66F4\u975E\u5BFE\u5FDC");const C=get("sts-thinking-level");if(Array.
-from(C&&C.options||[]).forEach(A=>{A.disabled=!1}),e==="gemini-2.5-flash-native-audio-preview-12-202\
+from(C&&C.options||[]).forEach(E=>{E.disabled=!1}),e==="gemini-2.5-flash-native-audio-preview-12-202\
 5")m&&m.classList.add("hidden");else if(e==="gemini-3.8-live")m&&m.classList.add("hidden"),g&&(g.textContent=
 "Gemini 3.8 Flash Live\u306F\u56FA\u5B9A\u30EC\u30A4\u30C6\u30F3\u30B7\u306ELive API\u30E2\u30C7\u30EB\uFF08Thinking level\u975E\u5BFE\u5FDC\uFF09");else if(e===
 "gemini-3.8-live-extended-thinking"){g&&(g.textContent="Gemini 3.8 Live Extended Thinking\u306Flow / medi\
-um / high\u306E\u30D0\u30C3\u30AF\u30B0\u30E9\u30A6\u30F3\u30C9\u63A8\u8AD6\u306B\u5BFE\u5FDC");const A=get(
-"sts-thinking-level");Array.from(A&&A.options||[]).forEach(j=>{j.disabled=j.value==="minimal"}),A&&![
-"low","medium","high"].includes(A.value)&&(A.value="medium")}e==="gemini-3.5-live-translate-preview"&&
+um / high\u306E\u30D0\u30C3\u30AF\u30B0\u30E9\u30A6\u30F3\u30C9\u63A8\u8AD6\u306B\u5BFE\u5FDC");const E=get(
+"sts-thinking-level");Array.from(E&&E.options||[]).forEach(j=>{j.disabled=j.value==="minimal"}),E&&![
+"low","medium","high"].includes(E.value)&&(E.value="medium")}e==="gemini-3.5-live-translate-preview"&&
 (w&&(w.textContent="Realtime Translation"),m&&m.classList.add("hidden"),b&&b.classList.add("hidden"),
 k&&k.classList.remove("hidden"),g&&(g.textContent="70\u4EE5\u4E0A\u306E\u8A00\u8A9E\u306B\u5BFE\u5FDC\u3059\u308B\u30EA\u30A2\u30EB\u30BF\u30A4\u30E0\u97F3\u58F0\u7FFB\u8A33\uFF08Think\u975E\u5BFE\u5FDC\u30FB\u97F3\u58F0\u9078\u629E\u4E0D\u53EF\uFF09"))}
 i&&o&&a&&!i.classList.contains("hidden")&&(o.textContent=`${Number(a.value||1).toFixed(2)}x`)}r(updateStsOptions,
@@ -3056,56 +3101,64 @@ art"?t?!!t.checked:!0:t?!!t.checked:!1}r(stsOpt,"stsOpt");function getStsSilence
 s-silence-sec");let t=e?parseFloat(e.value):1.5;return(isNaN(t)||t<.5)&&(t=.5),t>10&&(t=10),Math.round(
 t*1e3)}r(getStsSilenceMs,"getStsSilenceMs");function getTtsProvider(e){if(!e)return null;const t=e.toLowerCase();
 return t.includes("google-tts")?"google":t.includes("gemini")&&t.includes("tts")?"gemini":t.includes(
-"grok-tts")||t.includes("xai-tts")?"xai":t.includes("tts")?"openai":null}r(getTtsProvider,"getTtsPro\
-vider");function setSelectOptions(e,t,n){e&&(e.innerHTML="",t.forEach(i=>{const a=document.createElement(
-"option");a.value=i.value||i,a.textContent=i.label||i,(i.value||i)===n&&(a.selected=!0),e.appendChild(
-a)}))}r(setSelectOptions,"setSelectOptions");function updateTtsUi(){const e=get("model-select").value||
-"",t=getTtsProvider(e),n=get("audio-gen-options");if(!n)return;if(!t){n.classList.add("hidden");return}
-n.classList.remove("hidden");const i=get("tts-voice"),a=get("tts-voice-custom-wrap"),o=get("tts-voic\
-e-custom"),l=get("tts-language-wrap"),c=get("tts-language"),d=get("tts-speed-wrap"),m=get("tts-speed"),
-g=get("tts-speed-label"),b=get("tts-speed-note"),y=get("tts-style-wrap"),w=t==="gemini"&&GEMINI_INTERACTIONS_TTS_MODELS.
-has(e);y&&y.classList.toggle("hidden",!w),o&&(o.placeholder=w?"voice_... / voicekey_...":"e.g. en-US\
--Wavenet-D"),t==="openai"?(setSelectOptions(i,OPENAI_TTS_VOICES,i.value||"alloy"),a.classList.add("h\
-idden"),l.classList.add("hidden"),m&&(m.min=.25,m.max=4,m.step=.05,m.value||(m.value=1),Number(m.value)<
-.25&&(m.value=.25),Number(m.value)>4&&(m.value=4),m.disabled=!1),b&&(b.textContent="")):t==="gemini"?
-(setSelectOptions(i,GEMINI_TTS_VOICES,i.value||"Kore"),a.classList.toggle("hidden",!w),!w&&o&&(o.value=
-""),l.classList.add("hidden"),m&&(m.disabled=!0),b&&(b.textContent=w?"(\u672C\u6587\u306F\u305D\u306E\u307E\u307E\u8AAD\u307F\u4E0A\u3052\u3002\u8A71\u3057\u65B9\u306FStyle\u3067\u6307\u5B9A\u30FB\u901F\u5EA6\u306FS\
-tyle\u3067\u8ABF\u6574)":"(Gemini TTS\u306F\u901F\u5EA6\u5909\u66F4\u975E\u5BFE\u5FDC)")):t==="googl\
-e"?(setSelectOptions(i,[{value:"auto",label:"Auto (Studio/Neural2)"},{value:"custom",label:"Custom V\
-oice Name"}],i.value||"auto"),i.value==="custom"?a.classList.remove("hidden"):(a.classList.add("hidd\
-en"),o&&(o.value="")),l.classList.remove("hidden"),c&&!c.value&&(c.value="ja-JP"),m&&(m.min=.25,m.max=
-2,m.step=.05,m.value||(m.value=1),Number(m.value)<.25&&(m.value=.25),Number(m.value)>2&&(m.value=2),
-m.disabled=!1),b&&(b.textContent="")):t==="xai"&&(setSelectOptions(i,GROK_TTS_VOICES,i.value||"Eve"),
-a.classList.remove("hidden"),l.classList.remove("hidden"),c&&!c.value&&(c.value="ja"),m&&(m.min=.7,m.
-max=1.5,m.step=.05,m.value||(m.value=1),Number(m.value)<.7&&(m.value=.7),Number(m.value)>1.5&&(m.value=
-1.5),m.disabled=!1),b&&(b.textContent="xAI TTS supports speed 0.7\u20131.5 and speech tags")),m&&g&&
-(g.textContent=`${Number(m.value||1).toFixed(2)}x`)}r(updateTtsUi,"updateTtsUi");let mcpServers=[],mcpLoaded=!1,
-mcpLoadPromise=null,mcpOauthPopups=[];const MCP_URLS={servers:r(()=>"/api/mcp/servers","servers"),server:r(
-e=>`/api/mcp/servers/${encodeURIComponent(e)}`,"server"),test:r(e=>`/api/mcp/servers/${encodeURIComponent(
-e)}/test`,"test"),authStart:r(e=>`/api/mcp/servers/${encodeURIComponent(e)}/auth/start`,"authStart"),
-authDisconnect:r(e=>`/api/mcp/servers/${encodeURIComponent(e)}/auth/disconnect`,"authDisconnect"),tools:r(
-e=>`/api/mcp/servers/${encodeURIComponent(e)}/tools`,"tools"),oauthClient:r(()=>"/api/mcp/oauth-clie\
-nt","oauthClient"),permission:r((e,t)=>`/api/mcp/servers/${encodeURIComponent(e)}/tools/${encodeURIComponent(
-t)}/permission`,"permission")},mcpGoogleProviderKey="google_workspace",mcpEsc=r(e=>String(e==null?"":
-e).replace(/[&<>"']/g,t=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[t]),"mcpEsc"),
-mcpStatusMsg=r((e,t,n)=>{const i=get(e);i&&(i.textContent=t||"",i.style.color=n?"#f87171":"#9ca3af")},
-"mcpStatusMsg");function mcpAuthStatusLabel(e){return e.auth_type==="none"?"\u8A8D\u8A3C\u4E0D\u8981":
-e.auth_status==="connected"?"\u63A5\u7D9A\u6E08\u307F":e.auth_status==="expired"?"\u671F\u9650\u5207\u308C\uFF08\u518D\u8A8D\u8A3C\uFF09":
-e.auth_status==="needs_auth"?"\u8A8D\u8A3C\u304C\u5FC5\u8981":"\u672A\u8A8D\u8A3C"}r(mcpAuthStatusLabel,
-"mcpAuthStatusLabel");function mcpConnectionStateLabel(e){return e.connection_state==="error"?"\u30A8\u30E9\u30FC":
-e.connection_state==="connected"?"\u63A5\u7D9AOK":e.connection_state==="needs_auth"?"\u8A8D\u8A3C\u5F85\u3061":
-"\u672A\u63A5\u7D9A"}r(mcpConnectionStateLabel,"mcpConnectionStateLabel");function mcpBadgeClass(e){
-return e==="ok"||e==="connected"?"bg-emerald-700/60 text-emerald-100":e==="error"||e==="expired"?"bg\
--red-700/60 text-red-100":e==="auth"?"bg-amber-600/50 text-amber-100":"bg-gray-700 text-gray-300"}r(
-mcpBadgeClass,"mcpBadgeClass");function mcpStateBadge(e){const t=mcpAuthStatusLabel(e),n=e.auth_status===
-"connected"?"ok":e.auth_status==="expired"?"expired":e.auth_status==="needs_auth"?"auth":"neutral";return`\
-<span class="text-[9px] font-bold px-2 py-0.5 rounded-full ${mcpBadgeClass(n)}">${mcpEsc(t)}</span>`}
-r(mcpStateBadge,"mcpStateBadge");function mcpOauthProviderLabel(e){return e==="google_workspace"?"Go\
-ogle Workspace":e||"OAuth"}r(mcpOauthProviderLabel,"mcpOauthProviderLabel");async function loadMcpServers(e){
-if(!get("mcp-server-list")||mcpLoadPromise&&(await mcpLoadPromise,!e))return;if(!e&&mcpLoaded){renderMcpServers();
-return}mcpStatusMsg("mcp-status-msg","\u8AAD\u307F\u8FBC\u307F\u4E2D...",!1);let n;n=(async()=>{try{
-const i=await apiFetch(MCP_URLS.servers());if(!i.ok){const o=await i.json().catch(()=>({}));mcpStatusMsg(
-"mcp-status-msg",o.error||"MCP\u30B5\u30FC\u30D0\u30FC\u4E00\u89A7\u306E\u53D6\u5F97\u306B\u5931\u6557\u3057\u307E\u3057\u305F",
+"grok-tts")||t.includes("xai-tts")?"xai":t==="sarashina3.2-tts"||t.startsWith("sarashina")&&t.includes(
+"tts")?"sarashina":t.includes("tts")?"openai":null}r(getTtsProvider,"getTtsProvider");function setSelectOptions(e,t,n){
+e&&(e.innerHTML="",t.forEach(i=>{const a=document.createElement("option");a.value=i.value||i,a.textContent=
+i.label||i,(i.value||i)===n&&(a.selected=!0),e.appendChild(a)}))}r(setSelectOptions,"setSelectOption\
+s");function updateTtsUi(){const e=get("model-select").value||"",t=getTtsProvider(e),n=get("audio-ge\
+n-options");if(!n)return;if(!t){n.classList.add("hidden");return}n.classList.remove("hidden");const i=get(
+"tts-voice"),a=get("tts-voice-custom-wrap"),o=get("tts-voice-custom"),l=get("tts-language-wrap"),c=get(
+"tts-language"),d=get("tts-speed-wrap"),m=get("tts-speed"),g=get("tts-speed-label"),b=get("tts-speed\
+-note"),y=get("tts-style-wrap"),w=get("sarashina-tts-format-wrap"),x=get("sarashina-tts-seed-wrap");
+w&&w.classList.toggle("hidden",t!=="sarashina"),x&&x.classList.toggle("hidden",t!=="sarashina");const k=t===
+"gemini"&&GEMINI_INTERACTIONS_TTS_MODELS.has(e);y&&y.classList.toggle("hidden",!k),o&&(o.placeholder=
+k?"voice_... / voicekey_...":"e.g. en-US-Wavenet-D"),t==="openai"?(setSelectOptions(i,OPENAI_TTS_VOICES,
+i.value||"alloy"),a.classList.add("hidden"),l.classList.add("hidden"),m&&(m.min=.25,m.max=4,m.step=.05,
+m.value||(m.value=1),Number(m.value)<.25&&(m.value=.25),Number(m.value)>4&&(m.value=4),m.disabled=!1),
+b&&(b.textContent="")):t==="gemini"?(setSelectOptions(i,GEMINI_TTS_VOICES,i.value||"Kore"),a.classList.
+toggle("hidden",!k),!k&&o&&(o.value=""),l.classList.add("hidden"),m&&(m.disabled=!0),b&&(b.textContent=
+k?"(\u672C\u6587\u306F\u305D\u306E\u307E\u307E\u8AAD\u307F\u4E0A\u3052\u3002\u8A71\u3057\u65B9\u306FStyle\u3067\u6307\u5B9A\u30FB\u901F\u5EA6\u306FStyle\u3067\u8ABF\u6574)":
+"(Gemini TTS\u306F\u901F\u5EA6\u5909\u66F4\u975E\u5BFE\u5FDC)")):t==="google"?(setSelectOptions(i,[{
+value:"auto",label:"Auto (Studio/Neural2)"},{value:"custom",label:"Custom Voice Name"}],i.value||"au\
+to"),i.value==="custom"?a.classList.remove("hidden"):(a.classList.add("hidden"),o&&(o.value="")),l.classList.
+remove("hidden"),c&&!c.value&&(c.value="ja-JP"),m&&(m.min=.25,m.max=2,m.step=.05,m.value||(m.value=1),
+Number(m.value)<.25&&(m.value=.25),Number(m.value)>2&&(m.value=2),m.disabled=!1),b&&(b.textContent="")):
+t==="xai"?(setSelectOptions(i,GROK_TTS_VOICES,i.value||"Eve"),a.classList.remove("hidden"),l.classList.
+remove("hidden"),c&&!c.value&&(c.value="ja"),m&&(m.min=.7,m.max=1.5,m.step=.05,m.value||(m.value=1),
+Number(m.value)<.7&&(m.value=.7),Number(m.value)>1.5&&(m.value=1.5),m.disabled=!1),b&&(b.textContent=
+"xAI TTS supports speed 0.7\u20131.5 and speech tags")):t==="sarashina"&&(setSelectOptions(i,[{value:"\
+ja_f_1",label:"ja_f_1\uFF08\u65E5\u672C\u8A9E \u5973\u6027 1\uFF09"},{value:"ja_f_2",label:"ja_f_2\uFF08\u65E5\
+\u672C\u8A9E \u5973\u6027 2\uFF09"},{value:"ja_m_1",label:"ja_m_1\uFF08\u65E5\u672C\u8A9E \u7537\u6027 1\uFF09"}],
+["ja_f_1","ja_f_2","ja_m_1"].includes(i.value)?i.value:"ja_f_1"),a&&a.classList.add("hidden"),l&&l.classList.
+add("hidden"),m&&(m.min=.25,m.max=4,m.step=.05,m.value||(m.value=1),Number(m.value)<.25&&(m.value=.25),
+Number(m.value)>4&&(m.value=4),m.disabled=!1),b&&(b.textContent="2\u301C700\u6587\u5B57\uFF08\u65E5\u672C\u8A9E\uFF09")),
+m&&g&&(g.textContent=`${Number(m.value||1).toFixed(2)}x`)}r(updateTtsUi,"updateTtsUi");let mcpServers=[],
+mcpLoaded=!1,mcpLoadPromise=null,mcpOauthPopups=[];const MCP_URLS={servers:r(()=>"/api/mcp/servers",
+"servers"),server:r(e=>`/api/mcp/servers/${encodeURIComponent(e)}`,"server"),test:r(e=>`/api/mcp/ser\
+vers/${encodeURIComponent(e)}/test`,"test"),authStart:r(e=>`/api/mcp/servers/${encodeURIComponent(e)}\
+/auth/start`,"authStart"),authDisconnect:r(e=>`/api/mcp/servers/${encodeURIComponent(e)}/auth/discon\
+nect`,"authDisconnect"),tools:r(e=>`/api/mcp/servers/${encodeURIComponent(e)}/tools`,"tools"),oauthClient:r(
+()=>"/api/mcp/oauth-client","oauthClient"),permission:r((e,t)=>`/api/mcp/servers/${encodeURIComponent(
+e)}/tools/${encodeURIComponent(t)}/permission`,"permission")},mcpGoogleProviderKey="google_workspace",
+mcpEsc=r(e=>String(e==null?"":e).replace(/[&<>"']/g,t=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quo\
+t;","'":"&#39;"})[t]),"mcpEsc"),mcpStatusMsg=r((e,t,n)=>{const i=get(e);i&&(i.textContent=t||"",i.style.
+color=n?"#f87171":"#9ca3af")},"mcpStatusMsg");function mcpAuthStatusLabel(e){return e.auth_type==="n\
+one"?"\u8A8D\u8A3C\u4E0D\u8981":e.auth_status==="connected"?"\u63A5\u7D9A\u6E08\u307F":e.auth_status===
+"expired"?"\u671F\u9650\u5207\u308C\uFF08\u518D\u8A8D\u8A3C\uFF09":e.auth_status==="needs_auth"?"\u8A8D\u8A3C\u304C\
+\u5FC5\u8981":"\u672A\u8A8D\u8A3C"}r(mcpAuthStatusLabel,"mcpAuthStatusLabel");function mcpConnectionStateLabel(e){
+return e.connection_state==="error"?"\u30A8\u30E9\u30FC":e.connection_state==="connected"?"\u63A5\u7D9AOK":
+e.connection_state==="needs_auth"?"\u8A8D\u8A3C\u5F85\u3061":"\u672A\u63A5\u7D9A"}r(mcpConnectionStateLabel,
+"mcpConnectionStateLabel");function mcpBadgeClass(e){return e==="ok"||e==="connected"?"bg-emerald-70\
+0/60 text-emerald-100":e==="error"||e==="expired"?"bg-red-700/60 text-red-100":e==="auth"?"bg-amber-\
+600/50 text-amber-100":"bg-gray-700 text-gray-300"}r(mcpBadgeClass,"mcpBadgeClass");function mcpStateBadge(e){
+const t=mcpAuthStatusLabel(e),n=e.auth_status==="connected"?"ok":e.auth_status==="expired"?"expired":
+e.auth_status==="needs_auth"?"auth":"neutral";return`<span class="text-[9px] font-bold px-2 py-0.5 r\
+ounded-full ${mcpBadgeClass(n)}">${mcpEsc(t)}</span>`}r(mcpStateBadge,"mcpStateBadge");function mcpOauthProviderLabel(e){
+return e==="google_workspace"?"Google Workspace":e||"OAuth"}r(mcpOauthProviderLabel,"mcpOauthProvide\
+rLabel");async function loadMcpServers(e){if(!get("mcp-server-list")||mcpLoadPromise&&(await mcpLoadPromise,
+!e))return;if(!e&&mcpLoaded){renderMcpServers();return}mcpStatusMsg("mcp-status-msg","\u8AAD\u307F\u8FBC\u307F\u4E2D...",
+!1);let n;n=(async()=>{try{const i=await apiFetch(MCP_URLS.servers());if(!i.ok){const o=await i.json().
+catch(()=>({}));mcpStatusMsg("mcp-status-msg",o.error||"MCP\u30B5\u30FC\u30D0\u30FC\u4E00\u89A7\u306E\u53D6\u5F97\u306B\u5931\u6557\u3057\u307E\u3057\u305F",
 !0);return}const a=await i.json();mcpServers=a&&Array.isArray(a.servers)?a.servers:[],mcpLoaded=!0,renderMcpServers(),
 applyMcpPromptChipUi()}catch(i){mcpStatusMsg("mcp-status-msg","MCP\u30B5\u30FC\u30D0\u30FC\u4E00\u89A7\u306E\u53D6\u5F97\u306B\u5931\u6557\u3057\u307E\u3057\u305F: "+
 (i&&i.message?i.message:i),!0)}finally{mcpLoadPromise===n&&(mcpLoadPromise=null)}})(),mcpLoadPromise=

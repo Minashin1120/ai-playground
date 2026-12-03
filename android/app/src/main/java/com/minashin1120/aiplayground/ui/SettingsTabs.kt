@@ -62,6 +62,7 @@ private val STT_OPTIONS = webOptions(
     "whisper-1" to "whisper-1",
     "grok-voice-transcribe-2.0" to "grok-voice-transcribe-2.0（xAI）",
     "grok-voice-transcribe-1.0" to "grok-voice-transcribe-1.0（xAI）",
+    "sarashina3.2-asr" to "sarashina3.2-asr（Sarashina / 日本語）",
 )
 private val THINKING_OPTIONS = webOptions("minimal" to "Min", "low" to "Low", "medium" to "Mid", "high" to "High")
 private val EFFORT_OPTIONS = webOptions("none" to "None", "low" to "Low", "medium" to "Med", "high" to "High", "xhigh" to "XHigh", "max" to "Max")
@@ -255,7 +256,7 @@ private fun DefaultOptionSelects(form: SettingsForm) {
 
 internal fun apiCards(state: ChatState, form: SettingsForm, notify: (String) -> Unit): List<SettingsCardSpec> = listOf(
     SettingsCardSpec(SettingsTab.Api, "api-keys", "APIキー",
-        "APIキー OpenAI API Key Gemini API Key（有料枠） Gemini API Key（無料枠） DeepSeek API Key Z.AI API Key Kimi (Moonshot) API Key Mistral API Key Ideogram API Key Anthropic API Key Gemini 接続方式 Gemini API API Key で認証 Vertex AI Project/Location + ADC or JSON Vertex AI Project ID Vertex AI Location Vertex Service Account JSON (任意) xAI API Key Google API Key (TTS) Google Cloud Project ID (TTS) モデル別APIキー（特例） 通常のプロバイダーAPIキーより優先して、指定モデルにだけ適用します。 モデル別のAPIキーを設定する") {
+        "APIキー OpenAI API Key Gemini API Key（有料枠） Gemini API Key（無料枠） DeepSeek API Key Z.AI API Key Kimi (Moonshot) API Key Mistral API Key Ideogram API Key Sarashina API Key Anthropic API Key Gemini 接続方式 Gemini API API Key で認証 Vertex AI Project/Location + ADC or JSON Vertex AI Project ID Vertex AI Location Vertex Service Account JSON (任意) xAI API Key Google API Key (TTS) Google Cloud Project ID (TTS) モデル別APIキー（特例） 通常のプロバイダーAPIキーより優先して、指定モデルにだけ適用します。 モデル別のAPIキーを設定する") {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             KeyField("OpenAI API Key", "openai_key", form)
             KeyField("Gemini API Key（有料枠）", "gemini_key", form)
@@ -266,6 +267,7 @@ internal fun apiCards(state: ChatState, form: SettingsForm, notify: (String) -> 
             KeyField("Kimi (Moonshot) API Key", "kimi_key", form)
             KeyField("Mistral API Key", "mistral_key", form)
             KeyField("Ideogram API Key", "ideogram_key", form)
+            KeyField("Sarashina API Key", "sarashina_key", form)
             KeyField("Anthropic API Key", "anthropic_key", form)
             GeminiBackendBox(form)
             if (form.geminiBackend == "vertex_ai") Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

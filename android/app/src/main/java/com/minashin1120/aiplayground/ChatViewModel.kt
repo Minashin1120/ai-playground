@@ -208,6 +208,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         kimiKey: String,
         mistralKey: String,
         ideogramKey: String,
+        sarashinaKey: String = "",
         zaiKey: String,
         xaiKey: String,
         googleKey: String,
@@ -217,7 +218,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         vertexCredentialsJson: String,
         enableE2ee: Boolean,
     ) = accountSetup.finishSetup(
-        defaultModel, openaiKey, geminiKey, anthropicKey, deepseekKey, kimiKey, mistralKey, ideogramKey,
+        defaultModel, openaiKey, geminiKey, anthropicKey, deepseekKey, kimiKey, mistralKey, ideogramKey, sarashinaKey,
         zaiKey, xaiKey, googleKey, googleProject, vertexProject, vertexLocation, vertexCredentialsJson, enableE2ee,
     )
 

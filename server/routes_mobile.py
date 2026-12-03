@@ -21,11 +21,11 @@ def _mobile_model_mode(model_id):
     model_id = str(model_id or '').lower()
     if model_id == 'mistral-ocr-4-0':
         return 'ocr'
-    if model_id == 'gemini-embedding-2':
+    if model_id in ('gemini-embedding-2', 'sarashina3-embedding'):
         return 'embedding'
     if model_id in XAI_LIVE_STT_MODELS or model_id in GEMINI_LIVE_TRANSCRIBE_MODELS:
         return 'realtime_audio'
-    if 'transcribe' in model_id:
+    if 'transcribe' in model_id or model_id == 'sarashina3.2-asr':
         return 'transcription'
     if model_id in STS_MODELS or model_id in XAI_STS_MODEL_ALIASES or 'realtime' in model_id or 'voice' in model_id or 'live-transcribe' in model_id:
         return 'realtime_audio'
@@ -44,9 +44,10 @@ def _mobile_model_mode(model_id):
 
 def _mobile_model_name(model_id):
     words = str(model_id).replace('_', '-').split('-')
-    labels = {'gpt': 'GPT', 'tts': 'TTS', 'ocr': 'OCR', 'ai': 'AI', 'xai': 'xAI',
+    labels = {'gpt': 'GPT', 'tts': 'TTS', 'asr': 'ASR', 'ocr': 'OCR', 'ai': 'AI', 'xai': 'xAI',
               'gemini': 'Gemini', 'grok': 'Grok', 'claude': 'Claude',
               'deepseek': 'DeepSeek', 'kimi': 'Kimi', 'mistral': 'Mistral', 'glm': 'GLM', 'ideogram': 'Ideogram',
+              'sarashina3': 'Sarashina3', 'sarashina3.2': 'Sarashina3.2', 'sarashina3.2v': 'Sarashina3.2v',
               'veo': 'Veo', 'lyria': 'Lyria'}
     return ' '.join(labels.get(word.lower(), word.capitalize()) for word in words)
 
@@ -214,6 +215,7 @@ _MOBILE_SECRET_FIELDS = (
     ('anthropic_key', 'anthropic_api_key'), ('deepseek_key', 'deepseek_api_key'),
     ('kimi_key', 'kimi_api_key'), ('mistral_key', 'mistral_api_key'),
     ('ideogram_key', 'ideogram_api_key'),
+    ('sarashina_key', 'sarashina_api_key'),
     ('zai_key', 'zai_api_key'),
     ('xai_key', 'xai_api_key'), ('google_key', 'google_api_key'),
 )

@@ -19,6 +19,7 @@
 | `crypto.py` | 暗号化鍵リング、`encrypt_val` / `decrypt_val`、バイト暗号化、TTS 音声選択、`secure_delete` | 暗号化、鍵、削除 |
 | `providers.py` | モデル種別判定、Mistral OCR、Gemini 文字起こし、PCM/WAV 変換、生成バイトの保存 | プロバイダ分岐、OCR、STT、音声形式 |
 | `ideogram.py` | Ideogram 画像生成・Precise Edit・背景削除のリクエスト組み立て（モデル別のエンドポイント・サイズ・品質）、HTTP呼び出し、エラー文言 | Ideogramモデルの追加・パラメータ変更、生成エラー |
+| `sarashina.py` | Sarashina API（SB Intuitions）のモデル判定、Embeddings／Rerank／Translate／TTS／ASR のHTTP呼び出し、音声16kHz WAV変換、Vision画像検証、Guardカテゴリ整形、暗号化reasoning保持 | Sarashinaモデルの追加・API仕様変更・エラー処理 |
 | `create_file.py` | チャットの `create_file` ツール（txt/md/pdf/docx/xlsx をライブラリへ保存） | ファイル作成ツール |
 | `edit_file_pptx.py` | PowerPoint（`.pptx`）のレイアウト抽出（図形ID・座標・配置）と `edit_file` の `slide_edits` 適用 | PPTX 編集・抽出 |
 | `edit_file.py` | チャットの `edit_file` ツール（xlsx/docx/pptx/pdf の編集） | ファイル編集ツール |
@@ -73,6 +74,7 @@
 | `background_stream_openai.py` | `background_chat_task` の OpenAI Responses API／Grok フォールバック分岐（入力構築・ツール構成・MCP・Batch送信・ストリーム消費）。`locals()` を受け取り、共有の後処理に必要な値を返す | OpenAI／xAI の生成分岐 |
 | `background_stream_openai_images.py` | Responses 分岐のコードインタプリタ出力（コンテナ画像・ファイルの取得と保存、生成画像の追記、`pyexec` の記録）。`OpenAICodeInterpreterOutputs` に `append_content` / `append_text` / `get_full_res` を渡す | コードインタプリタの画像・出力 |
 | `background_stream_openai_search.py` | `background_chat_task` の OpenAI Search API 分岐（Chat Completions の web search・履歴画像・ファイル添付・引用の組み立て）。`locals()` を受け取り、更新後の回答本文を返す | OpenAI Search の生成分岐 |
+| `background_stream_sarashina.py` | `background_chat_task` の Sarashina 分岐（思考チャット・Vision・Guard・Embedding・Rerank・Translate・TTS・ASR の全9モデル生成と暗号化reasoning引き継ぎ）。`locals()` を受け取り、共有の後処理に必要な値を返す | Sarashina の生成分岐 |
 | `background_stream_tail.py` | `background_chat_task` の全プロバイダ共通の後処理（回答本文の整形・Coding Mode の差分適用・使用量と思考の保存・アシスタントメッセージの永続化） | 生成結果の保存・完了通知 |
 | `background_stream_tts.py` | `background_chat_task` の TTS 分岐（Google Cloud TTS・xAI TTS・OpenAI TTS、音声の保存と `<audio>` の追記）。`locals()` を受け取り、更新後の回答本文を返す | 音声合成 |
 | `background_coding.py` | Coding Mode の差分生成・編集適用・修復プロンプト | コーディングモード |

@@ -18,6 +18,7 @@ def _project_vision_api_keys_for_user(user):
         "anthropic": _dec("anthropic_api_key") or os.getenv("ANTHROPIC_API_KEY"),
         "xai": _dec("xai_api_key") or os.getenv("XAI_API_KEY"),
         "zai": _dec("zai_api_key") or os.getenv("ZAI_API_KEY"),
+        "sarashina": _dec("sarashina_api_key") or os.getenv("SARASHINA_API_KEY"),
     }
 
 

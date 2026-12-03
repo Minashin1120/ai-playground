@@ -18,6 +18,7 @@ _MOBILE_SETUP_SECRET_FIELDS = {
     'kimi_api_key': 'kimi_api_key',
     'mistral_api_key': 'mistral_api_key',
     'ideogram_api_key': 'ideogram_api_key',
+    'sarashina_api_key': 'sarashina_api_key',
     'zai_api_key': 'zai_api_key',
     'xai_api_key': 'xai_api_key',
     'google_api_key': 'google_api_key',

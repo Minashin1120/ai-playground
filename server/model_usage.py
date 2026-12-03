@@ -10,7 +10,7 @@ _MODEL_USAGE_CONTEXT = ContextVar('model_usage', default=None)
 _USAGE_KEY_SOURCES = (
     'model_specific', 'gemini_free', 'vertex_ai', 'env_fallback',
     'openai_common', 'gemini_common', 'anthropic_common', 'deepseek_common',
-    'zai_common', 'kimi_common', 'xai_common', 'mistral_common', 'ideogram_common', 'google_common',
+    'zai_common', 'kimi_common', 'xai_common', 'mistral_common', 'ideogram_common', 'sarashina_common', 'google_common',
 )
 
 

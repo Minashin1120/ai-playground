@@ -116,6 +116,20 @@ def _transcribe_with_xai_stt(audio_content, fname, model, user):
         return jsonify({'error': err[0]}), err[1]
     return jsonify({'transcript': text, 'mode': 'stt_api'})
 
+def _transcribe_with_sarashina_stt(audio_content, fname, model, user):
+    key = _get_model_specific_api_key(user, model) or decrypt_val(user.sarashina_api_key)
+    if not key and _admin_env_fallback_enabled(user):
+        key = os.getenv('SARASHINA_API_KEY')
+    if not key:
+        return jsonify({'error': 'Sarashina API Key not configured'}), 400
+    try:
+        wav_bytes, _ = _sarashina_audio_to_16k_wav(audio_content, filename=fname or "audio.wav")
+        res = _sarashina_asr_request(key, wav_bytes, filename=fname or "audio.wav", response_format="json", model_id=model)
+        return jsonify({'transcript': res.get('text') or '', 'mode': 'stt_api'})
+    except Exception as exc:
+        logger.warning("Sarashina STT failed: %s", exc)
+        return jsonify({'error': str(exc)}), 400
+
 @app.route('/transcribe', methods=['POST'])
 @login_required
 def transcribe():
@@ -162,6 +176,8 @@ def transcribe():
             model = "gpt-4o-mini-transcribe"
         if model in XAI_STT_MODELS:
             return _transcribe_with_xai_stt(audio_content, fname, model, current_user)
+        if is_sarashina_asr_model_key(model):
+            return _transcribe_with_sarashina_stt(audio_content, fname, model, current_user)
         key = _get_model_specific_api_key(current_user, model) or decrypt_val(current_user.openai_api_key)
         if not key and _admin_env_fallback_enabled(current_user):
             key = os.getenv('OPENAI_API_KEY')

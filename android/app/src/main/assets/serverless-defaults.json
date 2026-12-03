@@ -2429,6 +2429,144 @@
   },
   {
    "capabilities": [
+    "embedding"
+   ],
+   "deprecated": false,
+   "id": "sarashina3-embedding",
+   "mode": "embedding",
+   "name": "Sarashina3 Embedding",
+   "provider": "sarashina",
+   "provider_label": "Sarashina",
+   "selectable": true
+  },
+  {
+   "capabilities": [
+    "chat",
+    "attachments",
+    "thinking",
+    "search",
+    "python",
+    "mcp"
+   ],
+   "deprecated": false,
+   "id": "sarashina3-guard",
+   "mode": "chat",
+   "name": "Sarashina3 Guard",
+   "provider": "sarashina",
+   "provider_label": "Sarashina",
+   "selectable": true
+  },
+  {
+   "capabilities": [
+    "chat",
+    "attachments",
+    "thinking",
+    "search",
+    "python",
+    "mcp"
+   ],
+   "deprecated": false,
+   "id": "sarashina3-nano",
+   "mode": "chat",
+   "name": "Sarashina3 Nano",
+   "provider": "sarashina",
+   "provider_label": "Sarashina",
+   "selectable": true
+  },
+  {
+   "capabilities": [
+    "chat",
+    "attachments",
+    "thinking",
+    "search",
+    "python",
+    "mcp"
+   ],
+   "deprecated": false,
+   "id": "sarashina3-rerank",
+   "mode": "chat",
+   "name": "Sarashina3 Rerank",
+   "provider": "sarashina",
+   "provider_label": "Sarashina",
+   "selectable": true
+  },
+  {
+   "capabilities": [
+    "transcription"
+   ],
+   "deprecated": false,
+   "id": "sarashina3.2-asr",
+   "mode": "transcription",
+   "name": "Sarashina3.2 ASR",
+   "provider": "sarashina",
+   "provider_label": "Sarashina",
+   "selectable": true
+  },
+  {
+   "capabilities": [
+    "chat",
+    "attachments",
+    "thinking",
+    "search",
+    "python",
+    "mcp"
+   ],
+   "deprecated": false,
+   "id": "sarashina3.2-mini-thinking",
+   "mode": "chat",
+   "name": "Sarashina3.2 Mini Thinking",
+   "provider": "sarashina",
+   "provider_label": "Sarashina",
+   "selectable": true
+  },
+  {
+   "capabilities": [
+    "chat",
+    "attachments",
+    "thinking",
+    "search",
+    "python",
+    "mcp"
+   ],
+   "deprecated": false,
+   "id": "sarashina3.2-translate",
+   "mode": "chat",
+   "name": "Sarashina3.2 Translate",
+   "provider": "sarashina",
+   "provider_label": "Sarashina",
+   "selectable": true
+  },
+  {
+   "capabilities": [
+    "tts"
+   ],
+   "deprecated": false,
+   "id": "sarashina3.2-tts",
+   "mode": "tts",
+   "name": "Sarashina3.2 TTS",
+   "provider": "sarashina",
+   "provider_label": "Sarashina",
+   "selectable": true
+  },
+  {
+   "capabilities": [
+    "chat",
+    "attachments",
+    "thinking",
+    "search",
+    "python",
+    "mcp"
+   ],
+   "deprecated": false,
+   "id": "sarashina3.2v-nano-thinking",
+   "mode": "chat",
+   "name": "Sarashina3.2v Nano Thinking",
+   "provider": "sarashina",
+   "provider_label": "Sarashina",
+   "selectable": true
+  },
+  {
+   "capabilities": [
     "video"
    ],
    "deprecated": false,

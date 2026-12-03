@@ -46,6 +46,10 @@ class DirectRouter(private val http: DirectHttp, private val bases: Map<String, 
                 acceptsImages = id in setOf("glm-5.3-flash", "glm-5.3-flashx", "glm-4.6v", "glm-4.6v-flashx", "glm-4.6v-flash", "glm-4.5v")))
             id.startsWith("kimi") && mode == "chat" -> Route("kimi", ChatCompletionsDirect(http, base("kimi", "https://api.moonshot.ai") + "/v1", acceptsImages = false))
             id.startsWith("mistral") && mode == "chat" -> Route("mistral", ChatCompletionsDirect(http, base("mistral", "https://api.mistral.ai") + "/v1", acceptsImages = true))
+            id.startsWith("sarashina") && mode == "chat" && id !in setOf("sarashina3-rerank", "sarashina3.2-translate") -> Route(
+                "sarashina",
+                ChatCompletionsDirect(http, base("sarashina", "https://api.sarashina.ai") + "/v1", acceptsImages = id == "sarashina3.2v-nano-thinking"),
+            )
             else -> null
         }
     }

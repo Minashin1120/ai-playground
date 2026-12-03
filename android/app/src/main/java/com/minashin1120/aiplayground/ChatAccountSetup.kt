@@ -82,6 +82,7 @@ internal class ChatAccountSetup(
         kimiKey: String,
         mistralKey: String,
         ideogramKey: String,
+        sarashinaKey: String = "",
         zaiKey: String,
         xaiKey: String,
         googleKey: String,
@@ -104,6 +105,7 @@ internal class ChatAccountSetup(
                     .put("kimi_api_key", kimiKey)
                     .put("mistral_api_key", mistralKey)
                     .put("ideogram_api_key", ideogramKey)
+                    .put("sarashina_api_key", sarashinaKey)
                     .put("zai_api_key", zaiKey)
                     .put("xai_api_key", xaiKey)
                     .put("google_api_key", googleKey)

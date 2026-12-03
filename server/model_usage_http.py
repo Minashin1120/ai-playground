@@ -76,7 +76,13 @@ def _observe_usage_request(request):
     if not model:
         return
     host = request.url.host
-    provider = 'anthropic' if host.endswith('anthropic.com') else 'xai' if host.endswith('x.ai') else 'google' if '/models/' in request.url.path else 'openai'
+    provider = (
+        'anthropic' if host.endswith('anthropic.com')
+        else 'xai' if host.endswith('x.ai')
+        else 'sarashina' if host.endswith('sarashina.ai')
+        else 'google' if '/models/' in request.url.path
+        else 'openai'
+    )
     call = ledger.begin(model, provider)
     _configure_pricing_request(call, request)
     request.extensions['model_usage_call'] = call

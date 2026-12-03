@@ -215,6 +215,7 @@
                 ideogram_negative_prompt: isIdeogramModel() && get('ideogram-image-negative') ? get('ideogram-image-negative').value : null,
                 ideogram_count: isIdeogramModel() && get('ideogram-image-count') ? get('ideogram-image-count').value : null,
                 ideogram_seed: isIdeogramModel() && get('ideogram-image-seed') ? get('ideogram-image-seed').value : null,
+                ...collectSarashinaPayload(),
                 xai_temperature: get('xai-temperature') ? get('xai-temperature').value : null,
                 xai_top_p: get('xai-top-p') ? get('xai-top-p').value : null,
                 xai_max_completion_tokens: get('xai-max-completion-tokens') ? get('xai-max-completion-tokens').value : null,

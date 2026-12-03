@@ -202,6 +202,8 @@ def skill_tool_supported(model_key, batch_mode=False, gemini_local_python=False)
         return True
     if model.startswith(("kimi", "glm-")):
         return True
+    if is_sarashina_tool_model_key(model):
+        return True
     if model.startswith(("gpt-", "o1", "o3", "o4")):
         # OpenAI Search API models keep their own search-only tool contract and
         # receive the embedded instructions instead.

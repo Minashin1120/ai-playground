@@ -147,6 +147,7 @@ LLM_TOKEN_MARKERS = (
     "glm-",
     "kimi",
     "mistral",
+    "sarashina",
     "o1",
     "o3",
     "o4",

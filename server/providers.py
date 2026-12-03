@@ -47,6 +47,8 @@ def get_model_api_provider(model_key):
         return "mistral"
     if mk.startswith("ideogram-"):
         return "ideogram"
+    if mk.startswith("sarashina"):
+        return "sarashina"
     return "openai"
 
 _PROVIDER_LABELS = {
@@ -60,6 +62,7 @@ _PROVIDER_LABELS = {
     "google": "Google Cloud",
     "mistral": "Mistral",
     "ideogram": "Ideogram",
+    "sarashina": "Sarashina",
 }
 
 MISTRAL_API_BASE = "https://api.mistral.ai/v1"

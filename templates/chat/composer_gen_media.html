@@ -121,4 +121,95 @@
                         <span id="tts-speed-label" class="text-gray-200 font-mono">1.00x</span>
                         <span id="tts-speed-note" class="text-gray-500"></span>
                     </div>
+                    <div id="sarashina-tts-format-wrap" class="hidden items-center gap-2">
+                        <span class="text-gray-400">Format</span>
+                        <select id="sarashina-tts-format" class="bg-gray-700 border border-gray-600 rounded px-2 py-1 text-xs text-white outline-none">
+                            <option value="wav" selected>WAV (24kHz)</option>
+                            <option value="mp3">MP3 (24kHz)</option>
+                            <option value="flac">FLAC (24kHz)</option>
+                            <option value="opus">Opus (48kHz)</option>
+                            <option value="pcm">PCM (24kHz→WAV)</option>
+                        </select>
+                    </div>
+                    <div id="sarashina-tts-seed-wrap" class="hidden items-center gap-2">
+                        <span class="text-gray-400">Seed</span>
+                        <input id="sarashina-tts-seed" type="number" class="w-24 bg-gray-700 border border-gray-600 rounded px-2 py-1 text-xs text-white outline-none" placeholder="自動">
+                    </div>
+                </div>
+                <div id="sarashina-task-options" class="hidden mt-2 px-3 py-2 bg-gray-800/70 border border-gray-700 rounded-lg text-xs text-gray-300 flex flex-wrap items-center gap-3">
+                    <div id="sarashina-emb-wrap" class="hidden items-center gap-2">
+                        <span class="text-gray-400">Task Type</span>
+                        <select id="sarashina-emb-task-type" class="bg-gray-700 border border-gray-600 rounded px-2 py-1 text-xs text-white outline-none">
+                            <option value="RETRIEVAL_QUERY" selected>RETRIEVAL_QUERY（検索クエリ）</option>
+                            <option value="RETRIEVAL_DOCUMENT">RETRIEVAL_DOCUMENT（検索対象文書）</option>
+                            <option value="SEMANTIC_SIMILARITY">SEMANTIC_SIMILARITY（類似度評価）</option>
+                            <option value="QUESTION_ANSWERING">QUESTION_ANSWERING（質問応答）</option>
+                            <option value="FACT_VERIFICATION">FACT_VERIFICATION（事実検証）</option>
+                            <option value="CLASSIFICATION">CLASSIFICATION（分類）</option>
+                            <option value="CLUSTERING">CLUSTERING（クラスタリング）</option>
+                        </select>
+                    </div>
+                    <div id="sarashina-rerank-wrap" class="hidden w-full space-y-2">
+                        <div class="flex flex-wrap items-center gap-3">
+                            <div class="flex items-center gap-2">
+                                <span class="text-gray-400">Task Type</span>
+                                <select id="sarashina-rerank-task-type" class="bg-gray-700 border border-gray-600 rounded px-2 py-1 text-xs text-white outline-none">
+                                    <option value="GENERAL_RETRIEVAL" selected>GENERAL_RETRIEVAL</option>
+                                    <option value="GENERAL_QA">GENERAL_QA</option>
+                                    <option value="NEWS_RETRIEVAL">NEWS_RETRIEVAL</option>
+                                    <option value="SEMANTIC_SIMILARITY">SEMANTIC_SIMILARITY</option>
+                                    <option value="CUSTOMIZE">CUSTOMIZE（独自指示）</option>
+                                </select>
+                            </div>
+                            <div id="sarashina-rerank-inst-wrap" class="hidden flex items-center gap-2 flex-1 min-w-[200px]">
+                                <span class="text-gray-400">指示</span>
+                                <input id="sarashina-rerank-instruction" type="text" class="flex-1 bg-gray-700 border border-gray-600 rounded px-2 py-1 text-xs text-white outline-none" placeholder="例: 学術論文のタイトルに合った内容を優先する">
+                            </div>
+                        </div>
+                        <textarea id="sarashina-rerank-documents" rows="3" class="w-full bg-gray-700 border border-gray-600 rounded px-2 py-1 text-xs text-white outline-none" placeholder="リランキング対象文書（1〜20件。改行または --- 区切り。入力欄にはクエリを入力してください）"></textarea>
+                    </div>
+                    <div id="sarashina-translate-wrap" class="hidden flex flex-wrap items-center gap-3">
+                        <div class="flex items-center gap-2">
+                            <span class="text-gray-400">翻訳元</span>
+                            <select id="sarashina-translate-source" class="bg-gray-700 border border-gray-600 rounded px-2 py-1 text-xs text-white outline-none">
+                                <option value="" selected>自動判定</option>
+                                <option value="ja">日本語 (ja)</option>
+                                <option value="en">英語 (en)</option>
+                            </select>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="text-gray-400">翻訳先</span>
+                            <select id="sarashina-translate-target" class="bg-gray-700 border border-gray-600 rounded px-2 py-1 text-xs text-white outline-none">
+                                <option value="" selected>自動判定</option>
+                                <option value="ja">日本語 (ja)</option>
+                                <option value="en">英語 (en)</option>
+                            </select>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="text-gray-400">日本語文体</span>
+                            <select id="sarashina-translate-style" class="bg-gray-700 border border-gray-600 rounded px-2 py-1 text-xs text-white outline-none">
+                                <option value="auto" selected>auto（自動）</option>
+                                <option value="plain">plain（常体）</option>
+                                <option value="polite">polite（敬体・β）</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div id="sarashina-asr-wrap" class="hidden flex flex-wrap items-center gap-3 w-full">
+                        <div class="flex items-center gap-2">
+                            <span class="text-gray-400">形式</span>
+                            <select id="sarashina-asr-format" class="bg-gray-700 border border-gray-600 rounded px-2 py-1 text-xs text-white outline-none">
+                                <option value="verbose_json" selected>verbose_json</option>
+                                <option value="json">json</option>
+                                <option value="text">text</option>
+                            </select>
+                        </div>
+                        <div class="flex items-center gap-2 flex-1 min-w-[200px]">
+                            <span class="text-gray-400">Keywords</span>
+                            <input id="sarashina-asr-keywords" type="text" class="flex-1 bg-gray-700 border border-gray-600 rounded px-2 py-1 text-xs text-white outline-none" placeholder="固有名詞・専門用語（カンマ区切り、最大200語）">
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="text-gray-400">閾値</span>
+                            <input id="sarashina-asr-threshold" type="number" min="0.05" max="1" step="0.05" value="0.5" class="w-16 bg-gray-700 border border-gray-600 rounded px-2 py-1 text-xs text-white outline-none">
+                        </div>
+                    </div>
                 </div>

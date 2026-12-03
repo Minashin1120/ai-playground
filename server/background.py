@@ -601,8 +601,7 @@ def background_chat_task(job_id, thread_id, model_key, message_id, options, user
                     return True
                 if "gpt-image" in mk:
                     return True
-                if is_ideogram_model_key(mk):
-                    return True
+                if is_ideogram_model_key(mk) or is_sarashina_non_chat_model_key(mk): return True
                 if mk in (
                     "grok-imagine-image-2.0",
                     "grok-imagine-image",
@@ -823,6 +822,7 @@ def background_chat_task(job_id, thread_id, model_key, message_id, options, user
             is_grok = 'grok' in model_key_l and 'gpt' not in model_key_l
             is_mistral_ocr = is_mistral_ocr_model_key(model_key_l)
             is_ideogram = is_ideogram_model_key(model_key_l)
+            is_sarashina = is_sarashina_model_key(model_key_l)
             gemini_backend_mode = "gemini_api"
             is_llm_model = not _is_non_llm_model(model_key_l)
 
@@ -1022,6 +1022,7 @@ def background_chat_task(job_id, thread_id, model_key, message_id, options, user
                 'kimi': get_k(user.kimi_api_key, 'MOONSHOT_API_KEY'),
                 'mistral': get_k(user.mistral_api_key, 'MISTRAL_API_KEY'),
                 'ideogram': get_k(user.ideogram_api_key, 'IDEOGRAM_API_KEY'),
+                'sarashina': get_k(user.sarashina_api_key, 'SARASHINA_API_KEY'),
             }
 
             key = resolved_auth.get("api_key")
@@ -1084,8 +1085,8 @@ def background_chat_task(job_id, thread_id, model_key, message_id, options, user
                 o_client = _get_openai_client(key, base_url="https://api.moonshot.ai/v1")
             elif is_mistral_ocr:
                 o_client = None
-            elif is_ideogram:
-                o_client = None
+            elif is_ideogram: o_client = None
+            elif is_sarashina: o_client = _get_openai_client(key, base_url=SARASHINA_API_BASE) if is_sarashina_chat_model_key(model_key_l) else None
             else: o_client = _get_openai_client(key, base_url=None)
 
             loaded_files, file_errors = background_load_attachments(
@@ -1360,6 +1361,12 @@ def background_chat_task(job_id, thread_id, model_key, message_id, options, user
                 if _gemini_stream is BACKGROUND_STREAM_EARLY_RETURN:
                     return
                 full_res, m, thought_accumulated, final_usage_metadata = _gemini_stream
+
+            elif is_sarashina:
+                _sarashina_stream = background_stream_sarashina(locals())
+                if _sarashina_stream is BACKGROUND_STREAM_EARLY_RETURN: return
+                full_res, m, _branch_search_used, thought_accumulated, usage, final_openai_usage = _sarashina_stream
+                search_used = search_used or _branch_search_used
 
             # region: ideogram
             # --- 1.4 Ideogram Image Generation / Precise Edit ---

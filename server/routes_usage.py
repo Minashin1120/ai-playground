@@ -231,6 +231,7 @@ _USAGE_KEY_SOURCE_LABELS = {
     'xai_common': 'xAI 共通キー',
     'mistral_common': 'Mistral 共通キー',
     'ideogram_common': 'Ideogram 共通キー',
+    'sarashina_common': 'Sarashina 共通キー',
     'google_common': 'Google 共通キー',
     'model_specific': 'モデル別キー',
     'vertex_ai': 'Vertex AI',
@@ -248,6 +249,7 @@ _USAGE_PROVIDER_LABELS = {
     'xai': 'xAI',
     'mistral': 'Mistral',
     'ideogram': 'Ideogram',
+    'sarashina': 'Sarashina',
 }
 
 
@@ -266,6 +268,7 @@ def _usage_user_key_labels(user):
         ('kimi_api_key', 'kimi_common'),
         ('mistral_api_key', 'mistral_common'),
         ('ideogram_api_key', 'ideogram_common'),
+        ('sarashina_api_key', 'sarashina_common'),
         ('xai_api_key', 'xai_common'),
         ('google_api_key', 'google_common'),
     )

@@ -10,7 +10,8 @@
     "deepseek": "https://api-docs.deepseek.com/quick_start/pricing/",
     "kimi": "https://platform.kimi.ai/pricing/chat",
     "mistral": "https://docs.mistral.ai/inference/pricing",
-    "ideogram": "https://ideogram.ai/pricing/?pricing_tab=api"
+    "ideogram": "https://ideogram.ai/pricing/?pricing_tab=api",
+    "sarashina": "https://docs.sarashina.ai/models"
   },
   "aliases": {
     "Gemini 4 Hydrogen": "gemini-4-hydrogen",
@@ -2343,6 +2344,51 @@
       "unit": "page",
       "page_rate": 0.004,
       "batch_multiplier": 0.5
+    },
+    "sarashina3.2-mini-thinking": {
+      "provider": "sarashina",
+      "input": 0,
+      "output": 0
+    },
+    "sarashina3.2v-nano-thinking": {
+      "provider": "sarashina",
+      "input": 0,
+      "output": 0
+    },
+    "sarashina3-nano": {
+      "provider": "sarashina",
+      "input": 0,
+      "output": 0
+    },
+    "sarashina3-guard": {
+      "provider": "sarashina",
+      "input": 0,
+      "output": 0
+    },
+    "sarashina3-embedding": {
+      "provider": "sarashina",
+      "input": 0,
+      "output": 0
+    },
+    "sarashina3-rerank": {
+      "provider": "sarashina",
+      "input": 0,
+      "output": 0
+    },
+    "sarashina3.2-translate": {
+      "provider": "sarashina",
+      "unit": "character",
+      "character_rate": 0
+    },
+    "sarashina3.2-tts": {
+      "provider": "sarashina",
+      "unit": "character",
+      "character_rate": 0
+    },
+    "sarashina3.2-asr": {
+      "provider": "sarashina",
+      "unit": "duration",
+      "duration_rate_per_minute": 0
     }
   },
   "image_checked_at": "2026-11-28"

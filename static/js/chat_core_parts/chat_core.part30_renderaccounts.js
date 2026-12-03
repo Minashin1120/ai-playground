@@ -855,7 +855,7 @@
                         overlay = bubble.cloneNode(true);
                         overlay.removeAttribute('id');
                         overlay.querySelectorAll('[id]').forEach((el) => el.removeAttribute('id'));
-                        overlay.querySelectorAll('.msg-controls, video, audio').forEach((el) => el.remove());
+                        overlay.querySelectorAll('.msg-controls-sticky, .msg-controls, video, audio').forEach((el) => el.remove());
                         overlay.classList.add('prompt-send-overlay');
                         overlay.setAttribute('aria-hidden', 'true');
                         overlay.inert = true;

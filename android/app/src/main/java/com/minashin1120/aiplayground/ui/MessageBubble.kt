@@ -54,7 +54,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -65,6 +67,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
@@ -72,11 +75,13 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.minashin1120.aiplayground.R
+import com.minashin1120.aiplayground.data.ActivityLog
 import com.minashin1120.aiplayground.data.ChatMessage
 import com.minashin1120.aiplayground.data.MathStepsConfig
 import com.minashin1120.aiplayground.data.ProcessingTime
@@ -162,6 +167,9 @@ internal fun userBubbleSelectionColors(web: WebPalette): TextSelectionColors {
  * gradient for the user, dark glass for the assistant, max 90% wide (80% from 768px). Tapping the
  * bubble shows the hover controls like a tap does in the mobile browser.
  */
+private const val PROMPT_COLLAPSE_THRESHOLD_LINES = 10
+private const val PROMPT_COLLAPSE_MAX_LINES = 8
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun MessageBubble(
@@ -171,6 +179,9 @@ internal fun MessageBubble(
     actions: MessageActions,
     controlsVisible: Boolean,
     onToggleControls: () -> Unit,
+    controlsTopOffsetPx: (() -> Pair<Int, Int>?)? = null,
+    promptCollapsedOverride: Boolean? = null,
+    onTogglePromptCollapsed: ((Boolean) -> Unit)? = null,
     branchIndex: Int = 0,
     branchCount: Int = 0,
     streaming: Boolean = false,
@@ -269,14 +280,87 @@ internal fun MessageBubble(
                         preparing = streaming && thoughtCollapsed)
                 }
                 if (user) {
-                    // User messages are shown as raw text (`whitespace-pre-wrap font-sans text-sm`).
+                    // User messages are shown as raw text (`whitespace-pre-wrap font-sans text-sm`), auto-collapsed when tall.
+                    var promptCollapsible by remember(message.id, message.content) { mutableStateOf(false) }
+                    var localPromptCollapsed by remember(message.id, message.content) { mutableStateOf(true) }
+                    val promptCollapsed = promptCollapsible && (promptCollapsedOverride ?: localPromptCollapsed)
+                    LaunchedEffect(flashToken) {
+                        if (flashToken != 0L && !flashQuote.isNullOrBlank() && promptCollapsible) {
+                            localPromptCollapsed = false
+                            onTogglePromptCollapsed?.invoke(false)
+                        }
+                    }
                     MessageSelection {
                         val body = remember(message.content, flashQuote, flash.value) {
                             if (flashQuote == null || flash.value <= 0f) AnnotatedString(message.content)
                             else quoteFlashText(message.content, flashQuote, flash.value)
                         }
                         val shown = remember(body) { body.withSelectionBreaks() }
-                        Text(shown, color = textColor, fontSize = 14.sp, lineHeight = 20.sp, fontFamily = FontFamily.Default)
+                        val textModifier = if (promptCollapsed) {
+                            Modifier
+                                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                                .drawWithContent {
+                                    drawContent()
+                                    drawRect(
+                                        brush = Brush.verticalGradient(
+                                            0f to Color.Black,
+                                            0.68f to Color.Black,
+                                            1f to Color.Transparent,
+                                        ),
+                                        blendMode = BlendMode.DstIn,
+                                    )
+                                }
+                        } else {
+                            Modifier
+                        }
+                        Text(
+                            shown,
+                            modifier = textModifier,
+                            color = textColor,
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp,
+                            fontFamily = FontFamily.Default,
+                            maxLines = if (promptCollapsed) PROMPT_COLLAPSE_MAX_LINES else Int.MAX_VALUE,
+                            overflow = TextOverflow.Clip,
+                            onTextLayout = { layout ->
+                                if (!promptCollapsed) {
+                                    val shouldCollapse = layout.lineCount > PROMPT_COLLAPSE_THRESHOLD_LINES
+                                    if (shouldCollapse != promptCollapsible) promptCollapsible = shouldCollapse
+                                }
+                            },
+                        )
+                    }
+                    if (promptCollapsible) {
+                        Spacer(Modifier.height(8.dp))
+                        val toggleShape = RoundedCornerShape(999.dp)
+                        val toggleLabel = if (promptCollapsed) "すべて表示" else "折りたたむ"
+                        Row(
+                            Modifier
+                                .clip(toggleShape)
+                                .background(Color.Black.copy(alpha = 0.18f))
+                                .border(1.dp, textColor.copy(alpha = 0.24f), toggleShape)
+                                .clickable(role = Role.Button, onClickLabel = toggleLabel) {
+                                    val nextCollapsed = !promptCollapsed
+                                    localPromptCollapsed = nextCollapsed
+                                    onTogglePromptCollapsed?.invoke(nextCollapsed)
+                                    ActivityLog.log(
+                                        "ui.interaction",
+                                        "ui_element" to "prompt_bubble_collapse",
+                                        "collapsed" to nextCollapsed.toString(),
+                                    )
+                                }
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            FaIcon(
+                                if (promptCollapsed) R.drawable.fa_solid_chevron_down else R.drawable.fa_solid_chevron_up,
+                                null,
+                                size = 10.dp,
+                                tint = textColor,
+                            )
+                            Text(toggleLabel, color = textColor, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, lineHeight = 14.sp)
+                        }
                     }
                 } else if (liveSkeleton != null) {
                     liveSkeleton()
@@ -317,14 +401,29 @@ internal fun MessageBubble(
               } }
               }
             }
-            // `.msg-controls`: absolute, 12px above the bubble's top-right corner.
+            // `.msg-controls`: 12dp above top-right when visible, sticky 8dp below the viewport top while scrolled inside a tall bubble.
             val controlsAlpha by animateFloatAsState(if (controlsVisible) 1f else 0f, motionTween(LocalReduceMotion.current, 220), label = "msg controls")
             if (controlsAlpha > 0f) {
+                val density = LocalDensity.current
+                val naturalY = with(density) { (-12).dp.roundToPx() }
+                val pinnedTopMargin = with(density) { 8.dp.roundToPx() }
+                val controlsHeight = with(density) { 26.dp.roundToPx() }
+                val slideOffset = with(density) { (2.dp * (1f - controlsAlpha)).roundToPx() }
                 Row(
                     Modifier
                         .align(Alignment.TopEnd)
-                        .offset(y = (-12).dp + (2.dp * (1f - controlsAlpha)))
-                        .zIndex(1f)
+                        .offset {
+                            val metrics = controlsTopOffsetPx?.invoke()
+                            val baseY = if (metrics != null) {
+                                val (itemTopFromViewportTop, itemHeight) = metrics
+                                val maxY = (itemHeight - controlsHeight - pinnedTopMargin).coerceAtLeast(naturalY)
+                                (pinnedTopMargin - itemTopFromViewportTop).coerceIn(naturalY, maxY)
+                            } else {
+                                naturalY
+                            }
+                            IntOffset(0, baseY + slideOffset)
+                        }
+                        .zIndex(2f)
                         .graphicsLayer { alpha = controlsAlpha },
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {

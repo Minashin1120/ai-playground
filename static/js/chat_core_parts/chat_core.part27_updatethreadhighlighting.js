@@ -510,6 +510,9 @@
             if (!silent) playChatTransition('history');
             const nextThreadId = tid !== null && tid !== undefined ? String(tid) : tid;
             if (nextThreadId !== currentThreadId) modelChosenManually = false;
+            if (nextThreadId !== currentThreadId && typeof resetPromptBubbleCollapseState === 'function') {
+                resetPromptBubbleCollapseState();
+            }
             currentThreadId = nextThreadId;
             const targetChatPath = '/c/' + tid;
             const canUpdateHistory = !silent || location.pathname === '/' || location.pathname.startsWith('/c/');
@@ -809,6 +812,7 @@
                 });
             }
             container.replaceChildren(fragment);
+            if (typeof syncPromptBubbleCollapse === 'function') syncPromptBubbleCollapse(container);
             displayMissingMessageFiles(container, path);
 
             updateTotalTokenBar(pathTotals.tokens_total, pathTotals);

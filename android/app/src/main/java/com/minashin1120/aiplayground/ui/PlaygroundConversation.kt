@@ -194,6 +194,7 @@ private fun ConversationContent(
     val scope = rememberCoroutineScope()
     val keys = remember { ConversationKeyTracker() }
     val answerMotions = remember(state.chatNavigationId) { AnswerBubbleMotions() }
+    val promptCollapsedOverrides = remember(state.chatNavigationId) { mutableStateMapOf<String, Boolean>() }
     val streamActive = state.streaming || state.liveContent.isNotEmpty() || state.liveThought.isNotEmpty() || state.cards.isNotEmpty()
     // Web `buildChatLoadingSkeletonHtml` in `#chat-container` while an opened chat's history loads.
     val loadingThread = state.threadLoadingId != 0L && state.threadLoadingId == state.chatTransitionId && state.messages.isEmpty()
@@ -487,6 +488,13 @@ private fun ConversationContent(
                                 onPython = actions.onPython,
                             ),
                             controlsVisible = activeMessageId == message.id,
+                            controlsTopOffsetPx = {
+                                val info = scroll.layoutInfo
+                                val item = info.visibleItemsInfo.firstOrNull { it.key == rowKey }
+                                if (item == null) null else (item.offset - info.viewportStartOffset) to item.size
+                            },
+                            promptCollapsedOverride = promptCollapsedOverrides[message.id],
+                            onTogglePromptCollapsed = { nextCollapsed -> promptCollapsedOverrides[message.id] = nextCollapsed },
                             preserveLiveLayout = keys.isLiveReply(message),
                             thoughtCollapsed = keys.isLiveReply(message),
                             // Web's tap-to-hover: tapping the bubble again keeps its controls; a tap elsewhere hides them.

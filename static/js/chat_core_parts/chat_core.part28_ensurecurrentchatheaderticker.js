@@ -125,6 +125,7 @@
             currentThreadTitle = null;
             tempChatExpiresAtMs = null;
             currentThreadId = null;
+            if (typeof resetPromptBubbleCollapseState === 'function') resetPromptBubbleCollapseState();
             renderBranchOrigin(null);
             allMessages = [];
             promptHistory = [];

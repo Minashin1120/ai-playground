@@ -139,7 +139,7 @@
             }
 
             const regenBtn = !isUser ? `<button class="ctrl-btn" onclick="regenerateMessage('${id}')"><i class="fas fa-rotate-right"></i></button>` : '';
-            const ctrl = `<div class="msg-controls absolute -top-5 right-0 hidden group-hover:flex gap-1 z-10"><button class="ctrl-btn" onclick="window.copyMessage('${id}', this)"><i class="fas fa-copy"></i></button>${isUser?`<button class="ctrl-btn edit-btn" data-id="${id}"><i class="fas fa-pen"></i></button>`:''}${regenBtn}${/^\d+$/.test(String(id)) ? `<button class="ctrl-btn" title="新しいチャットに分岐" aria-label="新しいチャットに分岐" onclick="branchChatMessage('${id}', this)"><i class="fas fa-code-branch"></i></button>` : ''}<button class="ctrl-btn" onclick="deleteMessage('${id}')"><i class="fas fa-trash"></i></button></div>`;
+            const ctrl = `<div class="msg-controls-sticky"><div class="msg-controls"><button class="ctrl-btn" onclick="window.copyMessage('${id}', this)"><i class="fas fa-copy"></i></button>${isUser?`<button class="ctrl-btn edit-btn" data-id="${id}"><i class="fas fa-pen"></i></button>`:''}${regenBtn}${/^\d+$/.test(String(id)) ? `<button class="ctrl-btn" title="新しいチャットに分岐" aria-label="新しいチャットに分岐" onclick="branchChatMessage('${id}', this)"><i class="fas fa-code-branch"></i></button>` : ''}<button class="ctrl-btn" onclick="deleteMessage('${id}')"><i class="fas fa-trash"></i></button></div></div>`;
             const footerParts = [];
             if (!isUser && modelName) footerParts.push(escapeHtml(modelName));
             const tokenParts = [];
@@ -194,8 +194,8 @@
                 return `<div class="batch-status-card mb-3 rounded-lg border ${tone} px-3 py-2 text-xs"><div class="font-semibold"><i class="fas fa-layer-group mr-1"></i>Batch</div><div class="mt-1 opacity-90">${escapeHtml(statusText)}</div></div>`;
             })() : '';
             if (isUser) {
-                // User message: RAW TEXT DISPLAY (Preserve whitespace, no markdown)
-                contentHtml = `<div class="content-area whitespace-pre-wrap font-sans text-sm break-words">${escapeHtml(text||'')}</div>`;
+                // User message: RAW TEXT DISPLAY (Preserve whitespace, no markdown), auto-collapsed when tall.
+                contentHtml = `<div class="prompt-collapsible" data-message-id="${escapeHtml(String(id))}"><div class="content-area whitespace-pre-wrap font-sans text-sm break-words">${escapeHtml(text||'')}</div><button type="button" class="prompt-collapse-toggle hidden" aria-expanded="false" onclick="togglePromptBubbleCollapse(this)"><i class="fas fa-chevron-down" aria-hidden="true"></i><span>すべて表示</span></button></div>`;
             } else {
                 // AI message: Markdown rendered with tool notices grouped after the prose.
                 contentHtml = batchStatusHtml + (displayText && String(displayText).trim()
@@ -230,6 +230,7 @@
             const container = target || get('chat-container');
             if (container) {
                 container.appendChild(msgEl);
+                if (isUser && msgEl.isConnected) syncPromptBubbleCollapse(msgEl);
                 if (doScroll) scrollToBottom();
                 if (!isUser) {
                     // 数学ステップの進捗APIは吹き出しの message id を参照する。
@@ -248,6 +249,84 @@
                 }
             }
             return msgEl;
+        }
+
+        const PROMPT_COLLAPSE_THRESHOLD_PX = 220;
+        const promptBubbleCollapseOverrides = new Map();
+        let promptCollapseResizeTimer = null;
+
+        function resetPromptBubbleCollapseState() {
+            promptBubbleCollapseOverrides.clear();
+        }
+
+        function updatePromptCollapseToggleUi(wrapper, collapsed) {
+            if (!wrapper) return;
+            wrapper.classList.toggle('is-collapsed', collapsed);
+            const btn = wrapper.querySelector('.prompt-collapse-toggle');
+            if (!btn) return;
+            btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+            const icon = btn.querySelector('i');
+            if (icon) {
+                icon.classList.toggle('fa-chevron-down', collapsed);
+                icon.classList.toggle('fa-chevron-up', !collapsed);
+            }
+            const label = btn.querySelector('span');
+            if (label) label.textContent = collapsed ? 'すべて表示' : '折りたたむ';
+        }
+
+        function syncPromptBubbleCollapse(root) {
+            const scope = root || get('chat-container');
+            if (!scope || typeof scope.querySelectorAll !== 'function') return;
+            const wrappers = scope.matches && scope.matches('.prompt-collapsible')
+                ? [scope]
+                : Array.from(scope.querySelectorAll('.prompt-collapsible'));
+            wrappers.forEach((wrapper) => {
+                const contentEl = wrapper.querySelector('.content-area');
+                const toggleBtn = wrapper.querySelector('.prompt-collapse-toggle');
+                if (!contentEl || !toggleBtn) return;
+                const msgId = String(wrapper.getAttribute('data-message-id') || '');
+                const wasCollapsed = wrapper.classList.contains('is-collapsed');
+                if (wasCollapsed) wrapper.classList.remove('is-collapsed');
+                const fullHeight = contentEl.scrollHeight || 0;
+                const collapsible = fullHeight > PROMPT_COLLAPSE_THRESHOLD_PX;
+                wrapper.classList.toggle('is-collapsible', collapsible);
+                toggleBtn.classList.toggle('hidden', !collapsible);
+                if (!collapsible) {
+                    wrapper.classList.remove('is-collapsed');
+                    toggleBtn.setAttribute('aria-expanded', 'true');
+                    return;
+                }
+                const override = msgId && promptBubbleCollapseOverrides.has(msgId)
+                    ? promptBubbleCollapseOverrides.get(msgId)
+                    : null;
+                const shouldCollapse = override !== null ? override : true;
+                updatePromptCollapseToggleUi(wrapper, shouldCollapse);
+            });
+        }
+
+        function togglePromptBubbleCollapse(btn) {
+            const wrapper = btn && typeof btn.closest === 'function' ? btn.closest('.prompt-collapsible') : null;
+            if (!wrapper) return;
+            const msgId = String(wrapper.getAttribute('data-message-id') || '');
+            const nextCollapsed = !wrapper.classList.contains('is-collapsed');
+            if (msgId) promptBubbleCollapseOverrides.set(msgId, nextCollapsed);
+            updatePromptCollapseToggleUi(wrapper, nextCollapsed);
+            try {
+                window.ActivityLog?.log('ui.interaction', {
+                    ui_element: 'prompt_bubble_collapse',
+                    collapsed: nextCollapsed
+                });
+            } catch (e) {}
+        }
+        window.togglePromptBubbleCollapse = togglePromptBubbleCollapse;
+
+        if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+            window.addEventListener('resize', () => {
+                if (promptCollapseResizeTimer) clearTimeout(promptCollapseResizeTimer);
+                promptCollapseResizeTimer = setTimeout(() => {
+                    syncPromptBubbleCollapse(get('chat-container'));
+                }, 150);
+            });
         }
 
         const PROCESSING_PHASE_LABELS = {

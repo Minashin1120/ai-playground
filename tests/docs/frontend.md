@@ -5,6 +5,7 @@
 | テストファイル | 主な対象 |
 |---|---|
 | [test_ai_settings_inspection_regressions.py](../test_ai_settings_inspection_regressions.py) | ai / settings / inspection |
+| [test_bubble_controls_and_prompt_collapse_ui.py](../test_bubble_controls_and_prompt_collapse_ui.py) | 長いメッセージの追従操作ボタン・プロンプトバブル自動折りたたみ（Web・Android） |
 | [test_chat_auto_scroll_regressions.py](../test_chat_auto_scroll_regressions.py) | chat / auto / scroll |
 | [test_chat_core_bundles.py](../test_chat_core_bundles.py) | 結合・分割・圧縮JSのChromium読み込み |
 | [test_chat_core_parts_regressions.py](../test_chat_core_parts_regressions.py) | 部品名の連番・連結結果・大きさ |

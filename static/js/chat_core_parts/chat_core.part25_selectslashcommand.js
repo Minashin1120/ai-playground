@@ -142,8 +142,7 @@
 
         function removeEphemeralMessageControls(messageEl) {
             if (!messageEl) return;
-            const controls = messageEl.querySelector('.msg-controls');
-            if (controls) controls.remove();
+            messageEl.querySelectorAll('.msg-controls-sticky, .msg-controls').forEach((el) => el.remove());
         }
 
         function renderAiSettingsResultBubble(values, modelId, mode = 'update') {

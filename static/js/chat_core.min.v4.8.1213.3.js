@@ -61,7 +61,7 @@ ment");function openAiSettingJumpTarget(e){const t=AI_SETTING_JUMP_TARGETS[e];if
 260);return}typeof window.openSettingsModal=="function"&&window.openSettingsModal(),setTimeout(()=>{
 const n=findSettingsJumpElement(t.tab,t.control);n?jumpToSetting(t.tab,n):switchTab(t.tab||"general")},
 320)}r(openAiSettingJumpTarget,"openAiSettingJumpTarget");function removeEphemeralMessageControls(e){
-if(!e)return;const t=e.querySelector(".msg-controls");t&&t.remove()}r(removeEphemeralMessageControls,
+e&&e.querySelectorAll(".msg-controls-sticky, .msg-controls").forEach(t=>t.remove())}r(removeEphemeralMessageControls,
 "removeEphemeralMessageControls");function renderAiSettingsResultBubble(e,t,n="update"){const i=Object.
 entries(e||{}),a=`settings-result-${Date.now()}`,o=n==="inspect",l=i.length?o?`\u73FE\u5728\u306E\u8A2D\u5B9A\u3092\u78BA\u8A8D\u3057\u307E\u3057\u305F\u3002
 
@@ -235,13 +235,13 @@ e">${buildPendingSkeletonHtml(n,"Gemini\u3078\u76F4\u63A5\u9001\u4FE1\u4E2D...")
 j),W=startPendingElapsed(H,t);activeStreamingBubbleId=j,setSendBtnToStopMode(),w&&resumeChatAutoScroll(),
 abortController=new AbortController;let q="",I="",M=null;const O=new Set,R=[];let N=null,J=null,P=!1;
 const F={},G=[];let B=null,U="";const te=window.ProgressSpinner?window.ProgressSpinner.startFlow("br\
-owserFast"):null;let V=!1;try{let ee=!1;const me=y?8:1;for(let Te=0;Te<me;Te++){const dt=await fetch(
+owserFast"):null;let V=!1;try{let ee=!1;const me=y?8:1;for(let Ce=0;Ce<me;Ce++){const dt=await fetch(
 `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(n)}:streamGenerateCont\
 ent?alt=sse`,manualSpinnerRequestOptions({method:"POST",headers:{"Content-Type":"application/json","\
 x-goog-api-key":browserFastApiKey},body:JSON.stringify(d),signal:abortController.signal}));if(!dt.ok){
 const He=await dt.json().catch(()=>({}));throw new Error(He&&He.error&&He.error.message?He.error.message:
 `Gemini API HTTP ${dt.status}`)}window.ConnectionMonitor&&!V&&(V=!0,window.ConnectionMonitor.operationStarted()),
-te&&te.setPhase("waiting"),Te===0&&(C.accept(!1),(de=window.ActivityLog)==null||de.log("send.stream.\
+te&&te.setPhase("waiting"),Ce===0&&(C.accept(!1),(de=window.ActivityLog)==null||de.log("send.stream.\
 start"));const he=dt.body.getReader(),we=new TextDecoder;let fe="";const ae=[],Ye=[],nt=r(He=>{var Bt,
 Et;const ot=He.split(/\r?\n/).filter(qe=>qe.startsWith("data:")).map(qe=>qe.slice(5).trim()).join("");
 if(!ot||ot==="[DONE]")return;const Ke=JSON.parse(ot);if(Number.isInteger((Bt=Ke.usageMetadata)==null?
@@ -290,21 +290,21 @@ ot}catch(Ke){ot=`Error reading project file: ${Ke&&Ke.message?Ke.message:Ke}`}wt
 name:"read_project_file",response:{response:ot}}})}d.contents.push({role:"user",parts:wt})}if(!q.trim())
 throw new Error("Gemini\u304B\u3089\u56DE\u7B54\u672C\u6587\u304C\u8FD4\u3055\u308C\u307E\u305B\u3093\u3067\u3057\u305F");
 N&&renderAiMarkdownInto(N,q,{incrementalMath:!0,streaming:!1,mathSteps:{jobId:null,streaming:!1}}),J&&
-J.classList.add("collapsed"),G.length&&(q+=G.map(Te=>`
+J.classList.add("collapsed"),G.length&&(q+=G.map(Ce=>`
 \`\`\`pyexec
-${JSON.stringify(Te)}
+${JSON.stringify(Ce)}
 \`\`\`
 `).join(""));let Y=[];a.length&&(te&&te.setPhase("saving"),showToast("\u56DE\u7B54\u304C\u5B8C\u4E86\u3057\u307E\u3057\u305F\u3002\u753B\u50CF\u3068\u5C65\u6B74\u3092\u30B5\u30FC\u30D0\u30FC\u3078\u4FDD\u5B58\u3057\u3066\u3044\u307E\u3059\u3002",
-"info",!1),Y=await uploadBrowserFastLocalFiles(C.files,!0)),te&&te.setPhase("saving");const Ce=[...x,
+"info",!1),Y=await uploadBrowserFastLocalFiles(C.files,!0)),te&&te.setPhase("saving");const Te=[...x,
 ...Y],ke=await fetchChatStreamWithUnavailableRetry("/api/browser_fast_mode/save",manualSpinnerRequestOptions(
 {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({client_request_id:createClientRequestId(),
-message:e,assistant_content:q,pricing_usage:M,thought_content:I,model:n,image_urls:Ce,prompt_options:collectBrowserFastPromptOptions(),
+message:e,assistant_content:q,pricing_usage:M,thought_content:I,model:n,image_urls:Te,prompt_options:collectBrowserFastPromptOptions(),
 temporary_chat:temporaryChatEnabled,thread_id:currentThreadId||null,project_id:!currentThreadId&&typeof window.
 getActiveProjectId=="function"?window.getActiveProjectId():null,parent_id:i.parent_id||null,thought_signatures:R,
 turnstile_token:botTurnstileTokenForRequest()}),signal:abortController.signal}),H),Se=await ke.json().
 catch(()=>({}));if(!ke.ok||!Se.thread_id)throw new Error(Se.error||"DB\u4FDD\u5B58\u306B\u5931\u6557\u3057\u307E\u3057\u305F");
 if(Se.assistant_message_id!==void 0&&Se.assistant_message_id!==null&&typeof window.bindMathStepsMessageId==
-"function"){const Te=H?H.querySelector(".math-steps"):null;Te&&await window.bindMathStepsMessageId(Te,
+"function"){const Ce=H?H.querySelector(".math-steps"):null;Ce&&await window.bindMathStepsMessageId(Ce,
 Se.assistant_message_id)}const Oe=!currentThreadId;currentThreadId=String(Se.thread_id),currentParentId=
 Se.assistant_message_id||null,currentLeafId=Se.assistant_message_id||null,browserFastBootstrap=null,
 await loadMessages(currentThreadId,{preserveDraft:!0,silent:!0,skipHistory:!Oe}),applyBrowserFastModeRestrictions(),
@@ -312,20 +312,20 @@ loadThreads(!1),showToast("\u9AD8\u901F\u30E2\u30FC\u30C9\u306E\u56DE\u7B54\u309
 "success",!1)}catch(ee){if(A(),C.restore(),ee.name!=="AbortError"){showToast(`\u9AD8\u901F\u30E2\u30FC\u30C9: ${ee.
 message}`,"error",!0),get("prompt-input").value||(get("prompt-input").value=e);const me=ee.message||
 "\u30A8\u30E9\u30FC";H&&H.insertAdjacentHTML("beforeend",buildChatErrorBubbleHtml(me));try{let Y=q||
-"";G.length&&(Y+=G.map(Te=>`
+"";G.length&&(Y+=G.map(Ce=>`
 \`\`\`pyexec
-${JSON.stringify(Te)}
+${JSON.stringify(Ce)}
 \`\`\`
-`).join(""));const Ce=buildChatErrorMarkdown(me,Y),ke=a.length?[]:x,Se=await fetchChatStreamWithUnavailableRetry(
+`).join(""));const Te=buildChatErrorMarkdown(me,Y),ke=a.length?[]:x,Se=await fetchChatStreamWithUnavailableRetry(
 "/api/browser_fast_mode/save",manualSpinnerRequestOptions({method:"POST",headers:{"Content-Type":"ap\
-plication/json"},body:JSON.stringify({client_request_id:createClientRequestId(),message:e,assistant_content:Ce,
+plication/json"},body:JSON.stringify({client_request_id:createClientRequestId(),message:e,assistant_content:Te,
 pricing_usage:M,thought_content:I||"",model:n,image_urls:ke,prompt_options:collectBrowserFastPromptOptions(),
 temporary_chat:temporaryChatEnabled,thread_id:currentThreadId||null,parent_id:i&&i.parent_id?i.parent_id:
 null,thought_signatures:R,turnstile_token:botTurnstileTokenForRequest()}),signal:abortController&&!abortController.
 signal.aborted?abortController.signal:void 0}),H),Oe=await Se.json().catch(()=>({}));if(Se.ok&&Oe.thread_id){
-const Te=!currentThreadId;currentThreadId=String(Oe.thread_id),currentParentId=Oe.assistant_message_id||
+const Ce=!currentThreadId;currentThreadId=String(Oe.thread_id),currentParentId=Oe.assistant_message_id||
 null,currentLeafId=Oe.assistant_message_id||null,browserFastBootstrap=null,await loadMessages(currentThreadId,
-{preserveDraft:!0,silent:!0,skipHistory:!Te}),applyBrowserFastModeRestrictions(),loadThreads(!1)}}catch(Y){
+{preserveDraft:!0,silent:!0,skipHistory:!Ce}),applyBrowserFastModeRestrictions(),loadThreads(!1)}}catch(Y){
 sendClientDebugLog("error",`Browser fast error persist failed: ${Y&&Y.message?Y.message:Y}`)}}}finally{
 C.releaseFiles(),W&&W(),V&&window.ConnectionMonitor&&window.ConnectionMonitor.operationEnded(),te&&te(),
 setSendBtnToSendMode(),activeStreamingBubbleId===j&&(activeStreamingBubbleId=null),abortController=null,
@@ -488,12 +488,12 @@ null,code:Z.prompt_source?null:Z.code,language:Z.language||"text",explicit:Z.exp
 canvas_mode:!!canvasModeEnabled,math_steps:typeof window.collectMathStepsSendOption=="function"?window.
 collectMathStepsSendOption():!1,project_id:!currentThreadId&&typeof window.getActiveProjectId=="func\
 tion"?window.getActiveProjectId():null};typeof window.hideProjectViewForChat=="function"&&window.hideProjectViewForChat(),
-n&&(Y.turnstile_token=n);const Ce=get("thread-custom-instruction");Ce&&(Y.thread_custom_instruction=
-Ce.value||""),activeSkill?(Y.system_prompt=activeSkill.instruction,Y.enable_system_prompt=!0,Y.skill_uuid=
+n&&(Y.turnstile_token=n);const Te=get("thread-custom-instruction");Te&&(Y.thread_custom_instruction=
+Te.value||""),activeSkill?(Y.system_prompt=activeSkill.instruction,Y.enable_system_prompt=!0,Y.skill_uuid=
 activeSkill.uuid):Y.skill_uuid=null;const ke=takePromptForSend(e.animate!==!1),Se=animatePromptToMessage(
-U,ke,I&&e.animate!==!1);setSendBtnToStopMode();const Oe="ai-"+Date.now(),Te=String(Y.model||"").toLowerCase(),
-dt=!!Y.enable_thinking||!!ee&&ee!=="none",he=Te.includes("gemini")||Te.includes("o1")||Te.includes("\
-o3")||Te.includes("gpt-5")||Te.includes("reasoning")&&!Te.includes("non-reasoning"),we=dt&&he;let fe=buildPendingSkeletonHtml(
+U,ke,I&&e.animate!==!1);setSendBtnToStopMode();const Oe="ai-"+Date.now(),Ce=String(Y.model||"").toLowerCase(),
+dt=!!Y.enable_thinking||!!ee&&ee!=="none",he=Ce.includes("gemini")||Ce.includes("o1")||Ce.includes("\
+o3")||Ce.includes("gpt-5")||Ce.includes("reasoning")&&!Ce.includes("non-reasoning"),we=dt&&he;let fe=buildPendingSkeletonHtml(
 Y.model,"API\u306B\u9001\u4FE1\u4E2D...");get("chat-container").insertAdjacentHTML("beforeend",`<div\
  class="flex justify-start mb-4 ai-pending-row fade-in"><div id="${Oe}" class="message-bubble ai-pen\
 ding-bubble bg-gray-700 text-white p-4 rounded-2xl rounded-tl-none shadow-md relative">${fe}</div></\
@@ -668,7 +668,7 @@ a,ee.content||{});continue}if(ee.type==="mcp_decision_request"){openMcpDecisionM
 continue}if(ee.type==="status"){const me=ee.content===null||ee.content===void 0?"":String(ee.content);
 if(x&&a){const Y=me||"\u30E2\u30C7\u30EB\u51E6\u7406\u4E2D...";if(!updatePendingSkeletonStatus(a,Y,"\
 \u5FDC\u7B54\u958B\u59CB\u307E\u3067\u306E\u9032\u6357\u3092\u8868\u793A\u3057\u3066\u3044\u307E\u3059")){
-const Ce=a.querySelector(".content-area");Ce&&(Ce.outerHTML=buildPendingSkeletonHtml(i,Y),updatePendingSkeletonStatus(
+const Te=a.querySelector(".content-area");Te&&(Te.outerHTML=buildPendingSkeletonHtml(i,Y),updatePendingSkeletonStatus(
 a,Y,"\u5FDC\u7B54\u958B\u59CB\u307E\u3067\u306E\u9032\u6357\u3092\u8868\u793A\u3057\u3066\u3044\u307E\u3059"))}}
 d&&g(me||"\u63A8\u8AD6\u30D7\u30ED\u30BB\u30B9\u3092\u6E96\u5099\u4E2D...");continue}if(x){beginPendingToStreamTransition(
 a);const me=a.querySelector(".content-area");me&&(me.innerHTML=""),x=!1}if(ee.type==="coding_diff")appendCodingLiveDiff(
@@ -684,7 +684,7 @@ querySelector(".image-analysis-box");if(!Y){const ke='<div class="image-analysis
 e-900/20 border border-blue-500/30 rounded"><div class="text-[10px] text-blue-300 font-medium mb-1">\
 <i class="fas fa-image mr-1"></i>Image Analysis</div><div class="image-analysis-text text-[11px] tex\
 t-gray-300"></div></div>';C?C.insertAdjacentHTML("afterend",ke):a.insertAdjacentHTML("afterbegin",ke),
-Y=a.querySelector(".image-analysis-box")}const Ce=Y.querySelector(".image-analysis-text");Ce&&(Ce.textContent=
+Y=a.querySelector(".image-analysis-box")}const Te=Y.querySelector(".image-analysis-text");Te&&(Te.textContent=
 me)}else if(ee.type==="python"){const me=ee.content||{},Y=me.id||`py_${Date.now()}`;if(!j[Y]){const ke=`\
 <div class="code-wrapper python-box collapsed" data-py-id="${Y}" data-collapsed="true" data-code-key\
 ="${Y}"><div class="code-header"><span class="code-lang"><i class="fas fa-terminal"></i> Python Exec\
@@ -696,12 +696,12 @@ n-left"></i></button></div></div><div class="code-body"><div class="python-secti
 on-label">Code</div><pre><code class="hljs language-python python-code"></code></pre></div><div clas\
 s="python-section"><div class="python-label">Output</div><pre><code class="hljs language-plaintext p\
 ython-output"></code></pre></div></div></div>`;C?C.insertAdjacentHTML("afterend",ke):a.insertAdjacentHTML(
-"afterbegin",ke),j[Y]=a.querySelector(`[data-py-id="${Y}"]`)}const Ce=j[Y];if(Ce){if(me.code!==void 0){
-const ke=me.code==null?"":String(me.code),Se=Ce.querySelector(".python-code");Se&&(Se.textContent=ke,
-Se.removeAttribute("data-highlighted"),queueHighlight(Ce,ke));const Oe=Ce.querySelector('.copy-btn[d\
+"afterbegin",ke),j[Y]=a.querySelector(`[data-py-id="${Y}"]`)}const Te=j[Y];if(Te){if(me.code!==void 0){
+const ke=me.code==null?"":String(me.code),Se=Te.querySelector(".python-code");Se&&(Se.textContent=ke,
+Se.removeAttribute("data-highlighted"),queueHighlight(Te,ke));const Oe=Te.querySelector('.copy-btn[d\
 ata-copy="code"]');Oe&&Oe.setAttribute("data-code",encodeURIComponent(ke).replace(/'/g,"%27"))}if(me.
-output!==void 0){const ke=me.output==null?"":String(me.output),Se=Ce.querySelector(".python-output");
-Se&&(Se.textContent=ke);const Oe=Ce.querySelector('.copy-btn[data-copy="output"]');Oe&&Oe.setAttribute(
+output!==void 0){const ke=me.output==null?"":String(me.output),Se=Te.querySelector(".python-output");
+Se&&(Se.textContent=ke);const Oe=Te.querySelector('.copy-btn[data-copy="output"]');Oe&&Oe.setAttribute(
 "data-code",encodeURIComponent(ke).replace(/'/g,"%27"))}}}else if(ee.type==="content"){const me=ee.content===
 null||ee.content===void 0?"":String(ee.content);y+=me,/[`~]/.test(me)&&activateDeferredCodingModeFromStream(
 y),S||(S=a.querySelector(".content-area")||document.createElement("div"),S.className="prose prose-in\
@@ -861,42 +861,43 @@ resumeChatAutoScroll({scroll:!1});const l=o?snapshotCodeCollapseByMessage(get("c
 let c="",d="",m=[];if(a){const x=get("prompt-input");c=x?x.value:"",d=x?x.style.height:"",m=currentImageUrls?
 currentImageUrls.slice():[],editingMessageId=null,promptSettingsBeforeEdit=null,setEditUi(!1)}else cancelEdit();
 o||playChatTransition("history");const g=e!=null?String(e):e;g!==currentThreadId&&(modelChosenManually=
-!1),currentThreadId=g;const b="/c/"+e,y=!o||location.pathname==="/"||location.pathname.startsWith("/\
-c/");!t.skipHistory&&y&&location.pathname!==b&&history.pushState({},"",b),updateThreadHighlighting(),
-syncActiveSkillForThread(currentThreadId),get("welcome-screen").classList.add("hidden"),o||(get("cha\
-t-container").innerHTML=buildChatLoadingSkeletonHtml());try{const x=new URL(CHAT_CONFIG.urls.handleThreadItem.
-replace("0",e),window.location.origin);x.searchParams.set("limit",String(getEffectiveThreadInitialMessageLimit()));
-const k=i;k&&/^\d+$/.test(String(k))&&x.searchParams.set("before_id",String(Number(k)+1));const S=await apiFetch(
-x.toString());if(!S.ok)throw new Error(`thread request failed (${S.status})`);const C=await S.json();
-if(!C||!Array.isArray(C.messages))throw new Error("invalid thread response");if(n!==threadLoadSequence)
-return!1;setCurrentChatHeaderTitle(C&&C.title);const A=o&&typeof window.isProjectViewOpen=="function"&&
-window.isProjectViewOpen();!o&&typeof window.hideProjectViewForChat=="function"?window.hideProjectViewForChat():
-A&&((w=window.ActivityLog)==null||w.log("ui.project_view.preserved")),!A&&typeof window.setActiveProjectContext==
-"function"&&window.setActiveProjectContext(C&&C.project_id?C.project_id:null,C&&C.project_name?C.project_name:
-""),allMessages=C.messages,renderBranchOrigin(C.branch_origin),threadHasOlderMessages=!!C.has_older_messages,
-oldestLoadedMessageId=C.oldest_loaded_id||(allMessages.length?allMessages[0].id:null);const j=(allMessages||
-[]).filter(q=>q.role==="user"&&q.content).map(q=>q.content);if(promptHistory=[...new Set(j.slice().reverse())],
-historyIndex=-1,tempPrompt="",currentThreadPending=C.pending_job||null,setTemporaryChatUiState(!!(C&&
-C.is_temporary)),applyTemporaryChatRuntimeMeta(C||{}),ensureTemporaryChatHeartbeat(!0),get("thread-c\
-ustom-instruction")&&(get("thread-custom-instruction").value=C.custom_instruction||""),get("enable-p\
-rompt-cache")&&(get("enable-prompt-cache").checked=!!C.enable_prompt_caching,updatePromptCacheUi()),
-C.last_model&&!modelChosenManually&&selectModelById(C.last_model),C.last_skill_uuid&&loadedSkills.length>
-0){const q=loadedSkills.find(I=>I.uuid===C.last_skill_uuid);q&&(threadSkillMap[currentThreadId]=q,applyActiveSkill(
-q))}const H=t.forceLatestLeaf?null:localStorage.getItem(`fixed_branch_${currentThreadId}`),W=i;if(W&&
-allMessages.some(q=>String(q.id)===String(W))?currentLeafId=Number(W):H&&allMessages.find(q=>String(
-q.id)===String(H))?currentLeafId=H:allMessages.length>0?currentLeafId=allMessages[allMessages.length-
-1].id:currentLeafId=null,renderThreadTree(o?{silent:o,keepScroll:o}:{silent:o,keepScroll:o,animate:!0}),
-a||restoreLatestPromptOptions(),o&&l?applyCodeCollapseByMessage(get("chat-container"),l,!0):o||applyCodeCollapseByMessage(
-get("chat-container"),null,!0),currentThreadPending&&!o&&!isPendingJobSuppressed(currentThreadPending.
-job_id)&&resumePendingStream(currentThreadPending),a){const q=get("prompt-input");q&&(q.value=c||"",
-d?q.style.height=d:q.style.height="auto"),currentImageUrls=m,currentImageUrls&&currentImageUrls.length?
-(get("file-preview").classList.remove("hidden"),get("file-name").innerText=`${currentImageUrls.length}\
- files ready`):get("file-preview").classList.add("hidden"),schedulePromptTokenEstimate(!0)}if(i&&new URLSearchParams(
-location.search).has("message")&&history.replaceState({},"",location.pathname),a||schedulePromptTokenEstimate(
-!0),window.innerWidth<768&&get("overlay").click(),typeof window.__refreshAdminThreadEncState=="funct\
-ion")try{window.__refreshAdminThreadEncState()}catch{}return!0}catch(x){return n!==threadLoadSequence||
-(console.error("Failed to load chat thread:",x),o||showChatLoadError(e),o||showToast("\u30C1\u30E3\u30C3\u30C8\u306E\u8AAD\u307F\u8FBC\u307F\u306B\u5931\u6557\u3057\u307E\
-\u3057\u305F","error",!0)),!1}}r(loadMessages,"loadMessages");async function loadOlderMessages(){if(loadingOlderMessages||
+!1),g!==currentThreadId&&typeof resetPromptBubbleCollapseState=="function"&&resetPromptBubbleCollapseState(),
+currentThreadId=g;const b="/c/"+e,y=!o||location.pathname==="/"||location.pathname.startsWith("/c/");
+!t.skipHistory&&y&&location.pathname!==b&&history.pushState({},"",b),updateThreadHighlighting(),syncActiveSkillForThread(
+currentThreadId),get("welcome-screen").classList.add("hidden"),o||(get("chat-container").innerHTML=buildChatLoadingSkeletonHtml());
+try{const x=new URL(CHAT_CONFIG.urls.handleThreadItem.replace("0",e),window.location.origin);x.searchParams.
+set("limit",String(getEffectiveThreadInitialMessageLimit()));const k=i;k&&/^\d+$/.test(String(k))&&x.
+searchParams.set("before_id",String(Number(k)+1));const S=await apiFetch(x.toString());if(!S.ok)throw new Error(
+`thread request failed (${S.status})`);const C=await S.json();if(!C||!Array.isArray(C.messages))throw new Error(
+"invalid thread response");if(n!==threadLoadSequence)return!1;setCurrentChatHeaderTitle(C&&C.title);
+const A=o&&typeof window.isProjectViewOpen=="function"&&window.isProjectViewOpen();!o&&typeof window.
+hideProjectViewForChat=="function"?window.hideProjectViewForChat():A&&((w=window.ActivityLog)==null||
+w.log("ui.project_view.preserved")),!A&&typeof window.setActiveProjectContext=="function"&&window.setActiveProjectContext(
+C&&C.project_id?C.project_id:null,C&&C.project_name?C.project_name:""),allMessages=C.messages,renderBranchOrigin(
+C.branch_origin),threadHasOlderMessages=!!C.has_older_messages,oldestLoadedMessageId=C.oldest_loaded_id||
+(allMessages.length?allMessages[0].id:null);const j=(allMessages||[]).filter(q=>q.role==="user"&&q.content).
+map(q=>q.content);if(promptHistory=[...new Set(j.slice().reverse())],historyIndex=-1,tempPrompt="",currentThreadPending=
+C.pending_job||null,setTemporaryChatUiState(!!(C&&C.is_temporary)),applyTemporaryChatRuntimeMeta(C||
+{}),ensureTemporaryChatHeartbeat(!0),get("thread-custom-instruction")&&(get("thread-custom-instructi\
+on").value=C.custom_instruction||""),get("enable-prompt-cache")&&(get("enable-prompt-cache").checked=
+!!C.enable_prompt_caching,updatePromptCacheUi()),C.last_model&&!modelChosenManually&&selectModelById(
+C.last_model),C.last_skill_uuid&&loadedSkills.length>0){const q=loadedSkills.find(I=>I.uuid===C.last_skill_uuid);
+q&&(threadSkillMap[currentThreadId]=q,applyActiveSkill(q))}const H=t.forceLatestLeaf?null:localStorage.
+getItem(`fixed_branch_${currentThreadId}`),W=i;if(W&&allMessages.some(q=>String(q.id)===String(W))?currentLeafId=
+Number(W):H&&allMessages.find(q=>String(q.id)===String(H))?currentLeafId=H:allMessages.length>0?currentLeafId=
+allMessages[allMessages.length-1].id:currentLeafId=null,renderThreadTree(o?{silent:o,keepScroll:o}:{
+silent:o,keepScroll:o,animate:!0}),a||restoreLatestPromptOptions(),o&&l?applyCodeCollapseByMessage(get(
+"chat-container"),l,!0):o||applyCodeCollapseByMessage(get("chat-container"),null,!0),currentThreadPending&&
+!o&&!isPendingJobSuppressed(currentThreadPending.job_id)&&resumePendingStream(currentThreadPending),
+a){const q=get("prompt-input");q&&(q.value=c||"",d?q.style.height=d:q.style.height="auto"),currentImageUrls=
+m,currentImageUrls&&currentImageUrls.length?(get("file-preview").classList.remove("hidden"),get("fil\
+e-name").innerText=`${currentImageUrls.length} files ready`):get("file-preview").classList.add("hidd\
+en"),schedulePromptTokenEstimate(!0)}if(i&&new URLSearchParams(location.search).has("message")&&history.
+replaceState({},"",location.pathname),a||schedulePromptTokenEstimate(!0),window.innerWidth<768&&get(
+"overlay").click(),typeof window.__refreshAdminThreadEncState=="function")try{window.__refreshAdminThreadEncState()}catch{}
+return!0}catch(x){return n!==threadLoadSequence||(console.error("Failed to load chat thread:",x),o||
+showChatLoadError(e),o||showToast("\u30C1\u30E3\u30C3\u30C8\u306E\u8AAD\u307F\u8FBC\u307F\u306B\u5931\u6557\u3057\u307E\u3057\u305F",
+"error",!0)),!1}}r(loadMessages,"loadMessages");async function loadOlderMessages(){if(loadingOlderMessages||
 !currentThreadId||!threadHasOlderMessages||!oldestLoadedMessageId)return;loadingOlderMessages=!0;const e=get(
 "chat-container"),t=e?e.scrollHeight:0,n=e?e.scrollTop:0;try{const i=new URL(CHAT_CONFIG.urls.handleThreadItem.
 replace("0",currentThreadId),window.location.origin);i.searchParams.set("before_id",String(oldestLoadedMessageId)),
@@ -931,10 +932,10 @@ length-1]:null;if(k&&S.has(k)&&currentLeafId===k||!k&&C&&C.role==="user"){const 
 job_id}`:null;renderPendingMessage(y,n,!1,j,w.model||null)}}const x=[];if(i&&!lowBandwidthMode&&Array.
 from(y.children).forEach((k,S)=>{const C=o.find(j=>j.id&&j.id===k.id)||(o.length===y.children.length?
 o[S]:null),A=C?l[o.indexOf(C)]:0;A>0&&(k.style.minHeight=`${A}px`,x.push(k))}),a.replaceChildren(y),
-displayMissingMessageFiles(a,m),updateTotalTokenBar(b.tokens_total,b),currentParentId=currentLeafId,
-i&&c!==null?restoreThreadTreeScroll(a,c):scrollToBottom(),lowBandwidthMode)queueMessageDecorations(a,
-a&&a.textContent||"");else if(queueHighlight(a),m.length){const k=queueMathTypeset(a,m.map(S=>S.content||
-"").join(`
+typeof syncPromptBubbleCollapse=="function"&&syncPromptBubbleCollapse(a),displayMissingMessageFiles(
+a,m),updateTotalTokenBar(b.tokens_total,b),currentParentId=currentLeafId,i&&c!==null?restoreThreadTreeScroll(
+a,c):scrollToBottom(),lowBandwidthMode)queueMessageDecorations(a,a&&a.textContent||"");else if(queueHighlight(
+a),m.length){const k=queueMathTypeset(a,m.map(S=>S.content||"").join(`
 `));Promise.resolve(k).finally(()=>{if(!x.length||!x[0].isConnected)return;const S=a.scrollTop;x.forEach(
 C=>{C.style.minHeight=""}),restoreThreadTreeScroll(a,S)})}}r(renderThreadTree,"renderThreadTree");function restoreThreadTreeScroll(e,t){
 if(!e)return;const n=e.scrollHeight-e.clientHeight;userAutoScroll&&!chatManualPauseIntent?e.scrollTop=
@@ -1041,24 +1042,25 @@ return showToast("\u4E00\u6642\u30C1\u30E3\u30C3\u30C8\u8A2D\u5B9A\u306E\u66F4\u
 "error",!0),!1}}r(applyTemporaryChatSetting,"applyTemporaryChatSetting");function startNewChat(e={}){
 if(playChatTransition("new"),threadLoadSequence++,abortController&&abortController.abort(),cancelEdit(),
 modelChosenManually=!1,restoreLatestPromptOptions(),resetUploadState(),stopTemporaryChatHeartbeat(),
-setTemporaryChatUiState(!1),currentThreadTitle=null,tempChatExpiresAtMs=null,currentThreadId=null,renderBranchOrigin(
-null),allMessages=[],promptHistory=[],historyIndex=-1,tempPrompt="",threadHasOlderMessages=!1,oldestLoadedMessageId=
-null,loadingOlderMessages=!1,currentLeafId=null,currentParentId=null,currentThreadPending=null,updateTotalTokenBar(
-0),typeof window.__refreshAdminThreadEncState=="function")try{window.__refreshAdminThreadEncState()}catch{}
-e.skipHistory||history.pushState({},"","/"),get("chat-container").innerHTML="",get("welcome-screen").
-classList.remove("hidden"),updateCurrentChatHeaderUi(),get("thread-custom-instruction")&&(get("threa\
-d-custom-instruction").value=""),get("enable-skills")&&(get("enable-skills").checked=!0),get("enable\
--prompt-cache")&&(get("enable-prompt-cache").checked=!1,updatePromptCacheUi()),e.preserveSkill?activeSkill&&
-applyActiveSkill(activeSkill):applyActiveSkill(null),!e.preserveProject&&typeof window.closeProjectView==
-"function"?window.closeProjectView({skipHistory:!0,keepWelcome:!0}):e.preserveProject&&typeof window.
-setActiveProjectContext=="function"&&window.setActiveProjectContext(e.projectId||(typeof window.getActiveProjectId==
-"function"?window.getActiveProjectId():null),e.projectName||""),loadThreads();const t=threadLoadSequence;
-fetchSettingsSnapshot().then(n=>{if(threadLoadSequence!==t||currentThreadId||modelChosenManually||e.
-preserveSkill&&activeSkill)return;const i=n.use_last_chat_settings&&n.last_model||n.default_model;i&&
-MODELS.some(a=>a.items.some(o=>o.id===i))&&selectModelById(i)}).catch(n=>console.warn("Failed to loa\
-d chat defaults",n)),window.innerWidth<768&&get("overlay").click()}r(startNewChat,"startNewChat");let threadModalLoadSeq=0;
-window.openThreadModal=async()=>{if(!currentThreadId)try{const i=await(await apiFetch(CHAT_CONFIG.urls.
-handleThreads,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({is_temporary:temporaryChatEnabled,
+setTemporaryChatUiState(!1),currentThreadTitle=null,tempChatExpiresAtMs=null,currentThreadId=null,typeof resetPromptBubbleCollapseState==
+"function"&&resetPromptBubbleCollapseState(),renderBranchOrigin(null),allMessages=[],promptHistory=[],
+historyIndex=-1,tempPrompt="",threadHasOlderMessages=!1,oldestLoadedMessageId=null,loadingOlderMessages=
+!1,currentLeafId=null,currentParentId=null,currentThreadPending=null,updateTotalTokenBar(0),typeof window.
+__refreshAdminThreadEncState=="function")try{window.__refreshAdminThreadEncState()}catch{}e.skipHistory||
+history.pushState({},"","/"),get("chat-container").innerHTML="",get("welcome-screen").classList.remove(
+"hidden"),updateCurrentChatHeaderUi(),get("thread-custom-instruction")&&(get("thread-custom-instruct\
+ion").value=""),get("enable-skills")&&(get("enable-skills").checked=!0),get("enable-prompt-cache")&&
+(get("enable-prompt-cache").checked=!1,updatePromptCacheUi()),e.preserveSkill?activeSkill&&applyActiveSkill(
+activeSkill):applyActiveSkill(null),!e.preserveProject&&typeof window.closeProjectView=="function"?window.
+closeProjectView({skipHistory:!0,keepWelcome:!0}):e.preserveProject&&typeof window.setActiveProjectContext==
+"function"&&window.setActiveProjectContext(e.projectId||(typeof window.getActiveProjectId=="function"?
+window.getActiveProjectId():null),e.projectName||""),loadThreads();const t=threadLoadSequence;fetchSettingsSnapshot().
+then(n=>{if(threadLoadSequence!==t||currentThreadId||modelChosenManually||e.preserveSkill&&activeSkill)
+return;const i=n.use_last_chat_settings&&n.last_model||n.default_model;i&&MODELS.some(a=>a.items.some(
+o=>o.id===i))&&selectModelById(i)}).catch(n=>console.warn("Failed to load chat defaults",n)),window.
+innerWidth<768&&get("overlay").click()}r(startNewChat,"startNewChat");let threadModalLoadSeq=0;window.
+openThreadModal=async()=>{if(!currentThreadId)try{const i=await(await apiFetch(CHAT_CONFIG.urls.handleThreads,
+{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({is_temporary:temporaryChatEnabled,
 project_id:typeof window.getActiveProjectId=="function"?window.getActiveProjectId():null})})).json();
 currentThreadId=i.id!==null&&i.id!==void 0?String(i.id):i.id,setTemporaryChatUiState(!!(i&&i.is_temporary)),
 setCurrentChatHeaderTitle(i&&i.title),applyTemporaryChatRuntimeMeta(i||{}),ensureTemporaryChatHeartbeat(
@@ -1802,10 +1804,10 @@ BAN ${G.length}\u4EF6`,"bg-red-600")),P.is_admin&&B.push(k("\u7BA1\u7406\u8005\u
 "bg-blue-600"));const U=!!(l.counts.ban||l.counts.related_ban),te=P.is_bot_banned?`<div class="text-\
 gray-300">BAN\u306E\u7406\u7531: ${escapeHtml(P.bot_ban_reason||"-")}\uFF08${escapeHtml(g(P.bot_banned_at))}\
 \uFF09</div>${U?"":'<div class="text-gray-400">\u3053\u306EBAN\u306E\u8A18\u9332\u306F\u3042\u308A\u307E\u305B\u3093\uFF08\u8A18\u9332\u3092\u59CB\u3081\u308B\u524D\u306EBAN\u304B\u3001\u8A18\u9332\u304C\u524A\u9664\u3055\u308C\u3066\u3044\u307E\u3059\uFF09\u3002</div>'}`:
-"",V=F.map(Y=>{const Ce=a[Y.source]||Y.source,ke=Y.identifier?` ${escapeHtml(Y.identifier)}${Y.source===
+"",V=F.map(Y=>{const Te=a[Y.source]||Y.source,ke=Y.identifier?` ${escapeHtml(Y.identifier)}${Y.source===
 "cookie"?"\u2026":""}`:"",Se=Y.origin?`\u30FB\u304B\u3051\u305F\u30A2\u30AB\u30A6\u30F3\u30C8: ${escapeHtml(
 Y.origin.username||String(Y.origin.user_id||"-"))}\uFF08${escapeHtml(n[Y.origin.client]||Y.origin.client||
-"-")}\uFF09`:"";return`<div class="text-gray-300">\u30ED\u30C3\u30AF: ${escapeHtml(Ce)}${ke}\u30FB\u6B8B\u308A${escapeHtml(
+"-")}\uFF09`:"";return`<div class="text-gray-300">\u30ED\u30C3\u30AF: ${escapeHtml(Te)}${ke}\u30FB\u6B8B\u308A${escapeHtml(
 b(Y.remaining_seconds))}\u30FB${escapeHtml(Y.reason||"")}${Se}</div>`}).join(""),X=G.map(Y=>`<div cl\
 ass="text-gray-300">IP\u30FB\u7AEF\u672B\u306EBAN: ${escapeHtml(a[Y.kind]||Y.kind)} ${escapeHtml(Y.identifier)}${Y.
 kind==="cookie"?"\u2026":""}\u30FB${escapeHtml(Y.reason||"-")}\uFF08${escapeHtml(g(Y.created_at))}\uFF09<\
@@ -2159,29 +2161,30 @@ add("prompt-send-hidden"),a=requestAnimationFrame(()=>{var y;try{if(!e.isConnect
 querySelector(".message-bubble"),x=w.getBoundingClientRect(),k=c.getBoundingClientRect();if(!x.width||
 !x.height||x.bottom<=k.top||x.top>=k.bottom)return g();const S=t.source;i=w.cloneNode(!0),i.removeAttribute(
 "id"),i.querySelectorAll("[id]").forEach(q=>q.removeAttribute("id")),i.querySelectorAll(".msg-contro\
-ls, video, audio").forEach(q=>q.remove()),i.classList.add("prompt-send-overlay"),i.setAttribute("ari\
-a-hidden","true"),i.inert=!0,Object.assign(i.style,{width:x.width+"px",height:x.height+"px",left:x.left+
-"px",top:x.top+"px"}),document.body.appendChild(i),(y=window.ActivityLog)==null||y.log("ui.show");const C=Math.
-min(S.width/x.width,Math.max(S.height,42)/x.height,1),A=S.left+(S.width-x.width*C)/2-x.left,j=S.top+
-(S.height-x.height*C)/2-x.top,H=i.animate([{transform:`translate(${A}px, ${j}px) scale(${C})`,borderRadius:"\
-12px",backgroundColor:getComputedStyle(get("input-row")).backgroundColor},{transform:"translate(0, 0\
-) scale(1)",borderRadius:getComputedStyle(w).borderRadius,backgroundColor:getComputedStyle(w).backgroundColor}],
-{duration:350,easing:"cubic-bezier(0.22, 1, 0.36, 1)",fill:"both"});l.push(H),l.push(i.animate([{opacity:1,
-offset:0},{opacity:1,offset:.8},{opacity:0}],{duration:350,fill:"both"})),e.classList.remove("prompt\
--send-hidden"),l.push(w.animate([{opacity:0,offset:0},{opacity:0,offset:.8},{opacity:1}],{duration:350,
-fill:"both"}));const W=r(()=>{if(!e.isConnected||!userAutoScroll||document.hidden)return g();const q=w.
-getBoundingClientRect();i.style.left=q.left+"px",i.style.top=q.top+"px",a=requestAnimationFrame(W)},
-"watch");a=requestAnimationFrame(W),H.finished.then(g,g)}catch{console.warn("Prompt send animation f\
-ailed"),g()}}),window.addEventListener("resize",g),window.addEventListener("popstate",g),window.addEventListener(
-"pagehide",g),document.addEventListener("visibilitychange",g),c.addEventListener("wheel",g,{passive:!0}),
-c.addEventListener("touchstart",g,{passive:!0}),d.addEventListener("input",g),(b=window.visualViewport)==
-null||b.addEventListener("resize",g),m.addEventListener("change",g)}catch{console.warn("Prompt send \
-animation failed"),g()}return g}r(animatePromptToMessage,"animatePromptToMessage");let costPricing=null,
-costPricingFailed=!1,costBarPath=[],costBarReady=!1;const COST_ESTIMATE_NOTE="\u6709\u6599API\u306E\u901A\u5E38\u6599\u91D1\u306B\u3088\u308B\u6982\u7B97\uFF08USD\uFF09\u3002\u56DE\
-\u7B54\u3054\u3068\u306E\u4FDD\u5B58\u6E08\u307F\u30E2\u30C7\u30EB\u3067\u8A08\u7B97\u3057\u307E\u3059\u3002\u5165\u529B\u4F7F\u7528\u91CF\u304C\u306A\u3044\u56DE\u7B54\u306F\u4F1A\u8A71\u5C65\u6B74\u304B\u3089\u63A8\u5B9A\u3057\u307E\u3059\u3002\u30E2\u30C7\u30EBAPI\u306E\u547C\u3073\u51FA\u3057\u3054\u3068\u306B\u5165\u529B\u30FB\u51FA\u529B\uFF08Thinking\u3092\u542B\u3080\uFF09\u3092\u5408\u7B97\u3057\u307E\u3059\u3002Ideogram\u306F\u30E2\u30C7\u30EB\u30FB\u54C1\u8CEA\u30FB\u901F\u5EA6\u30FB\u51E6\
-\u7406\u5225\u306E\u5358\u4FA1\u3068\u753B\u50CF\u679A\u6570\u3067\u8A08\u7B97\u3057\u307E\u3059\u3002\u5358\u4FA1\u672A\u516C\u8868\u306E\u8A2D\u5B9A\u306F\u516C\u8868\u6700\u5B89\u5024\u3092\u4E0B\u9650\u3068\u3057\u3066\u300C\u4EE5\u4E0A\u30FB\u4E00\u90E8\u672A\u7B97\u5165\u300D\u3067\u8868\u793A\u3057\u307E\u3059\u3002\u4F7F\u7528\u91CF\u672A\u53D6\u5F97\u306E\u547C\u3073\u51FA\u3057\u306F\u4E00\u90E8\u672A\u7B97\u5165\u3067\u3059\u3002API\u5831\u544A\u306E\u30AD\u30E3\u30C3\u30B7\u30E5\u8AAD\u8FBC\u30FB\u66F8\u8FBC\u3068\u691C\u7D22\u306A\u3069\u306E\u8FFD\u52A0\u6599\u91D1\
-\u3092\u542B\u307F\u307E\u3059\u3002Batch API\u306F\u4E8B\u696D\u8005\u3054\u3068\u306E\u5272\u5F15\u7387\uFF08\u5272\u5F15\u306E\u306A\u3044\u4E8B\u696D\u8005\u3092\u542B\u3080\uFF09\u3001Gemini Flex\u306F\u6A19\u6E96\u6599\u91D1\u306E50%\u3067\u8A08\u7B97\u3057\u3001\u5272\u5F15\u5BFE\u8C61\u5916\u306E\u30AD\u30E3\u30C3\u30B7\u30E5\u8AAD\u8FBC\u306F\u901A\u5E38\u5358\u4FA1\u306E\u307E\u307E\u3067\u3059\u3002\u4FDD\u5B58\u6642\u9593\u3084\u5B9F\u884C\u6642\u9593\u306A\u3069\u53D6\
-\u5F97\u3067\u304D\u306A\u3044\u8AB2\u91D1\u60C5\u5831\u306F\u4E00\u90E8\u672A\u7B97\u5165\u3067\u3059\u3002\u305D\u306E\u4ED6\u306E\u753B\u50CF\u30FB\u97F3\u58F0\u30FB\u52D5\u753B\u751F\u6210\u3001\u7A0E\u3001\u7121\u6599\u67A0\u30FB\u500B\u5225\u5951\u7D04\u306F\u542B\u307F\u307E\u305B\u3093\u3002\u6642\u9593\u5E2F\u3084\u5165\u529B\u7A2E\u5225\u3067\u5358\u4FA1\u304C\u7570\u306A\u308B\u5834\u5408\u306F\u7BC4\u56F2\u3067\u8868\u793A\u3057\u307E\u3059\u3002\u904E\u53BB\u306E\u8ACB\u6C42\u984D\u3092\u518D\u73FE\u3059\u308B\u3082\u306E\u3067\u306F\u3042\u308A\u307E\u305B\u3093\u3002";
+ls-sticky, .msg-controls, video, audio").forEach(q=>q.remove()),i.classList.add("prompt-send-overlay"),
+i.setAttribute("aria-hidden","true"),i.inert=!0,Object.assign(i.style,{width:x.width+"px",height:x.height+
+"px",left:x.left+"px",top:x.top+"px"}),document.body.appendChild(i),(y=window.ActivityLog)==null||y.
+log("ui.show");const C=Math.min(S.width/x.width,Math.max(S.height,42)/x.height,1),A=S.left+(S.width-
+x.width*C)/2-x.left,j=S.top+(S.height-x.height*C)/2-x.top,H=i.animate([{transform:`translate(${A}px,\
+ ${j}px) scale(${C})`,borderRadius:"12px",backgroundColor:getComputedStyle(get("input-row")).backgroundColor},
+{transform:"translate(0, 0) scale(1)",borderRadius:getComputedStyle(w).borderRadius,backgroundColor:getComputedStyle(
+w).backgroundColor}],{duration:350,easing:"cubic-bezier(0.22, 1, 0.36, 1)",fill:"both"});l.push(H),l.
+push(i.animate([{opacity:1,offset:0},{opacity:1,offset:.8},{opacity:0}],{duration:350,fill:"both"})),
+e.classList.remove("prompt-send-hidden"),l.push(w.animate([{opacity:0,offset:0},{opacity:0,offset:.8},
+{opacity:1}],{duration:350,fill:"both"}));const W=r(()=>{if(!e.isConnected||!userAutoScroll||document.
+hidden)return g();const q=w.getBoundingClientRect();i.style.left=q.left+"px",i.style.top=q.top+"px",
+a=requestAnimationFrame(W)},"watch");a=requestAnimationFrame(W),H.finished.then(g,g)}catch{console.warn(
+"Prompt send animation failed"),g()}}),window.addEventListener("resize",g),window.addEventListener("\
+popstate",g),window.addEventListener("pagehide",g),document.addEventListener("visibilitychange",g),c.
+addEventListener("wheel",g,{passive:!0}),c.addEventListener("touchstart",g,{passive:!0}),d.addEventListener(
+"input",g),(b=window.visualViewport)==null||b.addEventListener("resize",g),m.addEventListener("chang\
+e",g)}catch{console.warn("Prompt send animation failed"),g()}return g}r(animatePromptToMessage,"anim\
+atePromptToMessage");let costPricing=null,costPricingFailed=!1,costBarPath=[],costBarReady=!1;const COST_ESTIMATE_NOTE="\
+\u6709\u6599API\u306E\u901A\u5E38\u6599\u91D1\u306B\u3088\u308B\u6982\u7B97\uFF08USD\uFF09\u3002\u56DE\u7B54\u3054\u3068\u306E\u4FDD\u5B58\u6E08\u307F\u30E2\u30C7\u30EB\u3067\u8A08\u7B97\u3057\u307E\u3059\u3002\u5165\u529B\u4F7F\u7528\u91CF\u304C\u306A\u3044\u56DE\u7B54\u306F\u4F1A\u8A71\u5C65\u6B74\u304B\u3089\u63A8\u5B9A\u3057\u307E\u3059\u3002\u30E2\u30C7\u30EBAPI\u306E\u547C\u3073\u51FA\u3057\u3054\u3068\u306B\u5165\u529B\u30FB\u51FA\u529B\uFF08Thinking\u3092\u542B\u3080\uFF09\u3092\u5408\u7B97\u3057\u307E\
+\u3059\u3002Ideogram\u306F\u30E2\u30C7\u30EB\u30FB\u54C1\u8CEA\u30FB\u901F\u5EA6\u30FB\u51E6\u7406\u5225\u306E\u5358\u4FA1\u3068\u753B\u50CF\u679A\u6570\u3067\u8A08\u7B97\u3057\u307E\u3059\u3002\u5358\u4FA1\u672A\u516C\u8868\u306E\u8A2D\u5B9A\u306F\u516C\u8868\u6700\u5B89\u5024\u3092\u4E0B\u9650\u3068\u3057\u3066\u300C\u4EE5\u4E0A\u30FB\u4E00\u90E8\u672A\u7B97\u5165\u300D\u3067\u8868\u793A\u3057\u307E\u3059\u3002\u4F7F\u7528\u91CF\u672A\u53D6\u5F97\u306E\u547C\u3073\u51FA\u3057\u306F\u4E00\u90E8\u672A\u7B97\u5165\u3067\u3059\u3002API\u5831\
+\u544A\u306E\u30AD\u30E3\u30C3\u30B7\u30E5\u8AAD\u8FBC\u30FB\u66F8\u8FBC\u3068\u691C\u7D22\u306A\u3069\u306E\u8FFD\u52A0\u6599\u91D1\u3092\u542B\u307F\u307E\u3059\u3002Batch API\u306F\u4E8B\u696D\u8005\u3054\u3068\u306E\u5272\u5F15\u7387\uFF08\u5272\u5F15\u306E\u306A\u3044\u4E8B\u696D\u8005\u3092\u542B\u3080\uFF09\u3001Gemini Flex\u306F\u6A19\u6E96\u6599\u91D1\u306E50%\u3067\u8A08\u7B97\u3057\u3001\u5272\u5F15\u5BFE\u8C61\u5916\u306E\u30AD\u30E3\u30C3\u30B7\u30E5\u8AAD\u8FBC\u306F\
+\u901A\u5E38\u5358\u4FA1\u306E\u307E\u307E\u3067\u3059\u3002\u4FDD\u5B58\u6642\u9593\u3084\u5B9F\u884C\u6642\u9593\u306A\u3069\u53D6\u5F97\u3067\u304D\u306A\u3044\u8AB2\u91D1\u60C5\u5831\u306F\u4E00\u90E8\u672A\u7B97\u5165\u3067\u3059\u3002\u305D\u306E\u4ED6\u306E\u753B\u50CF\u30FB\u97F3\u58F0\u30FB\u52D5\u753B\u751F\u6210\u3001\u7A0E\u3001\u7121\u6599\u67A0\u30FB\u500B\u5225\u5951\u7D04\u306F\u542B\u307F\u307E\u305B\u3093\u3002\u6642\u9593\u5E2F\u3084\u5165\u529B\u7A2E\u5225\u3067\u5358\u4FA1\u304C\u7570\u306A\u308B\u5834\u5408\u306F\u7BC4\u56F2\u3067\u8868\u793A\u3057\u307E\u3059\u3002\u904E\
+\u53BB\u306E\u8ACB\u6C42\u984D\u3092\u518D\u73FE\u3059\u308B\u3082\u306E\u3067\u306F\u3042\u308A\u307E\u305B\u3093\u3002";
 function costTokenNumber(e){if(e==null||e==="")return null;const t=Number(e);return Number.isFinite(
 t)&&t>=0?t:null}r(costTokenNumber,"costTokenNumber");function costCacheUsage(e){let t=e;if(typeof e==
 "string"){if(!e.includes("cache_"))return null;try{t=JSON.parse(e)}catch{return null}}if(!t||typeof t!=
@@ -2415,16 +2418,16 @@ Ve.default,Ct=Object.values(Ve).filter(kt=>typeof kt=="number"),Pt=at!=null?at:C
 0,Rt=at!=null?at:Ct.length?Math.max(...Ct):0;if(Ee>0){m=!0,ue=Ee*Pt;const kt=x!==null?Math.max(0,d-x):
 l!==null&&t.image_output!=null?0:d;X=kt*M,de=kt*((ft=t.max_output)!=null?ft:M)+Ee*Math.max(0,Rt-Pt)*
 1e6}}else t.image_output!=null&&d>0?(X=d*M,de=d*t.image_output,B=!0):(X=d*M,de=d*((gt=t.max_output)!=
-null?gt:M));const ee=N*(a?.5:1);let me=((U+X)/1e6+ue)*ee,Y=((te+de)/1e6+ue)*ee,Ce=!1;const ke=t.tool_rates||
+null?gt:M));const ee=N*(a?.5:1);let me=((U+X)/1e6+ue)*ee,Y=((te+de)/1e6+ue)*ee,Te=!1;const ke=t.tool_rates||
 {},Se=r((Ee,Pe)=>{if(Ee){if(ke[Pe]==null){B=!0;return}me+=Ee*ke[Pe],Y+=Ee*ke[Pe]}},"add"),Oe=costTokenNumber(
 e.web_search_calls)||0;Se(Oe,e.search_preview?"web_search_preview":"web_search"),Oe&&!e.search_preview&&
 t.search_content_tokens&&(me+=Oe*t.search_content_tokens*I/1e6,Y+=Oe*t.search_content_tokens*I/1e6),
-Se(costTokenNumber(e.file_search_calls),"file_search");const Te=costTokenNumber(e.grounding_queries)||
-0;Se(ke.grounding_prompt!=null?Math.min(1,Te):Te,ke.grounding_prompt!=null?"grounding_prompt":"groun\
+Se(costTokenNumber(e.file_search_calls),"file_search");const Ce=costTokenNumber(e.grounding_queries)||
+0;Se(ke.grounding_prompt!=null?Math.min(1,Ce):Ce,ke.grounding_prompt!=null?"grounding_prompt":"groun\
 ding_query");const dt=costTokenNumber(e.code_execution_calls)||0;return dt&&!e.code_execution_free&&
 (t.provider==="openai"?(Se(((rt=costTokenNumber(e.container_sessions))!=null?rt:1)*(costTokenNumber(
 e.container_memory_gb)||1),"container_session"),B=!0):t.provider==="anthropic"?(Se(1,"code_execution\
-_minimum"),B=!0,Ce=!0):Se(dt,"code_execution")),{low:me,high:Y,incomplete:B,lowerBound:Ce,derived:m}}
+_minimum"),B=!0,Te=!0):Se(dt,"code_execution")),{low:me,high:Y,incomplete:B,lowerBound:Te,derived:m}}
 r(requestTokenCost,"requestTokenCost");const USAGE_COST_PERIODS=[{id:"1d",label:"1\u65E5\u4EE5\u5185"},
 {id:"7d",label:"7\u65E5\u4EE5\u5185"},{id:"14d",label:"2\u9031\u9593\u4EE5\u5185"},{id:"1m",label:"1\
 \u304B\u6708\u4EE5\u5185"},{id:"3m",label:"3\u304B\u6708\u4EE5\u5185"},{id:"1y",label:"1\u5E74\u9593"}];
@@ -2911,8 +2914,8 @@ tton>
                                     <button type="button" class="text-gray-400 hover:text-red-400 px\
 -1" data-pt-delete="${l(de)}" title="\u524A\u9664"><i class="fas fa-trash text-[11px]"></i></button>
                                 </div>
-                            `,ue.onclick=async Y=>{var Te,dt,he,we,fe,ae,Ye,nt;if((dt=(Te=Y.target)==
-null?void 0:Te.closest)==null?void 0:dt.call(Te,"[data-pt-star]")){Y.stopPropagation(),typeof toggleBookmark==
+                            `,ue.onclick=async Y=>{var Ce,dt,he,we,fe,ae,Ye,nt;if((dt=(Ce=Y.target)==
+null?void 0:Ce.closest)==null?void 0:dt.call(Ce,"[data-pt-star]")){Y.stopPropagation(),typeof toggleBookmark==
 "function"&&await toggleBookmark(Y,de),await A(M,!1);return}if((we=(he=Y.target)==null?void 0:he.closest)==
 null?void 0:we.call(he,"[data-pt-move]")){Y.stopPropagation(),window.openMoveThreadProjectModal(Y,de,
 X.title||"New Chat",M);return}if((ae=(fe=Y.target)==null?void 0:fe.closest)==null?void 0:ae.call(fe,

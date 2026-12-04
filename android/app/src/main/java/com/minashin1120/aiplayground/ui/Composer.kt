@@ -7,12 +7,17 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -811,7 +816,12 @@ private fun InputRow(
     val toolSize = if (phone) 34.88.dp else 38.08.dp
     val toolShape = RoundedCornerShape(if (phone) 11.dp else 13.dp)
     val uploadActive = state.uploading
-    val expandTopClearance = if (phone) 25.6.dp else 27.2.dp
+    val showExpand = expanded || focused || state.draft.isNotEmpty()
+    val expandTopClearance by animateDpAsState(
+        targetValue = if (showExpand) (if (phone) 25.6.dp else 27.2.dp) else 0.dp,
+        animationSpec = motionTween(reduce, 180),
+        label = "composer expand clearance",
+    )
     Box(
         modifier
             .fillMaxWidth()
@@ -853,12 +863,18 @@ private fun InputRow(
                 SendStopButton(state, phone, onSend, onStop = model::stop, enabled = !uploadActive)
             }
         }
-        ExpandPromptButton(
-            expanded = expanded,
-            phone = phone,
-            onClick = onToggleExpand,
+        AnimatedVisibility(
+            visible = showExpand,
+            enter = fadeIn(motionTween(reduce, 180)) + scaleIn(motionTween(reduce, 180), initialScale = 0.92f),
+            exit = fadeOut(motionTween(reduce, 160)) + scaleOut(motionTween(reduce, 160), targetScale = 0.92f),
             modifier = Modifier.align(Alignment.TopEnd),
-        )
+        ) {
+            ExpandPromptButton(
+                expanded = expanded,
+                phone = phone,
+                onClick = onToggleExpand,
+            )
+        }
     }
 }
 

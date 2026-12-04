@@ -30,8 +30,9 @@ def test_web_prompt_expand_template_and_styles():
 
     assert ".composer-right-actions" in css
     assert ".composer-expand-btn" in css
-    assert "@media (hover: hover) and (pointer: fine)" in css
-    assert ".composer-input-shell:hover .composer-expand-btn" in css
+    assert "#prompt-input:focus ~ .composer-right-actions .composer-expand-btn" in css
+    assert "#prompt-input:not(:placeholder-shown) ~ .composer-right-actions .composer-expand-btn" in css
+    assert ".composer-input-shell:hover .composer-expand-btn" not in css
     assert "body.prompt-expanded .composer-dock" in css
     assert "body.prompt-expanded.prompt-expanded-open .composer-dock" in css
     assert "body.prompt-expanded.prompt-expanded-closing .composer-dock" in css
@@ -71,6 +72,8 @@ def test_android_prompt_expand_parity():
     assert compress_icon.is_file()
     assert "ModalHost(promptExpanded && !voiceDock)" in composer_kt
     assert "ExpandedPromptDialog(" in composer_kt
+    assert "val showExpand = expanded || focused || state.draft.isNotEmpty()" in composer_kt
+    assert "visible = showExpand" in composer_kt
     assert "ExpandPromptButton(" in composer_kt
     assert "Alignment.TopEnd" in composer_kt
     assert "ModalPanelMotion(" in expanded_kt

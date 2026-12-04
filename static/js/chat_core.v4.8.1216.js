@@ -15213,6 +15213,9 @@
             window.setPromptExpanded = setPromptExpanded;
             const promptExpandBtn = get('prompt-expand-btn');
             if (promptExpandBtn) {
+                promptExpandBtn.addEventListener('mousedown', (e) => {
+                    e.preventDefault();
+                });
                 promptExpandBtn.addEventListener('click', () => {
                     setPromptExpanded(!isPromptExpanded, { focus: true });
                 });

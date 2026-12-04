@@ -7,6 +7,8 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import java.io.File
 import java.io.FileOutputStream
+import kotlin.math.floor
+import kotlin.math.sqrt
 
 /** Mirrors the Web image-compression modal defaults (1 MiB / 1920 px). */
 data class CompressionSettings(
@@ -156,4 +158,90 @@ internal fun compactVisionImage(bytes: ByteArray): ByteArray {
         val result = out.toByteArray()
         return if (result.size < bytes.size) result else bytes
     } finally { if (!scaled.isRecycled) scaled.recycle() }
+}
+
+private const val SARASHINA_VISION_MIN_PIXELS = 50_176L
+private const val SARASHINA_VISION_MAX_PIXELS = 2_304_000L
+private const val SARASHINA_VISION_MAX_ASPECT = 200.0
+
+private fun isPngBytes(bytes: ByteArray): Boolean =
+    bytes.size >= 8 &&
+        bytes[0] == 0x89.toByte() &&
+        bytes[1] == 0x50.toByte() &&
+        bytes[2] == 0x4E.toByte() &&
+        bytes[3] == 0x47.toByte() &&
+        bytes[4] == 0x0D.toByte() &&
+        bytes[5] == 0x0A.toByte() &&
+        bytes[6] == 0x1A.toByte() &&
+        bytes[7] == 0x0A.toByte()
+
+private fun isJpegBytes(bytes: ByteArray): Boolean =
+    bytes.size >= 2 &&
+        bytes[0] == 0xFF.toByte() &&
+        bytes[1] == 0xD8.toByte()
+
+/**
+ * Validates and normalizes an image for sarashina3.2v-nano-thinking, which only accepts
+ * base64 data URLs of `image/png` or `image/jpeg` within 50,176..2,304,000 total pixels
+ * and aspect ratio up to 200:1 (mirrors server `_sarashina_prepare_vision_image`).
+ */
+internal fun prepareSarashinaVisionImage(bytes: ByteArray): Pair<ByteArray, String> {
+    val isPng = isPngBytes(bytes)
+    val isJpeg = isJpegBytes(bytes)
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    val width = bounds.outWidth
+    val height = bounds.outHeight
+    if (width <= 0 || height <= 0) {
+        throw IllegalArgumentException("画像を認識できませんでした（PNG または JPEG を指定してください）。")
+    }
+    val ratio = maxOf(width.toDouble() / height.toDouble(), height.toDouble() / width.toDouble())
+    if (ratio > SARASHINA_VISION_MAX_ASPECT) {
+        throw IllegalArgumentException("画像のアスペクト比が制約（1:200〜200:1）を超えています。")
+    }
+    val pixels = width.toLong() * height.toLong()
+    if (pixels < SARASHINA_VISION_MIN_PIXELS) {
+        throw IllegalArgumentException(
+            "sarashina3.2v-nano-thinking の画像サイズ制約（総ピクセル数 50,176〜2,304,000）を満たしていません（現在 ${width}x${height} = $pixels px）。"
+        )
+    }
+    if ((isPng || isJpeg) && pixels <= SARASHINA_VISION_MAX_PIXELS) {
+        return bytes to (if (isJpeg) "image/jpeg" else "image/png")
+    }
+    var targetWidth = width
+    var targetHeight = height
+    var sample = 1
+    if (pixels > SARASHINA_VISION_MAX_PIXELS) {
+        val scale = sqrt(SARASHINA_VISION_MAX_PIXELS.toDouble() / pixels.toDouble())
+        targetWidth = floor(width * scale).toInt().coerceAtLeast(1)
+        targetHeight = floor(height * scale).toInt().coerceAtLeast(1)
+        while (targetWidth.toLong() * targetHeight.toLong() > SARASHINA_VISION_MAX_PIXELS) {
+            if (targetWidth >= targetHeight && targetWidth > 1) targetWidth--
+            else if (targetHeight > 1) targetHeight--
+            else break
+        }
+        sample = sampleSize(width, height, maxOf(targetWidth, targetHeight))
+    }
+    val decoded = BitmapFactory.decodeByteArray(
+        bytes,
+        0,
+        bytes.size,
+        BitmapFactory.Options().apply { inSampleSize = sample },
+    ) ?: throw IllegalArgumentException("画像を認識できませんでした（PNG または JPEG を指定してください）。")
+    var current = decoded
+    try {
+        if (current.width != targetWidth || current.height != targetHeight) {
+            current = scaleBitmap(current, targetWidth, targetHeight)
+        }
+        val format = if (isJpeg) Bitmap.CompressFormat.JPEG else Bitmap.CompressFormat.PNG
+        val quality = if (isJpeg) 90 else 100
+        val outMime = if (isJpeg) "image/jpeg" else "image/png"
+        val out = java.io.ByteArrayOutputStream()
+        if (!current.compress(format, quality, out)) {
+            throw IllegalArgumentException("画像を PNG / JPEG 形式に変換できませんでした。")
+        }
+        return out.toByteArray() to outMime
+    } finally {
+        if (!current.isRecycled) current.recycle()
+    }
 }

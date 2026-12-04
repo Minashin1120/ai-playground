@@ -185,13 +185,16 @@ class ChatCompletionsDirect(
         val system = listOf(request.system, searchContext.takeIf { it.isNotBlank() }?.let { "[Web search results from DeepSeek Search]\n$it" })
             .filter { !it.isNullOrBlank() }.joinToString("\n\n")
         if (system.isNotBlank()) messages.put(JSONObject().put("role", "system").put("content", system))
-        request.turns.forEach { turn ->
+        val isSarashina = request.model.lowercase().startsWith("sarashina")
+        val lastUserTurnIndex = request.turns.indexOfLast { it.role != "assistant" }
+        request.turns.forEachIndexed { turnIndex, turn ->
             val assistant = turn.role == "assistant"
             if (assistant) {
                 messages.put(JSONObject().put("role", "assistant").put("content", turn.text))
-                return@forEach
+                return@forEachIndexed
             }
             val images = turn.attachments.filter { it.bytes != null && it.mime.startsWith("image/") }
+            val sendImages = if (isSarashina && turnIndex != lastUserTurnIndex) emptyList() else images
             val textParts = turn.attachments.mapNotNull { attachment ->
                 when {
                     attachment.text != null -> attachmentText(attachment)
@@ -201,16 +204,31 @@ class ChatCompletionsDirect(
                 }
             }
             val text = (textParts + turn.text).filter { it.isNotEmpty() }.joinToString("\n\n")
-            if (acceptsImages && images.isNotEmpty()) {
+            if (acceptsImages && sendImages.isNotEmpty()) {
+                if (isSarashina && sendImages.size > 1) {
+                    throw DirectApiException(0, "sarashina3.2v-nano-thinking は1回のリクエストにつき画像を1枚までしか添付できません。")
+                }
                 val parts = JSONArray()
-                images.forEach { image ->
-                    val original = image.bytes!!
-                    val bytes = if (request.model.startsWith("deepseek")) com.minashin1120.aiplayground.data.compactVisionImage(original) else original
-                    val mime = if (bytes !== original) "image/webp" else image.mime
+                if (isSarashina) {
+                    if (text.isNotBlank()) parts.put(JSONObject().put("type", "text").put("text", text))
+                    val original = sendImages.first().bytes!!
+                    val (bytes, mime) = try {
+                        com.minashin1120.aiplayground.data.prepareSarashinaVisionImage(original)
+                    } catch (e: IllegalArgumentException) {
+                        throw DirectApiException(0, e.message ?: "画像を PNG / JPEG 形式に変換できませんでした。")
+                    }
                     parts.put(JSONObject().put("type", "image_url").put("image_url", JSONObject()
                         .put("url", "data:${mime};base64," + Base64.getEncoder().encodeToString(bytes))))
+                } else {
+                    sendImages.forEach { image ->
+                        val original = image.bytes!!
+                        val bytes = if (request.model.startsWith("deepseek")) com.minashin1120.aiplayground.data.compactVisionImage(original) else original
+                        val mime = if (bytes !== original) "image/webp" else image.mime
+                        parts.put(JSONObject().put("type", "image_url").put("image_url", JSONObject()
+                            .put("url", "data:${mime};base64," + Base64.getEncoder().encodeToString(bytes))))
+                    }
+                    parts.put(JSONObject().put("type", "text").put("text", text))
                 }
-                parts.put(JSONObject().put("type", "text").put("text", text))
                 messages.put(JSONObject().put("role", "user").put("content", parts))
             } else messages.put(JSONObject().put("role", "user").put("content", text))
         }

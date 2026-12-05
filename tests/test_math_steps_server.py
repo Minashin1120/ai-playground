@@ -164,12 +164,26 @@ class MathStepsServerTests(unittest.TestCase):
                 self.assertIn(phrase, prompt)
             self.assertNotIn("{{math_", prompt)
 
+    def test_prompt_presents_and_cites_formulas_before_equations(self):
+        for basics in (False, True):
+            prompt = target.build_math_steps_system_prompt({"basics": basics})
+            for phrase in (
+                "公式の提示と引用",
+                "この問題で使う必要な公式を公式名と実際の公式の両方で最初に提示する",
+                "「基礎から説明」がOFFでも、使う公式の提示自体は省かない",
+                "必ず「〇〇の公式」と「実際の公式」を書いてから「より、」でつなげて",
+                "公式の名前だけを書いて実際の公式を省略したり",
+            ):
+                self.assertIn(phrase, prompt)
+            self.assertNotIn("{{math_", prompt)
+
     def test_simplify_prompt_explains_known_values_and_direction(self):
         prompt = target.build_math_steps_simplify_prompt(target.MATH_STEPS_DEFAULTS)
         for phrase in (
             "何がわかっているか",
             "その数の出どころ",
             "式変形の向き",
+            "「〇〇の公式」と実際の公式を書いてから「より、」でつなげて",
             "同じ説明を繰り返さず",
             "学習者が使っている文字をそのまま使う",
             "## ステップ N 見出し",

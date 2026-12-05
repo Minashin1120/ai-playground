@@ -448,7 +448,7 @@ class DirectEnginesTest {
                 "[DONE]",
             ))
             val engine = ChatCompletionsDirect(http, server.url("/v1").toString(), acceptsImages = false)
-            val turns = listOf(DirectTurn("user", "画像", listOf(DirectAttachment("x.png", "image/png", bytes = byteArrayOf(1)))))
+            val turns = listOf(DirectTurn("user", "添付", listOf(DirectAttachment("doc.pdf", "application/pdf", bytes = byteArrayOf(1)))))
             val (result, _) = run(engine, request(turns = turns))
             assertEquals("ok", result.content)
             assertEquals("r", result.thought)
@@ -456,6 +456,36 @@ class DirectEnginesTest {
             val body = engine.buildPayload(request(turns = turns))
             assertEquals("system", body.getJSONArray("messages").getJSONObject(0).getString("role"))
             assertTrue(body.getJSONArray("messages").getJSONObject(1).getString("content").contains("読み取れない形式"))
+        }
+    }
+
+    @Test fun chatCompletionsRejectsImagesOnNonVisionModelsButAllowsHistoryImages() {
+        MockWebServer().use { server ->
+            server.start()
+            val engine = DirectRouter(http, mapOf("sarashina" to server.url("/").toString().trimEnd('/')))
+                .route("sarashina3.2-mini-thinking", "chat")!!.engine as ChatCompletionsDirect
+            val latestImageTurns = listOf(
+                DirectTurn("user", "画像", listOf(DirectAttachment("x.png", "image/png", bytes = byteArrayOf(1)))),
+            )
+            val error = runCatching {
+                run(engine, DirectRequest("sarashina3.2-mini-thinking", "secret-key", "", latestImageTurns, JSONObject()))
+            }.exceptionOrNull()
+            assertTrue("expected DirectApiException, got $error", error is DirectApiException)
+            assertTrue(error!!.message!!.contains("画像入力に非対応"))
+            assertEquals(0, server.requestCount)
+
+            val historyImageTurns = listOf(
+                DirectTurn("user", "前の画像", listOf(DirectAttachment("old.png", "image/png", bytes = byteArrayOf(1)))),
+                DirectTurn("assistant", "確認しました"),
+                DirectTurn("user", "続きを教えて"),
+            )
+            val body = engine.buildPayload(
+                DirectRequest("sarashina3.2-mini-thinking", "secret-key", "", historyImageTurns, JSONObject()),
+            )
+            val messages = body.getJSONArray("messages")
+            assertEquals(3, messages.length())
+            assertTrue(messages.getJSONObject(0).getString("content").contains("読み取れない形式"))
+            assertEquals("続きを教えて", messages.getJSONObject(2).getString("content"))
         }
     }
 

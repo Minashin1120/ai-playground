@@ -295,7 +295,7 @@ internal fun usageCards(state: ChatState, model: ChatViewModel): List<SettingsCa
     ) {
         val web = LocalWebPalette.current
         val context = LocalContext.current
-        val summary = state.usageCostSummary
+        val summary = state.usageCostSummary?.takeIf { it.period == state.usageCostPeriod }
         val cost = summary?.estimate
         var jpyRate by remember(cost) { mutableStateOf<JpyExchangeRate?>(null) }
         LaunchedEffect(cost) {
@@ -398,7 +398,7 @@ internal fun usageCards(state: ChatState, model: ChatViewModel): List<SettingsCa
                 "保存済みの使用量がない古い回答は、会話履歴から入力トークンを推定します。単価未登録・使用量未取得の呼び出しは「一部未算入」として表示し、0円とは扱いません。税・無料枠・個別契約・画像や音声など取得できない課金情報は含みません。",
                 color = if (web.isLight) web.muted else Tw.gray500,
             )
-            SettingsSmallButton("更新", { model.loadUsageCostSummary(state.usageCostPeriod) }, fontSize = 10.sp)
+            SettingsSmallButton("更新", { model.loadUsageCostSummary(state.usageCostPeriod, force = true) }, fontSize = 10.sp)
         }
     },
 )

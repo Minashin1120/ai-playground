@@ -6,9 +6,9 @@ import org.json.JSONObject
 import java.util.Base64
 
 /**
- * OpenAI-compatible Chat Completions streaming for DeepSeek, Kimi (Moonshot), Mistral and the OpenAI
- * search models (server `background.py` 5304-6031). Images go inline where the provider accepts them;
- * for the text-only providers the attachment text is sent and images are described as not viewable.
+ * OpenAI-compatible Chat Completions streaming for DeepSeek, Kimi (Moonshot), Mistral, Sarashina
+ * and the OpenAI search models (server `background.py` 5304-6031). Images go inline where the
+ * provider accepts them; text-only models reject image attachments on the latest user turn.
  */
 class ChatCompletionsDirect(
     private val http: DirectHttp,
@@ -194,6 +194,9 @@ class ChatCompletionsDirect(
                 return@forEachIndexed
             }
             val images = turn.attachments.filter { it.bytes != null && it.mime.startsWith("image/") }
+            if (!acceptsImages && turnIndex == lastUserTurnIndex && images.isNotEmpty()) {
+                throw DirectApiException(0, "${request.model} は画像入力に非対応です。画像を削除するか、画像対応モデルを選択してください。")
+            }
             val sendImages = if (isSarashina && turnIndex != lastUserTurnIndex) emptyList() else images
             val textParts = turn.attachments.mapNotNull { attachment ->
                 when {

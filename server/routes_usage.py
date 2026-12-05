@@ -96,12 +96,50 @@ def _usage_has_image_source(value):
     return bool(value) and value not in ('[]', 'null')
 
 
-def _usage_legacy_image_request(row, rows_by_id):
+_USAGE_BATCH_CHUNK_SIZE = 500
+
+
+def _usage_fetch_lightweight_rows_by_ids(user_id, message_ids):
+    """Fetch parent/ancestor rows without loading heavy thought_data blobs."""
+    result = {}
+    ids = list(message_ids)
+    for start in range(0, len(ids), _USAGE_BATCH_CHUNK_SIZE):
+        chunk = ids[start:start + _USAGE_BATCH_CHUNK_SIZE]
+        for row in (db.session.query(
+            Message.id, Message.thread_id, Message.role, Message.model, Message.timestamp,
+            Message.tokens_in, Message.tokens_out, Message.tokens_thought,
+            Message.image_url, Message.prompt_options, Message.is_encrypted, Message.parent_id,
+        ).join(Thread, Thread.id == Message.thread_id)
+            .filter(Thread.user_id == user_id, Message.id.in_(chunk))
+            .all()):
+            result[row.id] = row
+    return result
+
+
+def _usage_load_thread_ancestors(user_id, thread_id, rows_by_id, loaded_threads):
+    """Lazily load lightweight rows for a single thread when a legacy answer walks ancestors."""
+    if thread_id is None or thread_id in loaded_threads:
+        return
+    loaded_threads.add(thread_id)
+    for row in (db.session.query(
+        Message.id, Message.thread_id, Message.role, Message.model, Message.timestamp,
+        Message.tokens_in, Message.tokens_out, Message.tokens_thought,
+        Message.image_url, Message.prompt_options, Message.is_encrypted, Message.parent_id,
+    ).join(Thread, Thread.id == Message.thread_id)
+        .filter(Thread.user_id == user_id, Message.thread_id == thread_id)
+        .all()):
+        if row.id not in rows_by_id:
+            rows_by_id[row.id] = row
+
+
+def _usage_legacy_image_request(row, rows_by_id, ensure_ancestors=None):
     """Mirror Web's `legacyImageRequest` for answers saved before per-call usage."""
     parent = rows_by_id.get(row.parent_id)
     options = _usage_prompt_options(parent.prompt_options if parent else row.prompt_options)
     source = parent.image_url if parent else None
     has_source = _usage_has_image_source(source)
+    if not has_source and parent is not None and parent.parent_id is not None and ensure_ancestors is not None:
+        ensure_ancestors(row.thread_id)
     node = parent
     seen = set()
     while not has_source and node is not None and node.parent_id is not None and node.id not in seen:
@@ -145,11 +183,15 @@ def _usage_legacy_image_request(row, rows_by_id):
     }
 
 
-def _usage_legacy_input(row, rows_by_id):
+def _usage_legacy_input(row, rows_by_id, ensure_ancestors=None):
     """Mirror the estimator's parent-chain input inference for legacy answers."""
     parent_id = row.parent_id
     if parent_id is None:
         return None
+    if ensure_ancestors is not None:
+        parent = rows_by_id.get(parent_id)
+        if parent is None or parent.parent_id is not None:
+            ensure_ancestors(row.thread_id)
     total = 0
     ancestors = {row.id}
     while parent_id is not None:
@@ -170,7 +212,7 @@ def _usage_legacy_input(row, rows_by_id):
     return total
 
 
-def _usage_answer_calls(row, rows_by_id):
+def _usage_answer_calls(row, rows_by_id, ensure_ancestors=None):
     """Per-request usage rows shaped like the saved `pricing_calls` entries."""
     thought = row.thought_data
     if row.is_encrypted and thought:
@@ -193,14 +235,14 @@ def _usage_answer_calls(row, rows_by_id):
     rate = _usage_model_rate(row.model)
     unit = rate.get('unit') if isinstance(rate, dict) else None
     if unit == 'image':
-        return [_usage_legacy_image_request(row, rows_by_id)]
+        return [_usage_legacy_image_request(row, rows_by_id, ensure_ancestors=ensure_ancestors)]
     if unit == 'song':
         return [{'model': row.model, 'songs': 1, 'complete': True, 'created_at': _usage_iso(row.timestamp)}]
     if unit in ('video', 'page', 'character', 'duration'):
         call = {'model': row.model, 'complete': False, 'created_at': _usage_iso(row.timestamp)}
         if unit == 'character':
             parent = rows_by_id.get(row.parent_id)
-            if parent and parent.content and not parent.is_encrypted:
+            if parent and getattr(parent, 'content', None) and not parent.is_encrypted:
                 call['characters'] = len(parent.content)
         return [call]
     output = _usage_number(row.tokens_out)
@@ -209,7 +251,7 @@ def _usage_answer_calls(row, rows_by_id):
     input_tokens = _usage_number(row.tokens_in)
     complete = True
     if not input_tokens:
-        input_tokens = _usage_legacy_input(row, rows_by_id)
+        input_tokens = _usage_legacy_input(row, rows_by_id, ensure_ancestors=ensure_ancestors)
         complete = input_tokens is not None
     return [{
         'model': row.model,
@@ -356,30 +398,46 @@ def handle_usage_costs():
     since = datetime.utcnow() - timedelta(days=days)
     log_force(f"usage cost summary start user={current_user.id} period={period}")
     try:
-        rows = (db.session.query(
+        answer_rows = (db.session.query(
             Message.id, Message.thread_id, Message.role, Message.model, Message.timestamp,
             Message.tokens_in, Message.tokens_out, Message.tokens_thought, Message.thought_data,
             Message.image_url, Message.prompt_options, Message.is_encrypted, Message.parent_id,
         ).join(Thread, Thread.id == Message.thread_id)
-            .filter(Thread.user_id == current_user.id, ~Thread.title.startswith('[LIBRARY]'))
+            .filter(
+                Thread.user_id == current_user.id,
+                ~Thread.title.startswith('[LIBRARY]'),
+                Message.role == 'assistant',
+                Message.timestamp.isnot(None),
+                Message.timestamp >= since,
+            )
+            .order_by(Message.timestamp.desc(), Message.id.desc())
+            .limit(_USAGE_MAX_ANSWERS + 1)
             .all())
-        rows_by_id = {row.id: row for row in rows}
-        answers = sorted(
-            (row for row in rows
-             if row.role == 'assistant' and row.timestamp is not None and row.timestamp >= since),
-            key=lambda row: row.timestamp,
-        )
-        truncated = len(answers) > _USAGE_MAX_ANSWERS
+        truncated = len(answer_rows) > _USAGE_MAX_ANSWERS
         if truncated:
-            answers = answers[-_USAGE_MAX_ANSWERS:]
+            answer_rows = answer_rows[:_USAGE_MAX_ANSWERS]
+        answers = list(reversed(answer_rows))
+        rows_by_id = {row.id: row for row in answers}
+        missing_parent_ids = [
+            pid for pid in {row.parent_id for row in answers if row.parent_id is not None}
+            if pid not in rows_by_id
+        ]
+        if missing_parent_ids:
+            rows_by_id.update(_usage_fetch_lightweight_rows_by_ids(current_user.id, missing_parent_ids))
+        loaded_ancestor_threads = set()
+        ensure_ancestors = lambda tid: _usage_load_thread_ancestors(
+            current_user.id, tid, rows_by_id, loaded_ancestor_threads
+        )
         batch_states = {}
         answer_ids = [row.id for row in answers]
         if answer_ids:
-            for job in GeminiBatchJob.query.filter(
-                GeminiBatchJob.user_id == current_user.id,
-                GeminiBatchJob.assistant_message_id.in_(answer_ids),
-            ).with_entities(GeminiBatchJob.assistant_message_id, GeminiBatchJob.state).all():
-                batch_states[job.assistant_message_id] = job.state
+            for start in range(0, len(answer_ids), _USAGE_BATCH_CHUNK_SIZE):
+                chunk = answer_ids[start:start + _USAGE_BATCH_CHUNK_SIZE]
+                for job in GeminiBatchJob.query.filter(
+                    GeminiBatchJob.user_id == current_user.id,
+                    GeminiBatchJob.assistant_message_id.in_(chunk),
+                ).with_entities(GeminiBatchJob.assistant_message_id, GeminiBatchJob.state).all():
+                    batch_states[job.assistant_message_id] = job.state
         user_key_labels = _usage_user_key_labels(current_user)
         auth_cache = {}
         messages = []
@@ -390,7 +448,7 @@ def handle_usage_costs():
             options = _usage_prompt_options(parent.prompt_options if parent else row.prompt_options)
             if not options:
                 options = _usage_prompt_options(row.prompt_options)
-            calls = _usage_answer_calls(row, rows_by_id)
+            calls = _usage_answer_calls(row, rows_by_id, ensure_ancestors=ensure_ancestors)
             if calls is None:
                 unreadable += 1
                 continue

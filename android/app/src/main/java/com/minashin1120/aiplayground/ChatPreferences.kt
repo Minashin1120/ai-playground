@@ -43,6 +43,8 @@ internal class ChatPreferences(
     private val pricingJson: () -> String,
 ) {
     private var cacheSyncJob: Job? = null
+    private var usageCostJob: Job? = null
+    private var usageCostRequestId: Long = 0L
 
     /** The running full-cache sync (cancelled at the BAN and logout boundaries). */
     val activeJob: Job? get() = cacheSyncJob
@@ -140,21 +142,38 @@ internal class ChatPreferences(
     }
 
     /** Web `loadUsageCostSummary`: one aggregate estimate across every chat for the selected period. */
-    fun loadUsageCostSummary(period: String = state.value.usageCostPeriod) {
+    fun loadUsageCostSummary(period: String = state.value.usageCostPeriod, force: Boolean = false) {
         val selected = USAGE_COST_PERIODS.firstOrNull { it.first == period }?.first ?: "1m"
-        scope.launch {
-            if (notifyOffline("オフライン中は費用予想を取得できません。")) return@launch
-            mutable.update { it.copy(usageCostPeriod = selected, usageCostBusy = true) }
+        val current = state.value
+        if (!force && current.usageCostPeriod == selected &&
+            (current.usageCostBusy || current.usageCostSummary?.period == selected)
+        ) return
+        if (notifyOffline("オフライン中は費用予想を取得できません。")) return
+        usageCostJob?.cancel()
+        val requestId = ++usageCostRequestId
+        mutable.update {
+            it.copy(
+                usageCostPeriod = selected,
+                usageCostSummary = if (it.usageCostSummary?.period == selected) it.usageCostSummary else null,
+                usageCostBusy = true,
+            )
+        }
+        usageCostJob = scope.launch {
             try {
                 val payload = backend().get("/api/usage/costs?period=${URLEncoder.encode(selected, "UTF-8")}", token())
-                val estimator = withContext(Dispatchers.IO) { ModelCostEstimator(pricingJson()) }
-                mutable.update { it.copy(usageCostSummary = parseUsageCostSummary(payload, estimator)) }
+                val summary = withContext(Dispatchers.IO) {
+                    parseUsageCostSummary(payload, ModelCostEstimator(pricingJson()))
+                }
+                if (requestId != usageCostRequestId) return@launch
+                mutable.update { it.copy(usageCostSummary = summary) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                report(e)
+                if (requestId == usageCostRequestId) report(e)
             } finally {
-                mutable.update { it.copy(usageCostBusy = false) }
+                if (requestId == usageCostRequestId) {
+                    mutable.update { it.copy(usageCostBusy = false) }
+                }
             }
         }
     }

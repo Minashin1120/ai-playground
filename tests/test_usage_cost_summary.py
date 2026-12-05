@@ -82,6 +82,30 @@ class UsageCostSummaryTests(unittest.TestCase):
         self.assertEqual(calls[0]['output_tokens'], 100)
         self.assertTrue(calls[0]['complete'])
 
+    def test_legacy_answer_infers_input_from_ancestors_older_than_period(self):
+        now = datetime.utcnow()
+        self.add_thread(messages=[
+            {'role': 'user', 'content': 'old-q', 'tokens_in': 30, 'timestamp': now - timedelta(days=10)},
+            {'role': 'assistant', 'model': 'gpt-6.1-sol', 'content': 'old-a', 'tokens_out': 70,
+             'tokens_thought': 10, 'timestamp': now - timedelta(days=10) + timedelta(minutes=1)},
+            {'role': 'user', 'content': 'new-q', 'tokens_in': 50, 'timestamp': now - timedelta(minutes=5)},
+            {'role': 'assistant', 'model': 'gpt-6.1-sol', 'content': 'new-a', 'tokens_out': 120,
+             'tokens_thought': 0, 'timestamp': now - timedelta(minutes=4)},
+        ])
+        with target.app.app_context():
+            msgs = target.Message.query.order_by(target.Message.id).all()
+            msgs[1].parent_id = msgs[0].id
+            msgs[2].parent_id = msgs[1].id
+            msgs[3].parent_id = msgs[2].id
+            target.db.session.commit()
+        data = self.get('1d')
+        self.assertEqual(data['answers'], 1)
+        calls = data['messages'][0]['pricing_calls']
+        # 30 (old-q) + (70 - 10) (old-a content) + 50 (new-q) = 140
+        self.assertEqual(calls[0]['input_tokens'], 140)
+        self.assertEqual(calls[0]['output_tokens'], 120)
+        self.assertTrue(calls[0]['complete'])
+
     def test_library_threads_are_not_counted(self):
         now = datetime.utcnow()
         self.add_thread(title='[LIBRARY] saved prompt', messages=[

@@ -193,6 +193,7 @@
 
         function openMinimalOptions() {
             if (minimalOptionsOpen || !minimalPromptMode) return;
+            if (window.AudioSettingsPopover) window.AudioSettingsPopover.close();
             hideThinkingSlider();
             minimalOptionsOpen = true;
             renderMinimalOptionItems();

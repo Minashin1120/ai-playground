@@ -263,44 +263,30 @@
                     streamOpen = false;
                     stopElapsedTimer();
                     resetPlayback();
-                    hideModal('lyria-studio-modal');
                 }
 
-                function open(promptText) {
+                async function sendPromptFromChat(promptText) {
                     if (!isLyriaRealtimeModel()) {
-                        showToast('Lyria RealTime モデルを選択してから開いてください', 'warning', true);
+                        showToast('Lyria RealTime モデルを選択してください', 'warning', true);
                         return;
                     }
-                    const modal = $('lyria-studio-modal');
-                    const alreadyOpen = modal && modal.classList.contains('modal-open');
-                    if (alreadyOpen && sessionId) {
-                        if (promptText && typeof promptText === 'string') {
-                            const container = $('lyria-prompt-rows');
-                            if (container) container.innerHTML = '';
-                            addPromptRow(promptText, 1.0);
-                        }
+                    const clean = String(promptText || '').trim();
+                    const container = $('lyria-prompt-rows');
+                    if (clean && container) {
+                        container.innerHTML = '';
+                        addPromptRow(clean, 1.0);
+                    }
+                    if (sessionId) {
+                        await applyPrompts();
                         return;
                     }
-                    if (sessionId) cancelSession();
-                    resetControls();
-                    if (promptText && typeof promptText === 'string') {
-                        const container = $('lyria-prompt-rows');
-                        if (container) container.innerHTML = '';
-                        addPromptRow(promptText, 1.0);
+                    if (!clean && container && !container.children.length) {
+                        addPromptRow('ambient electronic', 1.0);
                     }
-                    sessionId = null;
-                    streamOpen = false;
-                    stopElapsedTimer();
-                    resetPlayback();
-                    setStatus('準備完了', 'idle');
-                    showModal('lyria-studio-modal');
+                    await startSession();
                 }
 
                 function init() {
-                    const openBtn = $('lyria-open-studio-btn');
-                    if (openBtn) openBtn.addEventListener('click', () => open(''));
-                    const closeBtn = $('lyria-studio-close');
-                    if (closeBtn) closeBtn.addEventListener('click', () => closeAndCleanup(false));
                     const playBtn = $('lyria-play-btn');
                     if (playBtn) {
                         playBtn.addEventListener('click', () => {
@@ -325,191 +311,238 @@
                     bindRangeLabels();
                     resetControls();
                     // Expose for sendMessage interception.
-                    window.openLyriaStudio = open;
+                    window.openLyriaStudio = sendPromptFromChat;
+                    window.sendLyriaRealtimePrompt = sendPromptFromChat;
                 }
 
-                // Overlay click: same as the × button, but never while saving.
                 function requestClose() {
                     if (busy) return;
                     closeAndCleanup(false);
                 }
 
-                return { init, open, requestClose };
+                return { init, open: sendPromptFromChat, sendPromptFromChat, requestClose };
             })();
             LyriaRealtimeStudio.init();
             window.closeLyriaStudio = () => LyriaRealtimeStudio.requestClose();
 
             // ===========================================================================
-            // Voice Studio (WebSocket voice / STS models) — dedicated studio UI
+            // LiveChatTranscript — render realtime voice turns directly in chat history
             // ===========================================================================
-            const VoiceStudio = (() => {
-                let originalPanelParent = null;
-                let originalPanelNext = null;
-                let originalFileParent = null;
-                const SETTINGS_OPEN_KEY = 'voiceDockSettingsOpen';
-                const PLACEHOLDER = '会話の文字起こしがここに表示されます。';
+            const LiveChatTranscript = (() => {
+                const CONTAINER_ID = 'live-chat-turn-container';
                 const $ = (id) => document.getElementById(id);
 
-                function isStudioMode() {
-                    return isStsModel() && voiceStudioUiEnabled !== false;
+                function ensureContainer() {
+                    const chat = $('chat-container');
+                    if (!chat) return null;
+                    const welcome = $('welcome-screen');
+                    if (welcome) welcome.classList.add('hidden');
+                    let box = $(CONTAINER_ID);
+                    if (!box) {
+                        box = document.createElement('div');
+                        box.id = CONTAINER_ID;
+                        box.className = 'live-chat-turn max-w-3xl mx-auto w-full';
+                        chat.appendChild(box);
+                    }
+                    return box;
                 }
 
-                function updateTitle() {
-                    const model = get('model-select') ? get('model-select').value : '';
-                    const titleEl = $('voice-studio-title');
-                    if (!titleEl) return;
-                    if (model === 'gpt-transcribe' || model === 'gpt-live-transcribe' || model === 'grok-voice-transcribe-2.0-file') {
-                        titleEl.textContent = '音声文字起こしスタジオ';
-                    } else if (model === 'gemini-3.5-live-translate-preview') {
-                        titleEl.textContent = 'リアルタイム音声翻訳スタジオ';
-                    } else {
-                        titleEl.textContent = '音声スタジオ';
-                    }
+                function scrollChat() {
+                    const chat = $('chat-container');
+                    if (chat) chat.scrollTop = chat.scrollHeight;
                 }
 
-                function resetTranscript() {
-                    const modalHost = $('voice-studio-transcript');
-                    if (modalHost) modalHost.innerHTML = `<div class="voice-studio-placeholder text-[10px] text-gray-500">${PLACEHOLDER}</div>`;
-                    const dockHost = $('sts-live-transcript');
-                    if (dockHost) {
-                        dockHost.innerHTML = '';
-                        dockHost.classList.add('hidden');
-                    }
+                function reset() {
+                    clear();
                 }
 
-                function writeLine(host, role, inner) {
-                    const lines = host.querySelectorAll('.voice-studio-line');
-                    let target = null;
-                    for (let i = lines.length - 1; i >= 0; i--) {
-                        if (lines[i].dataset.role === role) { target = lines[i]; break; }
-                    }
-                    if (target) {
-                        target.innerHTML = inner;
-                    } else {
-                        const placeholder = host.querySelector('.voice-studio-placeholder');
-                        if (placeholder) placeholder.remove();
-                        const line = document.createElement('div');
-                        line.className = 'voice-studio-line';
-                        line.dataset.role = role;
-                        line.innerHTML = inner;
-                        host.appendChild(line);
-                    }
-                    host.classList.remove('hidden');
-                    host.scrollTop = host.scrollHeight;
+                function clear() {
+                    const box = $(CONTAINER_ID);
+                    if (box) box.remove();
                 }
 
                 function log(role, text) {
                     if (!text || !String(text).trim()) return;
-                    if (!isStudioMode()) return;
-                    const label = role === 'user' ? 'あなた' : 'AI';
-                    const cls = role === 'user' ? 'text-cyan-300' : 'text-gray-100';
-                    const inner = `<span class="${cls} font-bold">${escapeHtml(label)}:</span> <span class="text-gray-200">${escapeHtml(text)}</span>`;
-                    [$('voice-studio-transcript'), $('sts-live-transcript')].filter(Boolean).forEach(host => writeLine(host, role, inner));
-                }
-
-                function setSettingsOpen(isOpen, persist = true) {
-                    const panel = $('sts-panel');
-                    const toggle = $('sts-settings-toggle');
-                    if (panel) panel.classList.toggle('settings-open', !!isOpen);
-                    if (toggle) toggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
-                    if (persist) {
-                        try { localStorage.setItem(SETTINGS_OPEN_KEY, isOpen ? '1' : '0'); } catch (e) {}
-                    }
-                }
-
-                function readSettingsOpen() {
-                    try { return localStorage.getItem(SETTINGS_OPEN_KEY) === '1'; } catch (e) { return false; }
-                }
-
-                // Called from updateStsUi whenever the model or the studio preference changes.
-                let lastDockModel = null;
-                function syncDock() {
-                    const model = get('model-select') ? get('model-select').value : '';
-                    if (model !== lastDockModel) {
-                        lastDockModel = model;
-                        resetTranscript();
-                    }
-                    setSettingsOpen(readSettingsOpen(), false);
-                    updateTitle();
-                }
-
-                function movePanelIntoModal() {
-                    const panel = $('sts-panel');
-                    const host = $('voice-studio-panel-host');
-                    if (panel && host && panel.parentNode !== host) {
-                        originalPanelParent = panel.parentNode;
-                        originalPanelNext = panel.nextSibling;
-                        host.appendChild(panel);
-                    }
-                    const filePreview = $('file-preview');
-                    const fileHost = $('voice-studio-file-host');
-                    if (filePreview && fileHost && filePreview.parentNode !== fileHost) {
-                        originalFileParent = filePreview.parentNode;
-                        fileHost.appendChild(filePreview);
-                        fileHost.classList.remove('hidden');
-                    }
-                }
-
-                function movePanelBack() {
-                    const panel = $('sts-panel');
-                    if (panel && originalPanelParent && panel.parentNode !== originalPanelParent) {
-                        if (originalPanelNext && originalPanelNext.parentNode === originalPanelParent) {
-                            originalPanelParent.insertBefore(panel, originalPanelNext);
+                    const box = ensureContainer();
+                    if (!box) return;
+                    const selector = role === 'user' ? '[data-live-role="user"]' : '[data-live-role="assistant"]';
+                    let row = box.querySelector(selector);
+                    if (!row) {
+                        row = document.createElement('div');
+                        row.dataset.liveRole = role;
+                        row.className = role === 'user'
+                            ? 'flex justify-end'
+                            : 'flex justify-start';
+                        if (role === 'user') {
+                            row.innerHTML = `<div class="max-w-[85%] rounded-2xl px-4 py-2.5 bg-blue-600/80 text-white text-sm shadow"><div class="live-chat-badge"><span class="audio-live-dot"></span><span>Live 発話</span></div><div class="live-chat-text whitespace-pre-wrap break-words"></div></div>`;
                         } else {
-                            originalPanelParent.appendChild(panel);
+                            row.innerHTML = `<div class="max-w-[90%] rounded-2xl px-4 py-3 bg-gray-800/85 border border-gray-700/80 text-gray-100 text-sm shadow"><div class="live-chat-badge"><span class="audio-live-dot"></span><span>Live 応答</span></div><div class="live-chat-thought hidden"></div><div class="live-chat-text whitespace-pre-wrap break-words"></div></div>`;
                         }
+                        box.appendChild(row);
                     }
-                    const filePreview = $('file-preview');
-                    if (filePreview && originalFileParent && filePreview.parentNode !== originalFileParent) {
-                        originalFileParent.appendChild(filePreview);
-                    }
-                    const fileHost = $('voice-studio-file-host');
-                    if (fileHost) fileHost.classList.add('hidden');
-                    originalPanelParent = null;
-                    originalPanelNext = null;
-                    originalFileParent = null;
+                    const textEl = row.querySelector('.live-chat-text');
+                    if (textEl) textEl.textContent = String(text);
+                    scrollChat();
                 }
 
-                // Enlarged view. The conversation keeps running when switching between
-                // the inline dock and this view, so opening/closing never cancels it.
+                function logThought(thoughtText) {
+                    if (!thoughtText || !String(thoughtText).trim()) return;
+                    const box = ensureContainer();
+                    if (!box) return;
+                    let row = box.querySelector('[data-live-role="assistant"]');
+                    if (!row) {
+                        log('assistant', '…');
+                        row = box.querySelector('[data-live-role="assistant"]');
+                    }
+                    if (!row) return;
+                    const thoughtEl = row.querySelector('.live-chat-thought');
+                    if (thoughtEl) {
+                        thoughtEl.textContent = String(thoughtText);
+                        thoughtEl.classList.remove('hidden');
+                    }
+                    scrollChat();
+                }
+
+                window.LiveChatTranscript = { reset, clear, log, logThought };
+                return { reset, clear, log, logThought };
+            })();
+
+            // ===========================================================================
+            // AudioSettingsPopover — morphing circle-to-rounded-rect settings popup
+            // ===========================================================================
+            const AudioSettingsPopover = (() => {
+                const $ = (id) => document.getElementById(id);
+                let isOpen = false;
+                let closeTimer = null;
+
                 function open() {
-                    if (!isStudioMode()) return;
-                    movePanelIntoModal();
-                    const panel = $('sts-panel');
-                    if (panel) panel.classList.remove('hidden');
-                    updateTitle();
-                    window.VoiceStudioOpen = true;
-                    showModal('voice-studio-modal');
+                    const pop = $('audio-settings-popover');
+                    const trigger = $('audio-settings-trigger');
+                    if (!pop || isOpen) return;
+                    if (typeof closeMinimalOptions === 'function') closeMinimalOptions();
+                    if (typeof hideThinkingSlider === 'function') hideThinkingSlider();
+                    if (closeTimer) { clearTimeout(closeTimer); closeTimer = null; }
+                    pop.classList.remove('hidden');
+                    isOpen = true;
+                    if (trigger) trigger.setAttribute('aria-expanded', 'true');
+                    requestAnimationFrame(() => {
+                        requestAnimationFrame(() => {
+                            if (isOpen) pop.classList.add('is-open');
+                        });
+                    });
                 }
 
                 function close() {
-                    window.VoiceStudioOpen = false;
-                    movePanelBack();
-                    hideModal('voice-studio-modal');
+                    const pop = $('audio-settings-popover');
+                    const trigger = $('audio-settings-trigger');
+                    if (!pop || !isOpen) return;
+                    isOpen = false;
+                    pop.classList.remove('is-open');
+                    if (trigger) trigger.setAttribute('aria-expanded', 'false');
+                    if (closeTimer) clearTimeout(closeTimer);
+                    closeTimer = setTimeout(() => {
+                        if (!isOpen) pop.classList.add('hidden');
+                        closeTimer = null;
+                    }, 260);
                 }
 
-                function closeIfOpen() {
-                    if (window.VoiceStudioOpen) close();
+                function toggle() {
+                    if (isOpen) close();
+                    else open();
+                }
+
+                function updateSummary() {
+                    const mode = typeof getAudioUiMode === 'function' ? getAudioUiMode() : 'none';
+                    const badge = $('sts-mode-label');
+                    const summaryText = $('audio-settings-summary-text');
+                    if (!summaryText) return;
+                    const parts = [];
+                    if (mode === 'live-hybrid' || mode === 'voice-only') {
+                        const model = $('model-select') ? $('model-select').value : '';
+                        if (badge) {
+                            if (isGeminiLiveTranslateModel() || model === 'gpt-realtime-translate') badge.textContent = 'Translate';
+                            else if (isGeminiLiveTranscribeModel() || isXaiLiveTranscribeModel() || isTranscriptionModel()) badge.textContent = 'STT';
+                            else badge.textContent = 'Live';
+                        }
+                        const voiceWrap = $('sts-voice-wrap');
+                        const voiceSel = $('sts-voice');
+                        if (voiceWrap && !voiceWrap.classList.contains('hidden') && voiceSel && voiceSel.value) {
+                            parts.push(voiceSel.options[voiceSel.selectedIndex]?.text || voiceSel.value);
+                        }
+                        const langWrap = $('sts-lang-wrap');
+                        const langSel = $('sts-target-lang');
+                        if (langWrap && !langWrap.classList.contains('hidden') && langSel) {
+                            parts.push(`→ ${langSel.options[langSel.selectedIndex]?.text || langSel.value}`);
+                        }
+                        const speedWrap = $('sts-speed-wrap');
+                        const speedEl = $('sts-speed');
+                        if (speedWrap && !speedWrap.classList.contains('hidden') && speedEl) {
+                            parts.push(`${Number(speedEl.value || 1).toFixed(2)}x`);
+                        }
+                    } else if (mode === 'tts') {
+                        if (badge) badge.textContent = 'TTS';
+                        const voiceSel = $('tts-voice');
+                        if (voiceSel && voiceSel.value) parts.push(voiceSel.options[voiceSel.selectedIndex]?.text || voiceSel.value);
+                        const speedEl = $('tts-speed');
+                        if (speedEl && !speedEl.disabled) parts.push(`${Number(speedEl.value || 1).toFixed(2)}x`);
+                    } else if (mode === 'asr') {
+                        if (badge) badge.textContent = 'ASR';
+                        const fmt = $('sarashina-asr-format');
+                        if (fmt && fmt.value) parts.push(fmt.value);
+                    } else if (mode === 'lyria') {
+                        if (badge) badge.textContent = 'Music';
+                        const inst = $('music-instrumental');
+                        parts.push(inst && inst.checked ? 'インストゥルメンタル' : 'ボーカルあり');
+                    } else if (mode === 'lyria-realtime') {
+                        if (badge) badge.textContent = 'Lyria Live';
+                        const bpm = $('lyria-bpm');
+                        if (bpm) parts.push(`${bpm.value} BPM`);
+                    }
+                    summaryText.textContent = parts.length ? parts.join(' · ') : '設定';
+                }
+
+                function syncModel(mode) {
+                    if (mode === 'none') close();
+                    updateSummary();
                 }
 
                 function init() {
-                    window.VoiceStudioOpen = false;
-                    const openBtn = $('voice-studio-open-btn');
-                    if (openBtn) openBtn.addEventListener('click', () => open());
-                    const closeBtn = $('voice-studio-close');
+                    const trigger = $('audio-settings-trigger');
+                    const summary = $('audio-settings-summary');
+                    const closeBtn = $('audio-settings-popover-close');
+                    const pop = $('audio-settings-popover');
+                    if (trigger) trigger.addEventListener('click', (e) => { e.stopPropagation(); toggle(); });
+                    if (summary) summary.addEventListener('click', (e) => { e.stopPropagation(); toggle(); });
                     if (closeBtn) closeBtn.addEventListener('click', () => close());
-                    const settingsToggle = $('sts-settings-toggle');
-                    if (settingsToggle) settingsToggle.addEventListener('click', () => {
-                        const panel = $('sts-panel');
-                        setSettingsOpen(!(panel && panel.classList.contains('settings-open')));
+                    if (pop) {
+                        pop.addEventListener('change', () => updateSummary());
+                        pop.addEventListener('input', () => updateSummary());
+                    }
+                    document.addEventListener('click', (e) => {
+                        if (!isOpen) return;
+                        const wrap = $('audio-composer-wrap');
+                        if (wrap && !wrap.contains(e.target)) close();
                     });
-                    window.VoiceStudio = { open, close, closeIfOpen, log, isStudioMode, syncDock };
-                    syncDock();
+                    document.addEventListener('keydown', (e) => {
+                        if (isOpen && e.key === 'Escape') close();
+                    });
+                    window.AudioSettingsPopover = { open, close, toggle, updateSummary, syncModel };
+                    window.VoiceStudioOpen = false;
+                    window.VoiceStudio = {
+                        open,
+                        close,
+                        closeIfOpen: close,
+                        log: LiveChatTranscript.log,
+                        logThought: LiveChatTranscript.logThought,
+                        isStudioMode: () => isStsModel(),
+                        syncDock: () => updateSummary()
+                    };
+                    updateSummary();
                 }
 
-                return { init };
+                return { init, open, close, toggle, updateSummary, syncModel };
             })();
-            VoiceStudio.init();
+            AudioSettingsPopover.init();
 
             let currentRtPlayer = null;
 
@@ -570,7 +603,11 @@
                     return;
                 }
                 if (rtVoiceSession.isActive()) {
-                    get('mic-btn').classList.remove('bg-red-600', 'animate-pulse');
+                    if (!rtVoiceSession.capturing) {
+                        await rtVoiceSession.enableMicCapture();
+                        return;
+                    }
+                    get('mic-btn').classList.remove('bg-red-600', 'animate-pulse', 'is-live-active');
                     get('mic-btn').classList.add('bg-gray-700');
                     rtVoiceSession.stop();
                     return;

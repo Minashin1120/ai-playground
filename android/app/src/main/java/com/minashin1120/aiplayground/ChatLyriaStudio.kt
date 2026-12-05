@@ -33,6 +33,18 @@ internal class ChatLyriaStudio(
         mutable.update { if (it.lyria.active) it else it.copy(lyria = it.lyria.copy(prompt = text)) }
     }
 
+    /** Start or dynamically update Lyria RealTime directly from the chat prompt bar. */
+    fun sendPromptFromChat(text: String, config: JSONObject = JSONObject()) {
+        val clean = text.trim()
+        if (state.value.lyria.active) {
+            if (clean.isNotEmpty()) applyPrompts(listOf(LyriaPrompt(clean, 1f)))
+            return
+        }
+        val initial = clean.ifBlank { "ambient electronic" }
+        preparePrompt(initial)
+        start(listOf(LyriaPrompt(initial, 1f)), config)
+    }
+
     private fun setLyriaStatus(text: String, kind: String) =
         mutable.update { it.copy(lyria = it.lyria.copy(status = text, kind = kind)) }
 

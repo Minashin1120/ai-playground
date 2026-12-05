@@ -121,12 +121,6 @@ internal fun generalCards(
                 SettingsDesc("下部バーを送信ボタンとプラスボタンだけにし、モデル選択を画面上部へ移します。", Modifier.padding(start = 21.dp))
             }
         },
-        SettingsCardSpec(SettingsTab.General, "voice-studio", "音声スタジオUI",
-            "音声スタジオUI 音声系モデル（WebSocket）で音声ドックを使う 入力欄の位置にマイク・文字起こし・折りたたみ式の音声設定をまとめ、必要なときだけ拡大表示できます。オフにすると、すべての音声設定を常に表示します。") {
-            SettingsCheck("音声系モデル（WebSocket）で音声ドックを使う", form.voiceStudio, { form.voiceStudio = it })
-            SettingsDesc("入力欄の位置にマイク・文字起こし・折りたたみ式の音声設定をまとめ、必要なときだけ拡大表示できます。オフにすると、すべての音声設定を常に表示します。",
-                Modifier.padding(top = 4.dp))
-        },
         SettingsCardSpec(SettingsTab.General, "math-steps", "数学ステップ解説",
             "数学ステップ解説 数学ステップ解説を有効にする 数学の問題を小さなステップに分け、1つずつ表示します。オフのときはプロンプトバーの「数学ステップ」を表示せず、案内文も送りません。 基礎から説明 説明の詳しさ 1ステップの大きさ 図の使用 アニメーション") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

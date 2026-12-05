@@ -155,8 +155,7 @@ class WebControlsTests(unittest.TestCase):
         self.assertIn("tts_style:", read_chat_core_source())
         panels = (APP_ROOT / "templates" / "chat" / "composer_panels.html").read_text(encoding="utf-8")
         self.assertIn('id="sts-reasoning-effort"', panels)
-        media = (APP_ROOT / "templates" / "chat" / "composer_gen_media.html").read_text(encoding="utf-8")
-        self.assertIn('id="tts-style"', media)
+        self.assertIn('id="tts-style"', panels)
 
 
 if __name__ == "__main__":

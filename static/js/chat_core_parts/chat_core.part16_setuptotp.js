@@ -419,6 +419,8 @@
             if (get('mobile-new-chat-btn')) get('mobile-new-chat-btn').onclick = () => startNewChat();
             if (get('sts-mic-btn')) get('sts-mic-btn').onclick = () => { if (isStsModel()) get('mic-btn').click(); };
             if (get('sts-cancel-btn')) get('sts-cancel-btn').onclick = () => { if (isStsModel()) cancelRecording(); };
+            if (get('voice-only-cancel-btn')) get('voice-only-cancel-btn').onclick = () => { if (isStsModel()) cancelRecording(); };
+            if (get('sts-stop-btn')) get('sts-stop-btn').onclick = () => { if (isStsModel() && typeof rtVoiceSession !== 'undefined' && rtVoiceSession.isActive()) rtVoiceSession.stop(); };
             if (get('prompt-input')) {
                 get('prompt-input').addEventListener('paste', async (e) => {
                     const items = (e.clipboardData || window.clipboardData).items;

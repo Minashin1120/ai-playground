@@ -97,7 +97,6 @@ class MinimalPromptModeRegressionTests(unittest.TestCase):
             "grok-video-options",
             "mistral-ocr-options",
             "image-input-limits",
-            "audio-gen-options",
         ):
             self.assertIn(f".composer-shell > #{panel_id}", css, msg=f"{panel_id} should be hidden inline in minimal mode")
         self.assertIn("display: none !important;", css)

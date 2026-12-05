@@ -895,7 +895,7 @@
         const updateSarashinaTaskUi = (model) => {
             const w = get('sarashina-task-options'), k = _sarKey(model);
             if (!w) return;
-            const flags = { 'sarashina-emb-wrap': k === 'sarashina3-embedding', 'sarashina-rerank-wrap': k === 'sarashina3-rerank', 'sarashina-translate-wrap': k === 'sarashina3.2-translate', 'sarashina-asr-wrap': k === 'sarashina3.2-asr' };
+            const flags = { 'sarashina-emb-wrap': k === 'sarashina3-embedding', 'sarashina-rerank-wrap': k === 'sarashina3-rerank', 'sarashina-translate-wrap': k === 'sarashina3.2-translate' };
             w.classList.toggle('hidden', !Object.values(flags).some(Boolean));
             Object.entries(flags).forEach(([id, on]) => { const el = get(id); if (el) el.classList.toggle('hidden', !on); });
             const iw = get('sarashina-rerank-inst-wrap'), tt = get('sarashina-rerank-task-type');
@@ -1075,13 +1075,39 @@
             if (m.includes('gemini') && (m.includes('native-audio') || m.includes('live'))) return 'gemini';
             return null;
         };
+        const supportsLiveTextInput = (modelArg) => {
+            const m = String(modelArg != null ? modelArg : ((get('model-select') && get('model-select').value) || '')).trim();
+            if (!m || !STS_MODELS.has(m)) return false;
+            if (m === 'gpt-realtime-translate' || m === 'gemini-3.5-live-translate-preview') return false;
+            if (m === 'gemini-3.5-transcribe-live' || m === 'grok-voice-transcribe-2.0') return false;
+            if (m === 'gpt-transcribe' || m === 'gpt-live-transcribe' || m === 'gpt-realtime-whisper' || m === 'grok-voice-transcribe-2.0-file') return false;
+            return true;
+        };
+        const getAudioUiMode = (modelArg) => {
+            const m = String(modelArg != null ? modelArg : ((get('model-select') && get('model-select').value) || '')).trim();
+            if (!m) return 'none';
+            if (STS_MODELS.has(m)) return supportsLiveTextInput(m) ? 'live-hybrid' : 'voice-only';
+            if (m.toLowerCase().includes('tts')) return 'tts';
+            if (m.toLowerCase() === 'sarashina3.2-asr') return 'asr';
+            if (m === 'lyria-realtime-exp') return 'lyria-realtime';
+            if (m === 'lyria-3.5' || m === 'lyria-3-pro-preview' || m === 'lyria-3-clip-preview') return 'lyria';
+            return 'none';
+        };
         // endregion
 
         // region: STS and TTS UI
         function setStsStatus(text, recording = false) {
             const s = get('sts-status');
+            const voStatus = get('voice-only-status');
             const b = get('sts-mic-btn');
+            const micBtn = get('mic-btn');
+            const liveBar = get('audio-live-status-bar');
+            const cancelBtn = get('sts-cancel-btn');
+            const stopBtn = get('sts-stop-btn');
+            const voCancel = get('voice-only-cancel-btn');
+            const mode = getAudioUiMode();
             if (s && text) s.innerText = text;
+            if (voStatus && text) voStatus.innerText = text;
             if (b) {
                 if (recording) {
                     b.classList.add('bg-red-600', 'animate-pulse');
@@ -1091,29 +1117,86 @@
                     b.classList.add('bg-cyan-600');
                 }
             }
+            if (micBtn && mode === 'live-hybrid') {
+                micBtn.classList.toggle('is-live-active', !!recording);
+                if (!recording) {
+                    micBtn.classList.remove('bg-red-600', 'animate-pulse');
+                    micBtn.classList.add('bg-gray-700');
+                }
+            }
+            if (liveBar) {
+                const showLiveBar = (mode === 'live-hybrid' || mode === 'voice-only') && (recording || (text && text !== 'Tap to speak' && text !== 'マイクをタップして開始'));
+                liveBar.classList.toggle('hidden', !showLiveBar);
+            }
+            if (cancelBtn) cancelBtn.classList.toggle('hidden', !recording);
+            if (stopBtn) stopBtn.classList.toggle('hidden', !recording || mode !== 'live-hybrid');
+            if (voCancel) voCancel.classList.toggle('hidden', !recording);
         }
         function updateStsUi() {
-            const sts = isStsModel();
-            const studioMode = sts && voiceStudioUiEnabled !== false;
+            const model = get('model-select') ? get('model-select').value : '';
+            const mode = getAudioUiMode(model);
             const inputRow = get('input-row');
-            const stsPanel = get('sts-panel');
-            const filePreview = get('file-preview');
-            if (sts) {
-                if (window.setPromptExpanded) window.setPromptExpanded(false);
-                if (inputRow) inputRow.classList.add('hidden');
-                if (filePreview) filePreview.classList.add('hidden');
-                // Studio mode docks the voice controls inline with the chat;
-                // the studio modal is only an optional enlarged view.
-                if (stsPanel) {
-                    stsPanel.classList.remove('hidden');
-                    stsPanel.classList.toggle('voice-dock', studioMode);
-                }
-                if (!studioMode && window.VoiceStudio) window.VoiceStudio.closeIfOpen();
-                if (window.VoiceStudio) window.VoiceStudio.syncDock();
-                setStsStatus('Tap to speak', false);
-            } else {
-                if (inputRow) inputRow.classList.remove('hidden');
-                if (stsPanel) stsPanel.classList.add('hidden');
-                if (window.VoiceStudio) window.VoiceStudio.closeIfOpen();
+            const promptInput = get('prompt-input');
+            const micBtn = get('mic-btn');
+            const audioWrap = get('audio-composer-wrap');
+            const lyriaControls = get('lyria-inline-controls');
+            const liveStatusBar = get('audio-live-status-bar');
+            const modeClasses = ['composer-mode-live-hybrid', 'composer-mode-voice-only', 'composer-mode-tts', 'composer-mode-asr', 'composer-mode-lyria', 'composer-mode-lyria-realtime'];
+            if (inputRow) {
+                inputRow.classList.remove('hidden', ...modeClasses);
+                if (mode !== 'none') inputRow.classList.add(`composer-mode-${mode}`);
             }
+            if (audioWrap) audioWrap.classList.toggle('hidden', mode === 'none');
+            if (lyriaControls) lyriaControls.classList.toggle('hidden', mode !== 'lyria-realtime');
+            if (liveStatusBar && mode !== 'live-hybrid' && mode !== 'voice-only') {
+                liveStatusBar.classList.add('hidden');
+            }
+            const sections = {
+                'audio-settings-section-sts': mode === 'live-hybrid' || mode === 'voice-only',
+                'audio-settings-section-tts': mode === 'tts',
+                'audio-settings-section-asr': mode === 'asr',
+                'audio-settings-section-lyria': mode === 'lyria',
+                'audio-settings-section-lyria-realtime': mode === 'lyria-realtime'
+            };
+            Object.entries(sections).forEach(([id, on]) => {
+                const el = get(id);
+                if (el) el.classList.toggle('hidden', !on);
+            });
+            const popTitle = get('audio-settings-popover-title');
+            if (popTitle) {
+                const titles = {
+                    'live-hybrid': 'ライブ音声設定',
+                    'voice-only': isGeminiLiveTranslateModel() || model === 'gpt-realtime-translate' ? 'リアルタイム翻訳設定' : '音声文字起こし設定',
+                    'tts': '音声合成 (TTS) 設定',
+                    'asr': '音声文字起こし (ASR) 設定',
+                    'lyria': '音楽生成設定',
+                    'lyria-realtime': 'Lyria RealTime 音楽設定'
+                };
+                popTitle.textContent = titles[mode] || '音声設定';
+            }
+            if (promptInput) {
+                if (mode === 'live-hybrid') {
+                    promptInput.placeholder = 'テキストを入力、またはマイクでライブ会話...';
+                } else if (mode === 'tts') {
+                    promptInput.placeholder = '読み上げるテキストを入力...';
+                } else if (mode === 'asr' || model === 'gemini-3.5-transcribe') {
+                    promptInput.placeholder = '音声ファイルを添付（任意で補足指示を入力）...';
+                } else if (mode === 'lyria-realtime') {
+                    promptInput.placeholder = '音楽プロンプトを入力して送信（再生中もリアルタイム変更）...';
+                } else {
+                    promptInput.placeholder = enterToSend ? 'Enter で送信 (Shift+Enterで改行)...' : 'Ctrl + Enter で送信...';
+                }
+            }
+            if (micBtn) {
+                micBtn.title = mode === 'live-hybrid' ? 'ライブ音声会話を開始/停止' : 'Voice Input';
+                if (mode !== 'live-hybrid') micBtn.classList.remove('is-live-active');
+            }
+            if (mode === 'voice-only') {
+                if (window.setPromptExpanded) window.setPromptExpanded(false);
+                setStsStatus('マイクをタップして開始', false);
+            } else if (mode === 'live-hybrid') {
+                setStsStatus('Tap to speak', false);
+            }
+            if (window.AudioSettingsPopover) window.AudioSettingsPopover.syncModel(mode);
+            if (window.VoiceStudio && window.VoiceStudio.syncDock) window.VoiceStudio.syncDock();
         }

@@ -21,6 +21,19 @@ async def _rt_openai_xai_send_loop(session, ws):
                     "type": "input_audio_buffer.append",
                     "audio": base64.b64encode(data).decode("ascii"),
                 }))
+            elif kind == "text":
+                text = item[1]
+                if not text or session.input_closed:
+                    continue
+                await ws.send(json.dumps({
+                    "type": "conversation.item.create",
+                    "item": {
+                        "type": "message",
+                        "role": "user",
+                        "content": [{"type": "input_text", "text": text}],
+                    },
+                }))
+                await ws.send(json.dumps({"type": "response.create"}))
             elif kind == "commit":
                 # Server VAD owns turn-taking: an explicit commit is rejected by
                 # xAI and fails on an empty buffer at OpenAI.  Trailing silence
@@ -251,6 +264,17 @@ async def _rt_openai_live_send_loop(session, ws):
                         "type": "session.input_audio.append",
                         "audio": base64.b64encode(item[1]).decode("ascii"),
                     }))
+            elif item[0] == "text":
+                if item[1] and not session.input_closed:
+                    await ws.send(json.dumps({
+                        "type": "conversation.item.create",
+                        "item": {
+                            "type": "message",
+                            "role": "user",
+                            "content": [{"type": "input_text", "text": item[1]}],
+                        },
+                    }))
+                    await ws.send(json.dumps({"type": "response.create"}))
             elif item[0] == "commit" and not session.input_closed:
                 # Graceful close: pending speech drains, then session.closed.
                 session.input_closed = True

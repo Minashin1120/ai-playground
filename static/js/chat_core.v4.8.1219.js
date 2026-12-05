@@ -4880,7 +4880,7 @@
         // ------------------------------------------------------------------
         const MINIMAL_MODEL_PANEL_IDS = [
             'gpt-image-options', 'gemini-image-options', 'grok-image-options', 'ideogram-image-options',
-            'xai-chat-options', 'grok-video-options', 'mistral-ocr-options', 'image-input-limits', 'audio-gen-options'
+            'xai-chat-options', 'grok-video-options', 'mistral-ocr-options', 'image-input-limits'
         ];
         const THINKING_LEVELS = [
             { value: 'minimal', label: 'Min' },
@@ -5203,6 +5203,7 @@
 
         function openMinimalOptions() {
             if (minimalOptionsOpen || !minimalPromptMode) return;
+            if (window.AudioSettingsPopover) window.AudioSettingsPopover.close();
             hideThinkingSlider();
             minimalOptionsOpen = true;
             renderMinimalOptionItems();
@@ -8494,7 +8495,7 @@
         const updateSarashinaTaskUi = (model) => {
             const w = get('sarashina-task-options'), k = _sarKey(model);
             if (!w) return;
-            const flags = { 'sarashina-emb-wrap': k === 'sarashina3-embedding', 'sarashina-rerank-wrap': k === 'sarashina3-rerank', 'sarashina-translate-wrap': k === 'sarashina3.2-translate', 'sarashina-asr-wrap': k === 'sarashina3.2-asr' };
+            const flags = { 'sarashina-emb-wrap': k === 'sarashina3-embedding', 'sarashina-rerank-wrap': k === 'sarashina3-rerank', 'sarashina-translate-wrap': k === 'sarashina3.2-translate' };
             w.classList.toggle('hidden', !Object.values(flags).some(Boolean));
             Object.entries(flags).forEach(([id, on]) => { const el = get(id); if (el) el.classList.toggle('hidden', !on); });
             const iw = get('sarashina-rerank-inst-wrap'), tt = get('sarashina-rerank-task-type');
@@ -8674,13 +8675,39 @@
             if (m.includes('gemini') && (m.includes('native-audio') || m.includes('live'))) return 'gemini';
             return null;
         };
+        const supportsLiveTextInput = (modelArg) => {
+            const m = String(modelArg != null ? modelArg : ((get('model-select') && get('model-select').value) || '')).trim();
+            if (!m || !STS_MODELS.has(m)) return false;
+            if (m === 'gpt-realtime-translate' || m === 'gemini-3.5-live-translate-preview') return false;
+            if (m === 'gemini-3.5-transcribe-live' || m === 'grok-voice-transcribe-2.0') return false;
+            if (m === 'gpt-transcribe' || m === 'gpt-live-transcribe' || m === 'gpt-realtime-whisper' || m === 'grok-voice-transcribe-2.0-file') return false;
+            return true;
+        };
+        const getAudioUiMode = (modelArg) => {
+            const m = String(modelArg != null ? modelArg : ((get('model-select') && get('model-select').value) || '')).trim();
+            if (!m) return 'none';
+            if (STS_MODELS.has(m)) return supportsLiveTextInput(m) ? 'live-hybrid' : 'voice-only';
+            if (m.toLowerCase().includes('tts')) return 'tts';
+            if (m.toLowerCase() === 'sarashina3.2-asr') return 'asr';
+            if (m === 'lyria-realtime-exp') return 'lyria-realtime';
+            if (m === 'lyria-3.5' || m === 'lyria-3-pro-preview' || m === 'lyria-3-clip-preview') return 'lyria';
+            return 'none';
+        };
         // endregion
 
         // region: STS and TTS UI
         function setStsStatus(text, recording = false) {
             const s = get('sts-status');
+            const voStatus = get('voice-only-status');
             const b = get('sts-mic-btn');
+            const micBtn = get('mic-btn');
+            const liveBar = get('audio-live-status-bar');
+            const cancelBtn = get('sts-cancel-btn');
+            const stopBtn = get('sts-stop-btn');
+            const voCancel = get('voice-only-cancel-btn');
+            const mode = getAudioUiMode();
             if (s && text) s.innerText = text;
+            if (voStatus && text) voStatus.innerText = text;
             if (b) {
                 if (recording) {
                     b.classList.add('bg-red-600', 'animate-pulse');
@@ -8690,31 +8717,88 @@
                     b.classList.add('bg-cyan-600');
                 }
             }
+            if (micBtn && mode === 'live-hybrid') {
+                micBtn.classList.toggle('is-live-active', !!recording);
+                if (!recording) {
+                    micBtn.classList.remove('bg-red-600', 'animate-pulse');
+                    micBtn.classList.add('bg-gray-700');
+                }
+            }
+            if (liveBar) {
+                const showLiveBar = (mode === 'live-hybrid' || mode === 'voice-only') && (recording || (text && text !== 'Tap to speak' && text !== 'マイクをタップして開始'));
+                liveBar.classList.toggle('hidden', !showLiveBar);
+            }
+            if (cancelBtn) cancelBtn.classList.toggle('hidden', !recording);
+            if (stopBtn) stopBtn.classList.toggle('hidden', !recording || mode !== 'live-hybrid');
+            if (voCancel) voCancel.classList.toggle('hidden', !recording);
         }
         function updateStsUi() {
-            const sts = isStsModel();
-            const studioMode = sts && voiceStudioUiEnabled !== false;
+            const model = get('model-select') ? get('model-select').value : '';
+            const mode = getAudioUiMode(model);
             const inputRow = get('input-row');
-            const stsPanel = get('sts-panel');
-            const filePreview = get('file-preview');
-            if (sts) {
-                if (window.setPromptExpanded) window.setPromptExpanded(false);
-                if (inputRow) inputRow.classList.add('hidden');
-                if (filePreview) filePreview.classList.add('hidden');
-                // Studio mode docks the voice controls inline with the chat;
-                // the studio modal is only an optional enlarged view.
-                if (stsPanel) {
-                    stsPanel.classList.remove('hidden');
-                    stsPanel.classList.toggle('voice-dock', studioMode);
-                }
-                if (!studioMode && window.VoiceStudio) window.VoiceStudio.closeIfOpen();
-                if (window.VoiceStudio) window.VoiceStudio.syncDock();
-                setStsStatus('Tap to speak', false);
-            } else {
-                if (inputRow) inputRow.classList.remove('hidden');
-                if (stsPanel) stsPanel.classList.add('hidden');
-                if (window.VoiceStudio) window.VoiceStudio.closeIfOpen();
+            const promptInput = get('prompt-input');
+            const micBtn = get('mic-btn');
+            const audioWrap = get('audio-composer-wrap');
+            const lyriaControls = get('lyria-inline-controls');
+            const liveStatusBar = get('audio-live-status-bar');
+            const modeClasses = ['composer-mode-live-hybrid', 'composer-mode-voice-only', 'composer-mode-tts', 'composer-mode-asr', 'composer-mode-lyria', 'composer-mode-lyria-realtime'];
+            if (inputRow) {
+                inputRow.classList.remove('hidden', ...modeClasses);
+                if (mode !== 'none') inputRow.classList.add(`composer-mode-${mode}`);
             }
+            if (audioWrap) audioWrap.classList.toggle('hidden', mode === 'none');
+            if (lyriaControls) lyriaControls.classList.toggle('hidden', mode !== 'lyria-realtime');
+            if (liveStatusBar && mode !== 'live-hybrid' && mode !== 'voice-only') {
+                liveStatusBar.classList.add('hidden');
+            }
+            const sections = {
+                'audio-settings-section-sts': mode === 'live-hybrid' || mode === 'voice-only',
+                'audio-settings-section-tts': mode === 'tts',
+                'audio-settings-section-asr': mode === 'asr',
+                'audio-settings-section-lyria': mode === 'lyria',
+                'audio-settings-section-lyria-realtime': mode === 'lyria-realtime'
+            };
+            Object.entries(sections).forEach(([id, on]) => {
+                const el = get(id);
+                if (el) el.classList.toggle('hidden', !on);
+            });
+            const popTitle = get('audio-settings-popover-title');
+            if (popTitle) {
+                const titles = {
+                    'live-hybrid': 'ライブ音声設定',
+                    'voice-only': isGeminiLiveTranslateModel() || model === 'gpt-realtime-translate' ? 'リアルタイム翻訳設定' : '音声文字起こし設定',
+                    'tts': '音声合成 (TTS) 設定',
+                    'asr': '音声文字起こし (ASR) 設定',
+                    'lyria': '音楽生成設定',
+                    'lyria-realtime': 'Lyria RealTime 音楽設定'
+                };
+                popTitle.textContent = titles[mode] || '音声設定';
+            }
+            if (promptInput) {
+                if (mode === 'live-hybrid') {
+                    promptInput.placeholder = 'テキストを入力、またはマイクでライブ会話...';
+                } else if (mode === 'tts') {
+                    promptInput.placeholder = '読み上げるテキストを入力...';
+                } else if (mode === 'asr' || model === 'gemini-3.5-transcribe') {
+                    promptInput.placeholder = '音声ファイルを添付（任意で補足指示を入力）...';
+                } else if (mode === 'lyria-realtime') {
+                    promptInput.placeholder = '音楽プロンプトを入力して送信（再生中もリアルタイム変更）...';
+                } else {
+                    promptInput.placeholder = enterToSend ? 'Enter で送信 (Shift+Enterで改行)...' : 'Ctrl + Enter で送信...';
+                }
+            }
+            if (micBtn) {
+                micBtn.title = mode === 'live-hybrid' ? 'ライブ音声会話を開始/停止' : 'Voice Input';
+                if (mode !== 'live-hybrid') micBtn.classList.remove('is-live-active');
+            }
+            if (mode === 'voice-only') {
+                if (window.setPromptExpanded) window.setPromptExpanded(false);
+                setStsStatus('マイクをタップして開始', false);
+            } else if (mode === 'live-hybrid') {
+                setStsStatus('Tap to speak', false);
+            }
+            if (window.AudioSettingsPopover) window.AudioSettingsPopover.syncModel(mode);
+            if (window.VoiceStudio && window.VoiceStudio.syncDock) window.VoiceStudio.syncDock();
         }
         function updateStsOptions() {
             if (!isStsModel()) return;
@@ -8981,6 +9065,7 @@
             if (speedInput && speedLabel) {
                 speedLabel.textContent = `${Number(speedInput.value || 1).toFixed(2)}x`;
             }
+            if (window.AudioSettingsPopover) window.AudioSettingsPopover.updateSummary();
         }
 
         // endregion
@@ -10745,13 +10830,7 @@
             if (durationWrap) durationWrap.classList.toggle('hidden', model === 'gemini-omni-1.1-flash');
         }
         function updateGeminiMusicUi() {
-            const wrap = get('gemini-music-options');
-            if (!wrap) return;
-            const realtime = isGeminiRealtimeMusicModel();
-            const music = isGeminiMusicModel() && !realtime;
-            wrap.classList.toggle('hidden', !music);
-            const studioBar = get('lyria-realtime-studio-bar');
-            if (studioBar) studioBar.classList.toggle('hidden', !realtime);
+            if (window.AudioSettingsPopover) window.AudioSettingsPopover.updateSummary();
         }
         function updateXaiChatUi() {
             const wrap = get('xai-chat-options');
@@ -14127,8 +14206,8 @@
                         if (cancelBtn && typeof cancelBtn.onclick === 'function') cancelBtn.click(); else hideModal(id);
                         break;
                     }
-                    case 'lyria-studio-modal': if (window.closeLyriaStudio) window.closeLyriaStudio(); else hideModal(id); break;
-                    case 'voice-studio-modal': if (window.VoiceStudio) window.VoiceStudio.close(); else hideModal(id); break;
+                    case 'lyria-studio-modal': if (window.closeLyriaStudio) window.closeLyriaStudio(); break;
+                    case 'voice-studio-modal': if (window.AudioSettingsPopover) window.AudioSettingsPopover.close(); break;
                     case 'version-update-modal':
                         const latest = localStorage.getItem("app_version") || "";
                         if (latest) localStorage.setItem("version_notified", latest);
@@ -15303,6 +15382,8 @@
             if (get('mobile-new-chat-btn')) get('mobile-new-chat-btn').onclick = () => startNewChat();
             if (get('sts-mic-btn')) get('sts-mic-btn').onclick = () => { if (isStsModel()) get('mic-btn').click(); };
             if (get('sts-cancel-btn')) get('sts-cancel-btn').onclick = () => { if (isStsModel()) cancelRecording(); };
+            if (get('voice-only-cancel-btn')) get('voice-only-cancel-btn').onclick = () => { if (isStsModel()) cancelRecording(); };
+            if (get('sts-stop-btn')) get('sts-stop-btn').onclick = () => { if (isStsModel() && typeof rtVoiceSession !== 'undefined' && rtVoiceSession.isActive()) rtVoiceSession.stop(); };
             if (get('prompt-input')) {
                 get('prompt-input').addEventListener('paste', async (e) => {
                     const items = (e.clipboardData || window.clipboardData).items;
@@ -15654,8 +15735,9 @@
                     return this.active;
                 }
 
-                async start() {
+                async start(opts = {}) {
                     if (this.active) return;
+                    const textOnly = !!(opts && opts.textOnly);
                     if (this.saving || this.stopping) {
                         showToast('前の会話を処理中です。しばらくお待ちください。', 'warning', true);
                         return;
@@ -15665,6 +15747,7 @@
                         showToast('このモデルはリアルタイム会話に対応していません', 'warning', true);
                         return;
                     }
+                    if (window.LiveChatTranscript) window.LiveChatTranscript.reset();
                     if (!currentThreadId) {
                         try {
                             const r = await apiFetch(CHAT_CONFIG.urls.handleThreads, {
@@ -15746,22 +15829,28 @@
                         this._openStream();
                     }
                     this.active = true;
-                    this.capturing = true;
+                    this.capturing = false;
 
-                    // Start mic capture: direct models send PCM over the
-                    // WebSocket, server sessions POST it to /api/realtime/audio.
-                    try {
-                        await this._startCapture();
-                    } catch (e) {
-                        setStsStatus('マイクエラー', false);
-                        showToast('マイクを利用できません: ' + e.message, 'error', true);
-                        this._cancel();
-                        return;
+                    if (!textOnly) {
+                        // Start mic capture: direct models send PCM over the
+                        // WebSocket, server sessions POST it to /api/realtime/audio.
+                        try {
+                            await this._startCapture();
+                            this.capturing = true;
+                        } catch (e) {
+                            setStsStatus('マイクエラー', false);
+                            showToast('マイクを利用できません: ' + e.message, 'error', true);
+                            this._cancel();
+                            return;
+                        }
+                        if (get('mic-btn')) {
+                            get('mic-btn').classList.remove('bg-gray-700');
+                            get('mic-btn').classList.add('bg-red-600', 'animate-pulse');
+                        }
+                        setStsStatus('話してください...', true);
+                    } else {
+                        setStsStatus('ライブ接続中（テキスト/音声）', true);
                     }
-
-                    get('mic-btn').classList.remove('bg-gray-700');
-                    get('mic-btn').classList.add('bg-red-600', 'animate-pulse');
-                    setStsStatus('話してください...', true);
                 }
 
                 // ------------------------------------------------------------------
@@ -15930,6 +16019,7 @@
                                 if (p.text) {
                                     if (p.thought) {
                                         this.assistantThought += p.text;
+                                        if (window.LiveChatTranscript) window.LiveChatTranscript.logThought(this.assistantThought);
                                     } else if (!this.directTranscribe) {
                                         this._appendDirectAssistant(p.text);
                                     }
@@ -16101,6 +16191,7 @@
                                 if (window.VoiceStudio) window.VoiceStudio.log('assistant', this.assistantTranscript);
                             } else if (ev.role === 'thought') {
                                 this.assistantThought += ev.delta;
+                                if (window.LiveChatTranscript) window.LiveChatTranscript.logThought(this.assistantThought);
                             }
                             break;
                         case 'speech_started':
@@ -16258,6 +16349,75 @@
                     stopMicWaveform();
                 }
 
+                async enableMicCapture() {
+                    if (!this.active || this.capturing) return;
+                    try {
+                        await this._startCapture();
+                        this.capturing = true;
+                        if (get('mic-btn')) {
+                            get('mic-btn').classList.remove('bg-gray-700');
+                            get('mic-btn').classList.add('bg-red-600', 'animate-pulse');
+                        }
+                        setStsStatus('話してください...', true);
+                    } catch (e) {
+                        showToast('マイクを利用できません: ' + (e && e.message ? e.message : e), 'error', true);
+                    }
+                }
+
+                async sendText(text) {
+                    const clean = String(text || '').trim();
+                    if (!clean || !this.active) return false;
+                    if (!supportsLiveTextInput()) {
+                        showToast('このモデルは音声入力専用です', 'warning', true);
+                        return false;
+                    }
+                    if (this.direct) {
+                        if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+                            showToast('ライブ接続が確立されていません', 'error', true);
+                            return false;
+                        }
+                        try {
+                            this.ws.send(JSON.stringify({
+                                clientContent: {
+                                    turns: [{ role: 'user', parts: [{ text: clean }] }],
+                                    turnComplete: true
+                                }
+                            }));
+                            this.userTranscript += (this.userTranscript ? '\n' : '') + clean;
+                            if (window.LiveChatTranscript) window.LiveChatTranscript.log('user', this.userTranscript);
+                            setStsStatus('応答待ち...', true);
+                            return true;
+                        } catch (e) {
+                            showToast('テキスト送信に失敗しました: ' + (e && e.message ? e.message : e), 'error', true);
+                            return false;
+                        }
+                    }
+                    try {
+                        const resp = await apiFetch('/api/realtime/text', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ session_id: this.sessionId, text: clean })
+                        });
+                        const data = await resp.json().catch(() => ({}));
+                        if (!resp.ok) throw new Error(data.error || 'テキスト送信に失敗しました');
+                        setStsStatus('応答待ち...', true);
+                        return true;
+                    } catch (e) {
+                        showToast('テキスト送信に失敗しました: ' + (e && e.message ? e.message : e), 'error', true);
+                        return false;
+                    }
+                }
+
+                async sendTextOrStart(text) {
+                    const clean = String(text || '').trim();
+                    if (!clean) return false;
+                    if (!this.active) {
+                        await this.start({ textOnly: true });
+                        if (!this.active) return false;
+                    }
+                    return await this.sendText(clean);
+                }
+
                 async stop() {
                     if (!this.active) return;
                     this.active = false;
@@ -16317,6 +16477,7 @@
                             setStsStatus('保存しました', false);
                             setTimeout(() => setStsStatus('Tap to speak', false), 1200);
                             try { await loadMessages(currentThreadId); } catch (e) {}
+                            if (window.LiveChatTranscript) window.LiveChatTranscript.clear();
                         }
                     } catch (e) {
                         setStsStatus('保存エラー', false);
@@ -16365,6 +16526,7 @@
                 }
 
                 _cancel() {
+                    if (window.LiveChatTranscript) window.LiveChatTranscript.clear();
                     if (this.direct) {
                         this.active = false;
                         if (this.ws) { try { this.ws.close(1000); } catch (e) {} this.ws = null; }
@@ -16978,44 +17140,30 @@
                     streamOpen = false;
                     stopElapsedTimer();
                     resetPlayback();
-                    hideModal('lyria-studio-modal');
                 }
 
-                function open(promptText) {
+                async function sendPromptFromChat(promptText) {
                     if (!isLyriaRealtimeModel()) {
-                        showToast('Lyria RealTime モデルを選択してから開いてください', 'warning', true);
+                        showToast('Lyria RealTime モデルを選択してください', 'warning', true);
                         return;
                     }
-                    const modal = $('lyria-studio-modal');
-                    const alreadyOpen = modal && modal.classList.contains('modal-open');
-                    if (alreadyOpen && sessionId) {
-                        if (promptText && typeof promptText === 'string') {
-                            const container = $('lyria-prompt-rows');
-                            if (container) container.innerHTML = '';
-                            addPromptRow(promptText, 1.0);
-                        }
+                    const clean = String(promptText || '').trim();
+                    const container = $('lyria-prompt-rows');
+                    if (clean && container) {
+                        container.innerHTML = '';
+                        addPromptRow(clean, 1.0);
+                    }
+                    if (sessionId) {
+                        await applyPrompts();
                         return;
                     }
-                    if (sessionId) cancelSession();
-                    resetControls();
-                    if (promptText && typeof promptText === 'string') {
-                        const container = $('lyria-prompt-rows');
-                        if (container) container.innerHTML = '';
-                        addPromptRow(promptText, 1.0);
+                    if (!clean && container && !container.children.length) {
+                        addPromptRow('ambient electronic', 1.0);
                     }
-                    sessionId = null;
-                    streamOpen = false;
-                    stopElapsedTimer();
-                    resetPlayback();
-                    setStatus('準備完了', 'idle');
-                    showModal('lyria-studio-modal');
+                    await startSession();
                 }
 
                 function init() {
-                    const openBtn = $('lyria-open-studio-btn');
-                    if (openBtn) openBtn.addEventListener('click', () => open(''));
-                    const closeBtn = $('lyria-studio-close');
-                    if (closeBtn) closeBtn.addEventListener('click', () => closeAndCleanup(false));
                     const playBtn = $('lyria-play-btn');
                     if (playBtn) {
                         playBtn.addEventListener('click', () => {
@@ -17040,191 +17188,238 @@
                     bindRangeLabels();
                     resetControls();
                     // Expose for sendMessage interception.
-                    window.openLyriaStudio = open;
+                    window.openLyriaStudio = sendPromptFromChat;
+                    window.sendLyriaRealtimePrompt = sendPromptFromChat;
                 }
 
-                // Overlay click: same as the × button, but never while saving.
                 function requestClose() {
                     if (busy) return;
                     closeAndCleanup(false);
                 }
 
-                return { init, open, requestClose };
+                return { init, open: sendPromptFromChat, sendPromptFromChat, requestClose };
             })();
             LyriaRealtimeStudio.init();
             window.closeLyriaStudio = () => LyriaRealtimeStudio.requestClose();
 
             // ===========================================================================
-            // Voice Studio (WebSocket voice / STS models) — dedicated studio UI
+            // LiveChatTranscript — render realtime voice turns directly in chat history
             // ===========================================================================
-            const VoiceStudio = (() => {
-                let originalPanelParent = null;
-                let originalPanelNext = null;
-                let originalFileParent = null;
-                const SETTINGS_OPEN_KEY = 'voiceDockSettingsOpen';
-                const PLACEHOLDER = '会話の文字起こしがここに表示されます。';
+            const LiveChatTranscript = (() => {
+                const CONTAINER_ID = 'live-chat-turn-container';
                 const $ = (id) => document.getElementById(id);
 
-                function isStudioMode() {
-                    return isStsModel() && voiceStudioUiEnabled !== false;
+                function ensureContainer() {
+                    const chat = $('chat-container');
+                    if (!chat) return null;
+                    const welcome = $('welcome-screen');
+                    if (welcome) welcome.classList.add('hidden');
+                    let box = $(CONTAINER_ID);
+                    if (!box) {
+                        box = document.createElement('div');
+                        box.id = CONTAINER_ID;
+                        box.className = 'live-chat-turn max-w-3xl mx-auto w-full';
+                        chat.appendChild(box);
+                    }
+                    return box;
                 }
 
-                function updateTitle() {
-                    const model = get('model-select') ? get('model-select').value : '';
-                    const titleEl = $('voice-studio-title');
-                    if (!titleEl) return;
-                    if (model === 'gpt-transcribe' || model === 'gpt-live-transcribe' || model === 'grok-voice-transcribe-2.0-file') {
-                        titleEl.textContent = '音声文字起こしスタジオ';
-                    } else if (model === 'gemini-3.5-live-translate-preview') {
-                        titleEl.textContent = 'リアルタイム音声翻訳スタジオ';
-                    } else {
-                        titleEl.textContent = '音声スタジオ';
-                    }
+                function scrollChat() {
+                    const chat = $('chat-container');
+                    if (chat) chat.scrollTop = chat.scrollHeight;
                 }
 
-                function resetTranscript() {
-                    const modalHost = $('voice-studio-transcript');
-                    if (modalHost) modalHost.innerHTML = `<div class="voice-studio-placeholder text-[10px] text-gray-500">${PLACEHOLDER}</div>`;
-                    const dockHost = $('sts-live-transcript');
-                    if (dockHost) {
-                        dockHost.innerHTML = '';
-                        dockHost.classList.add('hidden');
-                    }
+                function reset() {
+                    clear();
                 }
 
-                function writeLine(host, role, inner) {
-                    const lines = host.querySelectorAll('.voice-studio-line');
-                    let target = null;
-                    for (let i = lines.length - 1; i >= 0; i--) {
-                        if (lines[i].dataset.role === role) { target = lines[i]; break; }
-                    }
-                    if (target) {
-                        target.innerHTML = inner;
-                    } else {
-                        const placeholder = host.querySelector('.voice-studio-placeholder');
-                        if (placeholder) placeholder.remove();
-                        const line = document.createElement('div');
-                        line.className = 'voice-studio-line';
-                        line.dataset.role = role;
-                        line.innerHTML = inner;
-                        host.appendChild(line);
-                    }
-                    host.classList.remove('hidden');
-                    host.scrollTop = host.scrollHeight;
+                function clear() {
+                    const box = $(CONTAINER_ID);
+                    if (box) box.remove();
                 }
 
                 function log(role, text) {
                     if (!text || !String(text).trim()) return;
-                    if (!isStudioMode()) return;
-                    const label = role === 'user' ? 'あなた' : 'AI';
-                    const cls = role === 'user' ? 'text-cyan-300' : 'text-gray-100';
-                    const inner = `<span class="${cls} font-bold">${escapeHtml(label)}:</span> <span class="text-gray-200">${escapeHtml(text)}</span>`;
-                    [$('voice-studio-transcript'), $('sts-live-transcript')].filter(Boolean).forEach(host => writeLine(host, role, inner));
-                }
-
-                function setSettingsOpen(isOpen, persist = true) {
-                    const panel = $('sts-panel');
-                    const toggle = $('sts-settings-toggle');
-                    if (panel) panel.classList.toggle('settings-open', !!isOpen);
-                    if (toggle) toggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
-                    if (persist) {
-                        try { localStorage.setItem(SETTINGS_OPEN_KEY, isOpen ? '1' : '0'); } catch (e) {}
-                    }
-                }
-
-                function readSettingsOpen() {
-                    try { return localStorage.getItem(SETTINGS_OPEN_KEY) === '1'; } catch (e) { return false; }
-                }
-
-                // Called from updateStsUi whenever the model or the studio preference changes.
-                let lastDockModel = null;
-                function syncDock() {
-                    const model = get('model-select') ? get('model-select').value : '';
-                    if (model !== lastDockModel) {
-                        lastDockModel = model;
-                        resetTranscript();
-                    }
-                    setSettingsOpen(readSettingsOpen(), false);
-                    updateTitle();
-                }
-
-                function movePanelIntoModal() {
-                    const panel = $('sts-panel');
-                    const host = $('voice-studio-panel-host');
-                    if (panel && host && panel.parentNode !== host) {
-                        originalPanelParent = panel.parentNode;
-                        originalPanelNext = panel.nextSibling;
-                        host.appendChild(panel);
-                    }
-                    const filePreview = $('file-preview');
-                    const fileHost = $('voice-studio-file-host');
-                    if (filePreview && fileHost && filePreview.parentNode !== fileHost) {
-                        originalFileParent = filePreview.parentNode;
-                        fileHost.appendChild(filePreview);
-                        fileHost.classList.remove('hidden');
-                    }
-                }
-
-                function movePanelBack() {
-                    const panel = $('sts-panel');
-                    if (panel && originalPanelParent && panel.parentNode !== originalPanelParent) {
-                        if (originalPanelNext && originalPanelNext.parentNode === originalPanelParent) {
-                            originalPanelParent.insertBefore(panel, originalPanelNext);
+                    const box = ensureContainer();
+                    if (!box) return;
+                    const selector = role === 'user' ? '[data-live-role="user"]' : '[data-live-role="assistant"]';
+                    let row = box.querySelector(selector);
+                    if (!row) {
+                        row = document.createElement('div');
+                        row.dataset.liveRole = role;
+                        row.className = role === 'user'
+                            ? 'flex justify-end'
+                            : 'flex justify-start';
+                        if (role === 'user') {
+                            row.innerHTML = `<div class="max-w-[85%] rounded-2xl px-4 py-2.5 bg-blue-600/80 text-white text-sm shadow"><div class="live-chat-badge"><span class="audio-live-dot"></span><span>Live 発話</span></div><div class="live-chat-text whitespace-pre-wrap break-words"></div></div>`;
                         } else {
-                            originalPanelParent.appendChild(panel);
+                            row.innerHTML = `<div class="max-w-[90%] rounded-2xl px-4 py-3 bg-gray-800/85 border border-gray-700/80 text-gray-100 text-sm shadow"><div class="live-chat-badge"><span class="audio-live-dot"></span><span>Live 応答</span></div><div class="live-chat-thought hidden"></div><div class="live-chat-text whitespace-pre-wrap break-words"></div></div>`;
                         }
+                        box.appendChild(row);
                     }
-                    const filePreview = $('file-preview');
-                    if (filePreview && originalFileParent && filePreview.parentNode !== originalFileParent) {
-                        originalFileParent.appendChild(filePreview);
-                    }
-                    const fileHost = $('voice-studio-file-host');
-                    if (fileHost) fileHost.classList.add('hidden');
-                    originalPanelParent = null;
-                    originalPanelNext = null;
-                    originalFileParent = null;
+                    const textEl = row.querySelector('.live-chat-text');
+                    if (textEl) textEl.textContent = String(text);
+                    scrollChat();
                 }
 
-                // Enlarged view. The conversation keeps running when switching between
-                // the inline dock and this view, so opening/closing never cancels it.
+                function logThought(thoughtText) {
+                    if (!thoughtText || !String(thoughtText).trim()) return;
+                    const box = ensureContainer();
+                    if (!box) return;
+                    let row = box.querySelector('[data-live-role="assistant"]');
+                    if (!row) {
+                        log('assistant', '…');
+                        row = box.querySelector('[data-live-role="assistant"]');
+                    }
+                    if (!row) return;
+                    const thoughtEl = row.querySelector('.live-chat-thought');
+                    if (thoughtEl) {
+                        thoughtEl.textContent = String(thoughtText);
+                        thoughtEl.classList.remove('hidden');
+                    }
+                    scrollChat();
+                }
+
+                window.LiveChatTranscript = { reset, clear, log, logThought };
+                return { reset, clear, log, logThought };
+            })();
+
+            // ===========================================================================
+            // AudioSettingsPopover — morphing circle-to-rounded-rect settings popup
+            // ===========================================================================
+            const AudioSettingsPopover = (() => {
+                const $ = (id) => document.getElementById(id);
+                let isOpen = false;
+                let closeTimer = null;
+
                 function open() {
-                    if (!isStudioMode()) return;
-                    movePanelIntoModal();
-                    const panel = $('sts-panel');
-                    if (panel) panel.classList.remove('hidden');
-                    updateTitle();
-                    window.VoiceStudioOpen = true;
-                    showModal('voice-studio-modal');
+                    const pop = $('audio-settings-popover');
+                    const trigger = $('audio-settings-trigger');
+                    if (!pop || isOpen) return;
+                    if (typeof closeMinimalOptions === 'function') closeMinimalOptions();
+                    if (typeof hideThinkingSlider === 'function') hideThinkingSlider();
+                    if (closeTimer) { clearTimeout(closeTimer); closeTimer = null; }
+                    pop.classList.remove('hidden');
+                    isOpen = true;
+                    if (trigger) trigger.setAttribute('aria-expanded', 'true');
+                    requestAnimationFrame(() => {
+                        requestAnimationFrame(() => {
+                            if (isOpen) pop.classList.add('is-open');
+                        });
+                    });
                 }
 
                 function close() {
-                    window.VoiceStudioOpen = false;
-                    movePanelBack();
-                    hideModal('voice-studio-modal');
+                    const pop = $('audio-settings-popover');
+                    const trigger = $('audio-settings-trigger');
+                    if (!pop || !isOpen) return;
+                    isOpen = false;
+                    pop.classList.remove('is-open');
+                    if (trigger) trigger.setAttribute('aria-expanded', 'false');
+                    if (closeTimer) clearTimeout(closeTimer);
+                    closeTimer = setTimeout(() => {
+                        if (!isOpen) pop.classList.add('hidden');
+                        closeTimer = null;
+                    }, 260);
                 }
 
-                function closeIfOpen() {
-                    if (window.VoiceStudioOpen) close();
+                function toggle() {
+                    if (isOpen) close();
+                    else open();
+                }
+
+                function updateSummary() {
+                    const mode = typeof getAudioUiMode === 'function' ? getAudioUiMode() : 'none';
+                    const badge = $('sts-mode-label');
+                    const summaryText = $('audio-settings-summary-text');
+                    if (!summaryText) return;
+                    const parts = [];
+                    if (mode === 'live-hybrid' || mode === 'voice-only') {
+                        const model = $('model-select') ? $('model-select').value : '';
+                        if (badge) {
+                            if (isGeminiLiveTranslateModel() || model === 'gpt-realtime-translate') badge.textContent = 'Translate';
+                            else if (isGeminiLiveTranscribeModel() || isXaiLiveTranscribeModel() || isTranscriptionModel()) badge.textContent = 'STT';
+                            else badge.textContent = 'Live';
+                        }
+                        const voiceWrap = $('sts-voice-wrap');
+                        const voiceSel = $('sts-voice');
+                        if (voiceWrap && !voiceWrap.classList.contains('hidden') && voiceSel && voiceSel.value) {
+                            parts.push(voiceSel.options[voiceSel.selectedIndex]?.text || voiceSel.value);
+                        }
+                        const langWrap = $('sts-lang-wrap');
+                        const langSel = $('sts-target-lang');
+                        if (langWrap && !langWrap.classList.contains('hidden') && langSel) {
+                            parts.push(`→ ${langSel.options[langSel.selectedIndex]?.text || langSel.value}`);
+                        }
+                        const speedWrap = $('sts-speed-wrap');
+                        const speedEl = $('sts-speed');
+                        if (speedWrap && !speedWrap.classList.contains('hidden') && speedEl) {
+                            parts.push(`${Number(speedEl.value || 1).toFixed(2)}x`);
+                        }
+                    } else if (mode === 'tts') {
+                        if (badge) badge.textContent = 'TTS';
+                        const voiceSel = $('tts-voice');
+                        if (voiceSel && voiceSel.value) parts.push(voiceSel.options[voiceSel.selectedIndex]?.text || voiceSel.value);
+                        const speedEl = $('tts-speed');
+                        if (speedEl && !speedEl.disabled) parts.push(`${Number(speedEl.value || 1).toFixed(2)}x`);
+                    } else if (mode === 'asr') {
+                        if (badge) badge.textContent = 'ASR';
+                        const fmt = $('sarashina-asr-format');
+                        if (fmt && fmt.value) parts.push(fmt.value);
+                    } else if (mode === 'lyria') {
+                        if (badge) badge.textContent = 'Music';
+                        const inst = $('music-instrumental');
+                        parts.push(inst && inst.checked ? 'インストゥルメンタル' : 'ボーカルあり');
+                    } else if (mode === 'lyria-realtime') {
+                        if (badge) badge.textContent = 'Lyria Live';
+                        const bpm = $('lyria-bpm');
+                        if (bpm) parts.push(`${bpm.value} BPM`);
+                    }
+                    summaryText.textContent = parts.length ? parts.join(' · ') : '設定';
+                }
+
+                function syncModel(mode) {
+                    if (mode === 'none') close();
+                    updateSummary();
                 }
 
                 function init() {
-                    window.VoiceStudioOpen = false;
-                    const openBtn = $('voice-studio-open-btn');
-                    if (openBtn) openBtn.addEventListener('click', () => open());
-                    const closeBtn = $('voice-studio-close');
+                    const trigger = $('audio-settings-trigger');
+                    const summary = $('audio-settings-summary');
+                    const closeBtn = $('audio-settings-popover-close');
+                    const pop = $('audio-settings-popover');
+                    if (trigger) trigger.addEventListener('click', (e) => { e.stopPropagation(); toggle(); });
+                    if (summary) summary.addEventListener('click', (e) => { e.stopPropagation(); toggle(); });
                     if (closeBtn) closeBtn.addEventListener('click', () => close());
-                    const settingsToggle = $('sts-settings-toggle');
-                    if (settingsToggle) settingsToggle.addEventListener('click', () => {
-                        const panel = $('sts-panel');
-                        setSettingsOpen(!(panel && panel.classList.contains('settings-open')));
+                    if (pop) {
+                        pop.addEventListener('change', () => updateSummary());
+                        pop.addEventListener('input', () => updateSummary());
+                    }
+                    document.addEventListener('click', (e) => {
+                        if (!isOpen) return;
+                        const wrap = $('audio-composer-wrap');
+                        if (wrap && !wrap.contains(e.target)) close();
                     });
-                    window.VoiceStudio = { open, close, closeIfOpen, log, isStudioMode, syncDock };
-                    syncDock();
+                    document.addEventListener('keydown', (e) => {
+                        if (isOpen && e.key === 'Escape') close();
+                    });
+                    window.AudioSettingsPopover = { open, close, toggle, updateSummary, syncModel };
+                    window.VoiceStudioOpen = false;
+                    window.VoiceStudio = {
+                        open,
+                        close,
+                        closeIfOpen: close,
+                        log: LiveChatTranscript.log,
+                        logThought: LiveChatTranscript.logThought,
+                        isStudioMode: () => isStsModel(),
+                        syncDock: () => updateSummary()
+                    };
+                    updateSummary();
                 }
 
-                return { init };
+                return { init, open, close, toggle, updateSummary, syncModel };
             })();
-            VoiceStudio.init();
+            AudioSettingsPopover.init();
 
             let currentRtPlayer = null;
 
@@ -17285,7 +17480,11 @@
                     return;
                 }
                 if (rtVoiceSession.isActive()) {
-                    get('mic-btn').classList.remove('bg-red-600', 'animate-pulse');
+                    if (!rtVoiceSession.capturing) {
+                        await rtVoiceSession.enableMicCapture();
+                        return;
+                    }
+                    get('mic-btn').classList.remove('bg-red-600', 'animate-pulse', 'is-live-active');
                     get('mic-btn').classList.add('bg-gray-700');
                     rtVoiceSession.stop();
                     return;
@@ -21413,6 +21612,7 @@
             });
         }
         const SEARCH_COMPLETE_HTML = '<div class="search-box visible mb-2"><i class="fas fa-check-circle text-green-400"></i> Search complete</div>';
+        //! @chat-core-bundle-split: scripts/build_frontend.sh starts the next browser file here (see README.md).
         function updateSearchBox(bubble, box, phase) {
             if (phase !== 'searching' && phase !== 'done') return box;
             if (!box) {
@@ -22542,7 +22742,6 @@
             box.classList.remove('hidden');
             slashSuggestionsVisible = true;
         }
-        //! @chat-core-bundle-split: scripts/build_frontend.sh starts the next browser file here (see README.md).
         function selectSlashCommand(cmdId) {
             const input = get('prompt-input');
             if (!input) return;
@@ -23440,12 +23639,31 @@
                 return;
             }
             if (window.setPromptExpanded) window.setPromptExpanded(false);
-            // Lyria RealTime has no text-chat generation; route to the studio.
+            // Lyria RealTime: start or update live music generation directly from chat input.
             if (isLyriaRealtimeModel()) {
-                const promptText = get('prompt-input').value;
-                get('prompt-input').value = '';
-                get('prompt-input').style.height = 'auto';
-                if (window.openLyriaStudio) window.openLyriaStudio(promptText);
+                const promptText = get('prompt-input') ? get('prompt-input').value : '';
+                if (get('prompt-input')) {
+                    get('prompt-input').value = '';
+                    get('prompt-input').style.height = 'auto';
+                }
+                if (window.sendLyriaRealtimePrompt) window.sendLyriaRealtimePrompt(promptText);
+                return;
+            }
+            // Live / Realtime STS models: route text input to the realtime session when supported.
+            if (isStsModel()) {
+                const promptText = get('prompt-input') ? get('prompt-input').value.trim() : '';
+                if (!supportsLiveTextInput()) {
+                    showToast("このモデルは音声入力専用です。マイクボタンから録音を開始してください。", "warning", true);
+                    return;
+                }
+                if (!promptText) return;
+                if (get('prompt-input')) {
+                    get('prompt-input').value = '';
+                    get('prompt-input').style.height = 'auto';
+                }
+                if (typeof rtVoiceSession !== 'undefined') {
+                    await rtVoiceSession.sendTextOrStart(promptText);
+                }
                 return;
             }
             // Rapid send-button clicking would fire many chat_stream requests
@@ -28827,6 +29045,7 @@
             return { model: message.model, images: count || null, operation, quality, speed, ...(resolution ? { resolution } : {}), complete: !!parent };
         }
 
+        //! @chat-core-bundle-split: scripts/build_frontend.sh starts the next browser file here (see README.md).
         function estimateConversationCost(messages, pricing = costPricing, context = messages) {
             const result = { low: 0, high: 0, priced: 0, unpriced: 0, inferred: 0, long: 0, requests: 0, items: [] };
             // Snapshot the running totals so each saved API request can report its own share.

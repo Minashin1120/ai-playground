@@ -50,6 +50,8 @@ internal class ChatRealtimeSession(
         rateOut: Int? = null,
         autoPlay: Boolean = true,
         reasoningEffort: String? = null,
+        textOnly: Boolean = false,
+        initialText: String? = null,
     ) {
         if (notifyOffline("オフライン中はRealtimeを開始できません。")) return
         rtAutoPlay = autoPlay
@@ -82,13 +84,22 @@ internal class ChatRealtimeSession(
                     val sessionId = started.getString("session_id")
                     val rateOut = started.optInt("rate_out", 24000).coerceIn(8000, 48000)
                     realtimeTrack = newChatAudioTrack(rateOut, stereo = false)
-                    mutable.update { it.copy(realtime = RealtimeState(true, modelId, sessionId, "話してください...")) }
-                    realtimeCaptureJob = scope.launch(Dispatchers.IO) {
-                        try { captureRealtimeAudio(sessionId, started.optInt("rate_in", rateOut).coerceIn(8000, 48000)) }
-                        catch (e: CancellationException) { throw e }
-                        catch (e: Exception) {
-                            mutable.update { it.copy(realtime = it.realtime.copy(status = "マイクエラー", error = e.message)) }
-                            notify("マイクを利用できません: " + (e.message ?: ""))
+                    mutable.update {
+                        it.copy(realtime = RealtimeState(
+                            active = true,
+                            model = modelId,
+                            sessionId = sessionId,
+                            status = if (textOnly) "ライブ接続中（テキスト/音声）" else "話してください...",
+                        ))
+                    }
+                    if (!textOnly) {
+                        realtimeCaptureJob = scope.launch(Dispatchers.IO) {
+                            try { captureRealtimeAudio(sessionId, started.optInt("rate_in", rateOut).coerceIn(8000, 48000)) }
+                            catch (e: CancellationException) { throw e }
+                            catch (e: Exception) {
+                                mutable.update { it.copy(realtime = it.realtime.copy(status = "マイクエラー", error = e.message)) }
+                                notify("マイクを利用できません: " + (e.message ?: ""))
+                            }
                         }
                     }
                     realtimeStreamJob = scope.launch(Dispatchers.IO) {
@@ -104,12 +115,51 @@ internal class ChatRealtimeSession(
                             }
                         }
                     }
+                    if (!initialText.isNullOrBlank()) {
+                        sendText(initialText)
+                    }
                 } catch (e: CancellationException) { throw e }
                 catch (e: Exception) {
                     val message = (e as? ApiException)?.payload?.optString("error")?.ifBlank { null } ?: e.message ?: "セッション開始に失敗しました"
                     mutable.update { it.copy(realtime = RealtimeState(status = "接続エラー")) }
                     notify("リアルタイムセッションを開始できませんでした: $message")
                 }
+            }
+        }
+    }
+
+    fun sendText(text: String) {
+        val clean = text.trim()
+        val realtime = state.value.realtime
+        if (clean.isEmpty() || !realtime.active || realtime.sessionId.isBlank()) return
+        scope.launch {
+            try {
+                backend().post("/api/realtime/text", JSONObject()
+                    .put("session_id", realtime.sessionId)
+                    .put("text", clean), token())
+                mutable.update { it.copy(realtime = it.realtime.copy(status = "応答待ち...")) }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                val message = (e as? ApiException)?.payload?.optString("error")?.ifBlank { null } ?: e.message ?: "テキスト送信に失敗しました"
+                notify("テキスト送信に失敗しました: $message")
+            }
+        }
+    }
+
+    fun isCapturing(): Boolean = realtimeCaptureJob?.isActive == true
+
+    fun enableMicCapture(rateIn: Int = 24000) {
+        val realtime = state.value.realtime
+        if (!realtime.active || realtime.sessionId.isBlank() || isCapturing()) return
+        val sid = realtime.sessionId
+        realtimeCaptureJob = scope.launch(Dispatchers.IO) {
+            try {
+                mutable.update { it.copy(realtime = it.realtime.copy(status = "話してください...")) }
+                captureRealtimeAudio(sid, rateIn.coerceIn(8000, 48000))
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                mutable.update { it.copy(realtime = it.realtime.copy(status = "マイクエラー", error = e.message)) }
+                notify("マイクを利用できません: " + (e.message ?: ""))
             }
         }
     }

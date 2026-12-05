@@ -249,6 +249,29 @@ def realtime_audio():
     return jsonify({'status': 'ok'})
 
 
+@app.route('/api/realtime/text', methods=['POST'])
+@login_required
+def realtime_text():
+    data = request.get_json(silent=True) or {}
+    meta = _rt_get_session(data.get('session_id'))
+    if not meta:
+        return jsonify({'error': 'Session not found'}), 404
+    if meta.get('status') in ("closed", "error", "stopped"):
+        return jsonify({'error': 'セッションは終了しています'}), 400
+    model_key = meta.get('model') or ''
+    if not _rt_supports_text_input(model_key):
+        logger.warning(f"Realtime text denied for audio-only model={model_key} user={current_user.id}")
+        return jsonify({'error': 'このモデルは音声入力専用です'}), 400
+    text = str(data.get('text') or '').strip()
+    if not text or len(text) > RT_TEXT_POST_MAX:
+        return jsonify({'error': 'Invalid text payload'}), 400
+    _rt_send_command(meta['session_id'], b"T" + text.encode("utf-8"))
+    logger.info(
+        f"Realtime text accepted sid={meta['session_id']} model={model_key} user={current_user.id} chars={len(text)}"
+    )
+    return jsonify({'status': 'ok'})
+
+
 @app.route('/api/realtime/commit', methods=['POST'])
 @login_required
 def realtime_commit():

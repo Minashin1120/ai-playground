@@ -526,6 +526,11 @@ private fun ConversationContent(
                         }
                     }
                 }
+                if (state.realtime.active || state.realtime.userText.isNotBlank() || state.realtime.assistantText.isNotBlank()) {
+                    item(key = "live-realtime-transcript") {
+                        LiveRealtimeBubbles(state.realtime)
+                    }
+                }
                 items(state.settingsBubbles, key = { it.id }) { bubble ->
                     Box(Modifier.animateItem(fadeInSpec = null, placementSpec = listPlacement(reduce), fadeOutSpec = null)) {
                         SettingsBubbleView(bubble, state.model, onFile, loader, onSettingJump)
@@ -533,7 +538,7 @@ private fun ConversationContent(
                 }
             }
             if (loadFailed) ChatLoadError(onRetry = model::retryOpenThread, modifier = Modifier.align(Alignment.TopCenter))
-            val showWelcome = state.messages.isEmpty() && !state.busy && !loadingThread && !loadFailed && !live && !welcomeDismissed
+            val showWelcome = state.messages.isEmpty() && !state.busy && !loadingThread && !loadFailed && !live && !state.realtime.active && !welcomeDismissed
             androidx.compose.animation.AnimatedVisibility(
                 visible = showWelcome,
                 modifier = Modifier.padding(bottom = bottomOverlay),

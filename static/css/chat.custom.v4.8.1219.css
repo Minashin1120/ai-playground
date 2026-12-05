@@ -6283,9 +6283,11 @@ body.minimal-prompt-mode .composer-shell > #grok-image-options,
 body.minimal-prompt-mode .composer-shell > #ideogram-image-options,
 body.minimal-prompt-mode .composer-shell > #grok-video-options,
 body.minimal-prompt-mode .composer-shell > #mistral-ocr-options,
-body.minimal-prompt-mode .composer-shell > #image-input-limits,
-body.minimal-prompt-mode .composer-shell > #audio-gen-options {
+body.minimal-prompt-mode .composer-shell > #image-input-limits {
     display: none !important;
+}
+body.minimal-prompt-mode #input-row.composer-mode-live-hybrid #mic-btn {
+    display: inline-flex !important;
 }
 
 /* Minimal mode: options popup (plus button) */
@@ -6733,112 +6735,248 @@ body.minimal-prompt-mode .composer-shell > #audio-gen-options {
     font-weight: 600;
 }
 
-/* Voice Studio modal */
-#voice-studio-transcript {
-    min-height: 140px;
-    max-height: 30dvh;
+/* Unified Audio/Music Composer Bar & Morphing Circle-to-Rounded-Rect Settings Popover */
+#audio-composer-wrap {
+    position: relative;
+    z-index: 25;
 }
-#voice-studio-transcript .voice-studio-line {
-    display: flex;
-    gap: 0.35rem;
-    line-height: 1.5;
+.audio-composer-bar {
+    min-height: 2.25rem;
 }
-#voice-studio-panel-host .sts-panel-inline,
-#voice-studio-panel-host #sts-panel {
-    width: 100%;
-}
-
-/* Voice dock: STS controls stay inline with the chat instead of a separate modal */
-#sts-panel .sts-dock-main {
-    display: flex;
-    align-items: center;
-    gap: 0.85rem;
-}
-#sts-panel #sts-mic-btn { flex-shrink: 0; }
-#sts-panel .sts-dock-info {
-    flex: 1 1 auto;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.15rem;
-}
-#sts-panel #sts-mode-label,
-#sts-panel #sts-status {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-#sts-panel .sts-dock-actions {
-    display: flex;
-    flex-shrink: 0;
-    align-items: center;
-    gap: 0.4rem;
-}
-#sts-panel .sts-dock-icon-btn {
+.audio-settings-trigger {
+    width: 32px;
+    height: 32px;
+    border-radius: 9999px;
+    border: 1px solid var(--line-strong);
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--text);
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.35rem;
-    min-width: 2.25rem;
-    height: 2.25rem;
-    padding: 0 0.65rem;
-    border-radius: 999px;
-    border: 1px solid var(--line-strong);
-    background: rgba(255, 255, 255, 0.04);
-    color: var(--text);
-    font-size: 12px;
-    transition: background var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
+    font-size: 13px;
+    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), background 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
 }
-#sts-panel .sts-dock-icon-btn:hover,
-#sts-panel .sts-dock-icon-btn[aria-expanded="true"] {
-    background: rgba(var(--theme-rgb), 0.14);
-    border-color: rgba(var(--theme-rgb), 0.45);
+.audio-settings-trigger:hover {
+    background: rgba(var(--theme-rgb), 0.16);
+    border-color: rgba(var(--theme-rgb), 0.5);
 }
-#sts-panel .sts-settings { margin-top: 0.75rem; }
-#sts-panel:not(.voice-dock) .sts-dock-only { display: none !important; }
-#sts-panel.voice-dock:not(.settings-open) .sts-settings { display: none; }
-#sts-panel.voice-dock .sts-settings {
-    padding-top: 0.75rem;
-    border-top: 1px solid var(--line-soft);
+.audio-settings-trigger[aria-expanded="true"] {
+    background: rgba(var(--theme-rgb), 0.24);
+    border-color: rgba(var(--theme-rgb), 0.7);
+    transform: rotate(35deg) scale(0.95);
+    box-shadow: 0 0 0 3px rgba(var(--theme-rgb), 0.14);
 }
-#sts-panel.voice-dock .sts-settings,
-#sts-panel.voice-dock .sts-settings select,
-#sts-panel.voice-dock .sts-settings input[type="number"],
-#sts-panel.voice-dock .sts-settings input[type="text"] {
-    font-size: 12px;
-}
-#sts-panel.voice-dock .sts-settings select,
-#sts-panel.voice-dock .sts-settings input[type="number"],
-#sts-panel.voice-dock .sts-settings input[type="text"] {
-    min-height: 1.9rem;
-    padding: 0.2rem 0.4rem;
-}
-#sts-panel.voice-dock .sts-settings input[type="checkbox"] {
-    width: 0.9rem;
-    height: 0.9rem;
-}
-#sts-panel.voice-dock #sts-options { gap: 0.6rem 1rem; }
-#sts-live-transcript {
-    margin-top: 0.65rem;
-    max-height: 6.5rem;
-    overflow-y: auto;
-    padding: 0.5rem 0.65rem;
-    border-radius: var(--radius-sm);
+.audio-settings-summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    max-width: min(55%, 280px);
+    padding: 0.22rem 0.6rem;
+    border-radius: 9999px;
     border: 1px solid var(--line-soft);
-    background: rgba(0, 0, 0, 0.18);
-    font-size: 12px;
-    line-height: 1.5;
-    color: var(--text);
+    background: rgba(255, 255, 255, 0.035);
+    color: var(--text-muted, #cbd5e1);
+    font-size: 11px;
+    transition: background 150ms ease, border-color 150ms ease;
 }
-#sts-live-transcript .voice-studio-line {
+.audio-settings-summary:hover {
+    background: rgba(255, 255, 255, 0.07);
+    border-color: var(--line-strong);
+}
+.audio-mode-badge {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #67e8f9;
+    flex-shrink: 0;
+}
+.audio-live-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 9999px;
+    background: #ef4444;
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.6);
+    animation: audio-live-pulse 1.4s ease-out infinite;
+    flex-shrink: 0;
+}
+@keyframes audio-live-pulse {
+    0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.65); }
+    70% { box-shadow: 0 0 0 7px rgba(239, 68, 68, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+}
+.audio-mini-ctrl-btn {
+    width: 26px;
+    height: 26px;
+    border-radius: 9999px;
+    background: rgba(55, 65, 81, 0.85);
+    color: #e5e7eb;
+    font-size: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 150ms ease, opacity 150ms ease;
+    flex-shrink: 0;
+}
+.audio-mini-ctrl-btn:hover:not(:disabled) {
+    background: rgba(75, 85, 99, 0.95);
+}
+.audio-mini-ctrl-btn:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+}
+.audio-mini-ctrl-btn--primary {
+    background: #9333ea;
+    color: #ffffff;
+}
+.audio-mini-ctrl-btn--primary:hover:not(:disabled) {
+    background: #a855f7;
+}
+
+/* Circle -> Rounded Rectangle morphing popover */
+.audio-settings-popover {
+    position: absolute;
+    left: 0;
+    bottom: calc(100% + 8px);
+    width: min(370px, calc(100vw - 24px));
+    max-width: 100%;
+    z-index: 45;
+    border-radius: 16px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(17, 24, 39, 0.94);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(var(--theme-rgb), 0.12);
+    transform-origin: 16px calc(100% + 16px);
+    clip-path: inset(calc(100% - 32px) calc(100% - 32px) 0px 0px round 9999px);
+    transform: translateY(28px) scale(0.88);
+    opacity: 0;
+    pointer-events: none;
+    will-change: clip-path, transform, opacity;
+    transition:
+        clip-path 240ms cubic-bezier(0.4, 0, 0.2, 1),
+        transform 240ms cubic-bezier(0.4, 0, 0.2, 1),
+        opacity 180ms ease;
+}
+.audio-settings-popover.is-open {
+    clip-path: inset(0px 0px 0px 0px round 16px);
+    transform: translateY(0) scale(1);
+    opacity: 1;
+    pointer-events: auto;
+    transition:
+        clip-path 310ms cubic-bezier(0.22, 1, 0.36, 1),
+        transform 310ms cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 190ms ease;
+}
+.audio-settings-popover-inner {
+    opacity: 0;
+    transform: translateY(4px);
+    transition: opacity 150ms ease, transform 180ms ease;
+}
+.audio-settings-popover.is-open .audio-settings-popover-inner {
+    opacity: 1;
+    transform: translateY(0);
+    transition: opacity 200ms ease 75ms, transform 240ms cubic-bezier(0.22, 1, 0.36, 1) 55ms;
+}
+.audio-settings-popover-header {
     display: flex;
-    gap: 0.35rem;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.6rem 0.75rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
-#voice-studio-panel-host #sts-live-transcript { display: none !important; }
-@media (max-width: 640px) {
-    #sts-panel .sts-dock-main { gap: 0.6rem; }
-    #sts-panel .sts-dock-btn-label { display: none; }
-    #sts-panel #sts-hint { display: none; }
+.audio-popover-close-btn {
+    width: 24px;
+    height: 24px;
+    border-radius: 9999px;
+    color: #9ca3af;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    transition: background 150ms ease, color 150ms ease;
+}
+.audio-popover-close-btn:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: #f9fafb;
+}
+.audio-settings-popover-body {
+    max-height: min(56dvh, 360px);
+    overflow-y: auto;
+    padding: 0.75rem;
+}
+@media (prefers-reduced-motion: reduce) {
+    .audio-settings-popover,
+    .audio-settings-popover.is-open,
+    .audio-settings-popover-inner,
+    .audio-settings-popover.is-open .audio-settings-popover-inner {
+        clip-path: inset(0px 0px 0px 0px round 16px);
+        transform: none;
+        transition: opacity 120ms ease;
+    }
+}
+
+/* Modality-specific composer row adjustments */
+#input-row.composer-mode-voice-only #upload-btn,
+#input-row.composer-mode-voice-only #rich-paste-btn,
+#input-row.composer-mode-voice-only #mask-btn,
+#input-row.composer-mode-voice-only #mic-btn,
+#input-row.composer-mode-voice-only #prompt-input,
+#input-row.composer-mode-voice-only .composer-right-actions {
+    display: none !important;
+}
+#input-row.composer-mode-voice-only #voice-only-bar {
+    display: flex !important;
+}
+#input-row.composer-mode-live-hybrid #upload-btn,
+#input-row.composer-mode-live-hybrid #rich-paste-btn,
+#input-row.composer-mode-live-hybrid #mask-btn,
+#input-row.composer-mode-tts #upload-btn,
+#input-row.composer-mode-tts #rich-paste-btn,
+#input-row.composer-mode-tts #mask-btn,
+#input-row.composer-mode-lyria-realtime #upload-btn,
+#input-row.composer-mode-lyria-realtime #rich-paste-btn,
+#input-row.composer-mode-lyria-realtime #mask-btn {
+    display: none !important;
+}
+#input-row.composer-mode-live-hybrid #mic-btn {
+    background: rgba(8, 145, 178, 0.24);
+    border: 1px solid rgba(34, 211, 238, 0.45);
+    color: #67e8f9;
+}
+#input-row.composer-mode-live-hybrid #mic-btn.is-live-active {
+    background: #dc2626;
+    border-color: #f87171;
+    color: #ffffff;
+    animation: audio-live-pulse 1.4s ease-out infinite;
+}
+
+/* Inline live transcript bubbles directly inside chat history */
+.live-chat-turn {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+.live-chat-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #67e8f9;
+    margin-bottom: 0.25rem;
+}
+.live-chat-thought {
+    margin-bottom: 0.4rem;
+    padding: 0.4rem 0.6rem;
+    border-radius: 0.5rem;
+    border: 1px solid rgba(192, 132, 252, 0.28);
+    background: rgba(88, 28, 135, 0.16);
+    font-size: 11px;
+    color: #d8b4fe;
+    white-space: pre-wrap;
 }
         /* ===== MCP (外部モデル連携) UI ===== */
         .mcp-mini-btn {

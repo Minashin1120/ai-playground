@@ -865,7 +865,7 @@
         // ------------------------------------------------------------------
         const MINIMAL_MODEL_PANEL_IDS = [
             'gpt-image-options', 'gemini-image-options', 'grok-image-options', 'ideogram-image-options',
-            'xai-chat-options', 'grok-video-options', 'mistral-ocr-options', 'image-input-limits', 'audio-gen-options'
+            'xai-chat-options', 'grok-video-options', 'mistral-ocr-options', 'image-input-limits'
         ];
         const THINKING_LEVELS = [
             { value: 'minimal', label: 'Min' },

@@ -168,11 +168,9 @@ class RealtimeStsRegressionTests(unittest.TestCase):
         self.assertIn("rtVoiceSession._cancel()", segment)
 
     def test_voice_studio_close_keeps_realtime_session_in_dock(self):
-        # The studio is an enlarged view of the inline voice dock: closing it moves
-        # the controls back to the composer and must not cancel the conversation.
-        segment = CHAT_JS[CHAT_JS.index("const VoiceStudio"):CHAT_JS.index("VoiceStudio.init()")]
-        close_fn = segment[segment.index("function close()"):segment.index("function closeIfOpen")]
-        self.assertIn("movePanelBack()", close_fn)
+        # Closing the morphing settings popover must not cancel an active realtime conversation.
+        segment = CHAT_JS[CHAT_JS.index("const AudioSettingsPopover"):CHAT_JS.index("AudioSettingsPopover.init()")]
+        close_fn = segment[segment.index("function close()"):segment.index("function toggle()")]
         self.assertNotIn("cancelRecording", close_fn)
         self.assertIn("function cancelRecording", CHAT_JS)
         self.assertIn("rtVoiceSession.isActive()", CHAT_JS)
@@ -191,9 +189,10 @@ class RealtimeStsRegressionTests(unittest.TestCase):
             self.assertIn(token, segment, token)
 
     def test_lyria_and_voice_studio_still_present(self):
-        # Previous features must remain intact.
+        # Unified audio/music controllers remain present.
         self.assertIn("LyriaRealtimeStudio", CHAT_JS)
-        self.assertIn("const VoiceStudio", CHAT_JS)
+        self.assertIn("const AudioSettingsPopover", CHAT_JS)
+        self.assertIn("const LiveChatTranscript", CHAT_JS)
 
     def test_gemini_live_uses_a_browser_direct_ephemeral_token(self):
         # Gemini Live connects directly from the browser with a one-use

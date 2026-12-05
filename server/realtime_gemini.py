@@ -23,6 +23,16 @@ async def _rt_gemini_send_loop(session, ws):
                         }
                     }
                 }))
+            elif item[0] == "text":
+                text = item[1]
+                if not text or session.input_closed:
+                    continue
+                await ws.send(json.dumps({
+                    "clientContent": {
+                        "turns": [{"role": "user", "parts": [{"text": text}]}],
+                        "turnComplete": True,
+                    }
+                }))
             elif item[0] == "commit" and not session.input_closed:
                 # Microphone closed: flush cached audio so the last utterance
                 # is answered / finalized without waiting for more input.

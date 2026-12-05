@@ -283,6 +283,23 @@ def _rt_get_session(session_id):
     return meta
 
 
+RT_TEXT_POST_MAX = 16000
+
+
+def _rt_supports_text_input(model_key):
+    """Return True if a realtime STS model accepts text turns alongside audio."""
+    key = str(model_key or "").strip()
+    if not key or key not in STS_MODELS:
+        return False
+    if key in GEMINI_LIVE_TRANSLATE_MODELS or key in GEMINI_LIVE_TRANSCRIBE_MODELS:
+        return False
+    if key in XAI_LIVE_STT_MODELS or key in OPENAI_TRANSLATE_MODELS:
+        return False
+    if key in ("gpt-transcribe", "gpt-live-transcribe", "gpt-realtime-whisper", "grok-voice-transcribe-2.0-file"):
+        return False
+    return True
+
+
 def _rt_send_command(session_id, payload):
     key = _rt_key("in", session_id)
     pipe = redis_conn.pipeline()
@@ -694,6 +711,20 @@ def _rt_input_pump(session):
                     if len(session.user_audio) + len(data) <= RT_PCM_CAP:
                         session.user_audio += data
                 session.audio_in.put(("audio", data))
+            elif kind == b"T":
+                text = payload[1:].decode("utf-8", "replace").strip()
+                if not text or session.stop_event.is_set():
+                    continue
+                if not _rt_supports_text_input(session.model_key):
+                    logger.warning(f"Realtime STS text rejected for audio-only model={session.model_key}")
+                    continue
+                session.text_input_turns += 1
+                session.user_turns.append(text)
+                _rt_refresh_user_transcript(session)
+                session.audio_in.put(("text", text))
+                logger.info(
+                    f"Realtime STS text queued sid={session.session_id} model={session.model_key} chars={len(text)}"
+                )
             elif kind == b"C":
                 session.audio_in.put(("commit",))
             elif kind == b"X":

@@ -75,6 +75,7 @@
                                 if (window.VoiceStudio) window.VoiceStudio.log('assistant', this.assistantTranscript);
                             } else if (ev.role === 'thought') {
                                 this.assistantThought += ev.delta;
+                                if (window.LiveChatTranscript) window.LiveChatTranscript.logThought(this.assistantThought);
                             }
                             break;
                         case 'speech_started':
@@ -232,6 +233,75 @@
                     stopMicWaveform();
                 }
 
+                async enableMicCapture() {
+                    if (!this.active || this.capturing) return;
+                    try {
+                        await this._startCapture();
+                        this.capturing = true;
+                        if (get('mic-btn')) {
+                            get('mic-btn').classList.remove('bg-gray-700');
+                            get('mic-btn').classList.add('bg-red-600', 'animate-pulse');
+                        }
+                        setStsStatus('話してください...', true);
+                    } catch (e) {
+                        showToast('マイクを利用できません: ' + (e && e.message ? e.message : e), 'error', true);
+                    }
+                }
+
+                async sendText(text) {
+                    const clean = String(text || '').trim();
+                    if (!clean || !this.active) return false;
+                    if (!supportsLiveTextInput()) {
+                        showToast('このモデルは音声入力専用です', 'warning', true);
+                        return false;
+                    }
+                    if (this.direct) {
+                        if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+                            showToast('ライブ接続が確立されていません', 'error', true);
+                            return false;
+                        }
+                        try {
+                            this.ws.send(JSON.stringify({
+                                clientContent: {
+                                    turns: [{ role: 'user', parts: [{ text: clean }] }],
+                                    turnComplete: true
+                                }
+                            }));
+                            this.userTranscript += (this.userTranscript ? '\n' : '') + clean;
+                            if (window.LiveChatTranscript) window.LiveChatTranscript.log('user', this.userTranscript);
+                            setStsStatus('応答待ち...', true);
+                            return true;
+                        } catch (e) {
+                            showToast('テキスト送信に失敗しました: ' + (e && e.message ? e.message : e), 'error', true);
+                            return false;
+                        }
+                    }
+                    try {
+                        const resp = await apiFetch('/api/realtime/text', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ session_id: this.sessionId, text: clean })
+                        });
+                        const data = await resp.json().catch(() => ({}));
+                        if (!resp.ok) throw new Error(data.error || 'テキスト送信に失敗しました');
+                        setStsStatus('応答待ち...', true);
+                        return true;
+                    } catch (e) {
+                        showToast('テキスト送信に失敗しました: ' + (e && e.message ? e.message : e), 'error', true);
+                        return false;
+                    }
+                }
+
+                async sendTextOrStart(text) {
+                    const clean = String(text || '').trim();
+                    if (!clean) return false;
+                    if (!this.active) {
+                        await this.start({ textOnly: true });
+                        if (!this.active) return false;
+                    }
+                    return await this.sendText(clean);
+                }
+
                 async stop() {
                     if (!this.active) return;
                     this.active = false;
@@ -291,6 +361,7 @@
                             setStsStatus('保存しました', false);
                             setTimeout(() => setStsStatus('Tap to speak', false), 1200);
                             try { await loadMessages(currentThreadId); } catch (e) {}
+                            if (window.LiveChatTranscript) window.LiveChatTranscript.clear();
                         }
                     } catch (e) {
                         setStsStatus('保存エラー', false);
@@ -339,6 +410,7 @@
                 }
 
                 _cancel() {
+                    if (window.LiveChatTranscript) window.LiveChatTranscript.clear();
                     if (this.direct) {
                         this.active = false;
                         if (this.ws) { try { this.ws.close(1000); } catch (e) {} this.ws = null; }

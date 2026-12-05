@@ -159,8 +159,8 @@
                         if (cancelBtn && typeof cancelBtn.onclick === 'function') cancelBtn.click(); else hideModal(id);
                         break;
                     }
-                    case 'lyria-studio-modal': if (window.closeLyriaStudio) window.closeLyriaStudio(); else hideModal(id); break;
-                    case 'voice-studio-modal': if (window.VoiceStudio) window.VoiceStudio.close(); else hideModal(id); break;
+                    case 'lyria-studio-modal': if (window.closeLyriaStudio) window.closeLyriaStudio(); break;
+                    case 'voice-studio-modal': if (window.AudioSettingsPopover) window.AudioSettingsPopover.close(); break;
                     case 'version-update-modal':
                         const latest = localStorage.getItem("app_version") || "";
                         if (latest) localStorage.setItem("version_notified", latest);

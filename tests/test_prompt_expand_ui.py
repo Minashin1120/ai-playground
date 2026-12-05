@@ -70,7 +70,7 @@ def test_android_prompt_expand_parity():
 
     assert expand_icon.is_file()
     assert compress_icon.is_file()
-    assert "ModalHost(promptExpanded && !voiceDock)" in composer_kt
+    assert "ModalHost(promptExpanded && !voiceOnly)" in composer_kt
     assert "ExpandedPromptDialog(" in composer_kt
     assert "val showExpand = expanded || focused || state.draft.isNotEmpty()" in composer_kt
     assert "visible = showExpand" in composer_kt

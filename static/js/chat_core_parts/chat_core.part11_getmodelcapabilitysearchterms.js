@@ -1015,13 +1015,7 @@
             if (durationWrap) durationWrap.classList.toggle('hidden', model === 'gemini-omni-1.1-flash');
         }
         function updateGeminiMusicUi() {
-            const wrap = get('gemini-music-options');
-            if (!wrap) return;
-            const realtime = isGeminiRealtimeMusicModel();
-            const music = isGeminiMusicModel() && !realtime;
-            wrap.classList.toggle('hidden', !music);
-            const studioBar = get('lyria-realtime-studio-bar');
-            if (studioBar) studioBar.classList.toggle('hidden', !realtime);
+            if (window.AudioSettingsPopover) window.AudioSettingsPopover.updateSummary();
         }
         function updateXaiChatUi() {
             const wrap = get('xai-chat-options');

@@ -1,4 +1,3 @@
-        //! @chat-core-bundle-split: scripts/build_frontend.sh starts the next browser file here (see README.md).
         function selectSlashCommand(cmdId) {
             const input = get('prompt-input');
             if (!input) return;
@@ -896,12 +895,31 @@
                 return;
             }
             if (window.setPromptExpanded) window.setPromptExpanded(false);
-            // Lyria RealTime has no text-chat generation; route to the studio.
+            // Lyria RealTime: start or update live music generation directly from chat input.
             if (isLyriaRealtimeModel()) {
-                const promptText = get('prompt-input').value;
-                get('prompt-input').value = '';
-                get('prompt-input').style.height = 'auto';
-                if (window.openLyriaStudio) window.openLyriaStudio(promptText);
+                const promptText = get('prompt-input') ? get('prompt-input').value : '';
+                if (get('prompt-input')) {
+                    get('prompt-input').value = '';
+                    get('prompt-input').style.height = 'auto';
+                }
+                if (window.sendLyriaRealtimePrompt) window.sendLyriaRealtimePrompt(promptText);
+                return;
+            }
+            // Live / Realtime STS models: route text input to the realtime session when supported.
+            if (isStsModel()) {
+                const promptText = get('prompt-input') ? get('prompt-input').value.trim() : '';
+                if (!supportsLiveTextInput()) {
+                    showToast("このモデルは音声入力専用です。マイクボタンから録音を開始してください。", "warning", true);
+                    return;
+                }
+                if (!promptText) return;
+                if (get('prompt-input')) {
+                    get('prompt-input').value = '';
+                    get('prompt-input').style.height = 'auto';
+                }
+                if (typeof rtVoiceSession !== 'undefined') {
+                    await rtVoiceSession.sendTextOrStart(promptText);
+                }
                 return;
             }
             // Rapid send-button clicking would fire many chat_stream requests

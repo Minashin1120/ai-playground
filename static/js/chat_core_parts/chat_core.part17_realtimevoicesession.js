@@ -144,8 +144,9 @@
                     return this.active;
                 }
 
-                async start() {
+                async start(opts = {}) {
                     if (this.active) return;
+                    const textOnly = !!(opts && opts.textOnly);
                     if (this.saving || this.stopping) {
                         showToast('前の会話を処理中です。しばらくお待ちください。', 'warning', true);
                         return;
@@ -155,6 +156,7 @@
                         showToast('このモデルはリアルタイム会話に対応していません', 'warning', true);
                         return;
                     }
+                    if (window.LiveChatTranscript) window.LiveChatTranscript.reset();
                     if (!currentThreadId) {
                         try {
                             const r = await apiFetch(CHAT_CONFIG.urls.handleThreads, {
@@ -236,22 +238,28 @@
                         this._openStream();
                     }
                     this.active = true;
-                    this.capturing = true;
+                    this.capturing = false;
 
-                    // Start mic capture: direct models send PCM over the
-                    // WebSocket, server sessions POST it to /api/realtime/audio.
-                    try {
-                        await this._startCapture();
-                    } catch (e) {
-                        setStsStatus('マイクエラー', false);
-                        showToast('マイクを利用できません: ' + e.message, 'error', true);
-                        this._cancel();
-                        return;
+                    if (!textOnly) {
+                        // Start mic capture: direct models send PCM over the
+                        // WebSocket, server sessions POST it to /api/realtime/audio.
+                        try {
+                            await this._startCapture();
+                            this.capturing = true;
+                        } catch (e) {
+                            setStsStatus('マイクエラー', false);
+                            showToast('マイクを利用できません: ' + e.message, 'error', true);
+                            this._cancel();
+                            return;
+                        }
+                        if (get('mic-btn')) {
+                            get('mic-btn').classList.remove('bg-gray-700');
+                            get('mic-btn').classList.add('bg-red-600', 'animate-pulse');
+                        }
+                        setStsStatus('話してください...', true);
+                    } else {
+                        setStsStatus('ライブ接続中（テキスト/音声）', true);
                     }
-
-                    get('mic-btn').classList.remove('bg-gray-700');
-                    get('mic-btn').classList.add('bg-red-600', 'animate-pulse');
-                    setStsStatus('話してください...', true);
                 }
 
                 // ------------------------------------------------------------------
@@ -420,6 +428,7 @@
                                 if (p.text) {
                                     if (p.thought) {
                                         this.assistantThought += p.text;
+                                        if (window.LiveChatTranscript) window.LiveChatTranscript.logThought(this.assistantThought);
                                     } else if (!this.directTranscribe) {
                                         this._appendDirectAssistant(p.text);
                                     }

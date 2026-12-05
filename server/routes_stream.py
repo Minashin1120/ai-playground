@@ -146,6 +146,8 @@ def chat_stream():
     model_key = str(data.get('model') or '').strip()
     if model_key not in ALL_VALID_MODEL_IDS:
         return jsonify({'error': 'Invalid model'}), 400
+    if model_key in STS_MODELS:
+        return jsonify({'error': 'この音声モデルはリアルタイム音声セッションまたは録音機能から利用してください'}), 400
     batch_mode = bool(data.get('batch_mode'))
     if batch_mode and not _is_batch_model(model_key):
         return jsonify({

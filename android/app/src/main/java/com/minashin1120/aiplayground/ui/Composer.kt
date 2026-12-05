@@ -179,11 +179,16 @@ fun Composer(
     var minimalOptionsOpen by remember { mutableStateOf(false) }
     var mathStepsConfigOpen by remember { mutableStateOf(false) }
     var thinkingSliderOpen by remember { mutableStateOf(false) }
+    var audioSettingsOpen by remember { mutableStateOf(false) }
     var promptExpanded by rememberSaveable { mutableStateOf(false) }
     var dockHeight by remember { mutableIntStateOf(0) }
-    val voiceDock = state.realtime.active || isRealtimeAudioModel(selectedModel)
+    val audioMode = audioUiMode(selectedModel, state.model)
+    val voiceOnly = audioMode == AudioUiMode.VOICE_ONLY
     LaunchedEffect(minimal) { if (!minimal) { minimalOptionsOpen = false; thinkingSliderOpen = false } }
-    LaunchedEffect(voiceDock) { if (voiceDock) promptExpanded = false }
+    LaunchedEffect(audioMode) {
+        if (audioMode == AudioUiMode.NONE) audioSettingsOpen = false
+        if (voiceOnly) promptExpanded = false
+    }
     val runLocal: (String) -> Unit = { id ->
         when (id) {
             "options" -> { thinkingSliderOpen = false; minimalOptionsOpen = true }
@@ -215,11 +220,17 @@ fun Composer(
         val hasVideo = state.attachments.any { isVideoPath(it.reference) || isVideoPath(it.name) }
         val ask = context.getSharedPreferences("settings_local", 0).getBoolean(GEMINI_LOCAL_PY_DIALOG_PREF, true)
         if (state.model == "lyria-realtime-exp") {
-            // Web: Lyria RealTime has no text generation; the text opens the studio instead.
             val text = state.draft
             model.draft("")
-            model.prepareLyriaPrompt(text)
-            onLyria()
+            model.sendLyriaPromptFromChat(text)
+        } else if (audioMode == AudioUiMode.LIVE_HYBRID) {
+            val text = state.draft.trim()
+            if (text.isNotEmpty()) {
+                model.draft("")
+                startRealtimeTextWith(model, state.model, realtimeOptions, text)
+            }
+        } else if (audioMode == AudioUiMode.VOICE_ONLY) {
+            model.notify("このモデルは音声入力専用です。マイクボタンから録音を開始してください。")
         } else if (ask && isGeminiLocalPythonMode(state.model, hasAudio, hasVideo, state.enablePython)) localPythonConfirm = true
         else model.send()
     }
@@ -357,10 +368,30 @@ fun Composer(
             }
             GenerationOptionsPanel(state.model, state.generationValues, !state.streaming, model::generationOption,
                 onOpenLyriaStudio = onLyria, minimal = minimal)
-            // Web voice dock: realtime audio models replace the text row with inline voice controls.
-            // Web `updateStsUi`: voice models always replace the text row; the studio setting only changes the dock's extras.
-            if (voiceDock) RealtimeVoiceDock(state, model, realtimeOptions, onRealtimeOptions,
-                onStart = onRealtimeStart, onExpand = onRealtime)
+            if (audioMode != AudioUiMode.NONE) {
+                AudioSettingsPopover(
+                    visible = audioSettingsOpen,
+                    state = state,
+                    model = model,
+                    mode = audioMode,
+                    options = realtimeOptions,
+                    onOptions = onRealtimeOptions,
+                    onDismiss = { audioSettingsOpen = false },
+                )
+                AudioComposerBar(
+                    state = state,
+                    model = model,
+                    mode = audioMode,
+                    options = realtimeOptions,
+                    popoverOpen = audioSettingsOpen,
+                    onTogglePopover = {
+                        minimalOptionsOpen = false
+                        thinkingSliderOpen = false
+                        audioSettingsOpen = !audioSettingsOpen
+                    },
+                )
+            }
+            if (voiceOnly) VoiceOnlyInputBar(state, model, onStart = onRealtimeStart)
             else Column {
                 val skill = state.selectedSkill
                 val shownSkill = rememberRetained(skill)
@@ -396,14 +427,23 @@ fun Composer(
                         )
                     }
                 }
-                InputRow(state, model, rules, phone, minimal, pickFiles, onRichPaste, onMask, onVoice,
-                    onPlus = { thinkingSliderOpen = false; minimalOptionsOpen = !minimalOptionsOpen }, onSend = sendOrSlash,
+                InputRow(state, model, rules, phone, minimal, pickFiles, onRichPaste, onMask,
+                    onVoice = if (audioMode == AudioUiMode.LIVE_HYBRID) {
+                        {
+                            when {
+                                !state.realtime.active -> onRealtimeStart()
+                                !model.isRealtimeCapturing() -> model.enableRealtimeMic()
+                                else -> model.stopRealtime(save = true)
+                            }
+                        }
+                    } else onVoice,
+                    onPlus = { audioSettingsOpen = false; thinkingSliderOpen = false; minimalOptionsOpen = !minimalOptionsOpen }, onSend = sendOrSlash,
                     onEnter = onEnter, onKey = onPaletteKey, interaction = inputInteraction, focusRequester = focusRequester,
-                    expanded = false, onToggleExpand = { promptExpanded = true })
+                    expanded = false, onToggleExpand = { promptExpanded = true }, audioMode = audioMode)
                 if (state.micMode == "preparing" || state.micMode == "recording") MicRecordingIndicator(state.micMode, state.micLevels, phone)
             }
         }
-        ModalHost(promptExpanded && !voiceDock) {
+        ModalHost(promptExpanded && !voiceOnly) {
             ExpandedPromptDialog(phone = phone, onDismiss = { promptExpanded = false }) { expandedInteraction, expandedFocusRequester ->
                 if (state.quote.isNotBlank()) QuoteBar(state.quote, canNavigate = true, onNavigate = { promptExpanded = false; model.navigateToQuote() }, onClear = model::clearQuote)
                 if (state.codingMode) CodingTargetBar(codingBarText(state.draft, history, codingSelection), codingSelection != null) { model.selectCodingTarget(null) }
@@ -800,6 +840,7 @@ private fun InputRow(
     expanded: Boolean = false,
     onToggleExpand: () -> Unit = {},
     modifier: Modifier = Modifier,
+    audioMode: AudioUiMode = AudioUiMode.NONE,
 ) {
     val web = LocalWebPalette.current
     val reduce = LocalReduceMotion.current
@@ -839,24 +880,36 @@ private fun InputRow(
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            ToolButton(
-                if (minimal) R.drawable.fa_solid_plus else R.drawable.fa_solid_paperclip,
-                if (minimal) "オプション" else "Upload", toolSize, toolShape,
-                // The options popup also contains local settings that work without the server.
-                enabled = minimal || !state.offline,
-                onClick = if (minimal) onPlus else pickFiles,
-            )
+            val hideAttachTools = audioMode == AudioUiMode.LIVE_HYBRID || audioMode == AudioUiMode.TTS || audioMode == AudioUiMode.LYRIA_REALTIME
+            if (minimal || !hideAttachTools) {
+                ToolButton(
+                    if (minimal) R.drawable.fa_solid_plus else R.drawable.fa_solid_paperclip,
+                    if (minimal) "オプション" else "Upload", toolSize, toolShape,
+                    // The options popup also contains local settings that work without the server.
+                    enabled = minimal || !state.offline,
+                    onClick = if (minimal) onPlus else pickFiles,
+                )
+            }
             if (!minimal) {
-                ToolButton(R.drawable.fa_solid_paste, "リッチ貼り付け → PDF化", toolSize, toolShape, onClick = onRichPaste,
-                    tint = Color(0xFFFBBF24), plain = true)
-                if (rules.mask && (isGptImageModel(state.model) || isIdeogramObjectRemoval(state.model, state.generationValues))) ToolButton(R.drawable.fa_solid_mask, "Mask", toolSize, toolShape, onClick = onMask,
-                    enabled = !uploadActive, tint = Color(0xFFA9B5C7))
-                ToolButton(R.drawable.fa_solid_microphone, "Voice Input", toolSize, toolShape, onClick = onVoice, enabled = !uploadActive,
-                    active = state.micMode == "recording")
+                if (!hideAttachTools) {
+                    ToolButton(R.drawable.fa_solid_paste, "リッチ貼り付け → PDF化", toolSize, toolShape, onClick = onRichPaste,
+                        tint = Color(0xFFFBBF24), plain = true)
+                    if (rules.mask && (isGptImageModel(state.model) || isIdeogramObjectRemoval(state.model, state.generationValues))) ToolButton(R.drawable.fa_solid_mask, "Mask", toolSize, toolShape, onClick = onMask,
+                        enabled = !uploadActive, tint = Color(0xFFA9B5C7))
+                }
+                ToolButton(R.drawable.fa_solid_microphone,
+                    if (audioMode == AudioUiMode.LIVE_HYBRID) "ライブ音声会話を開始/停止" else "Voice Input",
+                    toolSize, toolShape, onClick = onVoice, enabled = !uploadActive,
+                    tint = if (audioMode == AudioUiMode.LIVE_HYBRID) Tw.cyan300 else null,
+                    active = state.micMode == "recording" || (audioMode == AudioUiMode.LIVE_HYBRID && state.realtime.active))
+            } else if (audioMode == AudioUiMode.LIVE_HYBRID) {
+                ToolButton(R.drawable.fa_solid_microphone, "ライブ音声会話を開始/停止", toolSize, toolShape, onClick = onVoice,
+                    enabled = !uploadActive, tint = Tw.cyan300, active = state.realtime.active)
             }
             PromptField(
                 state, model, focused, interaction, onEnter, onKey, focusRequester,
                 expanded = expanded,
+                audioMode = audioMode,
                 modifier = Modifier.weight(1f).then(if (expanded) Modifier.fillMaxHeight() else Modifier),
             )
             Box(Modifier.padding(top = expandTopClearance)) {
@@ -929,6 +982,7 @@ private fun PromptField(
     onKey: (KeyEvent) -> Boolean,
     focusRequester: FocusRequester,
     expanded: Boolean = false,
+    audioMode: AudioUiMode = AudioUiMode.NONE,
     modifier: Modifier = Modifier,
 ) {
     val web = LocalWebPalette.current
@@ -942,6 +996,10 @@ private fun PromptField(
         removeObject -> "Object Remover は画像とマスクが必要です。送信ボタンで実行"
         pendingCommand != null -> pendingCommand.argumentHint.ifBlank { "設定変更の指示を入力（例: デフォルトモデルをgemini-2.5-flashに変更）..." }
         state.editingMessageId != null -> "編集中... (Enter送信は設定に従います)"
+        state.model == "lyria-realtime-exp" -> "音楽プロンプトを入力して送信（再生中もリアルタイム変更）..."
+        state.model.lowercase().contains("tts") -> "読み上げるテキストを入力..."
+        state.model.lowercase() == "sarashina3.2-asr" || state.model == "gemini-3.5-transcribe" -> "音声ファイルを添付（任意で補足指示を入力）..."
+        audioMode == AudioUiMode.LIVE_HYBRID -> "テキストを入力、またはマイクでライブ会話..."
         enterToSend -> "Enter で送信 (Shift+Enter で改行)"
         else -> "Ctrl + Enter で送信..."
     }

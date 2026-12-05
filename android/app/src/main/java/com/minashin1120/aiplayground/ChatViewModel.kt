@@ -582,9 +582,14 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         rateOut: Int? = null,
         autoPlay: Boolean = true,
         reasoningEffort: String? = null,
+        textOnly: Boolean = false,
+        initialText: String? = null,
     ) = realtimeSession.start(modelId, voice, targetLanguage, thinkingLevel, transcriptionMode, customVocabulary,
-        includeThoughts, speed, rateIn, rateOut, autoPlay, reasoningEffort)
+        includeThoughts, speed, rateIn, rateOut, autoPlay, reasoningEffort, textOnly, initialText)
 
+    fun sendRealtimeText(text: String) = realtimeSession.sendText(text)
+    fun isRealtimeCapturing(): Boolean = realtimeSession.isCapturing()
+    fun enableRealtimeMic() = realtimeSession.enableMicCapture()
     fun stopRealtime(save: Boolean) = realtimeSession.stop(save)
     fun startOneShotSts(modelId: String, fields: Map<String, String>, autoPlay: Boolean, autoRestart: Boolean) =
         realtimeSession.startOneShot(modelId, fields, autoPlay, autoRestart)
@@ -592,6 +597,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     // region: Native Lyria RealTime studio
     /** Web `openLyriaStudio(promptText)` and the studio controls live in `ChatLyriaStudio`. */
     fun prepareLyriaPrompt(text: String) = lyriaStudio.preparePrompt(text)
+    fun sendLyriaPromptFromChat(text: String, config: JSONObject = JSONObject()) = lyriaStudio.sendPromptFromChat(text, config)
     fun lyriaStart(prompts: List<LyriaPrompt>, config: JSONObject) = lyriaStudio.start(prompts, config)
     fun lyriaControl(action: String) = lyriaStudio.control(action)
     fun lyriaApplyPrompts(prompts: List<LyriaPrompt>) = lyriaStudio.applyPrompts(prompts)

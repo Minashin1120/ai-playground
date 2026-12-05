@@ -263,6 +263,7 @@
             if (speedInput && speedLabel) {
                 speedLabel.textContent = `${Number(speedInput.value || 1).toFixed(2)}x`;
             }
+            if (window.AudioSettingsPopover) window.AudioSettingsPopover.updateSummary();
         }
 
         // endregion

@@ -198,11 +198,6 @@ internal fun PlaygroundDialogs(
             onDismiss = { overlays.advancedOpen = false },
         )
     }
-    ModalHost(overlays.realtimeOpen) {
-        RealtimeStudioDialog(state, model, overlays.realtimeOptions, { overlays.realtimeOptions = it }, onDismiss = { overlays.realtimeOpen = false },
-            onStart = startRealtimeWithPermission)
-    }
-    ModalHost(overlays.lyriaOpen) { LyriaStudioDialog(state, model, onDismiss = { overlays.lyriaOpen = false }) }
     ModalHost(overlays.richPasteOpen) {
         RichPasteDialog(state.preferences, onDismiss = { overlays.richPasteOpen = false },
             onSavePrompt = model::saveRichPastePrompt, notify = model::notify) { text ->

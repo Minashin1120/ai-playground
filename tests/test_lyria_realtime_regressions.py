@@ -53,9 +53,8 @@ class LyriaRealtimeRegressionTests(unittest.TestCase):
 
     def test_chat_ui_elements_exist(self):
         for elem in (
-            'id="lyria-realtime-studio-bar"',
-            'id="lyria-open-studio-btn"',
-            'id="lyria-studio-modal"',
+            'id="lyria-inline-controls"',
+            'id="audio-settings-section-lyria-realtime"',
             'id="lyria-prompt-rows"',
             'id="lyria-play-btn"',
             'id="lyria-pause-btn"',
@@ -73,16 +72,16 @@ class LyriaRealtimeRegressionTests(unittest.TestCase):
         for symbol in (
             "LyriaRealtimeStudio",
             "openLyriaStudio",
+            "sendLyriaRealtimePrompt",
             "isLyriaRealtimeModel",
             "updateGeminiMusicUi",
-            "lyria-studio-modal",
         ):
             self.assertIn(symbol, CHAT_JS, symbol)
 
     def test_send_message_routes_realtime_model_to_studio(self):
         segment = CHAT_JS[CHAT_JS.index("async function sendMessage"):]
         self.assertIn("isLyriaRealtimeModel()", segment)
-        self.assertIn("window.openLyriaStudio", segment)
+        self.assertIn("window.sendLyriaRealtimePrompt", segment)
 
     def test_music_branch_mentions_studio(self):
         segment = (APP_ROOT / "server" / "background_stream_gemini_music.py").read_text(encoding="utf-8")

@@ -1,5 +1,10 @@
 package com.minashin1120.aiplayground.ui
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDp
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
@@ -12,11 +17,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -34,8 +43,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.minashin1120.aiplayground.ChatState
 import com.minashin1120.aiplayground.ChatViewModel
+import com.minashin1120.aiplayground.data.LyriaPrompt
 import com.minashin1120.aiplayground.data.ModelInfo
 import com.minashin1120.aiplayground.data.RealtimeState
+import org.json.JSONObject
 
 private const val REALTIME_AUDIO_MODE = "realtime_audio"
 
@@ -44,6 +55,387 @@ internal const val GROK_FILE_TRANSCRIBE_MODEL = "grok-voice-transcribe-2.0-file"
 
 /** Web STS models that are not realtime sessions: recorded, then sent to `/sts` in one request. */
 internal val ONE_SHOT_STS_MODELS = setOf("gpt-transcribe", "gpt-live-transcribe", "gpt-realtime-whisper", GROK_FILE_TRANSCRIBE_MODEL)
+
+internal enum class AudioUiMode {
+    NONE,
+    LIVE_HYBRID,
+    VOICE_ONLY,
+    TTS,
+    ASR,
+    LYRIA,
+    LYRIA_REALTIME,
+}
+
+internal fun supportsLiveTextInput(modelId: String): Boolean {
+    val m = modelId.trim()
+    if (m.isEmpty()) return false
+    if (isRealtimeTranslation(m) || m == "gemini-3.5-transcribe-live" || isGrokLiveTranscribe(m)) return false
+    if (m in ONE_SHOT_STS_MODELS) return false
+    return true
+}
+
+internal fun audioUiMode(selectedModel: ModelInfo?, modelId: String): AudioUiMode {
+    val m = modelId.trim()
+    if (m.isEmpty()) return AudioUiMode.NONE
+    if (isRealtimeAudioModel(selectedModel)) {
+        return if (supportsLiveTextInput(m)) AudioUiMode.LIVE_HYBRID else AudioUiMode.VOICE_ONLY
+    }
+    val lower = m.lowercase()
+    if (lower.contains("tts")) return AudioUiMode.TTS
+    if (lower == "sarashina3.2-asr") return AudioUiMode.ASR
+    if (m == "lyria-realtime-exp") return AudioUiMode.LYRIA_REALTIME
+    if (m == "lyria-3.5" || m == "lyria-3-pro-preview" || m == "lyria-3-clip-preview") return AudioUiMode.LYRIA
+    return AudioUiMode.NONE
+}
+
+internal fun startRealtimeTextWith(model: ChatViewModel, modelId: String, options: RealtimeOptions, text: String) {
+    val clean = text.trim()
+    if (clean.isEmpty()) return
+    if (model.state.value.realtime.active) {
+        model.sendRealtimeText(clean)
+        return
+    }
+    val voice = options.voice.ifBlank { defaultRealtimeVoice(modelId) }
+    val thinking = options.thinkingLevel.ifBlank { defaultRealtimeThinking(modelId) }
+    val reasoning = if (modelId in OPENAI_REASONING_REALTIME_MODELS) options.reasoningEffort.ifBlank { "low" } else null
+    model.startRealtime(
+        modelId = modelId,
+        voice = voice,
+        targetLanguage = options.targetLanguage,
+        thinkingLevel = thinking,
+        transcriptionMode = options.transcriptionMode,
+        customVocabulary = options.customVocabulary,
+        includeThoughts = options.includeThoughts,
+        speed = options.speed,
+        rateIn = options.rateIn,
+        rateOut = options.rateOut,
+        autoPlay = options.autoPlay,
+        reasoningEffort = reasoning,
+        textOnly = true,
+        initialText = clean,
+    )
+}
+
+/** Web `#sts-panel` replacement: inline bar above the prompt row with a circle settings button. */
+@Composable
+internal fun AudioComposerBar(
+    state: ChatState,
+    model: ChatViewModel,
+    mode: AudioUiMode,
+    options: RealtimeOptions,
+    popoverOpen: Boolean,
+    onTogglePopover: () -> Unit,
+) {
+    val web = LocalWebPalette.current
+    val realtime = state.realtime
+    val lyria = state.lyria
+    val modelId = if (realtime.active) realtime.model else state.model
+    val badge = when (mode) {
+        AudioUiMode.LIVE_HYBRID -> "LIVE"
+        AudioUiMode.VOICE_ONLY -> if (isRealtimeTranslation(modelId)) "TRANSLATE" else "STT"
+        AudioUiMode.TTS -> "TTS"
+        AudioUiMode.ASR -> "ASR"
+        AudioUiMode.LYRIA -> "MUSIC"
+        AudioUiMode.LYRIA_REALTIME -> "LYRIA LIVE"
+        AudioUiMode.NONE -> ""
+    }
+    val summary = when (mode) {
+        AudioUiMode.LIVE_HYBRID, AudioUiMode.VOICE_ONLY -> {
+            if (isRealtimeTranslation(modelId)) "→ ${options.targetLanguage}"
+            else "${options.voice.ifBlank { defaultRealtimeVoice(modelId) }} · ${"%.2fx".format(options.speed)}"
+        }
+        AudioUiMode.TTS -> state.generationValues["tts_voice"].orEmpty().ifBlank { "設定" }
+        AudioUiMode.ASR -> state.generationValues["sarashina_asr_format"].orEmpty().ifBlank { "verbose_json" }
+        AudioUiMode.LYRIA -> if (state.generationValues["music_instrumental"] == "true") "インストゥルメンタル" else "ボーカルあり"
+        AudioUiMode.LYRIA_REALTIME -> "音楽設定"
+        AudioUiMode.NONE -> ""
+    }
+    val triggerRotation by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (popoverOpen) 35f else 0f,
+        animationSpec = tween(220, easing = FastOutSlowInEasing),
+        label = "audio settings icon rotation",
+    )
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            Modifier.size(32.dp).clip(CircleShape)
+                .background(if (popoverOpen) web.theme.rgb(0.24f) else Color.White.copy(alpha = 0.06f))
+                .border(1.dp, if (popoverOpen) web.theme.rgb(0.7f) else web.lineStrong, CircleShape)
+                .clickable(role = Role.Button, onClick = onTogglePopover)
+                .semantics { contentDescription = "音声・音楽設定を開く" },
+            contentAlignment = Alignment.Center,
+        ) {
+            FaIcon(R.drawable.fa_solid_sliders_h, null, size = 13.dp, tint = web.text, modifier = Modifier.rotate(triggerRotation))
+        }
+        Row(
+            Modifier.clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.04f))
+                .border(1.dp, web.lineSoft, CircleShape)
+                .clickable(role = Role.Button, onClick = onTogglePopover)
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(badge, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Tw.cyan300, maxLines = 1)
+            Text(summary, fontSize = 11.sp, color = web.twText(Tw.gray300), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.weight(1f))
+        if ((mode == AudioUiMode.LIVE_HYBRID || mode == AudioUiMode.VOICE_ONLY) && realtime.active) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(Tw.red600))
+                Text(realtime.status.ifBlank { "接続中..." }, fontSize = 11.sp, color = web.twText(Tw.gray200), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "Cancel", fontSize = 10.sp, color = web.twText(Tw.gray300),
+                    modifier = Modifier.clip(CircleShape).background(web.twBg(Tw.gray800))
+                        .border(1.dp, web.twBorder(Tw.gray700), CircleShape)
+                        .clickable(role = Role.Button) { model.stopRealtime(save = false) }
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                )
+                if (mode == AudioUiMode.LIVE_HYBRID) {
+                    Text(
+                        "停止・保存", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+                        modifier = Modifier.clip(CircleShape).background(Tw.red600)
+                            .clickable(role = Role.Button) { model.stopRealtime(save = true) }
+                            .padding(horizontal = 10.dp, vertical = 3.dp),
+                    )
+                }
+            }
+        }
+        if (mode == AudioUiMode.LYRIA_REALTIME) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(lyria.status.ifBlank { "準備完了" }, fontSize = 11.sp, color = web.twText(Tw.gray300), maxLines = 1)
+                if (lyria.active) {
+                    Text(
+                        if (lyria.kind == "paused") "再開" else "一時停止", fontSize = 10.sp, color = Color.White,
+                        modifier = Modifier.clip(CircleShape).background(web.twBg(Tw.gray700))
+                            .clickable(role = Role.Button) { model.lyriaControl(if (lyria.kind == "paused") "PLAY" else "PAUSE") }
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                    Text(
+                        "停止", fontSize = 10.sp, color = Color.White,
+                        modifier = Modifier.clip(CircleShape).background(web.twBg(Tw.gray700))
+                            .clickable(role = Role.Button) { model.lyriaControl("STOP") }
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                    Text(
+                        "保存", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+                        modifier = Modifier.clip(CircleShape).background(Color(0xFF9333EA))
+                            .clickable(role = Role.Button) { model.lyriaSave {} }
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Morphing circle -> rounded-rectangle settings popover above the prompt bar. */
+@Composable
+internal fun AudioSettingsPopover(
+    visible: Boolean,
+    state: ChatState,
+    model: ChatViewModel,
+    mode: AudioUiMode,
+    options: RealtimeOptions,
+    onOptions: (RealtimeOptions) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val web = LocalWebPalette.current
+    val reduce = LocalReduceMotion.current
+    val transition = updateTransition(targetState = visible, label = "audio settings morph")
+    val progress by transition.animateFloat(
+        transitionSpec = { tween(if (reduce) 100 else if (targetState) 300 else 220, easing = FastOutSlowInEasing) },
+        label = "morph progress",
+    ) { if (it) 1f else 0f }
+    val corner by transition.animateDp(
+        transitionSpec = { tween(if (reduce) 100 else 280, easing = FastOutSlowInEasing) },
+        label = "morph corner",
+    ) { if (it) 16.dp else 999.dp }
+    if (!visible && progress <= 0.01f) return
+    val scale = if (reduce) 1f else 0.25f + 0.75f * progress
+    val shape = RoundedCornerShape(corner)
+    val modelId = if (state.realtime.active) state.realtime.model else state.model
+    val title = when (mode) {
+        AudioUiMode.LIVE_HYBRID -> "ライブ音声設定"
+        AudioUiMode.VOICE_ONLY -> if (isRealtimeTranslation(modelId)) "リアルタイム翻訳設定" else "音声文字起こし設定"
+        AudioUiMode.TTS -> "音声合成 (TTS) 設定"
+        AudioUiMode.ASR -> "音声文字起こし (ASR) 設定"
+        AudioUiMode.LYRIA -> "音楽生成設定"
+        AudioUiMode.LYRIA_REALTIME -> "Lyria RealTime 音楽設定"
+        AudioUiMode.NONE -> "音声設定"
+    }
+    var lyriaBpm by remember { mutableFloatStateOf(120f) }
+    var lyriaDensity by remember { mutableFloatStateOf(0.5f) }
+    var lyriaBrightness by remember { mutableFloatStateOf(0.5f) }
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .widthIn(max = 370.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                alpha = progress
+                transformOrigin = TransformOrigin(0.06f, 1f)
+            }
+            .clip(shape)
+            .background(web.twBg(Tw.gray900, 0.96f))
+            .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
+            .padding(12.dp),
+    ) {
+        Column(
+            Modifier.alpha(if (reduce) 1f else ((progress - 0.25f) / 0.75f).coerceIn(0f, 1f))
+                .heightIn(max = 320.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = web.text, modifier = Modifier.weight(1f))
+                Box(
+                    Modifier.size(24.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onDismiss)
+                        .semantics { contentDescription = "閉じる" },
+                    contentAlignment = Alignment.Center,
+                ) { FaIcon(R.drawable.fa_solid_times, null, size = 11.dp, tint = web.muted) }
+            }
+            when (mode) {
+                AudioUiMode.LIVE_HYBRID, AudioUiMode.VOICE_ONLY -> VoiceSettings(modelId, options, onOptions, studioMode = true)
+                AudioUiMode.TTS, AudioUiMode.ASR, AudioUiMode.LYRIA -> AudioPopoverGenerationOptions(
+                    modelId = state.model,
+                    values = state.generationValues,
+                    enabled = !state.streaming,
+                    onChange = model::generationOption,
+                )
+                AudioUiMode.LYRIA_REALTIME -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("BPM: ${lyriaBpm.toInt()}", fontSize = 11.sp, color = web.twText(Tw.gray300))
+                        Slider(value = lyriaBpm, onValueChange = { lyriaBpm = it }, valueRange = 60f..200f)
+                        Text("密度: ${"%.2f".format(lyriaDensity)}", fontSize = 11.sp, color = web.twText(Tw.gray300))
+                        Slider(value = lyriaDensity, onValueChange = { lyriaDensity = it }, valueRange = 0f..1f)
+                        Text("明るさ: ${"%.2f".format(lyriaBrightness)}", fontSize = 11.sp, color = web.twText(Tw.gray300))
+                        Slider(value = lyriaBrightness, onValueChange = { lyriaBrightness = it }, valueRange = 0f..1f)
+                        Text(
+                            "設定を適用", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xFF9333EA))
+                                .clickable(role = Role.Button) {
+                                    val cfg = JSONObject()
+                                        .put("bpm", lyriaBpm.toInt())
+                                        .put("density", lyriaDensity.toDouble())
+                                        .put("brightness", lyriaBrightness.toDouble())
+                                    if (state.lyria.active) model.lyriaApplyConfig(cfg, resetContext = true)
+                                    else model.sendLyriaPromptFromChat(state.lyria.prompt.ifBlank { "ambient electronic" }, cfg)
+                                    onDismiss()
+                                }
+                                .padding(vertical = 8.dp),
+                        )
+                    }
+                }
+                AudioUiMode.NONE -> Unit
+            }
+        }
+    }
+}
+
+/** Compact voice-only bar rendered inside the standard composer frame for audio-only models. */
+@Composable
+internal fun VoiceOnlyInputBar(
+    state: ChatState,
+    model: ChatViewModel,
+    onStart: () -> Unit,
+) {
+    val web = LocalWebPalette.current
+    val realtime = state.realtime
+    val recording = realtime.active
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(shape)
+            .background(if (web.isLight) Color.White.copy(alpha = 0.94f) else Color(15, 23, 42).copy(alpha = 0.72f))
+            .border(1.dp, if (recording) Tw.red600.copy(alpha = 0.6f) else web.lineStrong, shape)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            Modifier.size(40.dp).clip(CircleShape).background(if (recording) Tw.red600 else Tw.cyan600)
+                .clickable(role = Role.Button) { if (recording) model.stopRealtime(save = true) else onStart() }
+                .semantics { contentDescription = "録音を開始/停止" },
+            contentAlignment = Alignment.Center,
+        ) { FaIcon(R.drawable.fa_solid_microphone, null, size = 16.dp, tint = Color.White) }
+        Column(Modifier.weight(1f)) {
+            Text(
+                realtime.status.ifBlank { "マイクをタップして開始" },
+                fontSize = 13.sp, color = web.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                "停止するとチャットに保存されます",
+                fontSize = 10.sp, color = web.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (recording) {
+            Text(
+                "Cancel", fontSize = 11.sp, color = web.twText(Tw.gray300),
+                modifier = Modifier.clip(CircleShape).background(web.twBg(Tw.gray800))
+                    .border(1.dp, web.twBorder(Tw.gray700), CircleShape)
+                    .clickable(role = Role.Button) { model.stopRealtime(save = false) }
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+            )
+        }
+    }
+}
+
+/** Inline live transcript bubbles rendered directly at the bottom of the chat message list. */
+@Composable
+internal fun LiveRealtimeBubbles(realtime: RealtimeState) {
+    val web = LocalWebPalette.current
+    if (!realtime.active && realtime.userText.isBlank() && realtime.assistantText.isBlank() && realtime.thoughtText.isBlank()) return
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (realtime.userText.isNotBlank()) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Column(
+                    Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(16.dp))
+                        .background(web.theme.t600.copy(alpha = 0.85f))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text("LIVE 発話", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Tw.cyan300)
+                    Text(realtime.userText, fontSize = 14.sp, color = Color.White)
+                }
+            }
+        }
+        if (realtime.assistantText.isNotBlank() || realtime.thoughtText.isNotBlank()) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+                Column(
+                    Modifier.widthIn(max = 340.dp).clip(RoundedCornerShape(16.dp))
+                        .background(web.twBg(Tw.gray800, 0.9f))
+                        .border(1.dp, web.twBorder(Tw.gray700), RoundedCornerShape(16.dp))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text("LIVE 応答", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Tw.cyan300)
+                    if (realtime.thoughtText.isNotBlank()) {
+                        Text(
+                            realtime.thoughtText,
+                            fontSize = 11.sp,
+                            color = Color(0xFFD8B4FE),
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xFF581C87).copy(alpha = 0.25f))
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                        )
+                    }
+                    if (realtime.assistantText.isNotBlank()) {
+                        Text(realtime.assistantText, fontSize = 14.sp, color = web.text)
+                    }
+                }
+            }
+        }
+    }
+}
 
 /** Web `isStsModel`: the voice dock replaces the text row for these models. */
 internal fun isRealtimeAudioModel(model: ModelInfo?): Boolean =

@@ -40,6 +40,7 @@
 | [test_realtime_provider_protocols.py](../test_realtime_provider_protocols.py) | realtime / provider / protocols |
 | [test_realtime_sts_regressions.py](../test_realtime_sts_regressions.py) | realtime / sts |
 | [test_voice_studio_regressions.py](../test_voice_studio_regressions.py) | voice / studio |
+| [test_realtime_text_input_regressions.py](../test_realtime_text_input_regressions.py) | realtime / text input |
 | [test_xai_live_stt.py](../test_xai_live_stt.py) | xai / live / stt |
 | [test_xai_stt_models.py](../test_xai_stt_models.py) | xai / stt / models |
 

@@ -53,8 +53,9 @@ fun GenerationOptionsPanel(
     /** The ＋ popup's "モデル設定" section: only the panels moved there. */
     popup: Boolean = false,
 ) {
-    val panels = generationPanels(modelId, values).filter {
-        if (popup) it.id in MINIMAL_MODEL_PANEL_IDS else !minimal || it.id !in MINIMAL_MODEL_PANEL_IDS
+    val panels = generationPanels(modelId, values).filter { panel ->
+        if (panel.id in AUDIO_POPOVER_PANEL_IDS) return@filter false
+        if (popup) panel.id in MINIMAL_MODEL_PANEL_IDS else !minimal || panel.id !in MINIMAL_MODEL_PANEL_IDS
     }
     if (panels.isEmpty()) return
     Column {
@@ -70,9 +71,29 @@ fun GenerationOptionsPanel(
     }
 }
 
+internal val AUDIO_POPOVER_PANEL_IDS = setOf("audio-gen", "gemini-music", "lyria-realtime", "sarashina-asr")
+
 internal val MINIMAL_MODEL_PANEL_IDS = setOf(
-    "gpt-image", "gemini-image", "grok-image", "xai-chat", "grok-video", "mistral-ocr", "image-input-limits", "audio-gen",
+    "gpt-image", "gemini-image", "grok-image", "xai-chat", "grok-video", "mistral-ocr", "image-input-limits",
 )
+
+@Composable
+internal fun AudioPopoverGenerationOptions(
+    modelId: String,
+    values: Map<String, String>,
+    enabled: Boolean,
+    onChange: (String, String) -> Unit,
+) {
+    val panels = generationPanels(modelId, values).filter { it.id in AUDIO_POPOVER_PANEL_IDS && !it.studioBar }
+    if (panels.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        panels.forEach { panel ->
+            key(panel.id) {
+                OptionsPanel(panel, values, enabled, onChange)
+            }
+        }
+    }
+}
 
 @Composable
 private fun panelModifier(border: Color? = null): Modifier {

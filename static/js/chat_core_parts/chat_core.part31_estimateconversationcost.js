@@ -1,4 +1,5 @@
 
+        //! @chat-core-bundle-split: scripts/build_frontend.sh starts the next browser file here (see README.md).
         function estimateConversationCost(messages, pricing = costPricing, context = messages) {
             const result = { low: 0, high: 0, priced: 0, unpriced: 0, inferred: 0, long: 0, requests: 0, items: [] };
             // Snapshot the running totals so each saved API request can report its own share.

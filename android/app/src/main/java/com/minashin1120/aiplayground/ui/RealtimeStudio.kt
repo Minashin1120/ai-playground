@@ -95,8 +95,8 @@ internal fun startRealtimeTextWith(model: ChatViewModel, modelId: String, option
         model.sendRealtimeText(clean)
         return
     }
-    val voice = options.voice.ifBlank { defaultRealtimeVoice(modelId) }
-    val thinking = options.thinkingLevel.ifBlank { defaultRealtimeThinking(modelId) }
+    val voice = resolvedRealtimeVoice(modelId, options)
+    val thinking = resolvedRealtimeThinking(modelId, options)
     val reasoning = if (modelId in OPENAI_REASONING_REALTIME_MODELS) options.reasoningEffort.ifBlank { "low" } else null
     model.startRealtime(
         modelId = modelId,
@@ -142,7 +142,7 @@ internal fun AudioComposerBar(
     val summary = when (mode) {
         AudioUiMode.LIVE_HYBRID, AudioUiMode.VOICE_ONLY -> {
             if (isRealtimeTranslation(modelId)) "→ ${options.targetLanguage}"
-            else "${options.voice.ifBlank { defaultRealtimeVoice(modelId) }} · ${"%.2fx".format(options.speed)}"
+            else "${resolvedRealtimeVoice(modelId, options)} · ${"%.2fx".format(options.speed)}"
         }
         AudioUiMode.TTS -> state.generationValues["tts_voice"].orEmpty().ifBlank { "設定" }
         AudioUiMode.ASR -> state.generationValues["sarashina_asr_format"].orEmpty().ifBlank { "verbose_json" }
@@ -300,7 +300,7 @@ internal fun AudioSettingsPopover(
                 ) { FaIcon(R.drawable.fa_solid_times, null, size = 11.dp, tint = web.muted) }
             }
             when (mode) {
-                AudioUiMode.LIVE_HYBRID, AudioUiMode.VOICE_ONLY -> VoiceSettings(modelId, options, onOptions, studioMode = true)
+                AudioUiMode.LIVE_HYBRID, AudioUiMode.VOICE_ONLY -> VoiceSettings(modelId, options, onOptions, dock = true)
                 AudioUiMode.TTS, AudioUiMode.ASR, AudioUiMode.LYRIA -> AudioPopoverGenerationOptions(
                     modelId = state.model,
                     values = state.generationValues,

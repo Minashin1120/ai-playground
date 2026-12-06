@@ -106,6 +106,7 @@ class MathStepsServerTests(unittest.TestCase):
         for phrase in (
             "問題を最初から解き直さない",
             "消しゴムで消して",
+            "なぜそこが間違っていて、なぜその式に直すのか",
             "書き直す正しい式",
             "指摘だけで終わらせない",
             "1回で全部書く",

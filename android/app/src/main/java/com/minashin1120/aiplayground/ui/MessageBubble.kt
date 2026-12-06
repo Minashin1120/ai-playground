@@ -262,10 +262,11 @@ internal fun MessageBubble(
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onToggleControls)
                     .padding(16.dp),
             ) {
-              // One selection for the whole bubble, so a long-press selection runs across paragraphs like Web.
+              // Each message body has its own selection so "Select All" stays within the answer text
+              // and excludes the thinking bar, footer metadata, and other bubble chrome.
               val selectionColors = if (user) remember(web) { userBubbleSelectionColors(web) } else LocalTextSelectionColors.current
               CompositionLocalProvider(LocalTextSelectionColors provides selectionColors) {
-              MessageSelection { Column {
+              Column {
                 if (message.quote.isNotBlank()) QuoteStrip(message.quote, onQuoteJump)
                 if (message.skillName.isNotBlank()) SkillNotice(message.skillName)
                 liveTop?.invoke()
@@ -398,7 +399,7 @@ internal fun MessageBubble(
                 if (maskImage.isNotBlank()) MaskAttachmentPreview(maskImage, loader, onFile)
                 if (branchCount > 1) VersionSwitcher(branchIndex, branchCount, actions.onSwitchBranch)
                 MessageFooter(message, user, actions, pythonRuns, cost, pricing)
-              } }
+              }
               }
             }
             // `.msg-controls`: 12dp above top-right when visible, sticky 8dp below the viewport top while scrolled inside a tall bubble.

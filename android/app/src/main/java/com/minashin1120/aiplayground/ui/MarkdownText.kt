@@ -182,7 +182,9 @@ fun MarkdownText(
     val flash = if (flashAlpha > 0f && !flashQuote.isNullOrBlank())
         QuoteFlash(flashQuote, flashAlpha, onQuoteFlashLocated) else null
     CompositionLocalProvider(LocalUriHandler provides safeHandler, LocalQuoteFlash provides flash) {
-        PreWrapBlocks(blocks, base, colors, loader, onOpen, startCollapsed, leadingLine = false)
+        MessageSelection {
+            PreWrapBlocks(blocks, base, colors, loader, onOpen, startCollapsed, leadingLine = false)
+        }
     }
 }
 

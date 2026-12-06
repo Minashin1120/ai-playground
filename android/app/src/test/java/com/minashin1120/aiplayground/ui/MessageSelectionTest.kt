@@ -53,6 +53,68 @@ class MessageSelectionTest {
     @Test fun expandedThoughtRetainsItsOwnSelectionAndCopy() =
         selectAndCopy(answer, expanded = true, target = thought, expected = "Thoughtword")
 
+    @Test fun selectAllInAnswerExcludesThinkingBarAndFooter() {
+        val multiParagraphAnswer = "First paragraph.\n\nSecond paragraph."
+        var copy: (() -> Unit)? = null
+        var selectAll: (() -> Unit)? = null
+        val toolbar = object : TextToolbar {
+            override var status = TextToolbarStatus.Hidden
+            override fun showMenu(rect: Rect, onCopyRequested: (() -> Unit)?, onPasteRequested: (() -> Unit)?,
+                onCutRequested: (() -> Unit)?, onSelectAllRequested: (() -> Unit)?) {
+                copy = onCopyRequested
+                selectAll = onSelectAllRequested
+                status = TextToolbarStatus.Shown
+            }
+            override fun hide() { status = TextToolbarStatus.Hidden }
+        }
+        rule.setContent {
+            PlaygroundTheme(darkTheme = true) {
+                CompositionLocalProvider(LocalTextToolbar provides toolbar) {
+                    Box(Modifier.width(411.dp).height(760.dp)) {
+                        LazyColumn {
+                            item {
+                                MessageBubble(
+                                    ChatMessage(
+                                        id = "1",
+                                        role = "assistant",
+                                        content = multiParagraphAnswer,
+                                        thought = thought,
+                                        model = "gpt-5",
+                                        inputTokens = 10,
+                                        outputTokens = 20,
+                                    ),
+                                    onFile = {},
+                                    loader = null,
+                                    actions = MessageActions(),
+                                    controlsVisible = false,
+                                    onToggleControls = {},
+                                    preserveLiveLayout = false,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        val node = rule.onNodeWithText("First paragraph.", useUnmergedTree = true)
+        val layouts = mutableListOf<TextLayoutResult>()
+        node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val point = layouts.single().getBoundingBox(2).center
+        node.performTouchInput { longClick(point) }
+        rule.mainClock.advanceTimeBy(600)
+        rule.waitForIdle()
+        assertNotNull("Selection must offer Select All", selectAll)
+        rule.runOnIdle { selectAll!!.invoke() }
+        rule.waitForIdle()
+        assertNotNull("Selection must offer Copy after Select All", copy)
+        rule.runOnIdle { copy!!.invoke() }
+        rule.waitForIdle()
+        val clipboard = RuntimeEnvironment.getApplication().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val copied = clipboard.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+        assertEquals("First paragraph.\n\nSecond paragraph.", copied)
+    }
+
     private fun selectAndCopy(content: String, expanded: Boolean, target: String, expected: String) {
         var copy: (() -> Unit)? = null
         val toolbar = object : TextToolbar {

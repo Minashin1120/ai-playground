@@ -39,6 +39,12 @@ class RealtimeTextInputRegressionTests(unittest.TestCase):
         self.assertIn("gpt-transcribe", rt_src)
         self.assertIn("STS_MODELS", crypto_src)
 
+    def test_realtime_text_allowed_for_mobile_bearer(self):
+        from pathlib import Path
+        app_root = Path(__file__).resolve().parents[1]
+        mobile_auth_src = (app_root / "server/mobile_auth.py").read_text(encoding="utf-8")
+        self.assertIn("'realtime_text': {'POST'}", mobile_auth_src)
+
 
 if __name__ == "__main__":
     unittest.main()

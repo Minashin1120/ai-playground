@@ -117,12 +117,12 @@ internal class ChatRealtimeSession(
                         false
                     }
                     val sessionId: String
-                    val rateIn: Int
-                    val rateOut: Int
+                    val resolvedRateIn: Int
+                    val resolvedRateOut: Int
                     if (directStarted) {
                         sessionId = "direct-${UUID.randomUUID()}"
-                        rateIn = directRateIn
-                        rateOut = directRateOut
+                        resolvedRateIn = directRateIn
+                        resolvedRateOut = directRateOut
                     } else {
                         val started = backend().post("/api/realtime/start", JSONObject()
                             .put("model", modelId)
@@ -140,10 +140,10 @@ internal class ChatRealtimeSession(
                                 reasoningEffort?.let { put("reasoning_effort", it) }
                             }, token())
                         sessionId = started.getString("session_id")
-                        rateOut = started.optInt("rate_out", 24000).coerceIn(8000, 48000)
-                        rateIn = started.optInt("rate_in", rateOut).coerceIn(8000, 48000)
+                        resolvedRateOut = started.optInt("rate_out", 24000).coerceIn(8000, 48000)
+                        resolvedRateIn = started.optInt("rate_in", resolvedRateOut).coerceIn(8000, 48000)
                     }
-                    realtimeTrack = newChatAudioTrack(rateOut, stereo = false)
+                    realtimeTrack = newChatAudioTrack(resolvedRateOut, stereo = false)
                     mutable.update {
                         it.copy(realtime = RealtimeState(
                             active = true,
@@ -154,7 +154,7 @@ internal class ChatRealtimeSession(
                     }
                     if (!textOnly) {
                         realtimeCaptureJob = scope.launch(Dispatchers.IO) {
-                            try { captureRealtimeAudio(sessionId, rateIn) }
+                            try { captureRealtimeAudio(sessionId, resolvedRateIn) }
                             catch (e: CancellationException) { throw e }
                             catch (e: Exception) {
                                 mutable.update { it.copy(realtime = it.realtime.copy(status = "マイクエラー", error = e.message)) }
@@ -166,7 +166,7 @@ internal class ChatRealtimeSession(
                         realtimeStreamJob = scope.launch(Dispatchers.IO) {
                             try {
                                 api().streamSse("/api/realtime/stream?session_id=${URLEncoder.encode(sessionId, "UTF-8")}", token()) { event ->
-                                    handleRealtimeEvent(event, rateOut)
+                                    handleRealtimeEvent(event, resolvedRateOut)
                                 }
                             } catch (e: CancellationException) { throw e }
                             catch (e: Exception) {

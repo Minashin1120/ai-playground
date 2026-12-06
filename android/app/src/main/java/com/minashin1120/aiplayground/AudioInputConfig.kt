@@ -13,6 +13,7 @@ import android.media.MediaMuxer
 import android.media.MediaRecorder
 import android.media.MicrophoneDirection
 import android.media.MicrophoneInfo
+import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.NoiseSuppressor
 import android.os.Build
 import android.util.Log
@@ -56,8 +57,10 @@ internal class ConfiguredAudioRecord(
     val channelCount: Int,
     val audioSource: Int,
     private val noiseSuppressor: NoiseSuppressor?,
+    private val echoCanceler: AcousticEchoCanceler? = null,
 ) {
     fun release() {
+        echoCanceler?.let { runCatching { it.release() } }
         noiseSuppressor?.let { runCatching { it.release() } }
         runCatching { recorder.stop() }
         recorder.release()
@@ -299,6 +302,73 @@ internal fun openBuiltInAudioRecord(app: Application, sampleRate: Int): Configur
         }
     }
     throw IOException(lastError?.message ?: "マイクを初期化できません。", lastError)
+}
+
+/**
+ * 双方向リアルタイム音声会話（Live STS）向けの `AudioRecord` を開始する。
+ * スピーカーから再生されるAI音声をマイクが拾って割り込み判定・ループになるのを防ぐため、
+ * `VOICE_COMMUNICATION` 音源とハードウェア `AcousticEchoCanceler` / `NoiseSuppressor` を有効化する。
+ */
+@SuppressLint("MissingPermission")
+internal fun openVoiceCommunicationAudioRecord(app: Application, sampleRate: Int): ConfiguredAudioRecord {
+    val monoMin = AudioRecord.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+    if (monoMin <= 0) return openBuiltInAudioRecord(app, sampleRate)
+    var recorder: AudioRecord? = null
+    var echoCanceler: AcousticEchoCanceler? = null
+    var noiseSuppressor: NoiseSuppressor? = null
+    try {
+        val format = AudioFormat.Builder()
+            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+            .setSampleRate(sampleRate)
+            .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
+            .build()
+        val bufferSize = (monoMin * 2).coerceAtLeast(4096)
+        recorder = AudioRecord.Builder()
+            .setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
+            .setAudioFormat(format)
+            .setBufferSizeInBytes(bufferSize)
+            .build()
+        if (recorder.state != AudioRecord.STATE_INITIALIZED) {
+            recorder.release()
+            return openBuiltInAudioRecord(app, sampleRate)
+        }
+        if (AcousticEchoCanceler.isAvailable()) {
+            echoCanceler = runCatching {
+                AcousticEchoCanceler.create(recorder.audioSessionId)?.also { it.enabled = true }
+            }.getOrNull()
+        }
+        if (NoiseSuppressor.isAvailable()) {
+            noiseSuppressor = runCatching {
+                NoiseSuppressor.create(recorder.audioSessionId)?.also { it.enabled = true }
+            }.getOrNull()
+        }
+        recorder.startRecording()
+        if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+            throw IOException("AudioRecord did not enter recording state")
+        }
+        Log.i(
+            AUDIO_INPUT_TAG,
+            "VoiceCommunication AudioRecord started: rate=$sampleRate aec=${echoCanceler?.enabled} ns=${noiseSuppressor?.enabled}",
+        )
+        return ConfiguredAudioRecord(
+            recorder = recorder,
+            channelCount = 1,
+            audioSource = MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+            noiseSuppressor = noiseSuppressor,
+            echoCanceler = echoCanceler,
+        )
+    } catch (e: SecurityException) {
+        echoCanceler?.let { runCatching { it.release() } }
+        noiseSuppressor?.let { runCatching { it.release() } }
+        recorder?.let { runCatching { it.stop() }; it.release() }
+        throw IOException("マイクの権限が必要です。", e)
+    } catch (e: Exception) {
+        echoCanceler?.let { runCatching { it.release() } }
+        noiseSuppressor?.let { runCatching { it.release() } }
+        recorder?.let { runCatching { it.stop() }; it.release() }
+        Log.w(AUDIO_INPUT_TAG, "VoiceCommunication AudioRecord fallback to built-in: ${e.message}")
+        return openBuiltInAudioRecord(app, sampleRate)
+    }
 }
 
 /**

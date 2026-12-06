@@ -1862,11 +1862,11 @@ null,this.saved=!1,this.saving=!1,this.stopping=!1,this.audioQueue=[],this.audio
 resumeHandle=null,this.directResumes=0,this.directSetup=null,this.directModel="",this.directTranscribe=
 !1,this.directTranslate=!1,this.directThinking=!1,this.transcriptionMode="VERBATIM",this.assistantAudioChunks=
 [],this.assistantAudioBytes=0,this.userRecorder=null,this.userAudioChunks=[],this.userRecorderDone=null,
-this.userTurnBreak=!1,this.assistantTurnBreak=!1,this.goAwayNotified=!1}isActive(){return this.active}async start(f={}){
-if(this.active)return;const h=!!(f&&f.textOnly);if(this.saving||this.stopping){showToast("\u524D\u306E\u4F1A\u8A71\u3092\u51E6\u7406\u4E2D\u3067\u3059\
-\u3002\u3057\u3070\u3089\u304F\u304A\u5F85\u3061\u304F\u3060\u3055\u3044\u3002","warning",!0);return}
-const v=get("model-select")?get("model-select").value:"";if(!isRealtimeSessionModel()){showToast("\u3053\u306E\
-\u30E2\u30C7\u30EB\u306F\u30EA\u30A2\u30EB\u30BF\u30A4\u30E0\u4F1A\u8A71\u306B\u5BFE\u5FDC\u3057\u3066\u3044\u307E\u305B\u3093",
+this.userTurnBreak=!1,this.assistantTurnBreak=!1,this.userInterim="",this.goAwayNotified=!1}isActive(){
+return this.active}async start(f={}){if(this.active)return;const h=!!(f&&f.textOnly);if(this.saving||
+this.stopping){showToast("\u524D\u306E\u4F1A\u8A71\u3092\u51E6\u7406\u4E2D\u3067\u3059\u3002\u3057\u3070\u3089\u304F\u304A\u5F85\u3061\u304F\u3060\u3055\u3044\u3002",
+"warning",!0);return}const v=get("model-select")?get("model-select").value:"";if(!isRealtimeSessionModel()){
+showToast("\u3053\u306E\u30E2\u30C7\u30EB\u306F\u30EA\u30A2\u30EB\u30BF\u30A4\u30E0\u4F1A\u8A71\u306B\u5BFE\u5FDC\u3057\u3066\u3044\u307E\u305B\u3093",
 "warning",!0);return}if(window.LiveChatTranscript&&window.LiveChatTranscript.reset(),!currentThreadId)
 try{const T=await(await apiFetch(CHAT_CONFIG.urls.handleThreads,{method:"POST",headers:{"Content-Typ\
 e":"application/json"},body:JSON.stringify({is_temporary:temporaryChatEnabled})})).json();currentThreadId=
@@ -1886,10 +1886,10 @@ get("sts-custom-vocab")?get("sts-custom-vocab").value.split(/[,、\n]/).map(A=>A
 slice(0,1e3):[]),this.saved=!1,this.userTranscript="",this.assistantTranscript="",this.assistantThought=
 "",this.responseDoneCount=0,this.lastAudioAt=0,this.streamError=null,this.rtPlayer=null,this.audioQueue=
 [],this.audioFlush=null,this.assistantAudioChunks=[],this.assistantAudioBytes=0,this.userAudioChunks=
-[],this.userTurnBreak=!1,this.assistantTurnBreak=!1,setStsStatus("\u63A5\u7D9A\u4E2D...",!0);let M=!1;
-if(isGeminiLiveModel()&&(M=await this._tryStartDirect(_)),!M){try{const A=await apiFetch("/api/realt\
-ime/start",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(_)}),T=await A.
-json().catch(()=>({}));if(!A.ok)throw new Error(T.error||"\u30BB\u30C3\u30B7\u30E7\u30F3\u958B\u59CB\u306B\u5931\u6557\u3057\u307E\u3057\u305F");
+[],this.userTurnBreak=!1,this.assistantTurnBreak=!1,this.userInterim="",setStsStatus("\u63A5\u7D9A\u4E2D...",
+!0);let M=!1;if(isGeminiLiveModel()&&(M=await this._tryStartDirect(_)),!M){try{const A=await apiFetch(
+"/api/realtime/start",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(
+_)}),T=await A.json().catch(()=>({}));if(!A.ok)throw new Error(T.error||"\u30BB\u30C3\u30B7\u30E7\u30F3\u958B\u59CB\u306B\u5931\u6557\u3057\u307E\u3057\u305F");
 this.sessionId=T.session_id,this.rateIn=T.rate_in||this.rateIn,this.rateOut=T.rate_out||this.rateOut}catch(A){
 setStsStatus("\u63A5\u7D9A\u30A8\u30E9\u30FC",!1),showToast("\u30EA\u30A2\u30EB\u30BF\u30A4\u30E0\u30BB\u30C3\u30B7\u30E7\u30F3\u3092\u958B\u59CB\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F: "+
 A.message,"error",!0);return}this.abortCtrl=new AbortController,this._openStream()}if(this.active=!0,
@@ -1937,13 +1937,17 @@ this.directTranscribe||this._appendDirectAssistant(T.text))}),_.outputTranscript
 text&&this._appendDirectAssistant(_.outputTranscription.text),_.inputTranscription&&_.inputTranscription.
 text){const T=String(_.inputTranscription.text);this.directTranscribe&&this.transcriptionMode==="SMA\
 RT"?this.userTranscript=T:this.userTranscript+=(this.userTurnBreak&&this.userTranscript?`
-`:"")+T,this.userTurnBreak=!1,window.VoiceStudio&&window.VoiceStudio.log("user",this.userTranscript)}
-_.turnComplete&&(this.userTurnBreak=!0,this.assistantTurnBreak=!0,this.responseDoneCount+=1)}const M=h.
-interactionStatus||h.serverContent&&h.serverContent.interactionStatus;if(M){const T=String(M).toUpperCase();
-setStsStatus(T==="IN_PROGRESS"?"\u8003\u3048\u4E2D...":"\u8A71\u3057\u3066\u304F\u3060\u3055\u3044...",
-!0),T==="IDLE"&&(this.responseDoneCount+=1)}const A=h.sessionResumptionUpdate;A&&A.resumable&&A.newHandle&&
-(this.resumeHandle=A.newHandle),h.goAway&&!this.goAwayNotified&&(this.goAwayNotified=!0,showToast("G\
-emini Live\u306E\u30BB\u30C3\u30B7\u30E7\u30F3\u4E0A\u9650\u304C\u8FD1\u3065\u3044\u3066\u3044\u307E\u3059\u3002\u307E\u3082\u306A\u304F\u81EA\u52D5\u3067\u7D42\u4E86\u3057\u307E\u3059\u3002",
+`:"")+T,this.userInterim="",this.userTurnBreak=!1,window.VoiceStudio&&window.VoiceStudio.log("user",
+this.userTranscript)}else if(_.interimInputTranscription&&typeof _.interimInputTranscription.text=="\
+string"){this.userInterim=_.interimInputTranscription.text;const T=this.userInterim?this.userTranscript?
+this.userTranscript+`
+`+this.userInterim:this.userInterim:this.userTranscript;window.VoiceStudio&&window.VoiceStudio.log("\
+user",T)}_.interrupted&&this._stopPlayback(),_.turnComplete&&(this.userTurnBreak=!0,this.assistantTurnBreak=
+!0,this.responseDoneCount+=1)}const M=h.interactionStatus||h.serverContent&&h.serverContent.interactionStatus;
+if(M){const T=String(M).toUpperCase();setStsStatus(T==="IN_PROGRESS"?"\u8003\u3048\u4E2D...":"\u8A71\u3057\u3066\u304F\u3060\u3055\
+\u3044...",!0),T==="IDLE"&&(this.responseDoneCount+=1)}const A=h.sessionResumptionUpdate;A&&A.resumable&&
+A.newHandle&&(this.resumeHandle=A.newHandle),h.goAway&&!this.goAwayNotified&&(this.goAwayNotified=!0,
+showToast("Gemini Live\u306E\u30BB\u30C3\u30B7\u30E7\u30F3\u4E0A\u9650\u304C\u8FD1\u3065\u3044\u3066\u3044\u307E\u3059\u3002\u307E\u3082\u306A\u304F\u81EA\u52D5\u3067\u7D42\u4E86\u3057\u307E\u3059\u3002",
 "warning",!0)),h.error&&(this.streamError=h.error&&h.error.message||"Gemini Live \u30A8\u30E9\u30FC",
 setStsStatus("\u30A8\u30E9\u30FC",!1))}_appendDirectAssistant(f){f&&(this.assistantTurnBreak&&this.assistantTranscript&&
 !this.assistantTranscript.endsWith(`

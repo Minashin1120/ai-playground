@@ -487,7 +487,7 @@ internal class ChatGraph(
         streamJob = { streamJob },
         refreshInPlace = { refreshInPlace() },
         discardIdleConnections = { discardIdleServerConnections() },
-        stopRealtime = { stopRealtime(save = false) },
+        stopRealtime = { stopRealtime(save = true) },
         stopLyria = { stopLyria(save = false) },
         cancelBatchPoll = { batchPollJob?.cancel() },
         startConnectionMonitor = { startConnectionMonitor() },

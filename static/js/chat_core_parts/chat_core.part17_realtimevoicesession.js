@@ -137,6 +137,7 @@
                     this.userRecorderDone = null;
                     this.userTurnBreak = false;
                     this.assistantTurnBreak = false;
+                    this.userInterim = '';
                     this.goAwayNotified = false;
                 }
 
@@ -211,6 +212,7 @@
                     this.userAudioChunks = [];
                     this.userTurnBreak = false;
                     this.assistantTurnBreak = false;
+                    this.userInterim = '';
                     setStsStatus('接続中...', true);
                     let connected = false;
                     if (isGeminiLiveModel()) {
@@ -446,8 +448,18 @@
                             } else {
                                 this.userTranscript += (this.userTurnBreak && this.userTranscript ? '\n' : '') + text;
                             }
+                            this.userInterim = '';
                             this.userTurnBreak = false;
                             if (window.VoiceStudio) window.VoiceStudio.log('user', this.userTranscript);
+                        } else if (sc.interimInputTranscription && typeof sc.interimInputTranscription.text === 'string') {
+                            this.userInterim = sc.interimInputTranscription.text;
+                            const shown = this.userInterim
+                                ? (this.userTranscript ? this.userTranscript + '\n' + this.userInterim : this.userInterim)
+                                : this.userTranscript;
+                            if (window.VoiceStudio) window.VoiceStudio.log('user', shown);
+                        }
+                        if (sc.interrupted) {
+                            this._stopPlayback();
                         }
                         if (sc.turnComplete) {
                             this.userTurnBreak = true;

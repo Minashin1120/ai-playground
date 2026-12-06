@@ -1,11 +1,13 @@
 package com.minashin1120.aiplayground
 
 import android.app.Application
+import android.media.AudioManager
 import android.media.AudioTrack
 import android.util.Base64
 import com.minashin1120.aiplayground.data.*
 import com.minashin1120.aiplayground.data.backend.ChatBackend
 import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -23,6 +25,7 @@ import java.io.IOException
 import java.net.URLEncoder
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Web `RealtimeVoiceSession` plus the one-shot `/sts` recorder (`mic-btn` for transcription models):
@@ -46,6 +49,11 @@ internal class ChatRealtimeSession(
     private var realtimeStreamJob: Job? = null
     private var realtimeCaptureJob: Job? = null
     private var realtimeTrack: AudioTrack? = null
+    private var realtimePlaybackQueue: Channel<Pair<Int, ByteArray>>? = null
+    private var realtimePlaybackJob: Job? = null
+    private val realtimePlaybackGen = AtomicInteger(0)
+    private var realtimeVoiceCommunication = false
+    private var previousAudioMode: Int? = null
 
     private val directWsClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -70,6 +78,8 @@ internal class ChatRealtimeSession(
     private var directTranscriptionMode = "VERBATIM"
     private var directUserTurnBreak = false
     private var directAssistantTurnBreak = false
+    private var directUserCommitted = ""
+    private var directUserInterim = ""
     private val directAudioBuffer = ByteArrayOutputStream()
     private var directAudioInBytes = 0L
     private var directReady: CompletableDeferred<Unit>? = null
@@ -143,7 +153,11 @@ internal class ChatRealtimeSession(
                         resolvedRateOut = started.optInt("rate_out", 24000).coerceIn(8000, 48000)
                         resolvedRateIn = started.optInt("rate_in", resolvedRateOut).coerceIn(8000, 48000)
                     }
-                    realtimeTrack = newChatAudioTrack(resolvedRateOut, stereo = false)
+                    val voiceComm = !isTranscriptionOnlyModel(modelId)
+                    realtimeVoiceCommunication = voiceComm
+                    if (voiceComm) enterVoiceCommunicationMode()
+                    realtimeTrack = newChatAudioTrack(resolvedRateOut, stereo = false, voiceCommunication = voiceComm)
+                    startRealtimeAudioPlayback()
                     mutable.update {
                         it.copy(realtime = RealtimeState(
                             active = true,
@@ -154,7 +168,7 @@ internal class ChatRealtimeSession(
                     }
                     if (!textOnly) {
                         realtimeCaptureJob = scope.launch(Dispatchers.IO) {
-                            try { captureRealtimeAudio(sessionId, resolvedRateIn) }
+                            try { captureRealtimeAudio(sessionId, resolvedRateIn, voiceComm) }
                             catch (e: CancellationException) { throw e }
                             catch (e: Exception) {
                                 mutable.update { it.copy(realtime = it.realtime.copy(status = "マイクエラー", error = e.message)) }
@@ -204,10 +218,11 @@ internal class ChatRealtimeSession(
                             .put("parts", JSONArray().put(JSONObject().put("text", clean)))))
                         .put("turnComplete", true))
                     if (!ws.send(payload.toString())) throw IOException("テキスト送信に失敗しました")
+                    directUserCommitted = if (directUserCommitted.isBlank()) clean else "$directUserCommitted\n$clean"
+                    directUserInterim = ""
+                    directUserTurnBreak = true
                     mutable.update {
-                        val prev = it.realtime.userText
-                        val nextUser = if (prev.isBlank()) clean else "$prev\n$clean"
-                        it.copy(realtime = it.realtime.copy(userText = nextUser, status = "応答待ち..."))
+                        it.copy(realtime = it.realtime.copy(userText = directUserCommitted, status = "応答待ち..."))
                     }
                 } else {
                     backend().post("/api/realtime/text", JSONObject()
@@ -229,10 +244,11 @@ internal class ChatRealtimeSession(
         val realtime = state.value.realtime
         if (!realtime.active || realtime.sessionId.isBlank() || isCapturing()) return
         val sid = realtime.sessionId
+        val voiceComm = realtimeVoiceCommunication
         realtimeCaptureJob = scope.launch(Dispatchers.IO) {
             try {
                 mutable.update { it.copy(realtime = it.realtime.copy(status = "話してください...")) }
-                captureRealtimeAudio(sid, rateIn.coerceIn(8000, 48000))
+                captureRealtimeAudio(sid, rateIn.coerceIn(8000, 48000), voiceComm)
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 mutable.update { it.copy(realtime = it.realtime.copy(status = "マイクエラー", error = e.message)) }
@@ -241,8 +257,12 @@ internal class ChatRealtimeSession(
         }
     }
 
-    private suspend fun captureRealtimeAudio(sessionId: String, rate: Int) {
-        val capture = openBuiltInAudioRecord(application, rate)
+    private suspend fun captureRealtimeAudio(sessionId: String, rate: Int, voiceCommunication: Boolean) {
+        val capture = if (voiceCommunication) {
+            openVoiceCommunicationAudioRecord(application, rate)
+        } else {
+            openBuiltInAudioRecord(application, rate)
+        }
         try {
             val frameSize = capture.channelCount * 2
             val targetBytes = (rate / 5) * capture.channelCount
@@ -308,7 +328,7 @@ internal class ChatRealtimeSession(
                 val encoded = event.nullableString("data")
                 val bytes = runCatching { android.util.Base64.decode(encoded, android.util.Base64.DEFAULT) }.getOrNull() ?: ByteArray(0)
                 if (bytes.isNotEmpty()) {
-                    realtimeTrack?.write(bytes, 0, bytes.size, AudioTrack.WRITE_NON_BLOCKING)
+                    enqueueRealtimeAudio(bytes)
                     mutable.update { it.copy(realtime = it.realtime.copy(audioBytes = it.realtime.audioBytes + bytes.size,
                         status = if (rtStopping) it.realtime.status else "再生中...")) }
                 }
@@ -324,11 +344,11 @@ internal class ChatRealtimeSession(
             }
             "speech_started" -> {
                 rtSpeechActive = true
-                realtimeTrack?.let { track -> runCatching { track.pause(); track.flush(); track.play() } }
+                flushRealtimeAudio()
                 if (!rtStopping) setRealtimeStatus("聞き取り中...")
             }
             "speech_stopped" -> { rtSpeechActive = false; if (!rtStopping) setRealtimeStatus("応答待ち...") }
-            "interrupted" -> realtimeTrack?.let { track -> runCatching { track.pause(); track.flush(); track.play() } }
+            "interrupted" -> flushRealtimeAudio()
             "response_done", "turn_complete" -> rtResponseDone += 1
             // Recoverable provider error: the session stays open (Web shows a warning toast).
             "notice" -> event.nullableString("message").takeIf { it.isNotBlank() }?.let { notify("リアルタイム音声: $it") }
@@ -393,15 +413,15 @@ internal class ChatRealtimeSession(
                         .apply { state.value.selected?.id?.let { put("thread_id", it) } }, token())
                 }
                 val error = rtStreamError
+                val threadId = reply.optString("thread_id").ifBlank { state.value.selected?.id.orEmpty() }
                 if (error != null) {
                     finishRealtime("エラー", 0)
                     notify("リアルタイム会話でエラーが発生しました: $error")
                 } else {
                     finishRealtime("保存しました", 1200)
-                    val threadId = reply.optString("thread_id").ifBlank { state.value.selected?.id.orEmpty() }
-                    if (threadId.isNotBlank()) {
-                        if (state.value.selected?.id == threadId) runCatching { loadMessages(threadId) } else openThreadId(threadId)
-                    }
+                }
+                if (threadId.isNotBlank() && reply.optString("status") != "empty") {
+                    if (state.value.selected?.id == threadId) runCatching { loadMessages(threadId) } else openThreadId(threadId)
                 }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
@@ -513,7 +533,10 @@ internal class ChatRealtimeSession(
     private suspend fun finishRealtime(status: String, resetMillis: Long) {
         closeDirectWebSocket()
         directMode = false
+        stopRealtimeAudioPlayback()
         realtimeTrack?.let { track -> runCatching { track.stop(); track.release() } }; realtimeTrack = null
+        realtimeVoiceCommunication = false
+        restoreAudioMode()
         rtStopping = false
         mutable.update { it.copy(realtime = RealtimeState(status = status)) }
         if (resetMillis > 0) {
@@ -533,10 +556,73 @@ internal class ChatRealtimeSession(
         realtimeStreamJob = null
         closeDirectWebSocket()
         directMode = false
+        stopRealtimeAudioPlayback()
         realtimeTrack?.let { track -> runCatching { track.stop(); track.release() } }; realtimeTrack = null
+        realtimeVoiceCommunication = false
+        restoreAudioMode()
         stsRecorder?.cancel()
         stsRecorder = null
         stsFile?.delete(); stsFile = null
+    }
+
+    private fun isTranscriptionOnlyModel(model: String): Boolean =
+        model == "gemini-3.5-transcribe-live" || model == "grok-voice-transcribe-2.0"
+
+    private fun enterVoiceCommunicationMode() {
+        val audioManager = application.getSystemService(AudioManager::class.java) ?: return
+        runCatching {
+            if (previousAudioMode == null) previousAudioMode = audioManager.mode
+            audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
+        }
+    }
+
+    private fun restoreAudioMode() {
+        val prev = previousAudioMode ?: return
+        previousAudioMode = null
+        val audioManager = application.getSystemService(AudioManager::class.java) ?: return
+        runCatching { audioManager.mode = prev }
+    }
+
+    private fun startRealtimeAudioPlayback() {
+        stopRealtimeAudioPlayback()
+        val channel = Channel<Pair<Int, ByteArray>>(Channel.UNLIMITED)
+        realtimePlaybackQueue = channel
+        realtimePlaybackJob = scope.launch(Dispatchers.IO) {
+            for ((gen, bytes) in channel) {
+                if (gen != realtimePlaybackGen.get()) continue
+                val track = realtimeTrack ?: continue
+                var offset = 0
+                while (offset < bytes.size && currentCoroutineContext().isActive && gen == realtimePlaybackGen.get()) {
+                    val written = runCatching {
+                        track.write(bytes, offset, bytes.size - offset, AudioTrack.WRITE_BLOCKING)
+                    }.getOrDefault(-1)
+                    if (written <= 0) break
+                    offset += written
+                }
+            }
+        }
+    }
+
+    private fun enqueueRealtimeAudio(bytes: ByteArray) {
+        if (bytes.isEmpty()) return
+        realtimePlaybackQueue?.trySend(realtimePlaybackGen.get() to bytes)
+    }
+
+    private fun flushRealtimeAudio() {
+        realtimePlaybackGen.incrementAndGet()
+        val channel = realtimePlaybackQueue
+        while (channel != null && channel.tryReceive().isSuccess) {
+            // Drain queued chunks from the interrupted turn.
+        }
+        realtimeTrack?.let { track -> runCatching { track.pause(); track.flush(); track.play() } }
+    }
+
+    private fun stopRealtimeAudioPlayback() {
+        realtimePlaybackGen.incrementAndGet()
+        realtimePlaybackQueue?.close()
+        realtimePlaybackQueue = null
+        realtimePlaybackJob?.cancel()
+        realtimePlaybackJob = null
     }
 
     // region: Direct Gemini Live WebSocket (ephemeral token)
@@ -580,6 +666,8 @@ internal class ChatRealtimeSession(
         directUsageMetadata = null
         directUserTurnBreak = false
         directAssistantTurnBreak = false
+        directUserCommitted = ""
+        directUserInterim = ""
         directAudioInBytes = 0L
         synchronized(directAudioBuffer) { directAudioBuffer.reset() }
 
@@ -767,14 +855,21 @@ internal class ChatRealtimeSession(
             sc.optJSONObject("outputTranscription")?.nullableString("text")?.takeIf { it.isNotEmpty() }?.let {
                 appendDirectAssistant(it)
             }
-            sc.optJSONObject("inputTranscription")?.nullableString("text")?.takeIf { it.isNotEmpty() }?.let { text ->
+            val inputText = sc.optJSONObject("inputTranscription")?.nullableString("text").orEmpty()
+            val interimObj = sc.optJSONObject("interimInputTranscription")
+            if (inputText.isNotEmpty()) {
                 val smart = directTranscribe && directTranscriptionMode == "SMART"
-                mutable.update { current ->
-                    val prev = current.realtime.userText
-                    val nextUser = if (smart) text else prev + (if (directUserTurnBreak && prev.isNotEmpty()) "\n" else "") + text
-                    current.copy(realtime = current.realtime.copy(userText = nextUser))
+                directUserCommitted = if (smart) {
+                    inputText
+                } else {
+                    directUserCommitted + (if (directUserTurnBreak && directUserCommitted.isNotEmpty()) "\n" else "") + inputText
                 }
+                directUserInterim = ""
                 directUserTurnBreak = false
+                refreshDirectUserText()
+            } else if (interimObj != null && interimObj.has("text")) {
+                directUserInterim = interimObj.nullableString("text")
+                refreshDirectUserText()
             }
             if (sc.optBoolean("turnComplete")) {
                 directUserTurnBreak = true
@@ -782,7 +877,7 @@ internal class ChatRealtimeSession(
                 rtResponseDone += 1
             }
             if (sc.optBoolean("interrupted")) {
-                realtimeTrack?.let { track -> runCatching { track.pause(); track.flush(); track.play() } }
+                flushRealtimeAudio()
             }
         }
         val interactionStatus = msg.nullableString("interactionStatus")
@@ -806,6 +901,18 @@ internal class ChatRealtimeSession(
         }
     }
 
+    private fun refreshDirectUserText() {
+        val shown = when {
+            directUserInterim.isBlank() -> directUserCommitted
+            directUserCommitted.isBlank() -> directUserInterim
+            directUserCommitted.endsWith('\n') -> directUserCommitted + directUserInterim
+            else -> "$directUserCommitted\n$directUserInterim"
+        }
+        mutable.update { current ->
+            current.copy(realtime = current.realtime.copy(userText = shown))
+        }
+    }
+
     private fun appendDirectAssistant(rawText: String) {
         if (rawText.isEmpty()) return
         mutable.update { current ->
@@ -826,7 +933,7 @@ internal class ChatRealtimeSession(
             }
         }
         if (!rtAutoPlay) return
-        realtimeTrack?.write(bytes, 0, bytes.size, AudioTrack.WRITE_NON_BLOCKING)
+        enqueueRealtimeAudio(bytes)
         mutable.update {
             it.copy(realtime = it.realtime.copy(
                 audioBytes = it.realtime.audioBytes + bytes.size,

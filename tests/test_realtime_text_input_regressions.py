@@ -64,6 +64,15 @@ class RealtimeTextInputRegressionTests(unittest.TestCase):
         ):
             self.assertIn(model_id, block)
 
+    def test_direct_gemini_save_and_web_interim_interrupted_handling(self):
+        from pathlib import Path
+        app_root = Path(__file__).resolve().parents[1]
+        routes_src = (app_root / "server/routes_realtime.py").read_text(encoding="utf-8")
+        self.assertIn("return jsonify({'status': 'ok', 'thread_id': t.public_id})", routes_src)
+        rt_js = (app_root / "static/js/chat_core_parts/chat_core.part17_realtimevoicesession.js").read_text(encoding="utf-8")
+        self.assertIn("sc.interimInputTranscription", rt_js)
+        self.assertIn("sc.interrupted", rt_js)
+
 
 if __name__ == "__main__":
     unittest.main()

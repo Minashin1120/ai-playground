@@ -184,24 +184,35 @@ internal fun AudioComposerBar(
         }
         Spacer(Modifier.weight(1f))
         if ((mode == AudioUiMode.LIVE_HYBRID || mode == AudioUiMode.VOICE_ONLY) && realtime.active) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                Modifier.weight(1f, fill = false),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(Tw.red600))
-                Text(realtime.status.ifBlank { "接続中..." }, fontSize = 11.sp, color = web.twText(Tw.gray200), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    "Cancel", fontSize = 10.sp, color = web.twText(Tw.gray300),
-                    modifier = Modifier.clip(CircleShape).background(web.twBg(Tw.gray800))
-                        .border(1.dp, web.twBorder(Tw.gray700), CircleShape)
-                        .clickable(role = Role.Button) { model.stopRealtime(save = false) }
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                    realtime.status.ifBlank { "接続中..." },
+                    fontSize = 11.sp,
+                    color = web.twText(Tw.gray200),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
                 if (mode == AudioUiMode.LIVE_HYBRID) {
                     Text(
                         "停止・保存", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
                         modifier = Modifier.clip(CircleShape).background(Tw.red600)
                             .clickable(role = Role.Button) { model.stopRealtime(save = true) }
-                            .padding(horizontal = 10.dp, vertical = 3.dp),
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
                     )
                 }
+                Text(
+                    "Cancel", fontSize = 10.sp, color = web.twText(Tw.gray300),
+                    modifier = Modifier.clip(CircleShape).background(web.twBg(Tw.gray800))
+                        .border(1.dp, web.twBorder(Tw.gray700), CircleShape)
+                        .clickable(role = Role.Button) { model.stopRealtime(save = false) }
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                )
             }
         }
         if (mode == AudioUiMode.LYRIA_REALTIME) {

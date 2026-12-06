@@ -490,7 +490,7 @@ def save_sts_direct():
         )
         db.session.add(assistant_msg)
         safe_db_commit()
-        return jsonify({'status': 'ok'})
+        return jsonify({'status': 'ok', 'thread_id': t.public_id})
     except Exception as e:
         logger.error(f"Failed to save STS message: {e}")
         return jsonify({'error': str(e)}), 500

@@ -446,7 +446,8 @@ internal fun realtimeModels(state: ChatState): List<Pair<String, String>> =
         .filter(::isRealtimeAudioModel)
         .map { it.id to it.name }
 
-private fun isGeminiLive(model: String): Boolean = model.startsWith("gemini-3.1-flash-live") ||
+private fun isGeminiLive(model: String): Boolean = model == "gemini-2.5-flash-native-audio-preview-12-2025" ||
+    model.startsWith("gemini-3.1-flash-live") ||
     model == "gemini-3.8-live" || model == "gemini-3.8-live-extended-thinking" ||
     model == "gemini-3.5-live-translate-preview" || model == "gemini-3.5-transcribe-live"
 

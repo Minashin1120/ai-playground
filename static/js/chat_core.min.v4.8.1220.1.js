@@ -3022,11 +3022,11 @@ model-select").value),"isGeminiEmbeddingModel"),isStsModel=r(()=>STS_MODELS.has(
 value),"isStsModel"),isTranscriptionModel=r(()=>{const e=get("model-select")?get("model-select").value:
 "";return e==="gpt-transcribe"||e==="gpt-live-transcribe"||e==="gpt-realtime-whisper"||e==="grok-voi\
 ce-transcribe-2.0-file"},"isTranscriptionModel"),isGeminiLiveModel=r(()=>{const e=get("model-select").
-value;return e==="gemini-3.1-flash-live-preview"||e==="gemini-3.8-live"||e==="gemini-3.8-live-extend\
-ed-thinking"||e==="gemini-3.5-live-translate-preview"||e==="gemini-3.5-transcribe-live"},"isGeminiLi\
-veModel"),isGeminiLiveExtendedThinkingModel=r(()=>get("model-select").value==="gemini-3.8-live-exten\
-ded-thinking","isGeminiLiveExtendedThinkingModel"),isGeminiLiveTranslateModel=r(()=>get("model-selec\
-t").value==="gemini-3.5-live-translate-preview","isGeminiLiveTranslateModel"),isGeminiLiveTranscribeModel=r(
+value;return e==="gemini-2.5-flash-native-audio-preview-12-2025"||e==="gemini-3.1-flash-live-preview"||
+e==="gemini-3.8-live"||e==="gemini-3.8-live-extended-thinking"||e==="gemini-3.5-live-translate-previ\
+ew"||e==="gemini-3.5-transcribe-live"},"isGeminiLiveModel"),isGeminiLiveExtendedThinkingModel=r(()=>get(
+"model-select").value==="gemini-3.8-live-extended-thinking","isGeminiLiveExtendedThinkingModel"),isGeminiLiveTranslateModel=r(
+()=>get("model-select").value==="gemini-3.5-live-translate-preview","isGeminiLiveTranslateModel"),isGeminiLiveTranscribeModel=r(
 ()=>get("model-select").value==="gemini-3.5-transcribe-live","isGeminiLiveTranscribeModel"),GEMINI_TARGET_LANG_ALIASES={
 zh:"zh-Hans","zh-cn":"zh-Hans","zh-hans":"zh-Hans","zh-tw":"zh-Hant","zh-hant":"zh-Hant",pt:"pt-BR",
 "pt-br":"pt-BR","pt-pt":"pt-PT"},normalizeGeminiTargetLang=r(e=>{const t=String(e||"ja").trim().toLowerCase();

@@ -8633,7 +8633,7 @@
         };
         const isGeminiLiveModel = () => {
             const m = get('model-select').value;
-            return m === 'gemini-3.1-flash-live-preview' || m === 'gemini-3.8-live' || m === 'gemini-3.8-live-extended-thinking' || m === 'gemini-3.5-live-translate-preview' || m === 'gemini-3.5-transcribe-live';
+            return m === 'gemini-2.5-flash-native-audio-preview-12-2025' || m === 'gemini-3.1-flash-live-preview' || m === 'gemini-3.8-live' || m === 'gemini-3.8-live-extended-thinking' || m === 'gemini-3.5-live-translate-preview' || m === 'gemini-3.5-transcribe-live';
         };
         const isGeminiLiveExtendedThinkingModel = () => get('model-select').value === 'gemini-3.8-live-extended-thinking';
         const isGeminiLiveTranslateModel = () => get('model-select').value === 'gemini-3.5-live-translate-preview';

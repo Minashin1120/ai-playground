@@ -2,17 +2,27 @@ package com.minashin1120.aiplayground
 
 import android.app.Application
 import android.media.AudioTrack
+import android.util.Base64
 import com.minashin1120.aiplayground.data.*
 import com.minashin1120.aiplayground.data.backend.ChatBackend
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okio.ByteString
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.net.URLEncoder
+import java.util.UUID
+import java.util.concurrent.TimeUnit
 
 /**
  * Web `RealtimeVoiceSession` plus the one-shot `/sts` recorder (`mic-btn` for transcription models):
@@ -36,6 +46,33 @@ internal class ChatRealtimeSession(
     private var realtimeStreamJob: Job? = null
     private var realtimeCaptureJob: Job? = null
     private var realtimeTrack: AudioTrack? = null
+
+    private val directWsClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(0, TimeUnit.MILLISECONDS)
+            .pingInterval(20, TimeUnit.SECONDS)
+            .build()
+    }
+    private var directMode = false
+    private var directWs: WebSocket? = null
+    private var directSetupJson: JSONObject? = null
+    private var directUrl = ""
+    private var directToken = ""
+    private var directResumeHandle: String? = null
+    private var directResumes = 0
+    private var directGoAwayNotified = false
+    private var directUsageMetadata: JSONObject? = null
+    private var directModel = ""
+    private var directRateIn = 16000
+    private var directRateOut = 24000
+    private var directTranscribe = false
+    private var directTranscriptionMode = "VERBATIM"
+    private var directUserTurnBreak = false
+    private var directAssistantTurnBreak = false
+    private val directAudioBuffer = ByteArrayOutputStream()
+    private var directAudioInBytes = 0L
+    private var directReady: CompletableDeferred<Unit>? = null
 
     fun start(
         modelId: String,
@@ -66,23 +103,46 @@ internal class ChatRealtimeSession(
             mutable.update { it.copy(realtime = RealtimeState(model = modelId, status = "接続中...")) }
             scope.launch {
                 try {
-                    val started = backend().post("/api/realtime/start", JSONObject()
-                        .put("model", modelId)
-                        .put("voice", voice)
-                        .put("target_lang", targetLanguage.trim().lowercase().take(16).ifBlank { "ja" })
-                        .put("thinking_level", thinkingLevel.trim().lowercase().ifBlank { "minimal" })
-                        .put("include_thoughts", includeThoughts)
-                        .put("transcription_mode", transcriptionMode.trim().uppercase().ifBlank { "VERBATIM" })
-                        .put("custom_vocabulary", JSONArray(customVocabulary.split(',', '、', '\n')
-                            .map { it.trim() }.filter { it.isNotBlank() }.take(1000)))
-                        .apply {
-                            speed?.let { put("speed", it.toDouble()) }
-                            rateIn?.let { put("rate_in", it) }
-                            rateOut?.let { put("rate_out", it) }
-                            reasoningEffort?.let { put("reasoning_effort", it) }
-                        }, token())
-                    val sessionId = started.getString("session_id")
-                    val rateOut = started.optInt("rate_out", 24000).coerceIn(8000, 48000)
+                    val directStarted = if (isGeminiLiveModel(modelId)) {
+                        tryStartDirect(
+                            modelId = modelId,
+                            voice = voice,
+                            targetLanguage = targetLanguage,
+                            thinkingLevel = thinkingLevel,
+                            transcriptionMode = transcriptionMode,
+                            customVocabulary = customVocabulary,
+                            includeThoughts = includeThoughts,
+                        )
+                    } else {
+                        false
+                    }
+                    val sessionId: String
+                    val rateIn: Int
+                    val rateOut: Int
+                    if (directStarted) {
+                        sessionId = "direct-${UUID.randomUUID()}"
+                        rateIn = directRateIn
+                        rateOut = directRateOut
+                    } else {
+                        val started = backend().post("/api/realtime/start", JSONObject()
+                            .put("model", modelId)
+                            .put("voice", voice)
+                            .put("target_lang", targetLanguage.trim().lowercase().take(16).ifBlank { "ja" })
+                            .put("thinking_level", thinkingLevel.trim().lowercase().ifBlank { "minimal" })
+                            .put("include_thoughts", includeThoughts)
+                            .put("transcription_mode", transcriptionMode.trim().uppercase().ifBlank { "VERBATIM" })
+                            .put("custom_vocabulary", JSONArray(customVocabulary.split(',', '、', '\n')
+                                .map { it.trim() }.filter { it.isNotBlank() }.take(1000)))
+                            .apply {
+                                speed?.let { put("speed", it.toDouble()) }
+                                rateIn?.let { put("rate_in", it) }
+                                rateOut?.let { put("rate_out", it) }
+                                reasoningEffort?.let { put("reasoning_effort", it) }
+                            }, token())
+                        sessionId = started.getString("session_id")
+                        rateOut = started.optInt("rate_out", 24000).coerceIn(8000, 48000)
+                        rateIn = started.optInt("rate_in", rateOut).coerceIn(8000, 48000)
+                    }
                     realtimeTrack = newChatAudioTrack(rateOut, stereo = false)
                     mutable.update {
                         it.copy(realtime = RealtimeState(
@@ -94,7 +154,7 @@ internal class ChatRealtimeSession(
                     }
                     if (!textOnly) {
                         realtimeCaptureJob = scope.launch(Dispatchers.IO) {
-                            try { captureRealtimeAudio(sessionId, started.optInt("rate_in", rateOut).coerceIn(8000, 48000)) }
+                            try { captureRealtimeAudio(sessionId, rateIn) }
                             catch (e: CancellationException) { throw e }
                             catch (e: Exception) {
                                 mutable.update { it.copy(realtime = it.realtime.copy(status = "マイクエラー", error = e.message)) }
@@ -102,16 +162,18 @@ internal class ChatRealtimeSession(
                             }
                         }
                     }
-                    realtimeStreamJob = scope.launch(Dispatchers.IO) {
-                        try {
-                            api().streamSse("/api/realtime/stream?session_id=${URLEncoder.encode(sessionId, "UTF-8")}", token()) { event ->
-                                handleRealtimeEvent(event, rateOut)
-                            }
-                        } catch (e: CancellationException) { throw e }
-                        catch (e: Exception) {
-                            if (state.value.realtime.sessionId == sessionId && !rtStopping) {
-                                mutable.update { it.copy(realtime = it.realtime.copy(status = "ストリームエラー")) }
-                                notify("リアルタイム接続が切断されました")
+                    if (!directStarted) {
+                        realtimeStreamJob = scope.launch(Dispatchers.IO) {
+                            try {
+                                api().streamSse("/api/realtime/stream?session_id=${URLEncoder.encode(sessionId, "UTF-8")}", token()) { event ->
+                                    handleRealtimeEvent(event, rateOut)
+                                }
+                            } catch (e: CancellationException) { throw e }
+                            catch (e: Exception) {
+                                if (state.value.realtime.sessionId == sessionId && !rtStopping) {
+                                    mutable.update { it.copy(realtime = it.realtime.copy(status = "ストリームエラー")) }
+                                    notify("リアルタイム接続が切断されました")
+                                }
                             }
                         }
                     }
@@ -134,10 +196,25 @@ internal class ChatRealtimeSession(
         if (clean.isEmpty() || !realtime.active || realtime.sessionId.isBlank()) return
         scope.launch {
             try {
-                backend().post("/api/realtime/text", JSONObject()
-                    .put("session_id", realtime.sessionId)
-                    .put("text", clean), token())
-                mutable.update { it.copy(realtime = it.realtime.copy(status = "応答待ち...")) }
+                if (directMode) {
+                    val ws = directWs ?: throw IOException("リアルタイム接続が切断されています")
+                    val payload = JSONObject().put("clientContent", JSONObject()
+                        .put("turns", JSONArray().put(JSONObject()
+                            .put("role", "user")
+                            .put("parts", JSONArray().put(JSONObject().put("text", clean)))))
+                        .put("turnComplete", true))
+                    if (!ws.send(payload.toString())) throw IOException("テキスト送信に失敗しました")
+                    mutable.update {
+                        val prev = it.realtime.userText
+                        val nextUser = if (prev.isBlank()) clean else "$prev\n$clean"
+                        it.copy(realtime = it.realtime.copy(userText = nextUser, status = "応答待ち..."))
+                    }
+                } else {
+                    backend().post("/api/realtime/text", JSONObject()
+                        .put("session_id", realtime.sessionId)
+                        .put("text", clean), token())
+                    mutable.update { it.copy(realtime = it.realtime.copy(status = "応答待ち...")) }
+                }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 val message = (e as? ApiException)?.payload?.optString("error")?.ifBlank { null } ?: e.message ?: "テキスト送信に失敗しました"
@@ -180,12 +257,21 @@ internal class ChatRealtimeSession(
                     val aligned = total - (total % frameSize)
                     if (aligned > 0) {
                         val mono = downmixPcm16ToMono(buffer, aligned, capture.channelCount)
-                        api().postBytes(
-                            "/api/realtime/audio?session_id=${URLEncoder.encode(sessionId, "UTF-8")}",
-                            mono,
-                            "audio/pcm",
-                            token(),
-                        )
+                        if (directMode) {
+                            directAudioInBytes += mono.size
+                            val payload = JSONObject().put("realtimeInput", JSONObject()
+                                .put("audio", JSONObject()
+                                    .put("data", Base64.encodeToString(mono, Base64.NO_WRAP))
+                                    .put("mimeType", "audio/pcm;rate=$rate")))
+                            directWs?.send(payload.toString())
+                        } else {
+                            api().postBytes(
+                                "/api/realtime/audio?session_id=${URLEncoder.encode(sessionId, "UTF-8")}",
+                                mono,
+                                "audio/pcm",
+                                token(),
+                            )
+                        }
                     }
                     carryLen = total - aligned
                     if (carryLen > 0) {
@@ -266,15 +352,24 @@ internal class ChatRealtimeSession(
         rtStopping = true
         scope.launch {
             val sid = current.sessionId
+            val isDirect = directMode
             realtimeCaptureJob?.cancelAndJoin()
             if (!save) {
-                realtimeStreamJob?.cancelAndJoin()
-                if (sid.isNotBlank()) runCatching { backend().post("/api/realtime/cancel", JSONObject().put("session_id", sid), token()) }
+                if (isDirect) {
+                    closeDirectWebSocket()
+                } else {
+                    realtimeStreamJob?.cancelAndJoin()
+                    if (sid.isNotBlank()) runCatching { backend().post("/api/realtime/cancel", JSONObject().put("session_id", sid), token()) }
+                }
                 finishRealtime("Canceled", 800)
                 return@launch
             }
             setRealtimeStatus("応答を待っています...")
-            runCatching { backend().post("/api/realtime/commit", JSONObject().put("session_id", sid), token()) }
+            if (isDirect) {
+                runCatching { directWs?.send(JSONObject().put("realtimeInput", JSONObject().put("audioStreamEnd", true)).toString()) }
+            } else {
+                runCatching { backend().post("/api/realtime/commit", JSONObject().put("session_id", sid), token()) }
+            }
             val startedAt = System.currentTimeMillis()
             val before = rtResponseDone
             var lastActivity = rtLastAudioAt
@@ -285,10 +380,18 @@ internal class ChatRealtimeSession(
                 if (!rtSpeechActive && now - startedAt > 2_000 && now - lastActivity > 2_500) break
                 delay(250)
             }
-            realtimeStreamJob?.cancelAndJoin()
+            if (isDirect) {
+                closeDirectWebSocket()
+            } else {
+                realtimeStreamJob?.cancelAndJoin()
+            }
             try {
-                val reply = backend().post("/api/realtime/save", JSONObject().put("session_id", sid)
-                    .apply { state.value.selected?.id?.let { put("thread_id", it) } }, token())
+                val reply = if (isDirect) {
+                    saveDirectSession()
+                } else {
+                    backend().post("/api/realtime/save", JSONObject().put("session_id", sid)
+                        .apply { state.value.selected?.id?.let { put("thread_id", it) } }, token())
+                }
                 val error = rtStreamError
                 if (error != null) {
                     finishRealtime("エラー", 0)
@@ -408,6 +511,8 @@ internal class ChatRealtimeSession(
     }
 
     private suspend fun finishRealtime(status: String, resetMillis: Long) {
+        closeDirectWebSocket()
+        directMode = false
         realtimeTrack?.let { track -> runCatching { track.stop(); track.release() } }; realtimeTrack = null
         rtStopping = false
         mutable.update { it.copy(realtime = RealtimeState(status = status)) }
@@ -426,9 +531,337 @@ internal class ChatRealtimeSession(
         realtimeCaptureJob = null
         if (realtimeStreamJob !== except) realtimeStreamJob?.cancel()
         realtimeStreamJob = null
+        closeDirectWebSocket()
+        directMode = false
         realtimeTrack?.let { track -> runCatching { track.stop(); track.release() } }; realtimeTrack = null
         stsRecorder?.cancel()
         stsRecorder = null
         stsFile?.delete(); stsFile = null
     }
+
+    // region: Direct Gemini Live WebSocket (ephemeral token)
+
+    private fun isGeminiLiveModel(model: String): Boolean =
+        model == "gemini-2.5-flash-native-audio-preview-12-2025" ||
+            model.startsWith("gemini-3.1-flash-live") ||
+            model == "gemini-3.8-live" ||
+            model == "gemini-3.8-live-extended-thinking" ||
+            model == "gemini-3.5-live-translate-preview" ||
+            model == "gemini-3.5-transcribe-live"
+
+    private fun normalizeGeminiTargetLang(value: String): String {
+        val key = value.trim().lowercase()
+        val aliases = mapOf(
+            "zh" to "zh-Hans", "zh-cn" to "zh-Hans", "zh-hans" to "zh-Hans",
+            "zh-tw" to "zh-Hant", "zh-hant" to "zh-Hant",
+            "pt" to "pt-BR", "pt-br" to "pt-BR", "pt-pt" to "pt-PT",
+        )
+        aliases[key]?.let { return it }
+        return key.split('-', '_').firstOrNull()?.ifBlank { null } ?: "ja"
+    }
+
+    private suspend fun tryStartDirect(
+        modelId: String,
+        voice: String,
+        targetLanguage: String,
+        thinkingLevel: String,
+        transcriptionMode: String,
+        customVocabulary: String,
+        includeThoughts: Boolean,
+    ): Boolean {
+        closeDirectWebSocket()
+        directMode = false
+        directModel = modelId
+        directTranscribe = modelId == "gemini-3.5-transcribe-live"
+        directTranscriptionMode = transcriptionMode.trim().uppercase().ifBlank { "VERBATIM" }
+        directResumeHandle = null
+        directResumes = 0
+        directGoAwayNotified = false
+        directUsageMetadata = null
+        directUserTurnBreak = false
+        directAssistantTurnBreak = false
+        directAudioInBytes = 0L
+        synchronized(directAudioBuffer) { directAudioBuffer.reset() }
+
+        val vocab = customVocabulary.split(',', '、', '\n').map { it.trim() }.filter { it.isNotBlank() }.take(1000)
+        val reqBody = JSONObject().put("model", modelId).apply {
+            if (directTranscribe) {
+                put("transcription_mode", directTranscriptionMode)
+                put("custom_vocabulary", JSONArray(vocab))
+            } else {
+                put("voice", voice)
+                put("thinking_level", thinkingLevel.trim().lowercase().ifBlank { "minimal" })
+                put("include_thoughts", includeThoughts)
+                put("target_lang", targetLanguage.trim().lowercase().take(16).ifBlank { "ja" })
+            }
+        }
+        val info = runCatching { backend().post("/api/gemini/session", reqBody, token()) }.getOrNull() ?: return false
+        if (!info.optBoolean("direct") || info.optString("token").isBlank() || info.optString("url").isBlank()) {
+            return false
+        }
+        directUrl = info.getString("url")
+        directToken = info.getString("token")
+        directRateIn = info.optInt("rate_in", 16000).coerceIn(8000, 48000)
+        directRateOut = info.optInt("rate_out", 24000).coerceIn(8000, 48000)
+        directSetupJson = buildDirectSetup(modelId, voice, targetLanguage, thinkingLevel, includeThoughts, vocab)
+
+        return try {
+            connectDirectWebSocket()
+            directMode = true
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            closeDirectWebSocket()
+            directMode = false
+            directSetupJson = null
+            false
+        }
+    }
+
+    private fun buildDirectSetup(
+        modelId: String,
+        voice: String,
+        targetLanguage: String,
+        thinkingLevel: String,
+        includeThoughts: Boolean,
+        vocab: List<String>,
+    ): JSONObject {
+        val isTranslate = modelId == "gemini-3.5-live-translate-preview"
+        val isThinking = modelId == "gemini-3.1-flash-live-preview" || modelId == "gemini-3.8-live-extended-thinking"
+        val generationConfig = JSONObject().put(
+            "responseModalities",
+            JSONArray().put(if (directTranscribe) "TEXT" else "AUDIO"),
+        )
+        val setup = JSONObject()
+            .put("model", "models/$modelId")
+            .put("generationConfig", generationConfig)
+            .put("sessionResumption", JSONObject())
+        if (directTranscribe) {
+            val inputTr = JSONObject()
+                .put("mode", directTranscriptionMode)
+                .put("languageCodes", JSONArray())
+            if (vocab.isNotEmpty()) inputTr.put("customVocabulary", JSONArray(vocab))
+            setup.put("inputAudioTranscription", inputTr)
+        } else {
+            setup.put("inputAudioTranscription", JSONObject())
+            setup.put("outputAudioTranscription", JSONObject())
+            if (isTranslate) {
+                generationConfig.put(
+                    "translationConfig",
+                    JSONObject()
+                        .put("targetLanguageCode", normalizeGeminiTargetLang(targetLanguage))
+                        .put("echoTargetLanguage", false),
+                )
+            } else if (voice.isNotBlank()) {
+                generationConfig.put(
+                    "speechConfig",
+                    JSONObject().put(
+                        "voiceConfig",
+                        JSONObject().put("prebuiltVoiceConfig", JSONObject().put("voiceName", voice)),
+                    ),
+                )
+            }
+            val cleanThinking = thinkingLevel.trim().lowercase()
+            if (isThinking && cleanThinking.isNotBlank()) {
+                generationConfig.put(
+                    "thinkingConfig",
+                    JSONObject()
+                        .put("thinkingLevel", cleanThinking)
+                        .put("includeThoughts", includeThoughts),
+                )
+            }
+        }
+        return JSONObject().put("setup", setup)
+    }
+
+    private suspend fun connectDirectWebSocket() {
+        val ready = CompletableDeferred<Unit>()
+        directReady = ready
+        val wsUrl = "$directUrl?access_token=${URLEncoder.encode(directToken, "UTF-8")}"
+        val request = Request.Builder().url(wsUrl).build()
+        val socket = directWsClient.newWebSocket(request, object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                if (directWs !== webSocket) return
+                val baseSetup = directSetupJson ?: return
+                val msg = JSONObject(baseSetup.toString())
+                directResumeHandle?.let { handle ->
+                    msg.optJSONObject("setup")?.put("sessionResumption", JSONObject().put("handle", handle))
+                }
+                if (!webSocket.send(msg.toString())) {
+                    ready.completeExceptionally(IOException("セットアップ送信に失敗しました"))
+                }
+            }
+
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                if (directWs === webSocket) handleDirectMessage(text)
+            }
+
+            override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+                if (directWs === webSocket) handleDirectMessage(bytes.utf8())
+            }
+
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                if (directWs !== webSocket) return
+                ready.completeExceptionally(t)
+                if (directMode && state.value.realtime.active && !rtStopping) {
+                    rtStreamError = t.message ?: "Gemini Live 接続エラー"
+                    mutable.update { it.copy(realtime = it.realtime.copy(status = "ストリームエラー", error = rtStreamError)) }
+                    notify("リアルタイム接続が切断されました")
+                }
+            }
+
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                if (directWs !== webSocket) return
+                ready.completeExceptionally(IOException("接続が終了しました"))
+                directWs = null
+                if (!directMode || !state.value.realtime.active || rtStopping) return
+                val handle = directResumeHandle
+                if (handle != null && directResumes < 3) {
+                    directResumes += 1
+                    setRealtimeStatus("再接続中...")
+                    scope.launch(Dispatchers.IO) {
+                        runCatching { connectDirectWebSocket() }.onFailure {
+                            rtStreamError = "Gemini Live の再接続に失敗しました"
+                            stop(save = true)
+                        }
+                    }
+                    return
+                }
+                if (code != 1000) {
+                    rtStreamError = "Gemini Live の接続が終了しました" + if (reason.isNotBlank()) ": $reason" else " (code $code)"
+                }
+                stop(save = true)
+            }
+        })
+        directWs = socket
+        withTimeout(12_000) { ready.await() }
+    }
+
+    private fun handleDirectMessage(raw: String) {
+        val msg = runCatching { JSONObject(raw) }.getOrNull() ?: return
+        if (msg.has("setupComplete")) {
+            directReady?.complete(Unit)
+            directReady = null
+            if (state.value.realtime.active && !rtStopping) setRealtimeStatus("話してください...")
+        }
+        (msg.optJSONObject("usageMetadata") ?: msg.optJSONObject("usage_metadata"))?.let {
+            directUsageMetadata = it
+        }
+        msg.optJSONObject("serverContent")?.let { sc ->
+            sc.optJSONObject("modelTurn")?.optJSONArray("parts")?.let { parts ->
+                for (i in 0 until parts.length()) {
+                    val p = parts.optJSONObject(i) ?: continue
+                    val inlineData = p.optJSONObject("inlineData")?.nullableString("data").orEmpty()
+                    if (inlineData.isNotBlank()) playDirectAudio(inlineData)
+                    val text = p.nullableString("text")
+                    if (text.isNotEmpty()) {
+                        if (p.optBoolean("thought")) {
+                            mutable.update { it.copy(realtime = it.realtime.copy(thoughtText = it.realtime.thoughtText + text)) }
+                        } else if (!directTranscribe) {
+                            appendDirectAssistant(text)
+                        }
+                    }
+                }
+            }
+            sc.optJSONObject("outputTranscription")?.nullableString("text")?.takeIf { it.isNotEmpty() }?.let {
+                appendDirectAssistant(it)
+            }
+            sc.optJSONObject("inputTranscription")?.nullableString("text")?.takeIf { it.isNotEmpty() }?.let { text ->
+                val smart = directTranscribe && directTranscriptionMode == "SMART"
+                mutable.update { current ->
+                    val prev = current.realtime.userText
+                    val nextUser = if (smart) text else prev + (if (directUserTurnBreak && prev.isNotEmpty()) "\n" else "") + text
+                    current.copy(realtime = current.realtime.copy(userText = nextUser))
+                }
+                directUserTurnBreak = false
+            }
+            if (sc.optBoolean("turnComplete")) {
+                directUserTurnBreak = true
+                directAssistantTurnBreak = true
+                rtResponseDone += 1
+            }
+            if (sc.optBoolean("interrupted")) {
+                realtimeTrack?.let { track -> runCatching { track.pause(); track.flush(); track.play() } }
+            }
+        }
+        val interactionStatus = msg.nullableString("interactionStatus")
+            .ifBlank { msg.optJSONObject("serverContent")?.nullableString("interactionStatus").orEmpty() }
+        if (interactionStatus.isNotBlank() && state.value.realtime.active && !rtStopping) {
+            val upper = interactionStatus.uppercase()
+            setRealtimeStatus(if (upper == "IN_PROGRESS") "考え中..." else "話してください...")
+            if (upper == "IDLE") rtResponseDone += 1
+        }
+        msg.optJSONObject("sessionResumptionUpdate")?.let { update ->
+            val handle = update.nullableString("newHandle")
+            if (update.optBoolean("resumable") && handle.isNotBlank()) directResumeHandle = handle
+        }
+        if (msg.has("goAway") && !directGoAwayNotified) {
+            directGoAwayNotified = true
+            notify("Gemini Liveのセッション上限が近づいています。まもなく自動で終了します。")
+        }
+        msg.optJSONObject("error")?.let { err ->
+            rtStreamError = err.nullableString("message").ifBlank { "Gemini Live エラー" }
+            mutable.update { it.copy(realtime = it.realtime.copy(status = "エラー", error = rtStreamError)) }
+        }
+    }
+
+    private fun appendDirectAssistant(rawText: String) {
+        if (rawText.isEmpty()) return
+        mutable.update { current ->
+            val prev = current.realtime.assistantText
+            val prefix = if (directAssistantTurnBreak && prev.isNotEmpty() && !prev.endsWith('\n')) "\n" else ""
+            directAssistantTurnBreak = false
+            current.copy(realtime = current.realtime.copy(assistantText = prev + prefix + rawText))
+        }
+    }
+
+    private fun playDirectAudio(encoded: String) {
+        rtLastAudioAt = System.currentTimeMillis()
+        val bytes = runCatching { Base64.decode(encoded, Base64.DEFAULT) }.getOrNull() ?: return
+        if (bytes.isEmpty()) return
+        synchronized(directAudioBuffer) {
+            if (directAudioBuffer.size() + bytes.size <= 20 * 1024 * 1024) {
+                directAudioBuffer.write(bytes)
+            }
+        }
+        if (!rtAutoPlay) return
+        realtimeTrack?.write(bytes, 0, bytes.size, AudioTrack.WRITE_NON_BLOCKING)
+        mutable.update {
+            it.copy(realtime = it.realtime.copy(
+                audioBytes = it.realtime.audioBytes + bytes.size,
+                status = if (rtStopping) it.realtime.status else "再生中...",
+            ))
+        }
+    }
+
+    private fun closeDirectWebSocket() {
+        val ws = directWs
+        directWs = null
+        runCatching { ws?.close(1000, "closed") }
+        directReady?.cancel()
+        directReady = null
+    }
+
+    private suspend fun saveDirectSession(): JSONObject {
+        val currentRt = state.value.realtime
+        val audioBytes = synchronized(directAudioBuffer) {
+            directAudioBuffer.toByteArray().also { directAudioBuffer.reset() }
+        }
+        val audioInMs = if (directRateIn > 0) (directAudioInBytes * 1000L / (directRateIn * 2L)) else 0L
+        val payload = JSONObject()
+            .put("model", directModel)
+            .put("user_text", currentRt.userText)
+            .put("assistant_text", currentRt.assistantText)
+            .put("assistant_thought", currentRt.thoughtText)
+            .put("audio_in_ms", audioInMs)
+            .apply {
+                state.value.selected?.id?.let { put("thread_id", it) }
+                if (audioBytes.isNotEmpty()) put("audio_base64", Base64.encodeToString(audioBytes, Base64.NO_WRAP))
+                directUsageMetadata?.let { put("usage_metadata", it) }
+            }
+        return backend().post("/api/gemini/save_sts", payload, token())
+    }
+
+    // endregion
 }

@@ -101,6 +101,7 @@ MOBILE_ENDPOINT_METHODS = {
     'realtime_start': {'POST'}, 'realtime_stream': {'GET'}, 'realtime_audio': {'POST'},
     'realtime_text': {'POST'},
     'realtime_commit': {'POST'}, 'realtime_cancel': {'POST'}, 'realtime_save': {'POST'},
+    'gemini_session': {'POST'}, 'save_sts_direct': {'POST'},
     'gemini_music_start': {'POST'}, 'gemini_music_stream': {'GET'},
     'gemini_music_command': {'POST'}, 'gemini_music_cancel': {'POST'}, 'gemini_music_save': {'POST'},
 }

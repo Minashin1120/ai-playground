@@ -44,6 +44,25 @@ class RealtimeTextInputRegressionTests(unittest.TestCase):
         app_root = Path(__file__).resolve().parents[1]
         mobile_auth_src = (app_root / "server/mobile_auth.py").read_text(encoding="utf-8")
         self.assertIn("'realtime_text': {'POST'}", mobile_auth_src)
+        self.assertIn("'gemini_session': {'POST'}", mobile_auth_src)
+        self.assertIn("'save_sts_direct': {'POST'}", mobile_auth_src)
+
+    def test_all_gemini_live_models_use_direct_on_web(self):
+        from pathlib import Path
+        app_root = Path(__file__).resolve().parents[1]
+        models_js = (app_root / "static/js/chat_core_parts/chat_core.part09_models.js").read_text(encoding="utf-8")
+        start = models_js.index("const isGeminiLiveModel = () => {")
+        end = models_js.index("};", start)
+        block = models_js[start:end]
+        for model_id in (
+            "gemini-2.5-flash-native-audio-preview-12-2025",
+            "gemini-3.1-flash-live-preview",
+            "gemini-3.8-live",
+            "gemini-3.8-live-extended-thinking",
+            "gemini-3.5-live-translate-preview",
+            "gemini-3.5-transcribe-live",
+        ):
+            self.assertIn(model_id, block)
 
 
 if __name__ == "__main__":

@@ -112,7 +112,8 @@ class MessageSelectionTest {
         rule.waitForIdle()
         val clipboard = RuntimeEnvironment.getApplication().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         val copied = clipboard.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
-        assertEquals("First paragraph.\n\nSecond paragraph.", copied)
+        // Compose's SelectionContainer joins separate block Text nodes with a single newline.
+        assertEquals("Select All must copy only the answer paragraphs", "First paragraph.\nSecond paragraph.", copied)
     }
 
     private fun selectAndCopy(content: String, expanded: Boolean, target: String, expected: String) {

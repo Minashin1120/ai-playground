@@ -37,6 +37,7 @@ import com.minashin1120.aiplayground.data.extractPythonExecutions
 import com.minashin1120.aiplayground.data.isAudioPath
 import com.minashin1120.aiplayground.data.isVideoPath
 import com.minashin1120.aiplayground.data.moveMcpNotesToEnd
+import com.minashin1120.aiplayground.data.parseCanvasMarkdown
 import com.minashin1120.aiplayground.data.parseMathSteps
 import com.minashin1120.aiplayground.data.reasoningSearchUsed
 import kotlinx.coroutines.delay

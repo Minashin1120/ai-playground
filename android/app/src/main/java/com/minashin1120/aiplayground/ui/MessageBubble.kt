@@ -1231,7 +1231,7 @@ internal fun ScrollToBottomPill(onClick: () -> Unit, modifier: Modifier = Modifi
 
 /** Web `.batch-status-card`: Batch state above the answer (violet while running, green done, red failed). */
 @Composable
-private fun BatchStatusCard(info: com.minashin1120.aiplayground.data.BatchInfo) {
+internal fun BatchStatusCard(info: com.minashin1120.aiplayground.data.BatchInfo) {
     val web = LocalWebPalette.current
     val (border, background, text) = when (info.state) {
         "JOB_STATE_FAILED", "JOB_STATE_CANCELLED", "JOB_STATE_EXPIRED" ->

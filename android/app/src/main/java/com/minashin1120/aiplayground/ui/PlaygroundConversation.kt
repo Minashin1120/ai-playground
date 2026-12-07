@@ -267,6 +267,20 @@ private fun ConversationContent(
             catch (e: Exception) {}
         }
     }
+    val pathTotals = remember(state.messages) { buildTokenTotals(state.messages) }
+    val costContext = LocalContext.current
+    val costPricing = remember(costContext) {
+        com.minashin1120.aiplayground.data.ModelCostEstimator(costContext.assets.open("model-pricing.json").bufferedReader().use { it.readText() })
+    }
+    val pathCost = remember(state.messages, state.allMessages, costPricing) {
+        if (state.messages.any { it.role == "assistant" && (it.content.isNotEmpty() || (it.tokensOut ?: 0) > 0) })
+            costPricing.estimate(state.messages, state.allMessages.ifEmpty { state.messages }) else null
+    }
+    val messageCosts = remember(state.messages, state.allMessages, costPricing) {
+        val context = state.allMessages.ifEmpty { state.messages }
+        state.messages.filter { it.role == "assistant" && (it.content.isNotEmpty() || (it.tokensOut ?: 0) > 0 || it.thought.isNotBlank()) }
+            .associate { it.id to costPricing.estimate(listOf(it), context) }
+    }
     // Precompute segmented assistant rows so LazyColumn item counts, quote jumps, and sticky controls stay aligned.
     val messageEntries = remember(state.messages, state.allMessages, state.canvasMode, state.mathStepsMode, messageCosts, keys.liveKey) {
         state.messages.mapIndexed { row, message ->
@@ -394,20 +408,6 @@ private fun ConversationContent(
     // Choosing a quick-access model hides the welcome screen until the next chat, as on Web.
     var welcomeDismissed by remember(state.chatTransitionId) { mutableStateOf(false) }
     var showPresetManager by remember(state.chatTransitionId) { mutableStateOf(false) }
-    val pathTotals = remember(state.messages) { buildTokenTotals(state.messages) }
-    val costContext = LocalContext.current
-    val costPricing = remember(costContext) {
-        com.minashin1120.aiplayground.data.ModelCostEstimator(costContext.assets.open("model-pricing.json").bufferedReader().use { it.readText() })
-    }
-    val pathCost = remember(state.messages, state.allMessages, costPricing) {
-        if (state.messages.any { it.role == "assistant" && (it.content.isNotEmpty() || (it.tokensOut ?: 0) > 0) })
-            costPricing.estimate(state.messages, state.allMessages.ifEmpty { state.messages }) else null
-    }
-    val messageCosts = remember(state.messages, state.allMessages, costPricing) {
-        val context = state.allMessages.ifEmpty { state.messages }
-        state.messages.filter { it.role == "assistant" && (it.content.isNotEmpty() || (it.tokensOut ?: 0) > 0 || it.thought.isNotBlank()) }
-            .associate { it.id to costPricing.estimate(listOf(it), context) }
-    }
     var branchingMessage by remember { mutableStateOf<ChatMessage?>(null) }
     val actions = MessageActions(
         onEdit = { model.beginEdit(it) },

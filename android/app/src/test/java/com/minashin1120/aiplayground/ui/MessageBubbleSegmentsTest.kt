@@ -12,28 +12,46 @@ class MessageBubbleSegmentsTest {
             MarkdownBlock.Paragraph("Hello world"),
             MarkdownBlock.Paragraph("Short follow-up."),
         )
-        assertTrue(buildMessageBubbleSegments(blocks, hasHeaderExtras = false, hasFooterExtras = true).isEmpty())
+        val segments = buildMessageBubbleSegments(blocks, hasHeaderExtras = false, hasFooterExtras = true)
+        assertTrue("expected short answer not to segment, got ${segments.size}", segments.isEmpty())
     }
 
     @Test
     fun longAnswerSplitsIntoTopMiddleBottomAndDedicatedFooter() {
+        val blocks = (1..9).map { idx ->
+            MarkdownBlock.Paragraph("Section $idx: " + "a".repeat(700))
+        }
+        val segments = buildMessageBubbleSegments(blocks, hasHeaderExtras = true, hasFooterExtras = true)
+        assertTrue("expected at least 3 segments, got ${segments.size}", segments.size >= 3)
+        assertEquals("expected first segment role Top", SegmentRole.Top, segments.first().role)
+        assertTrue("expected first segment to include header", segments.first().includeHeader)
+        assertFalse("expected first segment not to include footer", segments.first().includeFooter)
+
+        assertEquals("expected last segment role Bottom", SegmentRole.Bottom, segments.last().role)
+        assertEquals("expected dedicated footer keySuffix", "footer", segments.last().keySuffix)
+        assertTrue("expected last segment to include footer", segments.last().includeFooter)
+        assertTrue("expected dedicated footer segment to have no blocks, got ${segments.last().blocks.size}", segments.last().blocks.isEmpty())
+
+        val middleSegments = segments.drop(1).dropLast(1)
+        assertTrue(
+            "expected all middle segments to have Middle role without header/footer, got $middleSegments",
+            middleSegments.all { it.role == SegmentRole.Middle && !it.includeHeader && !it.includeFooter },
+        )
+        assertEquals("expected all blocks preserved across segments", blocks, segments.flatMap { it.blocks })
+    }
+
+    @Test
+    fun smallTrailingChunkKeepsFooterInLastSegment() {
         val blocks = (1..10).map { idx ->
             MarkdownBlock.Paragraph("Section $idx: " + "a".repeat(700))
         }
         val segments = buildMessageBubbleSegments(blocks, hasHeaderExtras = true, hasFooterExtras = true)
-        assertTrue(segments.size >= 3)
-        assertEquals(SegmentRole.Top, segments.first().role)
-        assertTrue(segments.first().includeHeader)
-        assertFalse(segments.first().includeFooter)
-
-        assertEquals(SegmentRole.Bottom, segments.last().role)
-        assertEquals("footer", segments.last().keySuffix)
-        assertTrue(segments.last().includeFooter)
-        assertTrue(segments.last().blocks.isEmpty())
-
-        val middleSegments = segments.drop(1).dropLast(1)
-        assertTrue(middleSegments.all { it.role == SegmentRole.Middle && !it.includeHeader && !it.includeFooter })
-        assertEquals(blocks, segments.flatMap { it.blocks })
+        assertEquals("expected 4 segments when trailing chunk weight is <= 1200, got ${segments.size}", 4, segments.size)
+        assertEquals("expected last segment to keep chunk keySuffix '3'", "3", segments.last().keySuffix)
+        assertEquals("expected last segment role Bottom", SegmentRole.Bottom, segments.last().role)
+        assertTrue("expected last segment to include footer", segments.last().includeFooter)
+        assertEquals("expected last segment to hold only trailing block", listOf(blocks.last()), segments.last().blocks)
+        assertEquals("expected all blocks preserved across segments", blocks, segments.flatMap { it.blocks })
     }
 
     @Test
@@ -42,16 +60,16 @@ class MessageBubbleSegmentsTest {
             MarkdownBlock.Image("/files/img$idx.png", "Image $idx")
         }
         val segments = buildMessageBubbleSegments(blocks, hasHeaderExtras = false, hasFooterExtras = true)
-        assertTrue(segments.size >= 2)
-        assertEquals(SegmentRole.Top, segments.first().role)
-        assertEquals(SegmentRole.Bottom, segments.last().role)
-        assertTrue(segments.last().includeFooter)
+        assertTrue("expected at least 2 segments for many images, got ${segments.size}", segments.size >= 2)
+        assertEquals("expected first segment role Top", SegmentRole.Top, segments.first().role)
+        assertEquals("expected last segment role Bottom", SegmentRole.Bottom, segments.last().role)
+        assertTrue("expected last segment to include footer", segments.last().includeFooter)
     }
 
     @Test
     fun markdownBlockContainsTextFindsNestedQuoteText() {
         val quote = MarkdownBlock.Quote(listOf(MarkdownBlock.Paragraph("Target phrase inside quote")))
-        assertTrue(markdownBlockContainsText(quote, "Target phrase"))
-        assertFalse(markdownBlockContainsText(quote, "Missing text"))
+        assertTrue("expected quote text to match needle", markdownBlockContainsText(quote, "Target phrase"))
+        assertFalse("expected missing needle not to match", markdownBlockContainsText(quote, "Missing text"))
     }
 }

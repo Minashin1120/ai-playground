@@ -171,6 +171,27 @@ fun MarkdownText(
     onQuoteFlashLocated: ((Float) -> Unit)? = null,
 ) {
     val blocks = remember(text, canvasMode) { parseMarkdownBlocks(if (canvasMode) parseCanvasMarkdown(text).renderText else text) }
+    MarkdownBlocksContent(
+        blocks = blocks,
+        loader = loader,
+        onOpen = onOpen,
+        startCollapsed = startCollapsed,
+        flashQuote = flashQuote,
+        flashAlpha = flashAlpha,
+        onQuoteFlashLocated = onQuoteFlashLocated,
+    )
+}
+
+@Composable
+internal fun MarkdownBlocksContent(
+    blocks: List<MarkdownBlock>,
+    loader: FileBytesLoader? = null,
+    onOpen: (String) -> Unit = {},
+    startCollapsed: Boolean = true,
+    flashQuote: String? = null,
+    flashAlpha: Float = 0f,
+    onQuoteFlashLocated: ((Float) -> Unit)? = null,
+) {
     val colors = markdownColors()
     val base = TextStyle(
         color = colors.text, fontSize = MarkdownBodySize, lineHeight = MarkdownLineHeight,

@@ -267,11 +267,56 @@ private fun ConversationContent(
             catch (e: Exception) {}
         }
     }
+    // Precompute segmented assistant rows so LazyColumn item counts, quote jumps, and sticky controls stay aligned.
+    val messageEntries = remember(state.messages, state.allMessages, state.canvasMode, state.mathStepsMode, messageCosts, keys.liveKey) {
+        state.messages.mapIndexed { row, message ->
+            val rowKey = keys.keyAt(row, message)
+            val siblings = siblingGroup(state.allMessages, message)
+            val index = siblings.indexOfFirst { it.id == message.id }
+            val branchCount = if (numericId(message) != null) siblings.size else 0
+            val parentMathSteps = message.parentId?.let { parentId ->
+                state.allMessages.firstOrNull { it.id.toIntOrNull() == parentId }
+                    ?.promptOptions?.optBoolean("math_steps") == true
+            } == true
+            val hasMathStepHeadings = message.role == "assistant" &&
+                com.minashin1120.aiplayground.data.parseMathSteps(message.content).isNotEmpty()
+            val mathSteps = message.role == "assistant" &&
+                (hasMathStepHeadings ||
+                    message.promptOptions?.optBoolean("math_steps") == true ||
+                    parentMathSteps ||
+                    message.mathStepsState != null ||
+                    (keys.isLiveReply(message) && state.mathStepsMode))
+            val segments = if (!keys.isLiveReply(message)) {
+                prepareAssistantBubbleSegments(
+                    message = message,
+                    mathSteps = mathSteps,
+                    canvasMode = state.canvasMode,
+                    branchCount = branchCount,
+                    hasCost = messageCosts[message.id] != null,
+                )
+            } else emptyList()
+            Triple(rowKey, mathSteps, Triple(siblings, if (index < 0) 0 else index, segments))
+        }
+    }
+    fun messageStartItemIndex(row: Int, quote: String? = null): Int {
+        var idx = (if (loadingThread) 1 else 0) + (if (state.hasOlder) 1 else 0)
+        for (i in 0 until row.coerceAtMost(messageEntries.size)) {
+            val segs = messageEntries[i].third.third
+            idx += if (segs.isNotEmpty()) segs.size else 1
+        }
+        val targetSegs = messageEntries.getOrNull(row)?.third?.third.orEmpty()
+        if (targetSegs.isNotEmpty() && !quote.isNullOrBlank()) {
+            val needle = quote.trim()
+            val segOffset = targetSegs.indexOfFirst { seg -> seg.blocks.any { markdownBlockContainsText(it, needle) } }
+            if (segOffset > 0) idx += segOffset
+        }
+        return idx
+    }
     /** Shared by the composer quote bar and a sent message's quote strip. */
-    suspend fun scrollToQuoteRow(row: Int) {
+    suspend fun scrollToQuoteRow(row: Int, quote: String? = null) {
         quoteFocusManager.clearFocus()
         follow.pause()
-        val index = row + (if (loadingThread) 1 else 0) + (if (state.hasOlder) 1 else 0)
+        val index = messageStartItemIndex(row, quote)
         if (reduce) scroll.scrollToItem(index) else scroll.animateScrollToItem(index)
     }
     fun requestQuoteRow(row: Int, quote: String? = null) {
@@ -281,7 +326,7 @@ private fun ConversationContent(
         trace("start")
         scope.launch {
             try {
-                scrollToQuoteRow(row)
+                scrollToQuoteRow(row, quote)
                 trace("done")
                 markQuoteFlash(row, quote)
             }
@@ -314,7 +359,7 @@ private fun ConversationContent(
             QuoteTarget.Missing -> { trace("error"); return@LaunchedEffect }
         }
         try {
-            scrollToQuoteRow(row)
+            scrollToQuoteRow(row, state.quote)
             trace("done")
             markQuoteFlash(row, state.quote)
         } catch (e: CancellationException) { trace("cancelled"); throw e }
@@ -415,11 +460,17 @@ private fun ConversationContent(
                     },
                 // `#chat-container`: 12px padding on phones, 20px between message groups.
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp + bottomOverlay),
-                verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
-            if (loadingThread) item(key = CHAT_LOAD_SKELETON_KEY) { ChatLoadingSkeleton() }
-            if (state.hasOlder) item(key = "older") {
-                Box(Modifier.fillMaxWidth().padding(bottom = 12.dp), contentAlignment = Alignment.Center) {
+            var hasPreviousItem = false
+            if (loadingThread) {
+                hasPreviousItem = true
+                item(key = CHAT_LOAD_SKELETON_KEY) { ChatLoadingSkeleton() }
+            }
+            if (state.hasOlder) {
+                val topGap = if (hasPreviousItem) 20.dp else 0.dp
+                hasPreviousItem = true
+                item(key = "older") {
+                Box(Modifier.fillMaxWidth().padding(top = topGap, bottom = 12.dp), contentAlignment = Alignment.Center) {
                     val web = LocalWebPalette.current
                     val enabled = !state.busy && !state.offline
                     Row(
@@ -437,103 +488,200 @@ private fun ConversationContent(
                     }
                 }
             }
-            itemsIndexed(state.messages, key = { row, message -> keys.keyAt(row, message) }) { row, message ->
-                val rowKey = keys.keyAt(row, message)
-                val entering = remember { keys.consumeFresh(rowKey) }
-                val siblings = siblingGroup(state.allMessages, message)
-                val index = siblings.indexOfFirst { it.id == message.id }
-                val parentMathSteps = message.parentId?.let { parentId ->
-                    state.allMessages.firstOrNull { it.id.toIntOrNull() == parentId }
-                        ?.promptOptions?.optBoolean("math_steps") == true
-                } == true
-                val hasMathStepHeadings = remember(message.content) {
-                    message.role == "assistant" &&
-                        com.minashin1120.aiplayground.data.parseMathSteps(message.content).isNotEmpty()
+            }
+            messageEntries.forEachIndexed { row, entry ->
+                val message = state.messages[row]
+                val rowKey = entry.first
+                val mathSteps = entry.second
+                val (siblings, branchIndex, segments) = entry.third
+                val branchCount = if (numericId(message) != null) siblings.size else 0
+                val groupTopGap = if (hasPreviousItem) 20.dp else 0.dp
+                hasPreviousItem = true
+                val quoteJump: (() -> Unit)? = if (message.quote.isBlank()) null else {
+                    {
+                        val target = findQuotedMessageIndex(state.messages, row, message.quote)
+                        if (target == null) {
+                            val op = UUID.randomUUID().toString()
+                            fun trace(phase: String) = ActivityLog.log("ui.interaction",
+                                "op" to op, "ui_element" to "message", "interaction_stage" to "scroll", "phase" to phase)
+                            trace("start")
+                            trace("error")
+                        } else requestQuoteRow(target, quote = message.quote)
+                    }
                 }
-                Box(Modifier.animateItem(fadeInSpec = null, placementSpec = listPlacement(reduce), fadeOutSpec = null)) {
-                    ConversationMessageEntry(rowKey, answer = message.role == "assistant",
-                        animate = entering && message.id != state.promptSendMotionId, answers = answerMotions) {
-                        // Web sends `quote_message_id`: a selection inside this bubble remembers which message it came from.
-                        ProvideQuoteSelection({ quoted ->
-                            model.quoteMessage(quoted, numericId(message), rowKey)
-                        }) {
-                        MessageBubble(
-                            message = message,
-                            cost = messageCosts[message.id],
-                            pricing = costPricing,
-                            sendMotion = promptSendBubbleModifier(message.id),
-                            onFile = onFile,
-                            loader = loader,
-                            onQuoteJump = if (message.quote.isBlank()) null else {
-                                {
-                                    val target = findQuotedMessageIndex(state.messages, row, message.quote)
-                                    if (target == null) {
-                                        val op = UUID.randomUUID().toString()
-                                        fun trace(phase: String) = ActivityLog.log("ui.interaction",
-                                            "op" to op, "ui_element" to "message", "interaction_stage" to "scroll", "phase" to phase)
-                                        trace("start")
-                                        trace("error")
-                                    } else requestQuoteRow(target, quote = message.quote)
+                val rowActions = MessageActions(
+                    onEdit = actions.onEdit, onRegenerate = actions.onRegenerate, onDelete = actions.onDelete, onBranch = actions.onBranch,
+                    canBranch = !state.busy && !state.streaming && !state.branchBusy,
+                    onSwitchBranch = { target -> model.switchBranchByIndex(siblings, target) },
+                    onTokenDetail = actions.onTokenDetail, onProcessingTime = actions.onProcessingTime,
+                    onEncryption = actions.onEncryption,
+                    onPython = actions.onPython,
+                )
+                if (segments.isEmpty()) {
+                    item(key = rowKey) {
+                        val entering = remember { keys.consumeFresh(rowKey) }
+                        Box(Modifier.padding(top = groupTopGap).animateItem(fadeInSpec = null, placementSpec = listPlacement(reduce), fadeOutSpec = null)) {
+                            ConversationMessageEntry(rowKey, answer = message.role == "assistant",
+                                animate = entering && message.id != state.promptSendMotionId, answers = answerMotions) {
+                                // Web sends `quote_message_id`: a selection inside this bubble remembers which message it came from.
+                                ProvideQuoteSelection({ quoted ->
+                                    model.quoteMessage(quoted, numericId(message), rowKey)
+                                }) {
+                                MessageBubble(
+                                    message = message,
+                                    cost = messageCosts[message.id],
+                                    pricing = costPricing,
+                                    sendMotion = promptSendBubbleModifier(message.id),
+                                    onFile = onFile,
+                                    loader = loader,
+                                    onQuoteJump = quoteJump,
+                                    flashToken = if (quoteFlashRow == rowKey) quoteFlashToken else 0L,
+                                    flashQuote = if (quoteFlashRow == rowKey) quoteFlashText else null,
+                                    onQuoteFlashLocated = if (quoteFlashRow == rowKey) { y -> alignQuoteUnderTopBar(y) } else null,
+                                    actions = rowActions,
+                                    controlsVisible = activeMessageId == message.id,
+                                    controlsTopOffsetPx = {
+                                        val info = scroll.layoutInfo
+                                        val item = info.visibleItemsInfo.firstOrNull { it.key == rowKey }
+                                        if (item == null) null else (item.offset - info.viewportStartOffset) to item.size
+                                    },
+                                    promptCollapsedOverride = promptCollapsedOverrides[message.id],
+                                    onTogglePromptCollapsed = { nextCollapsed -> promptCollapsedOverrides[message.id] = nextCollapsed },
+                                    preserveLiveLayout = keys.isLiveReply(message),
+                                    thoughtCollapsed = keys.isLiveReply(message),
+                                    // Web's tap-to-hover: tapping the bubble again keeps its controls; a tap elsewhere hides them.
+                                    onToggleControls = { activeMessageId = message.id },
+                                    branchIndex = branchIndex,
+                                    branchCount = branchCount,
+                                    mathSteps = mathSteps,
+                                    mathStepsActions = MathStepsActions(
+                                        onProgress = { target, step, max -> model.saveMathStepProgress(target, step, max) },
+                                        onSimplify = { target, step, part, done -> model.simplifyMathStep(target, step, part, done) },
+                                        onRestoreOriginal = { target, step, current -> model.clearMathStepSimplified(target, step, current) },
+                                    ),
+                                    mathStepsConfig = state.preferences?.mathStepsConfig ?: MathStepsConfig(),
+                                )
                                 }
-                            },
-                            flashToken = if (quoteFlashRow == rowKey) quoteFlashToken else 0L,
-                            flashQuote = if (quoteFlashRow == rowKey) quoteFlashText else null,
-                            onQuoteFlashLocated = if (quoteFlashRow == rowKey) { y -> alignQuoteUnderTopBar(y) } else null,
-                            actions = MessageActions(
-                                onEdit = actions.onEdit, onRegenerate = actions.onRegenerate, onDelete = actions.onDelete, onBranch = actions.onBranch,
-                                canBranch = !state.busy && !state.streaming && !state.branchBusy,
-                                onSwitchBranch = { target -> model.switchBranchByIndex(siblings, target) },
-                                onTokenDetail = actions.onTokenDetail, onProcessingTime = actions.onProcessingTime,
-                                onEncryption = actions.onEncryption,
-                                onPython = actions.onPython,
-                            ),
-                            controlsVisible = activeMessageId == message.id,
-                            controlsTopOffsetPx = {
-                                val info = scroll.layoutInfo
-                                val item = info.visibleItemsInfo.firstOrNull { it.key == rowKey }
-                                if (item == null) null else (item.offset - info.viewportStartOffset) to item.size
-                            },
-                            promptCollapsedOverride = promptCollapsedOverrides[message.id],
-                            onTogglePromptCollapsed = { nextCollapsed -> promptCollapsedOverrides[message.id] = nextCollapsed },
-                            preserveLiveLayout = keys.isLiveReply(message),
-                            thoughtCollapsed = keys.isLiveReply(message),
-                            // Web's tap-to-hover: tapping the bubble again keeps its controls; a tap elsewhere hides them.
-                            onToggleControls = { activeMessageId = message.id },
-                            branchIndex = if (index < 0) 0 else index,
-                            branchCount = if (numericId(message) != null) siblings.size else 0,
-                            mathSteps = message.role == "assistant" &&
-                                (hasMathStepHeadings ||
-                                    message.promptOptions?.optBoolean("math_steps") == true ||
-                                    parentMathSteps ||
-                                    message.mathStepsState != null ||
-                                    (keys.isLiveReply(message) && state.mathStepsMode)),
-                            mathStepsActions = MathStepsActions(
-                                onProgress = { target, step, max -> model.saveMathStepProgress(target, step, max) },
-                                onSimplify = { target, step, part, done -> model.simplifyMathStep(target, step, part, done) },
-                                onRestoreOriginal = { target, step, current -> model.clearMathStepSimplified(target, step, current) },
-                            ),
-                            mathStepsConfig = state.preferences?.mathStepsConfig ?: MathStepsConfig(),
-                        )
+                            }
+                        }
+                    }
+                } else {
+                    segments.forEachIndexed { segIdx, segment ->
+                        val segKey = "$rowKey#${segment.keySuffix}"
+                        val segTopGap = if (segIdx == 0) groupTopGap else 0.dp
+                        item(key = segKey) {
+                            val entering = remember { keys.consumeFresh(rowKey) }
+                            Box(Modifier.padding(top = segTopGap)) {
+                                ConversationMessageEntry(rowKey, answer = true,
+                                    animate = segIdx == 0 && entering && message.id != state.promptSendMotionId, answers = answerMotions) {
+                                    ProvideQuoteSelection({ quoted ->
+                                        model.quoteMessage(quoted, numericId(message), rowKey)
+                                    }) {
+                                        AssistantMessageSegmentBubble(
+                                            message = message,
+                                            segment = segment,
+                                            cost = messageCosts[message.id],
+                                            pricing = costPricing,
+                                            onFile = onFile,
+                                            loader = loader,
+                                            actions = rowActions,
+                                            onToggleControls = { activeMessageId = message.id },
+                                            onQuoteJump = quoteJump,
+                                            flashToken = if (quoteFlashRow == rowKey) quoteFlashToken else 0L,
+                                            flashQuote = if (quoteFlashRow == rowKey) quoteFlashText else null,
+                                            onQuoteFlashLocated = if (quoteFlashRow == rowKey) { y -> alignQuoteUnderTopBar(y) } else null,
+                                            thoughtCollapsed = keys.isLiveReply(message),
+                                            preserveLiveLayout = keys.isLiveReply(message),
+                                            branchIndex = branchIndex,
+                                            branchCount = branchCount,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
-                if (live) item(key = keys.liveKey) {
+                if (live) {
+                    val topGap = if (hasPreviousItem) 20.dp else 0.dp
+                    hasPreviousItem = true
+                    item(key = keys.liveKey) {
                     val entering = remember { keys.consumeFresh(keys.liveKey) }
-                    Box(Modifier.animateItem(fadeInSpec = null, placementSpec = listPlacement(reduce), fadeOutSpec = null)) {
+                    Box(Modifier.padding(top = topGap).animateItem(fadeInSpec = null, placementSpec = listPlacement(reduce), fadeOutSpec = null)) {
                         ConversationMessageEntry(keys.liveKey, answer = true, animate = entering, answers = answerMotions) {
                             LiveMessage(state, onFile, { quoted -> model.quoteMessage(quoted, null, keys.liveKey) }, loader, model::resolveMcpDecision)
                         }
                     }
                 }
+                }
                 if (state.realtime.active || state.realtime.userText.isNotBlank() || state.realtime.assistantText.isNotBlank()) {
+                    val topGap = if (hasPreviousItem) 20.dp else 0.dp
+                    hasPreviousItem = true
                     item(key = "live-realtime-transcript") {
-                        LiveRealtimeBubbles(state.realtime)
+                        Box(Modifier.padding(top = topGap)) {
+                            LiveRealtimeBubbles(state.realtime)
+                        }
                     }
                 }
-                items(state.settingsBubbles, key = { it.id }) { bubble ->
-                    Box(Modifier.animateItem(fadeInSpec = null, placementSpec = listPlacement(reduce), fadeOutSpec = null)) {
-                        SettingsBubbleView(bubble, state.model, onFile, loader, onSettingJump)
+                if (state.settingsBubbles.isNotEmpty()) {
+                    val firstTopGap = if (hasPreviousItem) 20.dp else 0.dp
+                    hasPreviousItem = true
+                    itemsIndexed(state.settingsBubbles, key = { _, it -> it.id }) { idx, bubble ->
+                        Box(Modifier.padding(top = if (idx == 0) firstTopGap else 20.dp).animateItem(fadeInSpec = null, placementSpec = listPlacement(reduce), fadeOutSpec = null)) {
+                            SettingsBubbleView(bubble, state.model, onFile, loader, onSettingJump)
+                        }
+                    }
+                }
+            }
+            val activeSegmented = activeMessageId?.let { activeId ->
+                val row = state.messages.indexOfFirst { it.id == activeId }
+                if (row < 0) null else messageEntries.getOrNull(row)?.takeIf { it.third.third.isNotEmpty() }?.let { row to it }
+            }
+            if (activeSegmented != null) {
+                val (activeRow, activeEntry) = activeSegmented
+                val activeMessage = state.messages[activeRow]
+                val activeRowKey = activeEntry.first
+                val activeSiblings = activeEntry.third.first
+                val activeActions = MessageActions(
+                    onEdit = actions.onEdit, onRegenerate = actions.onRegenerate, onDelete = actions.onDelete, onBranch = actions.onBranch,
+                    canBranch = !state.busy && !state.streaming && !state.branchBusy,
+                    onSwitchBranch = { target -> model.switchBranchByIndex(activeSiblings, target) },
+                    onTokenDetail = actions.onTokenDetail, onProcessingTime = actions.onProcessingTime,
+                    onEncryption = actions.onEncryption,
+                    onPython = actions.onPython,
+                )
+                val prefix = "$activeRowKey#"
+                val anySegmentVisible by remember(activeRowKey, scroll) {
+                    derivedStateOf {
+                        scroll.layoutInfo.visibleItemsInfo.any { (it.key as? String)?.startsWith(prefix) == true }
+                    }
+                }
+                if (anySegmentVisible) {
+                    BoxWithConstraints(
+                        Modifier.fillMaxSize().widthIn(max = 832.dp).align(Alignment.TopCenter).padding(horizontal = 12.dp, vertical = 12.dp),
+                        contentAlignment = Alignment.TopStart,
+                    ) {
+                        val maxBubble = maxWidth * (if (maxWidth >= PlaygroundDimens.breakpoint) 0.8f else 0.9f)
+                        Box(Modifier.fillMaxWidth().widthIn(max = maxBubble)) {
+                            MessageControlsOverlay(
+                                controlsVisible = true,
+                                controlsTopOffsetPx = {
+                                    val info = scroll.layoutInfo
+                                    val visible = info.visibleItemsInfo.filter { (it.key as? String)?.startsWith(prefix) == true }
+                                    if (visible.isEmpty()) null else {
+                                        val top = visible.first().offset - info.viewportStartOffset
+                                        val bottom = visible.last().let { it.offset + it.size } - info.viewportStartOffset
+                                        top to (bottom - top)
+                                    }
+                                },
+                                message = activeMessage,
+                                user = false,
+                                persisted = numericId(activeMessage) != null,
+                                streaming = false,
+                                actions = activeActions,
+                                modifier = Modifier.align(Alignment.TopEnd),
+                            )
+                        }
                     }
                 }
             }

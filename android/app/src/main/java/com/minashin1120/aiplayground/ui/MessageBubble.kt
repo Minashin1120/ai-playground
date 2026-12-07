@@ -402,50 +402,72 @@ internal fun MessageBubble(
               }
               }
             }
-            // `.msg-controls`: 12dp above top-right when visible, sticky 8dp below the viewport top while scrolled inside a tall bubble.
-            val controlsAlpha by animateFloatAsState(if (controlsVisible) 1f else 0f, motionTween(LocalReduceMotion.current, 220), label = "msg controls")
-            if (controlsAlpha > 0f) {
-                val density = LocalDensity.current
-                val naturalY = with(density) { (-12).dp.roundToPx() }
-                val pinnedTopMargin = with(density) { 8.dp.roundToPx() }
-                val controlsHeight = with(density) { 26.dp.roundToPx() }
-                val slideOffset = with(density) { (2.dp * (1f - controlsAlpha)).roundToPx() }
-                Row(
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        .offset {
-                            val metrics = controlsTopOffsetPx?.invoke()
-                            val baseY = if (metrics != null) {
-                                val (itemTopFromViewportTop, itemHeight) = metrics
-                                val maxY = (itemHeight - controlsHeight - pinnedTopMargin).coerceAtLeast(naturalY)
-                                (pinnedTopMargin - itemTopFromViewportTop).coerceIn(naturalY, maxY)
-                            } else {
-                                naturalY
-                            }
-                            IntOffset(0, baseY + slideOffset)
-                        }
-                        .zIndex(2f)
-                        .graphicsLayer { alpha = controlsAlpha },
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    var copied by remember { mutableStateOf<Boolean?>(null) }
-                    LaunchedEffect(copied) { if (copied != null) { delay(2000); copied = null } }
-                    val clipboard = LocalClipboardManager.current
-                    ControlButton(when (copied) { true -> R.drawable.fa_solid_check; false -> R.drawable.fa_solid_times; null -> R.drawable.fa_solid_copy }, "コピー") {
-                        copied = runCatching { clipboard.setText(AnnotatedString(if (user) message.content else com.minashin1120.aiplayground.data.mathStepsCopyText(message.content))) }.isSuccess
-                    }
-                    if (user && persisted) ControlButton(R.drawable.fa_solid_pen, "編集") { actions.onEdit(message) }
-                    if (!user) ControlButton(R.drawable.fa_solid_rotate_right, "再生成") { actions.onRegenerate(message) }
-                    if (persisted && !streaming && actions.canBranch) ControlButton(R.drawable.fa_solid_code_branch, "新しいチャットに分岐") { actions.onBranch(message) }
-                    if (persisted) ControlButton(R.drawable.fa_solid_trash, "削除") { actions.onDelete(message) }
-                }
-            }
+            MessageControlsOverlay(
+                controlsVisible = controlsVisible,
+                controlsTopOffsetPx = controlsTopOffsetPx,
+                message = message,
+                user = user,
+                persisted = persisted,
+                streaming = streaming,
+                actions = actions,
+                modifier = Modifier.align(Alignment.TopEnd),
+            )
         }
     }
 }
 
 @Composable
-private fun MaskAttachmentPreview(file: String, loader: FileBytesLoader?, onFile: (String) -> Unit) {
+internal fun MessageControlsOverlay(
+    controlsVisible: Boolean,
+    controlsTopOffsetPx: (() -> Pair<Int, Int>?)?,
+    message: ChatMessage,
+    user: Boolean,
+    persisted: Boolean,
+    streaming: Boolean,
+    actions: MessageActions,
+    modifier: Modifier = Modifier,
+) {
+    // `.msg-controls`: 12dp above top-right when visible, sticky 8dp below the viewport top while scrolled inside a tall bubble.
+    val controlsAlpha by animateFloatAsState(if (controlsVisible) 1f else 0f, motionTween(LocalReduceMotion.current, 220), label = "msg controls")
+    if (controlsAlpha > 0f) {
+        val density = LocalDensity.current
+        val naturalY = with(density) { (-12).dp.roundToPx() }
+        val pinnedTopMargin = with(density) { 8.dp.roundToPx() }
+        val controlsHeight = with(density) { 26.dp.roundToPx() }
+        val slideOffset = with(density) { (2.dp * (1f - controlsAlpha)).roundToPx() }
+        Row(
+            modifier
+                .offset {
+                    val metrics = controlsTopOffsetPx?.invoke()
+                    val baseY = if (metrics != null) {
+                        val (itemTopFromViewportTop, itemHeight) = metrics
+                        val maxY = (itemHeight - controlsHeight - pinnedTopMargin).coerceAtLeast(naturalY)
+                        (pinnedTopMargin - itemTopFromViewportTop).coerceIn(naturalY, maxY)
+                    } else {
+                        naturalY
+                    }
+                    IntOffset(0, baseY + slideOffset)
+                }
+                .zIndex(2f)
+                .graphicsLayer { alpha = controlsAlpha },
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            var copied by remember { mutableStateOf<Boolean?>(null) }
+            LaunchedEffect(copied) { if (copied != null) { delay(2000); copied = null } }
+            val clipboard = LocalClipboardManager.current
+            ControlButton(when (copied) { true -> R.drawable.fa_solid_check; false -> R.drawable.fa_solid_times; null -> R.drawable.fa_solid_copy }, "コピー") {
+                copied = runCatching { clipboard.setText(AnnotatedString(if (user) message.content else com.minashin1120.aiplayground.data.mathStepsCopyText(message.content))) }.isSuccess
+            }
+            if (user && persisted) ControlButton(R.drawable.fa_solid_pen, "編集") { actions.onEdit(message) }
+            if (!user) ControlButton(R.drawable.fa_solid_rotate_right, "再生成") { actions.onRegenerate(message) }
+            if (persisted && !streaming && actions.canBranch) ControlButton(R.drawable.fa_solid_code_branch, "新しいチャットに分岐") { actions.onBranch(message) }
+            if (persisted) ControlButton(R.drawable.fa_solid_trash, "削除") { actions.onDelete(message) }
+        }
+    }
+}
+
+@Composable
+internal fun MaskAttachmentPreview(file: String, loader: FileBytesLoader?, onFile: (String) -> Unit) {
     val web = LocalWebPalette.current
     Column(Modifier.padding(top = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -474,7 +496,7 @@ private fun ControlButton(@androidx.annotation.DrawableRes icon: Int, label: Str
 
 /** Quote strip at the top of a bubble (`bg-black/20 border-l-4 … italic truncate`). */
 @Composable
-private fun QuoteStrip(quote: String, onJump: (() -> Unit)?) {
+internal fun QuoteStrip(quote: String, onJump: (() -> Unit)?) {
     val web = LocalWebPalette.current
     val color = web.twText(Tw.gray300)
     Row(
@@ -497,7 +519,7 @@ private fun QuoteStrip(quote: String, onJump: (() -> Unit)?) {
 
 /** `.thought-container`: "Thinking Process" header that toggles the monospace reasoning text. */
 @Composable
-private fun ThoughtContainer(thought: String, openInitially: Boolean, preparing: Boolean) {
+internal fun ThoughtContainer(thought: String, openInitially: Boolean, preparing: Boolean) {
     val web = LocalWebPalette.current
     var open by remember { mutableStateOf(openInitially) }
     LaunchedEffect(openInitially) { if (!openInitially) open = false }
@@ -695,7 +717,7 @@ private fun AttachmentCell(
 
 /** `.skill-notice`: the Skill shown above the message content, like the search box. */
 @Composable
-private fun SkillNotice(name: String) {
+internal fun SkillNotice(name: String) {
     val web = LocalWebPalette.current
     val color = if (web.isLight) Color(126, 34, 206) else Tw.purple300
     val shape = RoundedCornerShape(11.2.dp)
@@ -715,7 +737,7 @@ private fun SkillNotice(name: String) {
 
 /** Branch switcher under the content: `‹ 1 / 2 ›` (10px, gray-400, disabled at the ends). */
 @Composable
-private fun VersionSwitcher(index: Int, count: Int, onSwitch: (Int) -> Unit) {
+internal fun VersionSwitcher(index: Int, count: Int, onSwitch: (Int) -> Unit) {
     val web = LocalWebPalette.current
     val color = web.twText(Tw.gray400)
     Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -734,7 +756,7 @@ private fun VersionSwitcher(index: Int, count: Int, onSwitch: (Int) -> Unit) {
 /** `.message-footer-meta` + processing time: right-aligned `FlowRow` that wraps only when needed. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MessageFooter(message: ChatMessage, user: Boolean, actions: MessageActions,
+internal fun MessageFooter(message: ChatMessage, user: Boolean, actions: MessageActions,
                           pythonRuns: List<com.minashin1120.aiplayground.data.PythonExecution> = emptyList(),
                           cost: com.minashin1120.aiplayground.data.CostEstimate? = null,
                           pricing: com.minashin1120.aiplayground.data.ModelCostEstimator? = null) {

@@ -123,8 +123,11 @@ class MathStepsTest {
         assertTrue(values.getValue("math_basics").contains("前提"))
         assertTrue(values.getValue("math_basics").contains("引用への追加質問"))
         assertTrue(values.getValue("math_basics").contains("引用部分の説明から始める"))
+        assertTrue(values.getValue("math_basics").contains("省かず丁寧に添える"))
         assertTrue(values.getValue("math_level").contains("根拠"))
+        assertTrue(values.getValue("math_level").contains("1操作ごとの途中計算"))
         assertTrue(values.getValue("math_step_size").contains("小さめ"))
+        assertTrue(values.getValue("math_step_size").contains("途中式は省略しない"))
         assertTrue(values.getValue("math_diagrams").contains("使わない"))
         assertTrue(values.getValue("math_animation").contains("静止画"))
     }

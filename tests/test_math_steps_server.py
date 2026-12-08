@@ -187,9 +187,53 @@ class MathStepsServerTests(unittest.TestCase):
             "「〇〇の公式」と実際の公式を書いてから「より、」でつなげて",
             "同じ説明を繰り返さず",
             "学習者が使っている文字をそのまま使う",
+            "1行につき1操作だけ示し",
+            "検算だけでやり方の説明を代用しない",
+            "参考情報自体は書き直さず",
             "## ステップ N 見出し",
         ):
             self.assertIn(phrase, prompt)
+
+    def test_prompt_requires_origin_reason_and_unskipped_steps(self):
+        self.assertNotIn("\t", target.MATH_STEPS_FORMAT_PROMPT)
+        self.assertNotIn("\f", target.MATH_STEPS_FORMAT_PROMPT)
+        for level in target.MATH_STEPS_LEVELS:
+            for step_size in target.MATH_STEPS_STEP_SIZES:
+                prompt = target.build_math_steps_system_prompt({
+                    "basics": True, "level": level, "step_size": step_size,
+                })
+                for phrase in (
+                    "出どころ・理由・途中計算の明示（省略禁止）",
+                    "問題文・図・与えられた条件",
+                    "前のステップで求めた数や式",
+                    "1行につき1操作だけ示す",
+                    "検算だけで、変形のやり方の説明を代用してはならない",
+                    "説明の短さを優先して「どこから来たか」「なぜそうするか」「途中の計算手順」を省いてはならない",
+                    "複数の操作（例: 代入と因数分解）を1ステップに詰め込んだり",
+                    "使う性質・公式・条件の根拠は省かず丁寧に添える",
+                ):
+                    self.assertIn(phrase, prompt)
+                self.assertNotIn("{{math_", prompt)
+        detailed = target.build_math_steps_system_prompt({"level": "detailed"})
+        self.assertIn("1操作ごとの途中計算", detailed)
+        self.assertIn("すべての行のあいだに言葉で理由を添える", detailed)
+        easy = target.build_math_steps_system_prompt({"level": "easy"})
+        self.assertIn("1操作も省かず書く", easy)
+        normal = target.build_math_steps_system_prompt({"level": "normal"})
+        self.assertIn("式変形のやり方を毎回明示する", normal)
+
+    def test_android_math_steps_prompt_values_stay_in_sync_with_server(self):
+        kt = Path(
+            "android/app/src/main/java/com/minashin1120/aiplayground/data/MathSteps.kt"
+        ).read_text(encoding="utf-8")
+        for basics in (True, False):
+            self.assertIn(target._basics_instruction(basics), kt)
+        for level in target.MATH_STEPS_LEVELS:
+            self.assertIn(target._level_instruction(level), kt)
+        for step_size in target.MATH_STEPS_STEP_SIZES:
+            self.assertIn(target._step_size_instruction(step_size), kt)
+        for diagrams in target.MATH_STEPS_DIAGRAM_MODES:
+            self.assertIn(target._diagram_instruction(diagrams), kt)
 
     def test_background_and_browser_fast_inject_the_math_prompt(self):
         background = Path("server/background.py").read_text()
@@ -381,6 +425,70 @@ class MathStepsServerTests(unittest.TestCase):
         self.assertEqual(restored.status_code, 200, restored.get_data(as_text=True))
         self.assertNotIn("1", restored.get_json()["math_steps_state"]["simplified"])
         self.assertNotIn("1", restored.get_json()["math_steps_state"]["expanded"])
+
+    def test_simplify_passes_preceding_steps_and_parent_question_as_context(self):
+        client = self.client()
+        with target.app.app_context():
+            user_msg = target.Message(
+                thread_id=self.thread.id,
+                role="user",
+                model="gemini-3.6-flash",
+                is_encrypted=True,
+                content=target.encrypt_val("極限 lim(x->2) (x^2+ax+b)/(x-2) = 6 を解いて"),
+            )
+            target.db.session.add(user_msg)
+            target.db.session.flush()
+            assistant_msg = target.Message(
+                thread_id=self.thread.id,
+                parent_id=user_msg.id,
+                role="assistant",
+                model="gemini-3.6-flash",
+                is_encrypted=True,
+                content=target.encrypt_val(
+                    "## ステップ 1 条件を直す\nx=2を代入して b=-2a-4\n\n"
+                    "## ステップ 2 分子を因数分解する\nx^2+ax-2a-4=(x-2)(x+a+2)\n\n"
+                    "## ステップ 3 答えの確認\na=2, b=-8"
+                ),
+            )
+            target.db.session.add(assistant_msg)
+            target.db.session.commit()
+            msg_id = assistant_msg.id
+
+        captured = []
+
+        def fake_call(user, model_key, prompt, gemini_free_tier=False):
+            captured.append(prompt)
+            return (
+                "## ステップ 1 並び替える\n展開パートA\n\n"
+                "## ステップ 2 くくる\n展開パートB",
+                None,
+            )
+
+        with mock.patch.object(target, "_call_math_steps_simplify_model", side_effect=fake_call):
+            resp = self.call(client, "POST", "/api/math_steps/simplify", json={
+                "message_id": msg_id, "step_index": 1,
+            })
+        self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True))
+        self.assertEqual(len(captured), 1)
+        prompt_text = captured[0]
+        self.assertIn("元の質問（参考・書き直さない）:", prompt_text)
+        self.assertIn("lim(x->2)", prompt_text)
+        self.assertIn("それまでのステップ（参考・書き直さない）:", prompt_text)
+        self.assertIn("b=-2a-4", prompt_text)
+        self.assertNotIn("a=2, b=-8", prompt_text)
+        target_section = prompt_text.split("分けるステップ:\n", 1)[1]
+        self.assertIn("分子を因数分解する", target_section)
+        self.assertNotIn("b=-2a-4", target_section)
+
+        # Splitting the second sub-step includes the first sub-step in prior context.
+        with mock.patch.object(target, "_call_math_steps_simplify_model", side_effect=fake_call):
+            sub_resp = self.call(client, "POST", "/api/math_steps/simplify", json={
+                "message_id": msg_id, "step_index": 1, "part_index": 1,
+            })
+        self.assertEqual(sub_resp.status_code, 200, sub_resp.get_data(as_text=True))
+        sub_prompt = captured[1]
+        self.assertIn("展開パートA", sub_prompt.split("分けるステップ:\n", 1)[0])
+        self.assertIn("展開パートB", sub_prompt.split("分けるステップ:\n", 1)[1])
 
     def test_prompt_options_and_message_payload(self):
         record = target._build_prompt_options_record({"math_steps": True})

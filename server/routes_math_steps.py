@@ -143,6 +143,77 @@ def _math_steps_message_content(message):
     return str(content)
 
 
+_MATH_STEPS_SIMPLIFY_QUESTION_LIMIT = 1_500
+_MATH_STEPS_SIMPLIFY_HISTORY_LIMIT = 4_000
+
+
+def _build_math_steps_simplify_context(message, steps, state, step_index, part_index):
+    """Collect bounded preceding context (original user question + earlier steps) for simplify."""
+    sections = []
+    ctx_steps = 0
+    parent_id = getattr(message, "parent_id", None)
+    if parent_id:
+        parent = Message.query.filter_by(
+            id=parent_id, thread_id=message.thread_id, role="user"
+        ).first()
+        if parent is not None:
+            question_text = _math_steps_message_content(parent).strip()
+            if question_text:
+                sections.append(
+                    "元の質問（参考・書き直さない）:\n"
+                    + question_text[:_MATH_STEPS_SIMPLIFY_QUESTION_LIMIT]
+                )
+    expanded_map = state.get("expanded") if isinstance(state, dict) else {}
+    simplified_map = state.get("simplified") if isinstance(state, dict) else {}
+    prior_entries = []
+    for idx in range(step_index):
+        key = str(idx)
+        exp_parts = expanded_map.get(key) if isinstance(expanded_map, dict) else None
+        if isinstance(exp_parts, list) and exp_parts:
+            for part in exp_parts:
+                title = str(part.get("title") or steps[idx].get("title") or "").strip()
+                body = str(part.get("body") or "").strip()
+                if body:
+                    prior_entries.append((title, body))
+        else:
+            title = str(steps[idx].get("title") or "").strip()
+            saved_body = (
+                str(simplified_map.get(key) or "").strip()
+                if isinstance(simplified_map, dict)
+                else ""
+            )
+            body = saved_body or str(steps[idx].get("body") or "").strip()
+            if body:
+                prior_entries.append((title, body))
+    if part_index is not None and part_index > 0:
+        cur_parts = expanded_map.get(str(step_index)) if isinstance(expanded_map, dict) else None
+        if isinstance(cur_parts, list):
+            for part in cur_parts[:part_index]:
+                title = str(part.get("title") or steps[step_index].get("title") or "").strip()
+                body = str(part.get("body") or "").strip()
+                if body:
+                    prior_entries.append((title, body))
+    if prior_entries:
+        chunks = []
+        used = 0
+        for num, (title, body) in enumerate(prior_entries, start=1):
+            heading = f"## ステップ {num} {title}".strip() if title else f"## ステップ {num}"
+            entry_text = f"{heading}\n{body}"
+            remaining = _MATH_STEPS_SIMPLIFY_HISTORY_LIMIT - used
+            if remaining <= 0:
+                break
+            if len(entry_text) > remaining:
+                entry_text = entry_text[:remaining].rstrip()
+            if not entry_text:
+                break
+            chunks.append(entry_text)
+            used += len(entry_text) + 2
+            ctx_steps += 1
+        if chunks:
+            sections.append("それまでのステップ（参考・書き直さない）:\n" + "\n\n".join(chunks))
+    return "\n\n".join(sections), ctx_steps
+
+
 def _math_steps_prompt_options(message):
     try:
         value = json.loads(message.prompt_options) if message.prompt_options else None
@@ -364,10 +435,14 @@ def math_steps_simplify():
         return jsonify({'error': 'unsupported_model'}), 400
     options = _math_steps_prompt_options(message)
     config = normalize_math_steps_config(getattr(current_user, 'math_steps_config', None))
-    prompt = build_math_steps_simplify_prompt(config) + step_text
+    context_text, ctx_steps = _build_math_steps_simplify_context(
+        message, steps, state, step_index, part_index
+    )
+    prompt = build_math_steps_simplify_prompt(config, context=context_text) + step_text
     logger.info(
-        "math_steps simplify start user=%s message=%s step=%s part=%s model=%s",
+        "math_steps simplify start user=%s message=%s step=%s part=%s model=%s ctx_steps=%s ctx_chars=%s",
         current_user.id, message.id, step_index, part_index, model_key,
+        ctx_steps, len(context_text),
     )
     try:
         simplified, usage_call = _call_math_steps_simplify_model(

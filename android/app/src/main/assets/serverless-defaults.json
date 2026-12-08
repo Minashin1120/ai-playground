@@ -2600,6 +2600,19 @@
    "provider": "gemini",
    "provider_label": "Gemini",
    "selectable": true
+  },
+  {
+   "capabilities": [
+    "image",
+    "local"
+   ],
+   "deprecated": false,
+   "id": "waifu2x",
+   "mode": "image",
+   "name": "Waifu2x (Local)",
+   "provider": "local",
+   "provider_label": "Local (On-Device)",
+   "selectable": true
   }
  ],
  "version": 1

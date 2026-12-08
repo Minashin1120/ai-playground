@@ -416,6 +416,7 @@
                 removeBtn.onclick = () => {
                     uploadCancelTokens.add(uploadId);
                     browserFastLocalFiles.delete(uploadId);
+                    waifu2xLocalFiles.delete(uploadId);
                     decrementUploadTotal(uploadId);
                     const stored = row.getAttribute('data-filename');
                     if (stored) currentImageUrls = currentImageUrls.filter(x => x !== stored);
@@ -513,6 +514,7 @@
                 removeBtn.onclick = () => {
                     uploadCancelTokens.add(uploadId);
                     browserFastLocalFiles.delete(uploadId);
+                    waifu2xLocalFiles.delete(uploadId);
                     decrementUploadTotal(uploadId);
                     const localUrl = row.getAttribute('data-local-url');
                     if (localUrl) URL.revokeObjectURL(localUrl);

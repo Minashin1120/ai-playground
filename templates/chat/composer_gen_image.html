@@ -209,3 +209,45 @@
                     </div>
                     <span id="ideogram-image-note" class="text-gray-500">※ Ideogram</span>
                 </div>
+                <div id="waifu2x-options" class="hidden mt-2 px-3 py-2 bg-gray-800/70 border border-gray-700 rounded-lg text-[10px] text-gray-300 flex flex-wrap items-center gap-3">
+                    <div class="flex items-center gap-1.5">
+                        <label for="waifu2x-arch" class="text-gray-400">Arch</label>
+                        <select id="waifu2x-arch" class="bg-gray-700 border border-gray-600 rounded px-2 py-1 text-[10px] text-white outline-none">
+                            <option value="swin_unet" selected>SwinUNet (高品質)</option>
+                            <option value="cunet">CUNet (軽量 ~4.9MB)</option>
+                        </select>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <label for="waifu2x-style" class="text-gray-400">Style</label>
+                        <select id="waifu2x-style" class="bg-gray-700 border border-gray-600 rounded px-2 py-1 text-[10px] text-white outline-none">
+                            <option value="art" selected>イラスト (art)</option>
+                            <option value="art_scan">スキャン・漫画 (art_scan)</option>
+                            <option value="photo">写真 (photo)</option>
+                        </select>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <label for="waifu2x-scale" class="text-gray-400">Scale</label>
+                        <select id="waifu2x-scale" class="bg-gray-700 border border-gray-600 rounded px-2 py-1 text-[10px] text-white outline-none">
+                            <option value="2" selected>2x</option>
+                            <option value="4">4x</option>
+                            <option value="1">1x (ノイズ除去のみ)</option>
+                        </select>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <label for="waifu2x-noise" class="text-gray-400">Noise</label>
+                        <select id="waifu2x-noise" class="bg-gray-700 border border-gray-600 rounded px-2 py-1 text-[10px] text-white outline-none">
+                            <option value="-1">なし</option>
+                            <option value="0">0 (最弱)</option>
+                            <option value="1" selected>1 (弱)</option>
+                            <option value="2">2 (中)</option>
+                            <option value="3">3 (強)</option>
+                        </select>
+                    </div>
+                    <button id="waifu2x-clear-cache-btn" type="button" data-progress-no-spinner="true" class="px-2 py-1 rounded border border-gray-600 hover:border-gray-400 text-gray-300 hover:text-white transition" title="キャッシュ済みのWaifu2x ONNXモデルを削除">キャッシュ削除</button>
+                    <details class="inline-block text-[10px] text-gray-400">
+                        <summary class="cursor-pointer select-none hover:text-gray-200">ライセンス</summary>
+                        <pre class="mt-1 p-2 rounded bg-gray-950/90 border border-gray-700 text-[9px] text-gray-300 whitespace-pre-wrap max-w-md">waifu2x / nunif — MIT License, Copyright (C) 2019-2023 nagadomi (https://github.com/nagadomi/nunif)
+ONNX Runtime Web — MIT License, Copyright (c) Microsoft Corporation</pre>
+                    </details>
+                    <span id="waifu2x-options-note" class="text-gray-400">※ 端末内ローカル処理（推論はサーバーへ送信されません・初回モデル取得 約5〜18MB）</span>
+                </div>

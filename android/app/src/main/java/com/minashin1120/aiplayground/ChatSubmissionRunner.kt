@@ -8,6 +8,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -35,6 +36,11 @@ internal class ChatSubmissionRunner(
     private val sendStream: ChatSendStream,
     private val sendCompletion: ChatSendCompletion,
     private val deviceAnswer: ChatDeviceAnswer,
+    private val waifu2xEngine: Waifu2xEngine? = null,
+    private val loadAttachmentBytes: (suspend (String) -> ByteArray?)? = null,
+    private val outboxStore: () -> com.minashin1120.aiplayground.data.local.LocalChatStore? = { null },
+    private val scheduleSync: () -> Unit = {},
+    private val refreshThreads: suspend () -> Unit = {},
     private val waitingStatusFor: (Throwable) -> String?,
     private val updateAnswer: (ChatGenerations.Answer, (ChatState) -> ChatState) -> Unit,
     private val notify: (String) -> Unit,
@@ -57,12 +63,33 @@ internal class ChatSubmissionRunner(
         var current = state.value
         val removeBackground = isIdeogramBackgroundRemoval(current.model, current.generationValues)
         val removeObject = isIdeogramObjectRemoval(current.model, current.generationValues)
+        val waifu2xSelected = isWaifu2xModel(current.model)
         if (removeBackground || removeObject) {
             current = current.copy(draft = ideogramPromptForSend(current.model, current.generationValues, current.draft), quote = "")
+        } else if (waifu2xSelected) {
+            val wOpts = Waifu2xCatalog.normalizeOptions(
+                Waifu2xOptions(
+                    arch = current.generationValues["waifu2x_arch"] ?: "swin_unet",
+                    style = current.generationValues["waifu2x_style"] ?: "art",
+                    scale = current.generationValues["waifu2x_scale"]?.toIntOrNull() ?: 2,
+                    noise = current.generationValues["waifu2x_noise"]?.toIntOrNull() ?: 1,
+                ),
+            )
+            if (current.attachments.isEmpty()) {
+                notify("Waifu2x で高画質化する画像を添付してください（PNG / JPEG / WebP）。")
+                return
+            }
+            if (current.attachments.size > 4) {
+                notify("Waifu2x は一度に4枚まで処理できます。")
+                return
+            }
+            if (current.draft.isBlank()) {
+                current = current.copy(draft = "Waifu2x (${Waifu2xCatalog.formatSummary(wOpts)})")
+            }
         }
         if (current.banned) return
-        // Serverless/local mode answers on the device, so it can send while the server is out of reach.
-        if (notifySendOffline(current.offline)) return
+        // Serverless/local mode and local Waifu2x answer on the device, so they can send while offline.
+        if (!waifu2xSelected && notifySendOffline(current.offline)) return
         if (current.busy || (current.draft.isBlank() && current.attachments.isEmpty())) return
         if (current.model.isBlank()) { mutable.update { it.copy(notice = "モデルを選択してください。") }; return }
         current.account?.models?.firstOrNull { it.id == current.model && it.selectable } ?: return
@@ -165,6 +192,10 @@ internal class ChatSubmissionRunner(
                     body.getString("message"), files = submission.files.map { a -> a.reference },
                     quote = body.optString("quote_text"), skillName = it.selectedSkill?.name.orEmpty(),
                     promptOptions = com.minashin1120.aiplayground.data.promptOptionsRecord(body))) }
+                if (isWaifu2xModel(modelId) && answerBackend !is com.minashin1120.aiplayground.data.local.LocalChatBackend) {
+                    runWaifu2xLocalInServerMode(answer, submission, body, answerToken, id, sendStarted)
+                    return@launch
+                }
                 if (id.isBlank()) {
                     val createPayload = JSONObject().put("is_temporary", answer.snapshot.value.newThreadTemporary)
                     val projectId = body.optString("project_id").takeIf { !body.isNull("project_id") && it.isNotBlank() && it != "null" }
@@ -198,6 +229,131 @@ internal class ChatSubmissionRunner(
                 if (generations.contains(answer)) updateAnswer(answer) { it.copy(streaming = false, status = "", live = LiveAnswer(), liveContent = "", liveThought = "", cards = emptyList(), jobId = null, mcpDecision = null) }
             }
         }
+    }
+
+    /**
+     * Runs Waifu2x 100% locally in normal (server-connected) mode inside `generations.launch`
+     * (protected by GenerationService foreground service + wake lock), never calling `/chat_stream`.
+     */
+    private suspend fun runWaifu2xLocalInServerMode(
+        answer: ChatGenerations.Answer,
+        submission: ChatSubmission,
+        body: JSONObject,
+        answerToken: String,
+        initialThreadId: String,
+        sendStarted: Long,
+    ) {
+        val engine = waifu2xEngine ?: throw java.io.IOException("Waifu2x エンジンが初期化されていません。")
+        val loader = loadAttachmentBytes ?: throw java.io.IOException("添付画像を読み込めません。")
+        val rawOpts = Waifu2xOptions(
+            arch = body.optString("waifu2x_arch").ifBlank { "swin_unet" },
+            style = body.optString("waifu2x_style").ifBlank { "art" },
+            scale = body.optString("waifu2x_scale").toIntOrNull() ?: 2,
+            noise = body.optString("waifu2x_noise").toIntOrNull() ?: 1,
+        )
+        val opts = Waifu2xCatalog.normalizeOptions(rawOpts)
+        val summaryLabel = Waifu2xCatalog.formatSummary(opts)
+        ActivityLog.log("waifu2x.start", "scale" to opts.scale)
+
+        val inputItems = mutableListOf<LocalTurnImage>()
+        val outputItems = mutableListOf<LocalTurnImage>()
+        val metaLines = mutableListOf<String>()
+
+        updateAnswer(answer) { it.copy(live = it.live.copy(pendingStatus = "画像を読み込み中...")) }
+        for (att in submission.files) {
+            val bytes = loader(att.reference) ?: throw java.io.IOException("添付画像 ${att.name} を読み込めませんでした。")
+            inputItems += LocalTurnImage(att.name, att.mime.ifBlank { "image/png" }, bytes, att.reference)
+        }
+        if (inputItems.isEmpty()) throw java.io.IOException("Waifu2x で高画質化する画像を添付してください。")
+
+        try {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                val ctx = coroutineContext
+                inputItems.forEachIndexed { idx, img ->
+                    ctx.ensureActive()
+                    val prefix = if (inputItems.size > 1) "[${idx + 1}/${inputItems.size}] " else ""
+                    val res = engine.upscale(
+                        imageBytes = img.bytes!!,
+                        options = opts,
+                        checkCancel = { ctx.ensureActive() },
+                        onProgress = { label, _ ->
+                            updateAnswer(answer) { it.copy(live = it.live.copy(pendingStatus = "$prefix$label")) }
+                        },
+                    )
+                    val outName = Waifu2xCatalog.buildOutputFileName(img.fileName, opts)
+                    outputItems += LocalTurnImage(outName, "image/png", res.pngBytes)
+                    val secs = String.format(java.util.Locale.US, "%.1f", res.elapsedMs / 1000.0)
+                    metaLines += "- $outName: ${res.inputWidth}×${res.inputHeight} → ${res.width}×${res.height} (${secs}秒 • 端末内処理)"
+                    ActivityLog.log("waifu2x.done", "ms" to res.elapsedMs, "width" to res.width, "height" to res.height)
+                }
+            }
+        } catch (e: CancellationException) {
+            ActivityLog.log("waifu2x.cancelled")
+            throw e
+        } catch (e: Exception) {
+            ActivityLog.log("waifu2x.error")
+            throw e
+        }
+
+        val summaryMd = "**Waifu2x ローカル処理完了**（$summaryLabel）\n${metaLines.joinToString("\n")}"
+        updateAnswer(answer) { it.copy(live = it.live.copy(pendingStatus = "結果を保存・同期中...")) }
+
+        val projectId = body.optString("project_id").takeIf { !body.isNull("project_id") && it.isNotBlank() && it != "null" }
+            ?: answer.snapshot.value.activeProjectId?.takeIf { it.isNotBlank() }
+        val saved = LocalModelTurnPersistence.saveOrQueue(
+            api = api,
+            token = answerToken,
+            offline = state.value.offline,
+            localProfile = state.value.localProfile,
+            serverless = state.value.serverless,
+            outboxStore = outboxStore(),
+            model = "waifu2x",
+            threadId = initialThreadId.ifBlank { null },
+            projectId = projectId,
+            temporaryChat = answer.snapshot.value.newThreadTemporary,
+            userText = body.optString("message"),
+            assistantSummary = summaryMd,
+            inputImages = inputItems,
+            outputImages = outputItems,
+            promptOptions = promptOptionsRecord(body),
+        )
+        val finalThreadId = saved.threadId
+        if (saved.syncedOnline && !finalThreadId.isNullOrBlank()) {
+            answer.bind(finalThreadId)
+            updateAnswer(answer) {
+                it.copy(
+                    selected = it.selected ?: ThreadItem(finalThreadId, body.optString("message").take(40).ifBlank { "Waifu2x" }, "waifu2x"),
+                    newThreadTemporary = false,
+                )
+            }
+            reloadAfterResume(finalThreadId)
+            runCatching { refreshThreads() }
+            notifyFinishedIfAway(finalThreadId, false)
+        } else {
+            val mdImages = saved.outputRefs.mapIndexed { idx, ref ->
+                val name = outputItems.getOrNull(idx)?.fileName ?: "result_${idx + 1}.png"
+                "![$name]($ref)"
+            }.joinToString("\n\n")
+            val content = if (mdImages.isNotBlank()) "$mdImages\n\n$summaryMd" else summaryMd
+            val assistId = "local-waifu2x-${System.currentTimeMillis()}"
+            updateAnswer(answer) {
+                it.copy(
+                    messages = it.messages + ChatMessage(
+                        id = assistId,
+                        role = "assistant",
+                        content = content,
+                        model = "waifu2x",
+                        files = saved.outputRefs,
+                    ),
+                )
+            }
+            if (saved.queuedOffline) {
+                scheduleSync()
+                notify("オフラインのため端末に保存しました。オンライン復帰時に自動同期します。")
+            }
+            if (!finalThreadId.isNullOrBlank()) notifyFinishedIfAway(finalThreadId, false)
+        }
+        Diagnostics.log("send.done", "op" to answer.operationId, "model" to "waifu2x", "ms" to (System.currentTimeMillis() - sendStarted))
     }
 
     /** Web `resumePendingStream`: rejoin an answer still running on the server when the thread is opened. */

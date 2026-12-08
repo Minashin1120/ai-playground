@@ -69,6 +69,7 @@
             }
 
             if (model.includes('claude')) add('thinking', '思考', 'thinking budget', 'budget');
+            if (model === 'waifu2x') add('waifu2x', 'upscale', 'super resolution', 'denoise', '高画質化', '超解像', '拡大', 'ノイズ除去', 'local', 'ローカル', 'swin_unet', 'cunet', 'webgpu', 'onnx');
             if (m.agenticView) add('agentic view');
             return [...new Set(terms)];
         }
@@ -906,6 +907,65 @@
                 if (qualityWrapModal) {
                     qualityWrapModal.classList.toggle('hidden', !showQuality);
                 }
+            }
+        }
+        function updateWaifu2xUi() {
+            const wrap = get('waifu2x-options');
+            const active = isWaifu2xModel();
+            if (wrap) wrap.classList.toggle('hidden', !active);
+            const compressChk = get('enable-compress');
+            const compressLbl = compressChk ? compressChk.closest('label') : null;
+            if (compressChk && compressLbl) {
+                compressLbl.classList.toggle('opacity-50', active);
+                compressLbl.classList.toggle('pointer-events-none', active);
+            }
+            const input = get('prompt-input');
+            if (input && active && !input.disabled) {
+                input.placeholder = '画像を添付して送信（メモは任意・端末内でローカル処理）';
+            }
+            if (!active) return;
+            const archEl = get('waifu2x-arch');
+            const styleEl = get('waifu2x-style');
+            const scaleEl = get('waifu2x-scale');
+            const noiseEl = get('waifu2x-noise');
+            const isCunet = archEl && archEl.value === 'cunet';
+            if (styleEl) {
+                Array.from(styleEl.options || []).forEach((opt) => {
+                    opt.disabled = isCunet && opt.value !== 'art';
+                });
+                if (isCunet && styleEl.value !== 'art') styleEl.value = 'art';
+            }
+            if (scaleEl) {
+                Array.from(scaleEl.options || []).forEach((opt) => {
+                    opt.disabled = isCunet && opt.value === '4';
+                });
+                if (isCunet && scaleEl.value === '4') scaleEl.value = '2';
+            }
+            const is1x = scaleEl && scaleEl.value === '1';
+            if (noiseEl) {
+                Array.from(noiseEl.options || []).forEach((opt) => {
+                    opt.disabled = is1x && opt.value === '-1';
+                });
+                if (is1x && noiseEl.value === '-1') noiseEl.value = '1';
+            }
+            [archEl, styleEl, scaleEl, noiseEl].forEach((sel) => {
+                if (sel && sel.dataset.waifu2xBound !== '1') {
+                    sel.dataset.waifu2xBound = '1';
+                    sel.addEventListener('change', updateWaifu2xUi);
+                }
+            });
+            const clearBtn = get('waifu2x-clear-cache-btn');
+            if (clearBtn && clearBtn.dataset.waifu2xBound !== '1') {
+                clearBtn.dataset.waifu2xBound = '1';
+                clearBtn.addEventListener('click', async () => {
+                    try {
+                        const w = await ensureWaifu2xLoaded();
+                        await w.clearModelCache();
+                        showToast('Waifu2x モデルキャッシュを削除しました', 'success');
+                    } catch (err) {
+                        showToast((err && err.message) || 'キャッシュ削除に失敗しました', 'error', true);
+                    }
+                });
             }
         }
         function updateIdeogramImageUi() {

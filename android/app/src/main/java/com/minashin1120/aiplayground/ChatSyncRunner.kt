@@ -60,9 +60,10 @@ internal class ChatSyncRunner(
         }
     }
 
-    /** Sends what serverless mode still keeps on the device, when the server can be reached. */
+    /** Sends what serverless mode (or offline local-model turns) keeps on the device, when the server can be reached. */
     fun schedule(delayMillis: Long = 0) {
-        if (!state.value.serverless || session() == null) return
+        if (session() == null) return
+        if (!state.value.serverless && state.value.pendingCount <= 0 && store() == null) return
         scheduleJob?.cancel()
         scheduleJob = scope.launch {
             delay(delayMillis)
@@ -88,7 +89,7 @@ internal class ChatSyncRunner(
 
     /** Tries the outbox again later (30 seconds, doubling up to 10 minutes) after a sync that could not reach the server. */
     private fun scheduleRetry() {
-        if (!state.value.serverless || session() == null) return
+        if (session() == null) return
         retryAttempt++
         schedule(syncRetryDelayMillis(retryAttempt))
     }
@@ -98,9 +99,10 @@ internal class ChatSyncRunner(
 
     private suspend fun run(manual: Boolean) {
         val chats = store() ?: return
+        val hasPending = withContext(Dispatchers.IO) { runCatching { chats.pendingCount() > 0 }.getOrDefault(false) }
         // A cancelled sync still counts until it has really ended (a long file read finishes first), so
         // syncs never pile up reading the same attachments.
-        if (!state.value.serverless || session() == null || job?.isCompleted == false) {
+        if ((!state.value.serverless && !hasPending) || session() == null || job?.isCompleted == false) {
             Diagnostics.log("sync.skipped", "serverless" to state.value.serverless, "running" to (job?.isCompleted == false))
             return
         }

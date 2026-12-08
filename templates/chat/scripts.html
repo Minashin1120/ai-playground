@@ -52,7 +52,11 @@
                 toggleFileFavorite: "{{ url_for('toggle_file_favorite') }}",
                 animeDenoiseModel: "{{ url_for('serve_anime_denoise_model') }}",
                 animeDenoiseScript: "{{ url_for('static', filename='js/anime_denoise.min.js') }}?v={{ app_version }}",
-                animeDenoiseWorker: "{{ url_for('static', filename='js/anime_denoise_worker.min.js') }}?v={{ app_version }}"
+                animeDenoiseWorker: "{{ url_for('static', filename='js/anime_denoise_worker.min.js') }}?v={{ app_version }}",
+                waifu2xScript: "{{ url_for('static', filename='js/waifu2x.min.js') }}?v={{ app_version }}",
+                waifu2xWorker: "{{ url_for('static', filename='js/waifu2x_worker.min.js') }}?v={{ app_version }}",
+                localImageSyncScript: "{{ url_for('static', filename='js/local_image_sync.min.js') }}?v={{ app_version }}",
+                localModelSave: "{{ url_for('save_local_model_turn') }}"
             }
         };
     </script>
@@ -68,6 +72,7 @@
         })();
     </script>
     <script src="{{ url_for('static', filename='js/connection_monitor.min.js') }}?v={{ app_version }}" defer></script>
+    <script src="{{ url_for('static', filename='js/local_image_sync.min.js') }}?v={{ app_version }}" defer></script>
     {% for bundle in chat_core_bundles %}
     <script src="{{ url_for('static', filename=bundle) }}?v={{ app_version }}" defer></script>
     {% endfor %}

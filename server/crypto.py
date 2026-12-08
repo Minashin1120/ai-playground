@@ -294,4 +294,6 @@ ALL_VALID_MODEL_IDS = {
     "sarashina3.2-translate",
     "sarashina3.2-tts",
     "sarashina3.2-asr",
+    # Local on-device models (never executed on server)
+    "waifu2x",
 }

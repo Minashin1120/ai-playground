@@ -11,9 +11,11 @@
 - `connection_monitor.js`：サーバー接続状態（オフライン・不安定・メンテナンス・復帰）の監視と表示
 - `pwa_install.js`：PWAの導入と表示モード連携
 - `landing_demo.js`：公開ランディング画面のチャットデモ
-- `anime_denoise.js` / `anime_denoise_worker.js`：クライアントサイド二次元イラストノイズ除去（WebGPU優先＋WASM/CPUフォールバックの遅延読込モーダルと専用Web Worker）
+- `anime_denoise.js` / `anime_denoise_worker.js`：クライアントサイド二次元イラストノイズ除去（WebGPU優先＋WASM/CPUフォールバック、バックグラウンド継続・チャット同期対応の遅延読込モーダルと専用Web Worker）
+- `waifu2x.js` / `waifu2x_worker.js`：クライアントサイド Waifu2x（公式 `nagadomi/nunif` ONNX 51モデル: SwinUNet / CUNet、WebGPU優先＋WASM/CPU自動フォールバック、Hugging Face 直接オンデマンド取得＋SHA-256検証キャッシュ）
+- `local_image_sync.js`：Waifu2x とノイズ除去が共用するチャット履歴保存・IndexedDB オフライン→オンライン自動同期キュー
 
-`activity_log.js`、`progress_spinner.js`、`pwa_install.js`、`connection_monitor.js`、`landing_demo.js`、`anime_denoise.js`、`anime_denoise_worker.js` には、配信用の `*.min.js` が隣にあります（`scripts/build_frontend.sh` が生成します）。
+`activity_log.js`、`progress_spinner.js`、`pwa_install.js`、`connection_monitor.js`、`landing_demo.js`、`anime_denoise.js`、`anime_denoise_worker.js`、`waifu2x.js`、`waifu2x_worker.js`、`local_image_sync.js` には、配信用の `*.min.js` が隣にあります（`scripts/build_frontend.sh` が生成します）。
 
 チャットコアのファイル名には、ブラウザーキャッシュ更新用のバージョン番号が含まれます。`chat_core.v*.js` は編集・テスト用のソース、`chat_core.min.v*.<n>.js` はブラウザーへ配信する圧縮ファイル（`chat_core_parts/` の `//! @chat-core-bundle-split` 行で分けた複数ファイルを番号順に読み込む）です。単体のスクリプトは、esbuild の補助関数がグローバル変数にならないよう即時関数の形式（`--format=iife`）で圧縮します。
 

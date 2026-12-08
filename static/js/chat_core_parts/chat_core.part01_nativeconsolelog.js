@@ -174,6 +174,50 @@
             });
             return animeDenoiseLoadPromise;
         }
+        let waifu2xLoadPromise = null;
+        function ensureWaifu2xLoaded() {
+            if (window.Waifu2x) return Promise.resolve(window.Waifu2x);
+            if (waifu2xLoadPromise) return waifu2xLoadPromise;
+            const cfg = window.CHAT_CONFIG && window.CHAT_CONFIG.urls ? window.CHAT_CONFIG.urls : {};
+            const scriptUrl = cfg.waifu2xScript || '/static/js/waifu2x.min.js';
+            waifu2xLoadPromise = new Promise((resolve, reject) => {
+                const script = document.createElement('script');
+                script.src = scriptUrl;
+                script.async = true;
+                script.onload = () => {
+                    if (window.Waifu2x) resolve(window.Waifu2x);
+                    else { waifu2xLoadPromise = null; reject(new Error('Waifu2x スクリプトの初期化に失敗しました')); }
+                };
+                script.onerror = () => {
+                    waifu2xLoadPromise = null;
+                    reject(new Error('Waifu2x スクリプトを読み込めませんでした'));
+                };
+                document.head.appendChild(script);
+            });
+            return waifu2xLoadPromise;
+        }
+        let localImageSyncLoadPromise = null;
+        function ensureLocalImageSyncLoaded() {
+            if (window.LocalImageSync) return Promise.resolve(window.LocalImageSync);
+            if (localImageSyncLoadPromise) return localImageSyncLoadPromise;
+            const cfg = window.CHAT_CONFIG && window.CHAT_CONFIG.urls ? window.CHAT_CONFIG.urls : {};
+            const scriptUrl = cfg.localImageSyncScript || '/static/js/local_image_sync.min.js';
+            localImageSyncLoadPromise = new Promise((resolve, reject) => {
+                const script = document.createElement('script');
+                script.src = scriptUrl;
+                script.async = true;
+                script.onload = () => {
+                    if (window.LocalImageSync) resolve(window.LocalImageSync);
+                    else { localImageSyncLoadPromise = null; reject(new Error('同期スクリプトの初期化に失敗しました')); }
+                };
+                script.onerror = () => {
+                    localImageSyncLoadPromise = null;
+                    reject(new Error('同期スクリプトを読み込めませんでした'));
+                };
+                document.head.appendChild(script);
+            });
+            return localImageSyncLoadPromise;
+        }
         function isDenoisableStaticImageUrl(url, filename = '') {
             const raw = String(url || '').trim();
             if (!raw || raw.startsWith('sandbox:')) return false;

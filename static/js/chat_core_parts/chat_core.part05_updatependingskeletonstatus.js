@@ -864,7 +864,7 @@
         // Minimal mode: plus-button options popup + temporary Thinking slider
         // ------------------------------------------------------------------
         const MINIMAL_MODEL_PANEL_IDS = [
-            'gpt-image-options', 'gemini-image-options', 'grok-image-options', 'ideogram-image-options',
+            'gpt-image-options', 'gemini-image-options', 'grok-image-options', 'ideogram-image-options', 'waifu2x-options',
             'xai-chat-options', 'grok-video-options', 'mistral-ocr-options', 'image-input-limits'
         ];
         const THINKING_LEVELS = [

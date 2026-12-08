@@ -24,6 +24,14 @@ def is_mistral_ocr_model_key(model_key):
         return True
     return mk.startswith("mistral-ocr")
 
+def is_waifu2x_model_key(model_key):
+    return str(model_key or "").lower().strip() == "waifu2x"
+
+_LOCAL_TOOL_MODEL_IDS = frozenset({"waifu2x", "anime-denoise"})
+
+def is_local_tool_model_key(model_key):
+    return str(model_key or "").lower().strip() in _LOCAL_TOOL_MODEL_IDS
+
 def get_model_api_provider(model_key):
     """Return the API provider id for a model (used by prompt-cache lock)."""
     mk = str(model_key or "").lower().strip()
@@ -49,6 +57,8 @@ def get_model_api_provider(model_key):
         return "ideogram"
     if mk.startswith("sarashina"):
         return "sarashina"
+    if mk in _LOCAL_TOOL_MODEL_IDS:
+        return "local"
     return "openai"
 
 _PROVIDER_LABELS = {
@@ -63,6 +73,7 @@ _PROVIDER_LABELS = {
     "mistral": "Mistral",
     "ideogram": "Ideogram",
     "sarashina": "Sarashina",
+    "local": "Local (On-Device)",
 }
 
 MISTRAL_API_BASE = "https://api.mistral.ai/v1"

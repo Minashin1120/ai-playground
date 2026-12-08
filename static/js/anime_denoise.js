@@ -45,8 +45,10 @@
 
   const state = {
     open: false,
+    minimized: false,
     mode: 'message', // 'message' | 'attachment' | 'local'
     filename: 'image.png',
+    sourceServerRef: null,
     sourceBlob: null,
     originalUrl: null,
     resultBlob: null,
@@ -54,6 +56,8 @@
     showingOriginal: false,
     running: false,
     currentJobId: null,
+    lastProgressLabel: '',
+    lastProgressFrac: 0,
     backend: 'webgpu',
     down: DEFAULT_DOWN,
     lam: DEFAULT_LAM,
@@ -159,7 +163,50 @@
     }
   }
 
+  function updateBgPill() {
+    let host = document.getElementById('local-image-bg-pill-host');
+    if (!host) {
+      host = document.createElement('div');
+      host.id = 'local-image-bg-pill-host';
+      host.className = 'fixed top-14 left-1/2 -translate-x-1/2 z-[62] flex flex-col items-center gap-1.5 pointer-events-none';
+      document.body.appendChild(host);
+    }
+    const pillId = 'local-image-bg-pill-anime-denoise';
+    let pill = document.getElementById(pillId);
+    const shouldShow = state.minimized && (state.running || Boolean(state.resultBlob));
+    if (!shouldShow) {
+      if (pill) pill.remove();
+      return;
+    }
+    if (!pill) {
+      pill = document.createElement('button');
+      pill.id = pillId;
+      pill.type = 'button';
+      pill.setAttribute('data-progress-no-spinner', 'true');
+      host.appendChild(pill);
+    }
+    const done = !state.running && Boolean(state.resultBlob);
+    pill.className = done
+      ? 'pointer-events-auto flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-950/95 border border-emerald-400/60 text-emerald-100 text-xs shadow-lg backdrop-blur hover:bg-emerald-900 transition max-w-[90vw]'
+      : 'pointer-events-auto flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-900/95 border border-sky-400/50 text-sky-100 text-xs shadow-lg backdrop-blur hover:bg-slate-800 transition max-w-[90vw]';
+    const pct = Math.max(0, Math.min(100, Math.round((Number(state.lastProgressFrac) || 0) * 100)));
+    const labelText = done
+      ? 'ノイズ除去完了（タップで確認）'
+      : `ノイズ除去: ${state.lastProgressLabel || '処理中...'}`;
+    pill.innerHTML = `<i class="fas fa-wand-magic-sparkles ${done ? 'text-emerald-400' : 'text-sky-400'} shrink-0" aria-hidden="true"></i><span class="truncate">${String(labelText).replace(/[<>&]/g, '')}</span>${done ? '' : `<span class="font-mono text-[11px] text-sky-300 shrink-0">${pct}%</span>`}`;
+    pill.onclick = () => {
+      state.minimized = false;
+      updateBgPill();
+      openModalShell();
+      updatePreviewImage();
+      updateMetaText();
+      updateFooterButtons();
+    };
+  }
+
   function setProgress(label, frac) {
+    state.lastProgressLabel = label || '処理中...';
+    state.lastProgressFrac = Number(frac) || 0;
     const box = el('anime-denoise-progress');
     const text = el('anime-denoise-status-text');
     const bar = el('anime-denoise-progress-bar');
@@ -169,6 +216,7 @@
       const pct = Math.max(0, Math.min(100, Math.round((Number(frac) || 0) * 100)));
       bar.style.width = pct + '%';
     }
+    updateBgPill();
   }
 
   function hideProgress() {
@@ -241,6 +289,7 @@
     const hasResult = Boolean(state.resultBlob) && !state.running;
     const cancelRunBtn = el('anime-denoise-cancel-run');
     const saveBtn = el('anime-denoise-save-btn');
+    const syncChatBtn = el('anime-denoise-sync-chat-btn');
     const swapBtn = el('anime-denoise-swap-btn');
     const reuseBtn = el('anime-denoise-reuse-btn');
     const applyBtn = el('anime-denoise-apply-btn');
@@ -253,6 +302,9 @@
     if (saveBtn) {
       saveBtn.classList.toggle('hidden', !hasResult);
       saveBtn.textContent = state.mode === 'local' ? '保存のみ' : 'PNGを保存';
+    }
+    if (syncChatBtn) {
+      syncChatBtn.classList.toggle('hidden', !hasResult);
     }
     if (swapBtn) {
       const canSwap = hasResult && state.mode === 'message' && Boolean(state.targetImgEl && state.targetImgEl.isConnected);
@@ -302,6 +354,10 @@
       updatePreviewImage();
       updateMetaText();
       updateFooterButtons();
+      updateBgPill();
+      if (state.minimized && typeof window.showToast === 'function') {
+        window.showToast('バックグラウンドのノイズ除去が完了しました（上部バーから確認できます）', 'success');
+      }
       logEvent('done', {
         ms: Math.round((data.elapsed || 0) * 1000),
         width: data.width || 0,
@@ -321,6 +377,13 @@
       state.running = false;
       state.currentJobId = null;
       showError(data.error || 'ノイズ除去に失敗しました。');
+      if (state.minimized) {
+        state.minimized = false;
+        updateBgPill();
+        if (typeof window.showToast === 'function') {
+          window.showToast(data.error || 'ノイズ除去に失敗しました。', 'error', true);
+        }
+      }
       logEvent('error');
     }
   }
@@ -399,8 +462,7 @@
     return true;
   }
 
-  function closeModal() {
-    cancelCurrentJob();
+  function minimizeModalToBackground() {
     const modal = el('anime-denoise-modal');
     if (modal) {
       if (typeof window.hideModal === 'function') {
@@ -411,6 +473,32 @@
       }
     }
     state.open = false;
+    state.minimized = true;
+    updateBgPill();
+    if (typeof window.showToast === 'function') {
+      window.showToast('バックグラウンドでノイズ除去を続行します', 'info');
+    }
+  }
+
+  function closeModal(forceDiscard) {
+    if (state.running && !forceDiscard) {
+      minimizeModalToBackground();
+      return;
+    }
+    cancelCurrentJob();
+    state.minimized = false;
+    updateBgPill();
+    const modal = el('anime-denoise-modal');
+    if (modal) {
+      if (typeof window.hideModal === 'function') {
+        window.hideModal(modal);
+      } else {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+    }
+    state.open = false;
+    state.sourceServerRef = null;
     state.sourceBlob = null;
     state.resultBlob = null;
     state.targetImgEl = null;
@@ -421,6 +509,71 @@
     revokeTempUrls();
   }
 
+  async function saveResultToChatHistory() {
+    if (!state.resultBlob) return;
+    const sync = window.LocalImageSync;
+    if (!sync || typeof sync.saveOrQueueLocalTurn !== 'function') {
+      if (typeof window.showToast === 'function') {
+        window.showToast('同期モジュールが利用できません', 'error', true);
+      }
+      return;
+    }
+    const syncBtn = el('anime-denoise-sync-chat-btn');
+    if (syncBtn) syncBtn.disabled = true;
+    try {
+      const outName = buildOutputFilename(state.filename);
+      const downPct = Math.round(state.down * 100);
+      const backendLabel = state.lastBackend === 'webgpu' ? 'WebGPU' : 'CPU (WASM)';
+      const elapsedText = state.lastElapsed != null ? `${state.lastElapsed.toFixed(1)}秒` : '';
+      const meta = [
+        state.lastWidth && state.lastHeight ? `${state.lastWidth}×${state.lastHeight}` : '',
+        elapsedText,
+        backendLabel,
+        `${downPct}% + L0 ${state.lam}`
+      ].filter(Boolean).join(' • ');
+      const threadId = (typeof window.currentThreadId !== 'undefined' && window.currentThreadId) ? window.currentThreadId : null;
+      const result = await sync.saveOrQueueLocalTurn({
+        model: 'anime-denoise',
+        thread_id: threadId,
+        message: `ノイズ除去 (${downPct}% + L0 ${state.lam})`,
+        assistant_content: `**ノイズ除去 完了（端末内処理）**\n- ${outName}: ${meta}`,
+        userImages: state.sourceServerRef
+          ? [{ serverRef: state.sourceServerRef, filename: state.filename }]
+          : (state.sourceBlob ? [{ blob: state.sourceBlob, filename: state.filename }] : []),
+        outputImages: [{ blob: state.resultBlob, filename: outName }],
+        prompt_options: {
+          anime_denoise_down: String(state.down),
+          anime_denoise_l0: String(state.lam)
+        }
+      });
+      if (result && result.saved) {
+        if (typeof window.showToast === 'function') {
+          window.showToast('ノイズ除去結果をチャットへ保存・同期しました', 'success');
+        }
+        if (typeof window.loadThreads === 'function') window.loadThreads();
+        if (result.saved.thread_id && typeof window.loadMessages === 'function') {
+          if (!threadId || String(threadId) === String(result.saved.thread_id)) {
+            window.loadMessages(result.saved.thread_id);
+          }
+        }
+        closeModal(true);
+      } else if (result && result.queued) {
+        if (typeof window.showToast === 'function') {
+          window.showToast('オフラインのため端末に保存しました。オンライン復帰時に自動同期します', 'info', true);
+        }
+        closeModal(true);
+      } else {
+        throw (result && result.error) || new Error('チャットへの保存に失敗しました');
+      }
+    } catch (err) {
+      if (typeof window.showToast === 'function') {
+        window.showToast((err && err.message) || 'チャットへの保存に失敗しました', 'error', true);
+      }
+    } finally {
+      if (syncBtn) syncBtn.disabled = false;
+    }
+  }
+
   async function openWithBlob(blob, options) {
     bindEventsOnce();
     if (!openModalShell()) return;
@@ -429,8 +582,11 @@
     clearError();
     showWebGpuWarning(false);
 
+    state.minimized = false;
+    updateBgPill();
     state.mode = options.mode || 'message';
     state.filename = options.filename || 'image.png';
+    state.sourceServerRef = options.serverRef || null;
     state.sourceBlob = blob;
     state.originalUrl = URL.createObjectURL(blob);
     state.resultBlob = null;
@@ -547,6 +703,7 @@
 
     const closeBtn = el('anime-denoise-close');
     const closeFooterBtn = el('anime-denoise-close-btn');
+    const bgBtn = el('anime-denoise-bg-btn');
     const cancelRunBtn = el('anime-denoise-cancel-run');
     const wasmProceedBtn = el('anime-denoise-wasm-proceed');
     const tabAfter = el('anime-denoise-tab-after');
@@ -556,14 +713,17 @@
     const lamRange = el('anime-denoise-l0');
     const rerunBtn = el('anime-denoise-rerun-btn');
     const saveBtn = el('anime-denoise-save-btn');
+    const syncChatBtn = el('anime-denoise-sync-chat-btn');
     const swapBtn = el('anime-denoise-swap-btn');
     const reuseBtn = el('anime-denoise-reuse-btn');
     const applyBtn = el('anime-denoise-apply-btn');
     const attachBtn = el('anime-denoise-attach-btn');
 
-    if (closeBtn) closeBtn.addEventListener('click', closeModal);
-    if (closeFooterBtn) closeFooterBtn.addEventListener('click', closeModal);
+    if (closeBtn) closeBtn.addEventListener('click', () => closeModal(false));
+    if (closeFooterBtn) closeFooterBtn.addEventListener('click', () => closeModal(false));
+    if (bgBtn) bgBtn.addEventListener('click', minimizeModalToBackground);
     if (cancelRunBtn) cancelRunBtn.addEventListener('click', cancelCurrentJob);
+    if (syncChatBtn) syncChatBtn.addEventListener('click', saveResultToChatHistory);
     if (wasmProceedBtn) wasmProceedBtn.addEventListener('click', () => startProcessing('wasm'));
 
     if (tabAfter) tabAfter.addEventListener('click', () => { state.showingOriginal = false; updatePreviewImage(); });
@@ -611,7 +771,7 @@
         if (!state.resultBlob || typeof state.onReuseFile !== 'function') return;
         const file = new File([state.resultBlob], buildOutputFilename(state.filename), { type: 'image/png' });
         const cb = state.onReuseFile;
-        closeModal();
+        closeModal(true);
         await cb(file);
       });
     }
@@ -621,7 +781,7 @@
         const blob = state.resultBlob;
         const name = buildOutputFilename(state.filename);
         const cb = state.onApplyAttachment;
-        closeModal();
+        closeModal(true);
         await cb(blob, name);
       });
     }
@@ -630,16 +790,16 @@
         if (!state.resultBlob || typeof state.onAttachNewFile !== 'function') return;
         const file = new File([state.resultBlob], buildOutputFilename(state.filename), { type: 'image/png' });
         const cb = state.onAttachNewFile;
-        closeModal();
+        closeModal(true);
         await cb(file);
       });
     }
 
     modal.addEventListener('click', (e) => {
-      if (e.target === modal && !state.running) closeModal();
+      if (e.target === modal) closeModal(false);
     });
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && state.open) closeModal();
+      if (e.key === 'Escape' && state.open) closeModal(false);
     });
   }
 
@@ -655,9 +815,15 @@
         openModalShell();
         setProgress('画像を読み込み中...', 0.01);
         const blob = await fetchImageBlob(fetchUrl);
+        let serverRef = null;
+        try {
+          const parsedPath = new URL(fetchUrl, window.location.origin).pathname;
+          if (parsedPath.startsWith('/files/')) serverRef = decodeURIComponent(parsedPath.slice(7));
+        } catch (_) {}
         await openWithBlob(blob, {
           mode: 'message',
           filename: opts.filename || 'image.png',
+          serverRef,
           imgEl,
           onReuseFile: opts.onReuseFile
         });

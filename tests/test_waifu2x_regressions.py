@@ -1,0 +1,175 @@
+"""Regression tests for client-side local Waifu2x and local image background/sync."""
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def _latest_chat_core_source() -> Path:
+    candidates = sorted(p for p in (ROOT / "static" / "js").glob("chat_core.v4.8.*.js") if ".min." not in p.name)
+    assert candidates, "chat_core source file not found"
+    return candidates[-1]
+
+
+def test_waifu2x_registered_and_rejected_on_server_chat_stream():
+    sys.path.insert(0, str(ROOT))
+    import app as app_mod
+
+    assert "waifu2x" in app_mod.ALL_VALID_MODEL_IDS
+    assert app_mod.is_waifu2x_model_key("waifu2x")
+    assert app_mod.is_local_tool_model_key("waifu2x")
+    assert app_mod.is_local_tool_model_key("anime-denoise")
+    assert app_mod.get_model_api_provider("waifu2x") == "local"
+
+    meta = app_mod._mobile_model_metadata("waifu2x")
+    assert meta["id"] == "waifu2x"
+    assert meta["name"] == "Waifu2x (Local)"
+    assert meta["provider"] == "local"
+    assert meta["mode"] == "image"
+    assert meta["selectable"] is True
+    assert "local" in meta["capabilities"]
+
+    # Ensure server /chat_stream explicitly rejects waifu2x (zero server-side inference).
+    src = (ROOT / "server" / "routes_stream.py").read_text(encoding="utf-8")
+    assert "if is_waifu2x_model_key(model_key):" in src
+    assert "サーバーでは実行されません" in src
+
+
+def test_local_model_save_route_registered_for_web_and_mobile():
+    sys.path.insert(0, str(ROOT))
+    import app as app_mod
+
+    assert "save_local_model_turn" in app_mod.MOBILE_ENDPOINT_METHODS
+    assert "POST" in app_mod.MOBILE_ENDPOINT_METHODS["save_local_model_turn"]
+
+    rules = {r.rule for r in app_mod.app.url_map.iter_rules()}
+    assert "/api/local_model/save" in rules
+
+    # Logging schema parity across server, Web, Android.
+    schema = json.loads((ROOT / "server" / "logging_schema.json").read_text(encoding="utf-8"))
+    for ev in ("waifu2x.start", "waifu2x.done", "waifu2x.cancelled", "waifu2x.error"):
+        assert ev in schema["events"]
+    assert "/api/local_model/save" in schema["routes"]
+
+    act_js = (ROOT / "static" / "js" / "activity_log.js").read_text(encoding="utf-8")
+    assert '"waifu2x.start"' in act_js
+    assert '"/api/local_model/save"' in act_js
+
+    log_kt = (
+        ROOT / "android" / "app" / "src" / "main" / "java" / "com" / "minashin1120"
+        / "aiplayground" / "data" / "LogPolicy.kt"
+    ).read_text(encoding="utf-8")
+    assert '"waifu2x.start"' in log_kt
+    assert '"/api/local_model/save"' in log_kt
+
+
+def test_waifu2x_worker_math_and_catalog_via_node():
+    worker_path = ROOT / "static" / "js" / "waifu2x_worker.js"
+    script = f"""
+const w = require({json.dumps(str(worker_path))});
+const keys = Object.keys(w.MODEL_CATALOG);
+if (keys.length !== 51) throw new Error('Expected 51 models, got ' + keys.length);
+for (const k of keys) {{
+  const m = w.MODEL_CATALOG[k];
+  if (!/^[0-9a-f]{{64}}$/.test(m.sha256)) throw new Error('Invalid sha256 for ' + k);
+  if (m.size <= 0) throw new Error('Invalid size for ' + k);
+}}
+// Normalization rules
+const c = w.normalizeOptions({{ arch: 'cunet', style: 'photo', scale: 4, noise: -1 }});
+if (c.arch !== 'cunet' || c.style !== 'art' || c.scale !== 2 || c.noise !== -1) {{
+  throw new Error('Bad cunet normalization: ' + JSON.stringify(c));
+}}
+const s1 = w.normalizeOptions({{ arch: 'swin_unet', style: 'art', scale: 1, noise: -1 }});
+if (s1.noise !== 1) throw new Error('1x without noise must default to 1');
+
+// SeamBlending config check (swin_unet 2x)
+const cfg = w.createSeamConfig(256, 256, 2, 16, 112, 8);
+if (cfg.yW !== 512 || cfg.yH !== 512 || cfg.outTileSize !== 192) {{
+  throw new Error('Bad seam config: ' + JSON.stringify(cfg));
+}}
+const bf = w.createBlendFilter(cfg.outTileSize, 8);
+if (!bf || bf.length !== 192 * 192) throw new Error('Bad blend filter length');
+if (Math.abs(bf[0] - 1 / 9) > 1e-5) throw new Error('Bad corner blend weight: ' + bf[0]);
+if (Math.abs(bf[96 * 192 + 96] - 1.0) > 1e-5) throw new Error('Bad center blend weight');
+
+// OOM guard
+let threw = false;
+try {{ w.validateDimensions(4096, 4096, 4); }} catch (_) {{ threw = true; }}
+if (!threw) throw new Error('Expected oversized 4x output to throw');
+
+// Alpha bleed check
+const rgba = new Uint8ClampedArray([
+  200, 100, 50, 255,   0, 0, 0, 0,
+  200, 100, 50, 255,   0, 0, 0, 0,
+]);
+const bled = w.bleedTransparentRgb(rgba, 2, 2);
+if (!bled.hasAlpha || bled.rgb[4] !== 200 || bled.rgb[5] !== 100 || bled.rgb[6] !== 50 || bled.rgb[7] !== 0) {{
+  throw new Error('Alpha edge bleed failed');
+}}
+console.log('OK');
+"""
+    res = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=False)
+    assert res.returncode == 0, f"Node check failed:\n{res.stdout}\n{res.stderr}"
+    assert res.stdout.strip() == "OK"
+
+
+def test_web_and_android_waifu2x_catalog_sha256_parity():
+    worker_js = (ROOT / "static" / "js" / "waifu2x_worker.js").read_text(encoding="utf-8")
+    kt_cat = (
+        ROOT / "android" / "app" / "src" / "main" / "java" / "com" / "minashin1120"
+        / "aiplayground" / "data" / "Waifu2xCatalog.kt"
+    ).read_text(encoding="utf-8")
+
+    js_hashes = set(re.findall(r'"sha256":\s*"([0-9a-f]{64})"', worker_js))
+    kt_hashes = set(re.findall(r'sha256\s*=\s*"([0-9a-f]{64})"', kt_cat))
+    assert len(js_hashes) == 51
+    assert js_hashes == kt_hashes
+
+
+def test_web_ui_background_and_sync_wiring():
+    gen_html = (ROOT / "templates" / "chat" / "composer_gen_image.html").read_text(encoding="utf-8")
+    for elem_id in ("waifu2x-options", "waifu2x-arch", "waifu2x-style", "waifu2x-scale", "waifu2x-noise", "waifu2x-clear-cache-btn"):
+        assert f'id="{elem_id}"' in gen_html
+
+    denoise_html = (ROOT / "templates" / "chat" / "overlay_anime_denoise.html").read_text(encoding="utf-8")
+    assert 'id="anime-denoise-bg-btn"' in denoise_html
+    assert 'id="anime-denoise-sync-chat-btn"' in denoise_html
+
+    chat_core = _latest_chat_core_source().read_text(encoding="utf-8")
+    assert "sendWaifu2xLocalMessage" in chat_core
+    assert "waifu2xLocalFiles" in chat_core
+    assert "isWaifu2xModel" in chat_core
+
+    for asset in (
+        "static/js/waifu2x.min.js",
+        "static/js/waifu2x_worker.min.js",
+        "static/js/local_image_sync.min.js",
+        "static/js/anime_denoise.min.js",
+    ):
+        assert (ROOT / asset).is_file(), f"Missing minified asset: {asset}"
+
+
+def test_android_manifest_and_serverless_defaults_include_waifu2x_and_bg_service():
+    manifest = (ROOT / "android" / "app" / "src" / "main" / "AndroidManifest.xml").read_text(encoding="utf-8")
+    assert ".Waifu2xOverlayActivity" in manifest
+    assert 'android:label="Waifu2xで高画質化"' in manifest
+    assert ".LocalImageProcessingService" in manifest
+
+    defaults = json.loads(
+        (ROOT / "android" / "app" / "src" / "main" / "assets" / "serverless-defaults.json").read_text(encoding="utf-8")
+    )
+    model_ids = {m["id"]: m for m in defaults["models"]}
+    assert "waifu2x" in model_ids
+    assert model_ids["waifu2x"]["selectable"] is True
+    assert model_ids["waifu2x"]["provider"] == "local"
+
+    android_only = (ROOT / "android" / "ANDROID_ONLY.md").read_text(encoding="utf-8")
+    assert "Waifu2xの共有シート連携" in android_only
+    assert "画像のローカル処理のバックグラウンド継続" in android_only

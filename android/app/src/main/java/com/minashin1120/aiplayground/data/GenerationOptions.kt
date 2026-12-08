@@ -86,6 +86,7 @@ fun isGeminiImageModel(m: String) = m.contains("gemini") && (m.contains("image")
 fun isGrokImageModel(m: String) = m.contains("grok") && (m.contains("imagine") || m.contains("image")) && !m.contains("video")
 fun isGrokVideoModel(m: String) = m.contains("grok") && m.contains("video")
 fun isIdeogramModel(m: String) = m.startsWith("ideogram-")
+fun isWaifu2xModel(m: String) = m.lowercase(Locale.ROOT).trim() == "waifu2x"
 fun isIdeogramBackgroundRemoval(model: String, values: Map<String, String>) =
     isIdeogramModel(model) && values["ideogram_operation"] == "remove_background"
 fun isIdeogramObjectRemoval(model: String, values: Map<String, String>) =
@@ -213,6 +214,30 @@ fun generationPanels(modelId: String, values: Map<String, String> = emptyMap()):
         else if (m == "ideogram-4.6") "※ Ideogram 4.6: 4K出力対応（Very lowは2Kまで）。画像を添付（または直前の画像がある場合）は Precise Edit（元画像と同サイズ）"
         else if (traits.edit) "※ Ideogram 4.5: 画像を添付（または直前の画像がある場合）は Precise Edit。出力は元画像と同サイズ"
         else "※ Ideogram: テキストからの生成のみ（画像編集は Ideogram 4.6 / 4.5 のみ）"))
+    }
+    if (isWaifu2xModel(m)) {
+        val arch = values["waifu2x_arch"]?.takeIf { it == "cunet" } ?: "swin_unet"
+        val isCunet = arch == "cunet"
+        val scale = values["waifu2x_scale"]?.takeIf { it in setOf("1", "2", "4") } ?: "2"
+        val is1x = scale == "1"
+        add(GenPanel("waifu2x", listOf(
+            select("waifu2x_arch", "Arch", "swin_unet", "swin_unet" to "SwinUNet (高品質)", "cunet" to "CUNet (軽量 ~4.9MB)"),
+            select(
+                "waifu2x_style", "Style", "art",
+                "art" to "イラスト (art)", "art_scan" to "スキャン・漫画 (art_scan)", "photo" to "写真 (photo)",
+                disabled = if (isCunet) setOf("art_scan", "photo") else emptySet(),
+            ),
+            select(
+                "waifu2x_scale", "Scale", "2",
+                "2" to "2x", "4" to "4x", "1" to "1x (ノイズ除去のみ)",
+                disabled = if (isCunet) setOf("4") else emptySet(),
+            ),
+            select(
+                "waifu2x_noise", "Noise", "1",
+                "-1" to "なし", "0" to "0 (最弱)", "1" to "1 (弱)", "2" to "2 (中)", "3" to "3 (強)",
+                disabled = if (is1x) setOf("-1") else emptySet(),
+            ),
+        ), "※ 端末内ローカル処理（推論はサーバーへ送信されません・初回モデル取得 約5〜18MB）"))
     }
     if (m.startsWith("grok-") && !isGrokImageModel(m) && !isGrokVideoModel(m) && !m.contains("voice")) {
         val noLogprobs = m.contains("grok-4.20")

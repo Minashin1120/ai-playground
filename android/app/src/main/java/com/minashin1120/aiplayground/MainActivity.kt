@@ -132,11 +132,17 @@ open class MainActivity : ComponentActivity() {
         return super.dispatchTouchEvent(ev)
     }
 
-    /** Update notifications only ask to show the dialog; the APK always comes from the update manager. */
+    /** Update / local image notifications open the matching dialog; data stays in the app managers. */
     private fun handleUpdateIntent(intent: Intent?) {
-        if (intent == null || !intent.getBooleanExtra(EXTRA_SHOW_APP_UPDATE, false)) return
-        intent.removeExtra(EXTRA_SHOW_APP_UPDATE)
-        updateModel.showDialog()
+        if (intent == null) return
+        if (intent.getBooleanExtra(EXTRA_SHOW_APP_UPDATE, false)) {
+            intent.removeExtra(EXTRA_SHOW_APP_UPDATE)
+            updateModel.showDialog()
+        }
+        if (intent.getBooleanExtra(EXTRA_SHOW_ANIME_DENOISE, false)) {
+            intent.removeExtra(EXTRA_SHOW_ANIME_DENOISE)
+            model.restoreAnimeDenoise()
+        }
     }
 
     /** 「AIで翻訳」 without a model opens the settings at the Android card. */

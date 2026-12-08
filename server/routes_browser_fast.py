@@ -217,6 +217,7 @@ _PROMPT_OPTION_KEYS = (
     'music_instrumental',
     'ocr_table_format', 'ocr_extract_header', 'ocr_extract_footer',
     'ocr_include_blocks', 'ocr_include_image_base64', 'ocr_pages',
+    'waifu2x_arch', 'waifu2x_style', 'waifu2x_scale', 'waifu2x_noise',
 )
 
 
@@ -472,3 +473,197 @@ def save_browser_fast_mode_chat():
         _release_chat_submission(current_user.id, client_request_id)
         logger.error("Browser fast mode save failed for user %s: %s", current_user.id, exc)
         return jsonify({'error': 'Failed to save browser fast mode chat'}), 500
+
+
+# region: local on-device model turn save (Waifu2x / Anime Denoise)
+@app.route('/api/local_model/save', methods=['POST'])
+@login_required
+def save_local_model_turn():
+    """Persist a completed on-device local image model turn (zero server-side inference)."""
+    if not rate_limit(f"rl:local_model_save:user:{current_user.id}", 60, 60):
+        return jsonify({'error': 'rate_limit'}), 429
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify({'error': 'Invalid request'}), 400
+    client_request_id = str(data.get('client_request_id') or '').strip()
+    if client_request_id and not re.fullmatch(r'[A-Za-z0-9_-]{8,64}', client_request_id):
+        return jsonify({'error': 'Invalid client request ID'}), 400
+
+    model_key = str(data.get('model') or '').strip().lower()
+    if not is_local_tool_model_key(model_key):
+        return jsonify({'error': 'Local model save supports on-device models only'}), 400
+
+    user_text = data.get('message')
+    if user_text is None:
+        user_text = ''
+    assistant_text = data.get('assistant_content')
+    if assistant_text is None:
+        assistant_text = ''
+    if not isinstance(user_text, str) or len(user_text) > 500_000:
+        return jsonify({'error': 'Invalid or oversized message'}), 400
+    if not isinstance(assistant_text, str) or len(assistant_text) > 2_000_000:
+        return jsonify({'error': 'Invalid or oversized assistant content'}), 400
+
+    raw_user_refs = data.get('image_urls') or []
+    if not isinstance(raw_user_refs, list):
+        raw_user_refs = [raw_user_refs]
+    user_refs = _normalize_attachment_list([r for r in raw_user_refs if r], current_user.id)
+    if len(user_refs) != len([r for r in raw_user_refs if r]):
+        return jsonify({'error': 'One or more user image references are invalid'}), 400
+    if len(user_refs) > 8:
+        return jsonify({'error': 'Too many input images'}), 400
+
+    raw_out_refs = data.get('assistant_image_urls') or []
+    if not isinstance(raw_out_refs, list):
+        raw_out_refs = [raw_out_refs]
+    out_refs = _normalize_attachment_list([r for r in raw_out_refs if r], current_user.id)
+    if len(out_refs) != len([r for r in raw_out_refs if r]):
+        return jsonify({'error': 'One or more output image references are invalid'}), 400
+    if len(out_refs) > 8:
+        return jsonify({'error': 'Too many output images'}), 400
+    if not out_refs and not assistant_text.strip():
+        return jsonify({'error': 'Output image or assistant content is required'}), 400
+
+    for ref in user_refs + out_refs:
+        ext = os.path.splitext(ref)[1].lower()
+        info = _get_file_disk_info(ref)
+        if ext not in _IMAGE_THUMB_EXTS or not info.get('exists'):
+            return jsonify({'error': 'A referenced image is missing or invalid'}), 400
+
+    thread_ref = data.get('thread_id')
+    parent_raw = data.get('parent_id')
+    if not thread_ref and parent_raw is not None and str(parent_raw).strip():
+        return jsonify({'error': 'A parent message requires an existing thread'}), 400
+
+    is_enc = bool(getattr(current_user, 'enable_e2ee', False))
+    user_content = encrypt_val(user_text) if is_enc else user_text
+    assistant_content = encrypt_val(assistant_text) if is_enc else assistant_text
+
+    try:
+        created_thread = not bool(thread_ref)
+        if thread_ref:
+            thread = resolve_thread_for_user(thread_ref, current_user.id)
+            if not thread:
+                return jsonify({'error': 'Invalid thread'}), 403
+        else:
+            local_project = None
+            if data.get('project_id'):
+                local_project = resolve_project_for_user(data.get('project_id'), current_user.id)
+                if not local_project:
+                    return jsonify({'error': 'Invalid project'}), 404
+            default_title = 'Waifu2x' if model_key == 'waifu2x' else 'ノイズ除去'
+            thread = Thread(
+                user_id=current_user.id,
+                public_id=generate_thread_public_id(),
+                title=_normalize_thread_title(user_text.strip()[:160] or default_title),
+                is_temporary=bool(data.get('temporary_chat')),
+                include_global_instruction=False,
+                project_id=local_project.id if local_project else None,
+                include_project_instruction=True,
+                last_model=model_key if model_key in ALL_VALID_MODEL_IDS else None,
+                updated_at=datetime.utcnow(),
+            )
+            db.session.add(thread)
+            db.session.flush()
+
+        parent_message = None
+        if parent_raw is not None and str(parent_raw).strip():
+            try:
+                parent_id = int(parent_raw)
+            except (TypeError, ValueError):
+                return jsonify({'error': 'Invalid parent message'}), 400
+            parent_message = Message.query.filter_by(id=parent_id, thread_id=thread.id).first()
+            if not parent_message:
+                return jsonify({'error': 'Invalid parent message'}), 400
+        elif not created_thread:
+            parent_message = Message.query.filter_by(thread_id=thread.id).order_by(Message.id.desc()).first()
+
+        submission_claimed, existing_submission = _claim_chat_submission(current_user.id, client_request_id)
+        if not submission_claimed:
+            if existing_submission and existing_submission.get("state") == "accepted":
+                cached_response = existing_submission.get("response")
+                if isinstance(cached_response, dict):
+                    return jsonify(cached_response)
+            return jsonify({
+                "error": "This local model turn is still being saved",
+                "code": "submission_in_progress",
+            }), 425
+
+        user_msg = Message(
+            thread_id=thread.id,
+            role='user',
+            content=user_content,
+            model=model_key,
+            image_url=json.dumps(user_refs) if user_refs else None,
+            is_encrypted=is_enc,
+            prompt_options=_build_prompt_options_record(
+                data.get('prompt_options'),
+                {
+                    'local_processing': True,
+                    'batch_mode': False,
+                    'coding_mode': False,
+                },
+            ),
+            parent_id=parent_message.id if parent_message else None,
+            tokens_in=0,
+            tokens=0,
+        )
+        db.session.add(user_msg)
+        db.session.flush()
+
+        assistant_msg = Message(
+            thread_id=thread.id,
+            role='assistant',
+            content=assistant_content,
+            model=model_key,
+            image_url=json.dumps(out_refs) if out_refs else None,
+            is_encrypted=is_enc,
+            parent_id=user_msg.id,
+            tokens_out=0,
+            tokens=0,
+            tokens_thought=0,
+        )
+        db.session.add(assistant_msg)
+        thread.updated_at = datetime.utcnow()
+        if model_key in ALL_VALID_MODEL_IDS:
+            thread.last_model = model_key
+            current_user.last_model = model_key
+        safe_db_commit()
+        if thread.is_temporary:
+            try:
+                _mark_temp_chat_presence(
+                    thread,
+                    current_user.id,
+                    timeout_seconds=_get_user_temp_chat_timeout_seconds(current_user),
+                )
+                _track_temp_chat_uploaded_refs(thread, current_user.id, user_refs + out_refs)
+            except Exception as exc:
+                logger.warning("Local model temporary tracking failed for thread %s: %s", thread.id, exc)
+        response_payload = {
+            'status': 'ok',
+            'thread_id': thread.public_id,
+            'user_message_id': user_msg.id,
+            'assistant_message_id': assistant_msg.id,
+            'created_thread': created_thread,
+            'user_image_urls': user_refs,
+            'assistant_image_urls': out_refs,
+        }
+        _store_idempotent_submission(
+            current_user.id,
+            client_request_id,
+            {"response": response_payload},
+        )
+        logger.info(
+            "local_model_save user=%s model=%s thread=%s inputs=%s outputs=%s",
+            current_user.id,
+            model_key,
+            thread.public_id,
+            len(user_refs),
+            len(out_refs),
+        )
+        return jsonify(response_payload)
+    except Exception as exc:
+        db.session.rollback()
+        _release_chat_submission(current_user.id, client_request_id)
+        logger.error("Local model save failed for user %s: %s", current_user.id, exc)
+        return jsonify({'error': 'Failed to save local model chat'}), 500

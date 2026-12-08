@@ -288,6 +288,14 @@
                 ]
             },
             {
+                category: "Local Image Upscaler",
+                icon: "fas fa-wand-magic-sparkles text-sky-400",
+                description: "100% on-device client-side image super-resolution & denoising (zero server processing, no API key required).",
+                items: [
+                    { id: "waifu2x", implementedAt: "2026-12-09", implementedRank: 12000, quickEmoji: "✨", name: "Waifu2x (Local)", desc: "On-device Waifu2x super-resolution & denoising (SwinUNet / CUNet, art / art_scan / photo, 1x–4x, WebGPU/WASM). Zero server processing.", price: "Free (On-Device)" }
+                ]
+            },
+            {
                 category: "Grok Imagine",
                 icon: "fas fa-magic text-blue-400",
                 description: "Grok generation models",
@@ -746,6 +754,7 @@
             if (m.includes('grok') && !m.includes('gpt')) return 'xai';
             if (m.includes('google-tts')) return 'google';
             if (m.includes('gemini') || m.startsWith('veo-') || m.startsWith('lyria-') || m.startsWith('deep-research-') || m.startsWith('antigravity-')) return 'gemini';
+            if (m === 'waifu2x' || m === 'anime-denoise') return 'local';
             return 'openai';
         };
         const PROVIDER_LABELS = {
@@ -755,7 +764,8 @@
             xai: 'xAI (Grok)',
             deepseek: 'DeepSeek',
             zai: 'Z.AI (GLM)',
-            google: 'Google Cloud'
+            google: 'Google Cloud',
+            local: 'Local (On-Device)'
         };
         // endregion
 
@@ -940,6 +950,7 @@
             const m = (get('model-select').value || '').toLowerCase();
             if (isMistralOcrModel(m)) return false;
             if (isIdeogramModelKey(m)) return false;
+            if (isWaifu2xModelKey(m)) return false;
             if (isSarashinaNonChatModel(m)) return false;
             if (
                 m.includes('tts') ||
@@ -963,6 +974,20 @@
         };
         const isIdeogramModelKey = (model) => String(model || '').toLowerCase().startsWith('ideogram-');
         const isIdeogramModel = (model) => isIdeogramModelKey(model != null ? model : get('model-select').value);
+        const isWaifu2xModelKey = (model) => String(model || '').toLowerCase().trim() === 'waifu2x';
+        const isWaifu2xModel = (model) => isWaifu2xModelKey(model != null ? model : (get('model-select') ? get('model-select').value : ''));
+        function getWaifu2xOptions() {
+            const arch = get('waifu2x-arch') ? get('waifu2x-arch').value : 'swin_unet';
+            let style = get('waifu2x-style') ? get('waifu2x-style').value : 'art';
+            let scale = Number(get('waifu2x-scale') ? get('waifu2x-scale').value : 2);
+            let noise = Number(get('waifu2x-noise') ? get('waifu2x-noise').value : 1);
+            if (arch === 'cunet') {
+                style = 'art';
+                if (scale === 4) scale = 2;
+            }
+            if (scale === 1 && noise < 0) noise = 1;
+            return { arch, style, scale, noise };
+        }
         const isIdeogramBackgroundRemoval = (model) => isIdeogramModel(model)
             && get('ideogram-image-operation')?.value === 'remove_background';
         const isIdeogramObjectRemoval = (model) => isIdeogramModel(model)

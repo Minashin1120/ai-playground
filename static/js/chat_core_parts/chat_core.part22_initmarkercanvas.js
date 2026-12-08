@@ -804,6 +804,12 @@
                         if (uploadProgressState.active > 0) uploadProgressState.active--;
                         return false;
                     }
+                    if (isWaifu2xModel() && (!f.type || !f.type.startsWith('image/'))) {
+                        showToast('Waifu2x は画像ファイル（PNG / JPEG / WebP）のみ対応しています', 'error', true);
+                        if (uploadProgressState.total > 0) uploadProgressState.total--;
+                        if (uploadProgressState.active > 0) uploadProgressState.active--;
+                        return false;
+                    }
                     const rowObj = addUploadRow(f);
                     rowObj.generation = generation;
                     updateFilePreview(); // Immediate feedback
@@ -822,13 +828,26 @@
                             showToast("音声抽出に失敗しました。動画のまま送信します。", "error", true);
                         }
                     }
-                    if (!opts.skipCompression && f.type.startsWith('image/')) {
+                    if (!opts.skipCompression && !isWaifu2xModel() && f.type.startsWith('image/')) {
                         try {
                             t = await applyImageCompression(f, readComposerCompression());
                             if (t !== f) updateUploadRowFile(rowObj, t);
                         } catch(e){}
                     }
                     if (isUploadCancelled(rowObj)) return false;
+                    if (isWaifu2xModel()) {
+                        if (waifu2xLocalFiles.size >= 4) {
+                            if (rowObj && rowObj.status) rowObj.status.textContent = '上限超過';
+                            if (rowObj && rowObj.row) rowObj.row.remove();
+                            showToast('Waifu2x は一度に4枚まで添付できます', 'error', true);
+                            return false;
+                        }
+                        waifu2xLocalFiles.set(rowObj.uploadId, { file: t, rowObj });
+                        if (rowObj.status) rowObj.status.textContent = '端末内ローカル準備完了';
+                        if (rowObj.bar) rowObj.bar.style.width = '100%';
+                        if (rowObj.row) rowObj.row.dataset.waifu2xLocal = '1';
+                        return true;
+                    }
                     if (browserFastModeEnabled) {
                         const existingBytes = Array.from(browserFastLocalFiles.values())
                             .reduce((sum, entry) => sum + Number(entry.file && entry.file.size || 0), 0);

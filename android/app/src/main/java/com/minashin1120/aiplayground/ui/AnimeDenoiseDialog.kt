@@ -157,9 +157,11 @@ internal fun AnimeDenoiseDialog(
     uiState: AnimeDenoiseUiState,
     isPreviewOverridden: Boolean,
     onDismiss: () -> Unit,
+    onRunInBackground: () -> Unit = onDismiss,
     onCancelRun: () -> Unit,
     onRerun: (Float, Float) -> Unit,
     onSaveOnly: () -> Unit,
+    onSaveToChat: () -> Unit = {},
     onTogglePreviewOverride: () -> Unit,
     onApplyToAttachment: () -> Unit,
     onAttachNew: () -> Unit,
@@ -186,7 +188,7 @@ internal fun AnimeDenoiseDialog(
     }
 
     PlaygroundDialog(
-        onDismissRequest = { if (!uiState.running) onDismiss() },
+        onDismissRequest = onDismiss,
         title = { Text("ノイズ除去") },
         subtitle = "端末内で魚鱗ノイズを除去（画像はサーバーへ送信されません）",
         icon = R.drawable.fa_solid_wand_magic_sparkles,
@@ -208,12 +210,26 @@ internal fun AnimeDenoiseDialog(
                             .padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
                             Text(
                                 text = uiState.progressLabel.ifBlank { "処理中..." },
                                 fontSize = 12.sp,
                                 color = Color(0xFFE0F2FE),
                                 modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = "バックグラウンドで続ける",
+                                fontSize = 11.sp,
+                                color = Color(0xFF7DD3FC),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .border(1.dp, Color(0x8038BDF8), RoundedCornerShape(4.dp))
+                                    .clickable(role = Role.Button, onClick = onRunInBackground)
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
                             )
                             Text(
                                 text = "キャンセル",
@@ -425,10 +441,17 @@ internal fun AnimeDenoiseDialog(
             }
         },
         dismissButton = {
-            WebButton(onClick = onDismiss, variant = WebButtonVariant.Ghost) { Text("閉じる") }
-            if (hasResult) {
-                WebButton(onClick = onSaveOnly, variant = WebButtonVariant.Gray) {
-                    Text(if (uiState.mode == AnimeDenoiseSourceMode.LOCAL_FILE) "保存のみ" else "PNGを保存")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                WebButton(onClick = onDismiss, variant = WebButtonVariant.Ghost) {
+                    Text(if (uiState.running) "バックグラウンド" else "閉じる")
+                }
+                if (hasResult) {
+                    WebButton(onClick = onSaveOnly, variant = WebButtonVariant.Gray) {
+                        Text(if (uiState.mode == AnimeDenoiseSourceMode.LOCAL_FILE) "保存のみ" else "PNGを保存")
+                    }
+                    WebButton(onClick = onSaveToChat, variant = WebButtonVariant.Gray) {
+                        Text("チャットに保存")
+                    }
                 }
             }
         },
@@ -461,6 +484,46 @@ internal fun AnimeDenoiseDialog(
             }
         },
     )
+}
+
+@Composable
+internal fun AnimeDenoiseBackgroundStrip(
+    uiState: AnimeDenoiseUiState,
+    onRestore: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val pct = (uiState.progress * 100f).roundToInt().coerceIn(0, 100)
+    val done = !uiState.running && uiState.resultBytes != null
+    Column(
+        modifier
+            .fillMaxWidth()
+            .background(if (done) Color(0xE6064E3B) else Color(0xE60F172A))
+            .clickable(role = Role.Button, onClick = onRestore)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = if (done) "ノイズ除去が完了しました（タップして確認）" else "ノイズ除去: ${uiState.progressLabel.ifBlank { "処理中..." }}",
+                fontSize = 11.sp,
+                color = if (done) Color(0xFFD1FAE5) else Color(0xFFE0F2FE),
+                modifier = Modifier.weight(1f),
+            )
+            if (!done) {
+                Text("$pct%", fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = Color(0xFF7DD3FC))
+            }
+        }
+        LinearProgressIndicator(
+            progress = { if (done) 1f else uiState.progress.coerceIn(0f, 1f) },
+            modifier = Modifier.fillMaxWidth().height(3.dp).clip(CircleShape),
+            color = if (done) Color(0xFF10B981) else Color(0xFF0EA5E9),
+            trackColor = Tw.gray800,
+        )
+    }
 }
 
 @Composable

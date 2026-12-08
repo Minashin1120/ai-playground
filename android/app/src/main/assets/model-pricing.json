@@ -11,7 +11,8 @@
     "kimi": "https://platform.kimi.ai/pricing/chat",
     "mistral": "https://docs.mistral.ai/inference/pricing",
     "ideogram": "https://ideogram.ai/pricing/?pricing_tab=api",
-    "sarashina": "https://docs.sarashina.ai/models"
+    "sarashina": "https://docs.sarashina.ai/models",
+    "local": "https://github.com/nagadomi/nunif"
   },
   "aliases": {
     "Gemini 4 Hydrogen": "gemini-4-hydrogen",
@@ -2389,6 +2390,13 @@
       "provider": "sarashina",
       "unit": "duration",
       "duration_rate_per_minute": 0
+    },
+    "waifu2x": {
+      "provider": "local",
+      "unit": "image",
+      "image_rates": {
+        "generate": 0
+      }
     }
   },
   "image_checked_at": "2026-11-28"

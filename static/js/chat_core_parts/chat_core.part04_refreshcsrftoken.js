@@ -242,6 +242,7 @@
         const BROWSER_FAST_MAX_IMAGES = 4;
         const BROWSER_FAST_MAX_BYTES = 12 * 1024 * 1024;
         const browserFastLocalFiles = new Map();
+        const waifu2xLocalFiles = new Map();
         let browserFastModeEnabled = false;
         let browserFastApiKey = '';
         let browserFastApiKeyModel = '';

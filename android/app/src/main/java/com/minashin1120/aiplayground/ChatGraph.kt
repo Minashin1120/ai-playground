@@ -115,7 +115,7 @@ internal class ChatGraph(
         state = state,
         mutable = mutable,
         scope = viewModelScope,
-        store = { profiles.localChats },
+        store = { profiles.localChats ?: profiles.accountOutbox() },
         session = { session },
         token = { token() },
         syncApi = { syncApi },
@@ -130,7 +130,7 @@ internal class ChatGraph(
     /** 添付の読み込み・プレビュー・保存（端末内ファイル／サーバー／オフラインキャッシュ）。 */
     internal val attachmentFiles: ChatAttachmentFiles = ChatAttachmentFiles(
         state = state,
-        store = { profiles.localChats },
+        store = { profiles.localChats ?: profiles.accountOutbox() },
         cache = offlineCache,
         api = api,
         sessionToken = { session?.token },
@@ -183,6 +183,7 @@ internal class ChatGraph(
         uploadsLocal = { uploadsLocal },
         localBackend = { profiles.localBackend },
         localChats = { profiles.localChats },
+        outboxChats = { profiles.accountOutbox() },
         syncApi = { syncApi },
         report = { e, msg -> report(e, msg) },
     )
@@ -201,6 +202,15 @@ internal class ChatGraph(
         state = state,
         attachmentFiles = attachmentFiles,
         attachmentUploader = attachmentUploader,
+        api = api,
+        token = { token() },
+        outboxStore = { profiles.accountOutbox() },
+        scheduleSync = {
+            syncRunner.refreshPendingCount()
+            syncRunner.schedule()
+        },
+        reloadThread = { id -> loadMessages(id, autoResume = false, inPlace = true) },
+        refreshThreads = { fetchThreads(false) },
         notify = ::notify,
     )
     /** チャット入力の音声録音と文字起こし。 */
@@ -475,6 +485,7 @@ internal class ChatGraph(
         syncRunner = syncRunner,
         syncApi = { syncApi },
         directHttp = { directHttp },
+        waifu2xEngine = (application as? PlaygroundApplication)?.localImageJobs?.waifu2xEngine,
         generations = generations,
         deviceAnswer = deviceAnswer,
         pendingSend = pendingSend,
@@ -673,6 +684,14 @@ internal class ChatGraph(
         sendStream = sendStream,
         sendCompletion = sendCompletion,
         deviceAnswer = deviceAnswer,
+        waifu2xEngine = (application as? PlaygroundApplication)?.localImageJobs?.waifu2xEngine,
+        loadAttachmentBytes = { ref -> attachmentFiles.loadBytes(ref, thumbnail = false, limit = 50L * 1024L * 1024L) },
+        outboxStore = { profiles.accountOutbox() },
+        scheduleSync = {
+            syncRunner.refreshPendingCount()
+            syncRunner.schedule()
+        },
+        refreshThreads = { fetchThreads(false) },
         waitingStatusFor = ::streamWaitingStatusFor,
         updateAnswer = answers::update,
         notify = { message -> notify(message) },

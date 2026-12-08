@@ -54,6 +54,7 @@ internal class ChatProfiles(
     private val syncRunner: ChatSyncRunner,
     private val syncApi: () -> PlaygroundApi,
     private val directHttp: () -> DirectHttp,
+    private val waifu2xEngine: com.minashin1120.aiplayground.data.Waifu2xEngine? = null,
     private val generations: ChatGenerations,
     private val deviceAnswer: ChatDeviceAnswer,
     private val pendingSend: ChatPendingState,
@@ -75,6 +76,14 @@ internal class ChatProfiles(
     /** Device store of the active profile while chats are local (no-account profile or serverless mode). */
     var localChats: LocalChatStore? = null
         private set
+
+    /** Account-scoped encrypted outbox store (also used in normal mode for offline Waifu2x / Anime Denoise sync). */
+    fun accountOutbox(): LocalChatStore? {
+        localChats?.let { return it }
+        val account = state.value.account ?: return null
+        if (state.value.localProfile) return null
+        return runCatching { localProfiles.account(account.id).chats }.getOrNull()
+    }
 
     /** Settings and API keys of the device profile while chats are local (voice input uses its OpenAI key). */
     var localSettings: LocalSettingsStore? = null
@@ -139,7 +148,7 @@ internal class ChatProfiles(
             cachedFile = { reference, limit -> attachmentFiles.cachedFileBytes(reference, limit) },
             isOffline = { state.value.offline },
             afterAnswer = { syncRunner.afterAnswer() })
-        localBackend = LocalChatBackend(profile.chats, profile.settings, defaults, DirectRouter(directHttp()), accountName, fallback,
+        localBackend = LocalChatBackend(profile.chats, profile.settings, defaults, DirectRouter(directHttp(), waifu2xEngine = waifu2xEngine), accountName, fallback,
             modeOf = { id -> state.value.account?.models?.firstOrNull { it.id == id }?.mode
                 ?: defaults.json.optJSONArray("models")?.let { rows -> (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
                     .firstOrNull { it.optString("id") == id }?.optString("mode") } ?: "chat" },
@@ -265,6 +274,15 @@ internal class ChatProfiles(
                 withContext(Dispatchers.IO) { runCatching { store.repairSyncIdentities(); store.migrateToOutbox() } }
                 syncRunner.refreshPendingCount()
                 syncRunner.schedule()
+            } }
+        } else {
+            // Also flush any offline Waifu2x / Anime Denoise turns queued while in normal mode.
+            accountOutbox()?.let { store -> scope.launch {
+                val pending = withContext(Dispatchers.IO) { runCatching { store.pendingCount() }.getOrDefault(0) }
+                if (pending > 0) {
+                    syncRunner.refreshPendingCount()
+                    syncRunner.schedule()
+                }
             } }
         }
     }

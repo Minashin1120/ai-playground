@@ -15,6 +15,9 @@ class PlaygroundApplication : Application() {
         AppUpdateDownloadManager(cacheDir, { update, directory, onProgress -> downloader.download(update, directory, onProgress) })
     }
 
+    /** Owns background local image jobs (Waifu2x overlay & Anime Denoise) across activities. */
+    val localImageJobs: LocalImageJobManager by lazy { LocalImageJobManager(this) }
+
     private var startedActivities = 0
     val isInForeground: Boolean get() = startedActivities > 0
 
@@ -26,6 +29,7 @@ class PlaygroundApplication : Application() {
         createBatchNotificationChannel(this)
         createAppUpdateNotificationChannel(this)
         createGenerationNotificationChannel(this)
+        createLocalImageNotificationChannel(this)
         createAnswerNotificationChannel(this)
         createToolbarNotificationChannel(this)
         refreshToolbarNotification(this)

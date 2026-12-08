@@ -185,6 +185,10 @@
     "ui.viewer.image",
     "ui.viewer.tap",
     "ui.viewer.zoom",
+    "waifu2x.cancelled",
+    "waifu2x.done",
+    "waifu2x.error",
+    "waifu2x.start",
     "xhr"
   ],
   "numbers": [
@@ -2299,6 +2303,7 @@
     "/api/gems",
     "/api/gems/<string:gem_uuid>",
     "/api/generate_title",
+    "/api/local_model/save",
     "/api/maintenance",
     "/api/math_steps/progress",
     "/api/math_steps/simplify",

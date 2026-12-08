@@ -35,6 +35,7 @@ MOBILE_ENDPOINT_METHODS = {
     # Chat-screen lock icon: an admin decrypts/re-encrypts their own thread (re-auth below).
     'admin_toggle_thread_encryption': {'POST'},
     'chat_stream': {'POST'}, 'chat_stream_resume': {'POST'}, 'stop_chat': {'POST'},
+    'save_local_model_turn': {'POST'},
     'temporary_chat_heartbeat': {'POST'}, 'estimate_prompt_tokens_api': {'POST'},
     'generate_title_api': {'POST'},
     'math_steps_progress': {'POST'}, 'math_steps_simplify': {'POST'},

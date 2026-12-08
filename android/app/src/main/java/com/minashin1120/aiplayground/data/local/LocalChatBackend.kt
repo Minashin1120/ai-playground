@@ -557,7 +557,7 @@ class LocalChatBackend(
             .put("error", "このモデルはサーバー不使用モードでは使えません。"))
         val vertex = if (found.provider == "gemini" && found.engine is com.minashin1120.aiplayground.data.direct.GeminiDirect) vertexTarget() else null
         val route = if (vertex != null) DirectRouter.Route("gemini", router.vertexGemini(vertex)) else found
-        val apiKey = if (vertex != null) "" else settings.apiKeyFor(model, body.optBoolean("gemini_free_tier"))
+        val apiKey = if (vertex != null || route.provider == "local") "" else settings.apiKeyFor(model, body.optBoolean("gemini_free_tier"))
             ?: throw ApiException(400, JSONObject().put("code", "api_key_missing")
                 .put("error", missingKeyMessage(model, body.optBoolean("gemini_free_tier"))).put("model", model))
         if (body.optBoolean("batch_mode")) throw ApiException(400, JSONObject().put("code", "serverless_unsupported")

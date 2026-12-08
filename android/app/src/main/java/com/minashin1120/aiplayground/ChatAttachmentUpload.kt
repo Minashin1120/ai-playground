@@ -97,6 +97,7 @@ internal class ChatAttachmentUploader(
     private val uploadsLocal: () -> Boolean,
     private val localBackend: () -> com.minashin1120.aiplayground.data.backend.ChatBackend?,
     private val localChats: () -> LocalChatStore?,
+    private val outboxChats: () -> LocalChatStore? = { null },
     private val syncApi: () -> PlaygroundApi,
     private val report: suspend (Throwable, String) -> Unit,
 ) {
@@ -107,9 +108,10 @@ internal class ChatAttachmentUploader(
 
     fun cancelJobs() { uploadJob?.cancel() }
 
-    /** 端末モードでは添付を端末内ストアへ保存し、サーバーへは送らない。 */
+    /** 端末モードまたはローカルモデル（Waifu2x）選択時は添付を端末内ストアへ保存し、サーバーへは送らない。 */
     private fun storeLocal(name: String, mime: String, size: Long, opener: () -> InputStream): String? {
-        val store = localChats() ?: return null
+        val preferLocal = localChats() ?: if (com.minashin1120.aiplayground.data.isWaifu2xModel(state.value.model)) outboxChats() else null
+        val store = preferLocal ?: return null
         val started = System.currentTimeMillis()
         return opener().use { input -> store.saveFile(name, mime, input, size) }.also {
             Diagnostics.log("attach.stored", "mime" to mime, "bytes" to size, "ms" to System.currentTimeMillis() - started)
@@ -150,7 +152,8 @@ internal class ChatAttachmentUploader(
             return
         }
         if (state.value.banned) return
-        if (state.value.offline && !uploadsLocal()) {
+        val allowOfflineLocal = uploadsLocal() || com.minashin1120.aiplayground.data.isWaifu2xModel(state.value.model)
+        if (state.value.offline && !allowOfflineLocal) {
             mutable.update { it.copy(notice = "オフライン中はファイルをアップロードできません。") }
             return
         }
@@ -181,8 +184,9 @@ internal class ChatAttachmentUploader(
                                         uploadTotal = if (local.size > 0) local.size else 0,
                                     )
                                 }
+                                val skipCompress = queuedSkipCompression || com.minashin1120.aiplayground.data.isWaifu2xModel(state.value.model)
                                 val source = withContext(Dispatchers.IO) {
-                                    if (queuedSkipCompression) LocalUpload(local.name, local.size, local.mime) {
+                                    if (skipCompress) LocalUpload(local.name, local.size, local.mime) {
                                         resolver.openInputStream(uri) ?: throw IOException("添付を開けません。")
                                     } else prepareLocalUpload(context, resolver, uri, local, state.value.compression)
                                 }

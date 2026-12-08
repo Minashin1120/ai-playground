@@ -969,6 +969,12 @@
                 if (localUrl) URL.revokeObjectURL(localUrl);
             });
             browserFastLocalFiles.clear();
+            waifu2xLocalFiles.forEach((entry) => {
+                const row = entry && entry.rowObj ? entry.rowObj.row : null;
+                const localUrl = row ? row.getAttribute('data-local-url') : null;
+                if (localUrl) URL.revokeObjectURL(localUrl);
+            });
+            waifu2xLocalFiles.clear();
             currentImageUrls = [];
             currentMaskImage = null;
             uploadProgressState = { total: 0, completed: 0, active: 0, perFilePct: {} };

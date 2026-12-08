@@ -895,6 +895,11 @@
                 return;
             }
             if (window.setPromptExpanded) window.setPromptExpanded(false);
+            // Waifu2x: 100% client-side local super-resolution & denoising (never calls /chat_stream).
+            if (isWaifu2xModel()) {
+                await sendWaifu2xLocalMessage(pendingStartedAt);
+                return;
+            }
             // Lyria RealTime: start or update live music generation directly from chat input.
             if (isLyriaRealtimeModel()) {
                 const promptText = get('prompt-input') ? get('prompt-input').value : '';

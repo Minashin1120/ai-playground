@@ -22,7 +22,7 @@ def test_reset_clears_rows_before_preview_and_invalidates_pending_uploads():
     run_js('''
 const assert = require('node:assert/strict');
 let currentImageUrls = ['synthetic.png'], currentMaskImage = null;
-const browserFastLocalFiles = new Map(), markerAppliedUploads = new Set();
+const browserFastLocalFiles = new Map(), waifu2xLocalFiles = new Map(), markerAppliedUploads = new Set();
 const list = {innerHTML: 'old attachment row'};
 const get = id => id === 'upload-list' ? list : null;
 function updateFilePreview() { assert.ok(!list.innerHTML.includes('old attachment row')); }
@@ -90,7 +90,7 @@ def test_late_upload_response_cannot_reattach_after_reset():
     run_js('''
 const assert = require('node:assert/strict');
 let currentImageUrls = [], currentMaskImage = null;
-const browserFastLocalFiles = new Map(), markerAppliedUploads = new Set();
+const browserFastLocalFiles = new Map(), waifu2xLocalFiles = new Map(), markerAppliedUploads = new Set();
 const get = () => null, updateFilePreview = () => {}, updateMaskPreview = () => {};
 const window = {}, CHAT_CONFIG = {urls: {upload: '/upload'}}, csrfToken = 'synthetic';
 const CHUNK_THRESHOLD_BYTES = 200;

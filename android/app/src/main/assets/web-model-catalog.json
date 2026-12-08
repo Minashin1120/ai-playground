@@ -3399,6 +3399,40 @@
     "searchTerms": []
   },
   {
+    "id": "waifu2x",
+    "name": "Waifu2x (Local)",
+    "description": "On-device Waifu2x super-resolution & denoising (SwinUNet / CUNet, art / art_scan / photo, 1x–4x, WebGPU/WASM). Zero server processing.",
+    "price": "Free (On-Device)",
+    "category": "Local Image Upscaler",
+    "categoryIcon": "fas fa-wand-magic-sparkles text-sky-400",
+    "categoryDescription": "100% on-device client-side image super-resolution & denoising (zero server processing, no API key required).",
+    "apiId": "waifu2x",
+    "agenticView": false,
+    "implementedAt": "2026-12-09",
+    "implementedRank": 12000,
+    "emoji": "✨",
+    "deprecated": false,
+    "tags": [
+      "image"
+    ],
+    "searchTerms": [
+      "waifu2x",
+      "upscale",
+      "super resolution",
+      "denoise",
+      "高画質化",
+      "超解像",
+      "拡大",
+      "ノイズ除去",
+      "local",
+      "ローカル",
+      "swin_unet",
+      "cunet",
+      "webgpu",
+      "onnx"
+    ]
+  },
+  {
     "id": "grok-imagine-image-2.0",
     "name": "Grok Imagine Image 2.0",
     "description": "Precise image generation and editing with 1K/2K output and low/medium quality control.",

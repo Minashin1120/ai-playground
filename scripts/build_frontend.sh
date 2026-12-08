@@ -158,6 +158,36 @@ if [[ -f static/js/anime_denoise_worker.js ]]; then
     --line-limit=100 \
     --outfile=static/js/anime_denoise_worker.min.js
 fi
+if [[ -f static/js/waifu2x.js ]]; then
+  "${ESBUILD[@]}" static/js/waifu2x.js \
+    --minify \
+    --legal-comments=inline \
+    --keep-names \
+    --format=iife \
+    --target=es2020 \
+    --line-limit=100 \
+    --outfile=static/js/waifu2x.min.js
+fi
+if [[ -f static/js/waifu2x_worker.js ]]; then
+  "${ESBUILD[@]}" static/js/waifu2x_worker.js \
+    --minify \
+    --legal-comments=inline \
+    --keep-names \
+    --format=iife \
+    --target=es2020 \
+    --line-limit=100 \
+    --outfile=static/js/waifu2x_worker.min.js
+fi
+if [[ -f static/js/local_image_sync.js ]]; then
+  "${ESBUILD[@]}" static/js/local_image_sync.js \
+    --minify \
+    --legal-comments=inline \
+    --keep-names \
+    --format=iife \
+    --target=es2020 \
+    --line-limit=100 \
+    --outfile=static/js/local_image_sync.min.js
+fi
 
 python3 - "$JS_SRC" "$CSS_SRC" "$CSS_MIN" "${JS_MINS[@]}" <<'PY'
 import sys

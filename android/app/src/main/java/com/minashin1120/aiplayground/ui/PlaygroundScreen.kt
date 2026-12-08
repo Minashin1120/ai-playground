@@ -174,6 +174,7 @@ fun PlaygroundScreen(
     val state by model.state.collectAsStateWithLifecycle()
     val imageSplit by model.imageSplit.collectAsStateWithLifecycle()
     val animeDenoise by model.animeDenoise.collectAsStateWithLifecycle()
+    val animeDenoiseMinimized by model.animeDenoiseMinimized.collectAsStateWithLifecycle()
     val animeDenoiseOverrides by model.animeDenoiseOverrides.collectAsStateWithLifecycle()
     val sharedTextPreview by model.sharedTextPreview.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -911,6 +912,14 @@ fun PlaygroundScreen(
             // endregion
 
             // region: Dialogs, sheets and confirmations
+            val bgDenoise = animeDenoise?.takeIf { animeDenoiseMinimized && (it.running || it.resultBytes != null) }
+            if (bgDenoise != null) {
+                AnimeDenoiseBackgroundStrip(
+                    uiState = bgDenoise,
+                    onRestore = model::restoreAnimeDenoise,
+                    modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding(),
+                )
+            }
             PlaygroundDialogs(
                 state = state,
                 model = model,
@@ -918,7 +927,7 @@ fun PlaygroundScreen(
                 loader = loader,
                 imageActions = imageActions,
                 imageSplit = imageSplit,
-                animeDenoise = animeDenoise,
+                animeDenoise = if (animeDenoiseMinimized) null else animeDenoise,
                 animeDenoiseOverrides = animeDenoiseOverrides,
                 sharedTextPreview = sharedTextPreview,
                 codeActions = codeActions,

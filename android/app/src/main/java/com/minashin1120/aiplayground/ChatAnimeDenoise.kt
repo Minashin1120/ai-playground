@@ -3,26 +3,28 @@ package com.minashin1120.aiplayground
 import android.app.Application
 import android.net.Uri
 import android.os.Build
-import com.minashin1120.aiplayground.data.ActivityLog
-import com.minashin1120.aiplayground.data.AnimeDenoiseModelStore
 import com.minashin1120.aiplayground.data.AnimeDenoiser
 import com.minashin1120.aiplayground.data.IMAGE_SPLIT_SAVE_FOLDER
+import com.minashin1120.aiplayground.data.LocalModelTurnPersistence
+import com.minashin1120.aiplayground.data.LocalTurnImage
+import com.minashin1120.aiplayground.data.PlaygroundApi
 import com.minashin1120.aiplayground.data.ServerOrigin
 import com.minashin1120.aiplayground.data.buildDenoisedFileName
+import com.minashin1120.aiplayground.data.local.LocalChatStore
 import com.minashin1120.aiplayground.data.saveDenoisedPngToDevice
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
+import org.json.JSONObject
 import java.io.IOException
+import java.util.Locale
+import kotlin.math.roundToInt
 
 internal enum class AnimeDenoiseSourceMode {
     MESSAGE_IMAGE,
@@ -49,7 +51,8 @@ internal data class AnimeDenoiseUiState(
 
 /**
  * Local anime image denoising collaborator (Web `#anime-denoise-modal` parity).
- * Runs entirely on-device without uploading images during denoising.
+ * Delegates execution to [LocalImageJobManager] + [LocalImageProcessingService] so closing
+ * the modal, switching apps, or turning off the screen keeps inference running in the background.
  */
 internal class ChatAnimeDenoiseManager(
     private val scope: CoroutineScope,
@@ -57,23 +60,32 @@ internal class ChatAnimeDenoiseManager(
     private val state: StateFlow<ChatState>,
     private val attachmentFiles: ChatAttachmentFiles,
     private val attachmentUploader: ChatAttachmentUploader,
+    private val api: PlaygroundApi,
+    private val token: () -> String,
+    private val outboxStore: () -> LocalChatStore?,
+    private val scheduleSync: () -> Unit,
+    private val reloadThread: suspend (String) -> Unit,
+    private val refreshThreads: suspend () -> Unit,
     private val notify: (String) -> Unit,
 ) {
-    private val modelStore = AnimeDenoiseModelStore(File(app.filesDir, "models"))
-    private val denoiser = AnimeDenoiser(modelStore)
+    private val jobs: LocalImageJobManager
+        get() = (app as PlaygroundApplication).localImageJobs
 
-    private val mutable = MutableStateFlow<AnimeDenoiseUiState?>(null)
-    val dialogState: StateFlow<AnimeDenoiseUiState?> = mutable.asStateFlow()
+    val dialogState: StateFlow<AnimeDenoiseUiState?> get() = jobs.animeDenoiseState
+    val minimized: StateFlow<Boolean> get() = jobs.animeDenoiseMinimized
 
     private val overridesMutable = MutableStateFlow<Map<String, ByteArray>>(emptyMap())
     val localOverrides: StateFlow<Map<String, ByteArray>> = overridesMutable.asStateFlow()
 
-    private var activeJob: Job? = null
+    private fun currentServerBase(): String? {
+        val currentState = state.value
+        return if (currentState.localProfile || currentState.serverless) null else ServerOrigin.base
+    }
 
     fun openForMessageImage(reference: String) {
         val fileName = reference.substringBefore('?').substringAfterLast('/').ifBlank { "image.png" }
-        startOpen(
-            AnimeDenoiseUiState(
+        jobs.startAnimeDenoise(
+            initial = AnimeDenoiseUiState(
                 mode = AnimeDenoiseSourceMode.MESSAGE_IMAGE,
                 reference = reference,
                 fileName = fileName,
@@ -81,6 +93,7 @@ internal class ChatAnimeDenoiseManager(
                 progressLabel = "画像を読み込み中...",
                 progress = 0.01f,
             ),
+            serverBaseUrl = currentServerBase(),
         ) {
             attachmentFiles.loadBytes(reference, thumbnail = false, limit = 50L * 1024L * 1024L)
                 ?: throw IOException("画像を読み込めませんでした。")
@@ -89,8 +102,8 @@ internal class ChatAnimeDenoiseManager(
 
     fun openForAttachment(reference: String, displayName: String) {
         val fileName = displayName.ifBlank { reference.substringAfterLast('/').ifBlank { "attachment.png" } }
-        startOpen(
-            AnimeDenoiseUiState(
+        jobs.startAnimeDenoise(
+            initial = AnimeDenoiseUiState(
                 mode = AnimeDenoiseSourceMode.EXISTING_ATTACHMENT,
                 reference = reference,
                 fileName = fileName,
@@ -98,6 +111,7 @@ internal class ChatAnimeDenoiseManager(
                 progressLabel = "添付画像を読み込み中...",
                 progress = 0.01f,
             ),
+            serverBaseUrl = currentServerBase(),
         ) {
             attachmentFiles.loadBytes(reference, thumbnail = false, limit = 50L * 1024L * 1024L)
                 ?: throw IOException("添付画像を読み込めませんでした。")
@@ -107,8 +121,8 @@ internal class ChatAnimeDenoiseManager(
     fun openForLocalUri(uri: Uri) {
         val meta = runCatching { queryLocalAttachment(app.contentResolver, uri) }.getOrNull()
         val fileName = meta?.name?.ifBlank { "image.png" } ?: "image.png"
-        startOpen(
-            AnimeDenoiseUiState(
+        jobs.startAnimeDenoise(
+            initial = AnimeDenoiseUiState(
                 mode = AnimeDenoiseSourceMode.LOCAL_FILE,
                 reference = null,
                 fileName = fileName,
@@ -116,113 +130,41 @@ internal class ChatAnimeDenoiseManager(
                 progressLabel = "画像を読み込み中...",
                 progress = 0.01f,
             ),
+            serverBaseUrl = currentServerBase(),
         ) {
             app.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                 ?: throw IOException("選択した画像を開けませんでした。")
         }
     }
 
-    private fun startOpen(initial: AnimeDenoiseUiState, loadBytes: suspend () -> ByteArray) {
-        activeJob?.cancel()
-        mutable.value = initial
-        activeJob = scope.launch {
-            try {
-                val bytes = withContext(Dispatchers.IO) { loadBytes() }
-                ensureActive()
-                mutable.update { it?.copy(originalBytes = bytes) }
-                runPipeline(bytes, initial.downscale, initial.l0Lambda)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: OutOfMemoryError) {
-                ActivityLog.log("anime_denoise.error")
-                mutable.update { it?.copy(running = false, error = "画像が大きすぎるため処理できませんでした。") }
-            } catch (e: Exception) {
-                ActivityLog.log("anime_denoise.error")
-                mutable.update { it?.copy(running = false, error = e.message ?: "ノイズ除去に失敗しました。") }
-            }
-        }
-    }
-
     fun rerun(downscale: Float, l0Lambda: Float) {
-        val current = mutable.value ?: return
-        val bytes = current.originalBytes ?: return
-        activeJob?.cancel()
-        mutable.value = current.copy(
-            downscale = downscale,
-            l0Lambda = l0Lambda,
-            running = true,
-            error = null,
-            progressLabel = "再処理中...",
-            progress = 0.02f,
-        )
-        activeJob = scope.launch {
-            try {
-                runPipeline(bytes, downscale, l0Lambda)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: OutOfMemoryError) {
-                ActivityLog.log("anime_denoise.error")
-                mutable.update { it?.copy(running = false, error = "画像が大きすぎるため処理できませんでした。") }
-            } catch (e: Exception) {
-                ActivityLog.log("anime_denoise.error")
-                mutable.update { it?.copy(running = false, error = e.message ?: "ノイズ除去に失敗しました。") }
-            }
-        }
+        jobs.rerunAnimeDenoise(downscale, l0Lambda, currentServerBase())
     }
 
-    private suspend fun runPipeline(bytes: ByteArray, downscale: Float, l0Lambda: Float) {
-        val currentState = state.value
-        val serverBase = if (currentState.localProfile || currentState.serverless) null else ServerOrigin.base
-        ActivityLog.log("anime_denoise.start", "scale" to downscale)
-        val result = withContext(Dispatchers.Default) {
-            val ctx = coroutineContext
-            denoiser.denoise(
-                imageBytes = bytes,
-                serverBaseUrl = serverBase,
-                downscale = downscale,
-                l0Lambda = l0Lambda,
-                checkCancel = { ctx.ensureActive() },
-                onProgress = { label, prog ->
-                    mutable.update { it?.copy(progressLabel = label, progress = prog) }
-                },
-            )
-        }
-        ActivityLog.log(
-            "anime_denoise.done",
-            "ms" to result.elapsedMs,
-            "width" to result.width,
-            "height" to result.height,
-        )
-        mutable.update {
-            it?.copy(
-                resultBytes = result.pngBytes,
-                width = result.width,
-                height = result.height,
-                elapsedMs = result.elapsedMs,
-                running = false,
-                progressLabel = "",
-                progress = 1f,
-                error = null,
-            )
-        }
+    fun minimize() {
+        jobs.minimizeAnimeDenoise()
+        notify("バックグラウンドでノイズ除去を続行します。")
+    }
+
+    fun restore() {
+        clearLocalImageResultNotification(app)
+        jobs.restoreAnimeDenoise()
     }
 
     fun cancelRun() {
-        activeJob?.cancel()
-        activeJob = null
-        mutable.update { it?.copy(running = false, progressLabel = "") }
-        ActivityLog.log("anime_denoise.cancelled")
+        jobs.cancelAnimeDenoise()
     }
 
     fun close() {
-        activeJob?.cancel()
-        activeJob = null
-        denoiser.clearIntermediateCache()
-        mutable.value = null
+        val wasRunning = dialogState.value?.running == true
+        jobs.dismissAnimeDenoise(forceDiscard = false)
+        if (wasRunning) {
+            notify("バックグラウンドでノイズ除去を続行します。")
+        }
     }
 
     fun saveResultToDevice(tree: Uri? = null) {
-        val current = mutable.value ?: return
+        val current = dialogState.value ?: return
         val png = current.resultBytes ?: return
         val outName = buildDenoisedFileName(current.fileName)
         scope.launch {
@@ -245,8 +187,68 @@ internal class ChatAnimeDenoiseManager(
         }
     }
 
+    fun saveResultToChat() {
+        val current = dialogState.value ?: return
+        val png = current.resultBytes ?: return
+        val outName = buildDenoisedFileName(current.fileName)
+        val chatState = state.value
+        val downPct = (current.downscale * 100f).roundToInt()
+        val secs = current.elapsedMs?.let { String.format(Locale.US, "%.1f秒", it / 1000.0) }.orEmpty()
+        val meta = listOfNotNull(
+            if (current.width > 0 && current.height > 0) "${current.width}×${current.height}" else null,
+            secs.ifBlank { null },
+            "端末内処理",
+            "$downPct% + L0 ${current.l0Lambda}",
+        ).joinToString(" • ")
+
+        scope.launch {
+            try {
+                val res = LocalModelTurnPersistence.saveOrQueue(
+                    api = api,
+                    token = token(),
+                    offline = chatState.offline,
+                    localProfile = chatState.localProfile,
+                    serverless = chatState.serverless,
+                    outboxStore = outboxStore(),
+                    model = "anime-denoise",
+                    threadId = chatState.selected?.id,
+                    projectId = chatState.activeProjectId,
+                    temporaryChat = chatState.newThreadTemporary,
+                    userText = "ノイズ除去 ($downPct% + L0 ${current.l0Lambda})",
+                    assistantSummary = "**ノイズ除去 完了（端末内処理）**\n- $outName: $meta",
+                    inputImages = listOfNotNull(
+                        current.originalBytes?.let { bytes ->
+                            LocalTurnImage(current.fileName, "image/png", bytes, current.reference)
+                        },
+                    ),
+                    outputImages = listOf(LocalTurnImage(outName, "image/png", png)),
+                    promptOptions = JSONObject()
+                        .put("anime_denoise_down", current.downscale.toString())
+                        .put("anime_denoise_l0", current.l0Lambda.toString()),
+                )
+                jobs.dismissAnimeDenoise(forceDiscard = true)
+                if (res.syncedOnline) {
+                    notify("ノイズ除去結果をチャットへ保存・同期しました。")
+                    res.threadId?.let { runCatching { reloadThread(it) } }
+                    runCatching { refreshThreads() }
+                } else if (res.queuedOffline) {
+                    scheduleSync()
+                    notify("オフラインのため端末に保存しました。オンライン復帰時に自動同期します。")
+                } else {
+                    notify("ノイズ除去結果を端末のチャットへ保存しました。")
+                    res.threadId?.let { runCatching { reloadThread(it) } }
+                    runCatching { refreshThreads() }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                notify("チャットへの保存に失敗しました: ${e.message ?: e.javaClass.simpleName}")
+            }
+        }
+    }
+
     fun toggleMessagePreviewOverride() {
-        val current = mutable.value ?: return
+        val current = dialogState.value ?: return
         val ref = current.reference ?: return
         val png = current.resultBytes ?: return
         if (overridesMutable.value.containsKey(ref)) {
@@ -262,19 +264,19 @@ internal class ChatAnimeDenoiseManager(
         reference != null && overridesMutable.value.containsKey(reference)
 
     fun applyToAttachment() {
-        val current = mutable.value ?: return
+        val current = dialogState.value ?: return
         val ref = current.reference ?: return
         val png = current.resultBytes ?: return
-        close()
+        jobs.dismissAnimeDenoise(forceDiscard = true)
         attachmentUploader.uploadEditedAttachment(ref, png, attachOriginal = false)
         notify("添付画像をノイズ除去後の画像に更新しました。")
     }
 
     fun attachResultAsNewFile() {
-        val current = mutable.value ?: return
+        val current = dialogState.value ?: return
         val png = current.resultBytes ?: return
         val outName = buildDenoisedFileName(current.fileName)
-        close()
+        jobs.dismissAnimeDenoise(forceDiscard = true)
         scope.launch {
             try {
                 val uploaded = attachmentUploader.uploadPrepared(
@@ -294,14 +296,13 @@ internal class ChatAnimeDenoiseManager(
     }
 
     fun clearModelCache(): Boolean {
-        denoiser.close()
-        return modelStore.clear()
+        val a = jobs.clearAnimeDenoiseCache()
+        val w = jobs.clearWaifu2xCache()
+        return a && w
     }
 
     fun release() {
-        activeJob?.cancel()
-        activeJob = null
-        denoiser.close()
+        // Keep background jobs alive in LocalImageJobManager; only clear UI-local overrides.
         overridesMutable.value = emptyMap()
     }
 }

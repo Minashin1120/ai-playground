@@ -293,7 +293,13 @@
                     }
                 }
 
-                if(((isGeminiImage && !isNanoBanana2) || model.includes('gpt-image') || isGrokImageModel() || isIdeogramModel(model) || isGrokVideoModel() || isOcr)) { if (sysChk && sysLbl) { sysChk.checked = false; sysChk.disabled = true; sysLbl.classList.add('opacity-50'); } }
+                if(((isGeminiImage && !isNanoBanana2) || model.includes('gpt-image') || isGrokImageModel() || isIdeogramModel(model) || isWaifu2xModel(model) || isGrokVideoModel() || isOcr)) { if (sysChk && sysLbl) { sysChk.checked = false; sysChk.disabled = true; sysLbl.classList.add('opacity-50'); } }
+                if (isWaifu2xModel(model)) {
+                    [searchChk, mapsChk, pyChk].forEach(chk => { if (chk) { chk.checked = false; chk.disabled = true; } });
+                    const wUrlChk = get('enable-url-context');
+                    if (wUrlChk) { wUrlChk.checked = false; wUrlChk.disabled = true; }
+                    [searchCont, urlCont, mapsCont, pyCont].forEach(cont => { if (cont) cont.classList.add('opacity-50', 'pointer-events-none'); });
+                }
                 if (pyCont) {
                     if (isLlmModel()) {
                         pyCont.classList.remove('hidden');
@@ -348,6 +354,7 @@
                 updateGeminiImageUi();
                 updateGrokImageUi();
                 updateIdeogramImageUi();
+                updateWaifu2xUi();
                 updateGrokVideoUi();
                 updateGeminiVideoUi();
                 updateGeminiMusicUi();

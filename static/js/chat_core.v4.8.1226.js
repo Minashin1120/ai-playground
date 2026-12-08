@@ -174,6 +174,50 @@
             });
             return animeDenoiseLoadPromise;
         }
+        let waifu2xLoadPromise = null;
+        function ensureWaifu2xLoaded() {
+            if (window.Waifu2x) return Promise.resolve(window.Waifu2x);
+            if (waifu2xLoadPromise) return waifu2xLoadPromise;
+            const cfg = window.CHAT_CONFIG && window.CHAT_CONFIG.urls ? window.CHAT_CONFIG.urls : {};
+            const scriptUrl = cfg.waifu2xScript || '/static/js/waifu2x.min.js';
+            waifu2xLoadPromise = new Promise((resolve, reject) => {
+                const script = document.createElement('script');
+                script.src = scriptUrl;
+                script.async = true;
+                script.onload = () => {
+                    if (window.Waifu2x) resolve(window.Waifu2x);
+                    else { waifu2xLoadPromise = null; reject(new Error('Waifu2x スクリプトの初期化に失敗しました')); }
+                };
+                script.onerror = () => {
+                    waifu2xLoadPromise = null;
+                    reject(new Error('Waifu2x スクリプトを読み込めませんでした'));
+                };
+                document.head.appendChild(script);
+            });
+            return waifu2xLoadPromise;
+        }
+        let localImageSyncLoadPromise = null;
+        function ensureLocalImageSyncLoaded() {
+            if (window.LocalImageSync) return Promise.resolve(window.LocalImageSync);
+            if (localImageSyncLoadPromise) return localImageSyncLoadPromise;
+            const cfg = window.CHAT_CONFIG && window.CHAT_CONFIG.urls ? window.CHAT_CONFIG.urls : {};
+            const scriptUrl = cfg.localImageSyncScript || '/static/js/local_image_sync.min.js';
+            localImageSyncLoadPromise = new Promise((resolve, reject) => {
+                const script = document.createElement('script');
+                script.src = scriptUrl;
+                script.async = true;
+                script.onload = () => {
+                    if (window.LocalImageSync) resolve(window.LocalImageSync);
+                    else { localImageSyncLoadPromise = null; reject(new Error('同期スクリプトの初期化に失敗しました')); }
+                };
+                script.onerror = () => {
+                    localImageSyncLoadPromise = null;
+                    reject(new Error('同期スクリプトを読み込めませんでした'));
+                };
+                document.head.appendChild(script);
+            });
+            return localImageSyncLoadPromise;
+        }
         function isDenoisableStaticImageUrl(url, filename = '') {
             const raw = String(url || '').trim();
             if (!raw || raw.startsWith('sandbox:')) return false;
@@ -3309,6 +3353,7 @@
         const BROWSER_FAST_MAX_IMAGES = 4;
         const BROWSER_FAST_MAX_BYTES = 12 * 1024 * 1024;
         const browserFastLocalFiles = new Map();
+        const waifu2xLocalFiles = new Map();
         let browserFastModeEnabled = false;
         let browserFastApiKey = '';
         let browserFastApiKeyModel = '';
@@ -4930,7 +4975,7 @@
         // Minimal mode: plus-button options popup + temporary Thinking slider
         // ------------------------------------------------------------------
         const MINIMAL_MODEL_PANEL_IDS = [
-            'gpt-image-options', 'gemini-image-options', 'grok-image-options', 'ideogram-image-options',
+            'gpt-image-options', 'gemini-image-options', 'grok-image-options', 'ideogram-image-options', 'waifu2x-options',
             'xai-chat-options', 'grok-video-options', 'mistral-ocr-options', 'image-input-limits'
         ];
         const THINKING_LEVELS = [
@@ -5921,6 +5966,12 @@
             isStopMode = false;
         }
         async function stopGeneration() {
+            if (window.Waifu2x && typeof window.Waifu2x.isRunning === 'function' && window.Waifu2x.isRunning()) {
+                window.Waifu2x.cancel();
+                setSendBtnToSendMode();
+                updateFilePreview();
+                return;
+            }
             const stopThreadId = (currentThreadId !== null && currentThreadId !== undefined && currentThreadId !== '') ? String(currentThreadId) : null;
             const stopJobId = normalizeJobIdForUi(currentJobId);
             const stopSeq = ++manualStopSeq;
@@ -7939,6 +7990,14 @@
                 ]
             },
             {
+                category: "Local Image Upscaler",
+                icon: "fas fa-wand-magic-sparkles text-sky-400",
+                description: "100% on-device client-side image super-resolution & denoising (zero server processing, no API key required).",
+                items: [
+                    { id: "waifu2x", implementedAt: "2026-12-09", implementedRank: 12000, quickEmoji: "✨", name: "Waifu2x (Local)", desc: "On-device Waifu2x super-resolution & denoising (SwinUNet / CUNet, art / art_scan / photo, 1x–4x, WebGPU/WASM). Zero server processing.", price: "Free (On-Device)" }
+                ]
+            },
+            {
                 category: "Grok Imagine",
                 icon: "fas fa-magic text-blue-400",
                 description: "Grok generation models",
@@ -8397,6 +8456,7 @@
             if (m.includes('grok') && !m.includes('gpt')) return 'xai';
             if (m.includes('google-tts')) return 'google';
             if (m.includes('gemini') || m.startsWith('veo-') || m.startsWith('lyria-') || m.startsWith('deep-research-') || m.startsWith('antigravity-')) return 'gemini';
+            if (m === 'waifu2x' || m === 'anime-denoise') return 'local';
             return 'openai';
         };
         const PROVIDER_LABELS = {
@@ -8406,7 +8466,8 @@
             xai: 'xAI (Grok)',
             deepseek: 'DeepSeek',
             zai: 'Z.AI (GLM)',
-            google: 'Google Cloud'
+            google: 'Google Cloud',
+            local: 'Local (On-Device)'
         };
         // endregion
 
@@ -8591,6 +8652,7 @@
             const m = (get('model-select').value || '').toLowerCase();
             if (isMistralOcrModel(m)) return false;
             if (isIdeogramModelKey(m)) return false;
+            if (isWaifu2xModelKey(m)) return false;
             if (isSarashinaNonChatModel(m)) return false;
             if (
                 m.includes('tts') ||
@@ -8614,6 +8676,20 @@
         };
         const isIdeogramModelKey = (model) => String(model || '').toLowerCase().startsWith('ideogram-');
         const isIdeogramModel = (model) => isIdeogramModelKey(model != null ? model : get('model-select').value);
+        const isWaifu2xModelKey = (model) => String(model || '').toLowerCase().trim() === 'waifu2x';
+        const isWaifu2xModel = (model) => isWaifu2xModelKey(model != null ? model : (get('model-select') ? get('model-select').value : ''));
+        function getWaifu2xOptions() {
+            const arch = get('waifu2x-arch') ? get('waifu2x-arch').value : 'swin_unet';
+            let style = get('waifu2x-style') ? get('waifu2x-style').value : 'art';
+            let scale = Number(get('waifu2x-scale') ? get('waifu2x-scale').value : 2);
+            let noise = Number(get('waifu2x-noise') ? get('waifu2x-noise').value : 1);
+            if (arch === 'cunet') {
+                style = 'art';
+                if (scale === 4) scale = 2;
+            }
+            if (scale === 1 && noise < 0) noise = 1;
+            return { arch, style, scale, noise };
+        }
         const isIdeogramBackgroundRemoval = (model) => isIdeogramModel(model)
             && get('ideogram-image-operation')?.value === 'remove_background';
         const isIdeogramObjectRemoval = (model) => isIdeogramModel(model)
@@ -9935,6 +10011,7 @@
             }
 
             if (model.includes('claude')) add('thinking', '思考', 'thinking budget', 'budget');
+            if (model === 'waifu2x') add('waifu2x', 'upscale', 'super resolution', 'denoise', '高画質化', '超解像', '拡大', 'ノイズ除去', 'local', 'ローカル', 'swin_unet', 'cunet', 'webgpu', 'onnx');
             if (m.agenticView) add('agentic view');
             return [...new Set(terms)];
         }
@@ -10774,6 +10851,65 @@
                 }
             }
         }
+        function updateWaifu2xUi() {
+            const wrap = get('waifu2x-options');
+            const active = isWaifu2xModel();
+            if (wrap) wrap.classList.toggle('hidden', !active);
+            const compressChk = get('enable-compress');
+            const compressLbl = compressChk ? compressChk.closest('label') : null;
+            if (compressChk && compressLbl) {
+                compressLbl.classList.toggle('opacity-50', active);
+                compressLbl.classList.toggle('pointer-events-none', active);
+            }
+            const input = get('prompt-input');
+            if (input && active && !input.disabled) {
+                input.placeholder = '画像を添付して送信（メモは任意・端末内でローカル処理）';
+            }
+            if (!active) return;
+            const archEl = get('waifu2x-arch');
+            const styleEl = get('waifu2x-style');
+            const scaleEl = get('waifu2x-scale');
+            const noiseEl = get('waifu2x-noise');
+            const isCunet = archEl && archEl.value === 'cunet';
+            if (styleEl) {
+                Array.from(styleEl.options || []).forEach((opt) => {
+                    opt.disabled = isCunet && opt.value !== 'art';
+                });
+                if (isCunet && styleEl.value !== 'art') styleEl.value = 'art';
+            }
+            if (scaleEl) {
+                Array.from(scaleEl.options || []).forEach((opt) => {
+                    opt.disabled = isCunet && opt.value === '4';
+                });
+                if (isCunet && scaleEl.value === '4') scaleEl.value = '2';
+            }
+            const is1x = scaleEl && scaleEl.value === '1';
+            if (noiseEl) {
+                Array.from(noiseEl.options || []).forEach((opt) => {
+                    opt.disabled = is1x && opt.value === '-1';
+                });
+                if (is1x && noiseEl.value === '-1') noiseEl.value = '1';
+            }
+            [archEl, styleEl, scaleEl, noiseEl].forEach((sel) => {
+                if (sel && sel.dataset.waifu2xBound !== '1') {
+                    sel.dataset.waifu2xBound = '1';
+                    sel.addEventListener('change', updateWaifu2xUi);
+                }
+            });
+            const clearBtn = get('waifu2x-clear-cache-btn');
+            if (clearBtn && clearBtn.dataset.waifu2xBound !== '1') {
+                clearBtn.dataset.waifu2xBound = '1';
+                clearBtn.addEventListener('click', async () => {
+                    try {
+                        const w = await ensureWaifu2xLoaded();
+                        await w.clearModelCache();
+                        showToast('Waifu2x モデルキャッシュを削除しました', 'success');
+                    } catch (err) {
+                        showToast((err && err.message) || 'キャッシュ削除に失敗しました', 'error', true);
+                    }
+                });
+            }
+        }
         function updateIdeogramImageUi() {
             const wrap = get('ideogram-image-options');
             const modalWrap = get('modal-ideogram-image-options');
@@ -11307,7 +11443,13 @@
                     }
                 }
 
-                if(((isGeminiImage && !isNanoBanana2) || model.includes('gpt-image') || isGrokImageModel() || isIdeogramModel(model) || isGrokVideoModel() || isOcr)) { if (sysChk && sysLbl) { sysChk.checked = false; sysChk.disabled = true; sysLbl.classList.add('opacity-50'); } }
+                if(((isGeminiImage && !isNanoBanana2) || model.includes('gpt-image') || isGrokImageModel() || isIdeogramModel(model) || isWaifu2xModel(model) || isGrokVideoModel() || isOcr)) { if (sysChk && sysLbl) { sysChk.checked = false; sysChk.disabled = true; sysLbl.classList.add('opacity-50'); } }
+                if (isWaifu2xModel(model)) {
+                    [searchChk, mapsChk, pyChk].forEach(chk => { if (chk) { chk.checked = false; chk.disabled = true; } });
+                    const wUrlChk = get('enable-url-context');
+                    if (wUrlChk) { wUrlChk.checked = false; wUrlChk.disabled = true; }
+                    [searchCont, urlCont, mapsCont, pyCont].forEach(cont => { if (cont) cont.classList.add('opacity-50', 'pointer-events-none'); });
+                }
                 if (pyCont) {
                     if (isLlmModel()) {
                         pyCont.classList.remove('hidden');
@@ -11362,6 +11504,7 @@
                 updateGeminiImageUi();
                 updateGrokImageUi();
                 updateIdeogramImageUi();
+                updateWaifu2xUi();
                 updateGrokVideoUi();
                 updateGeminiVideoUi();
                 updateGeminiMusicUi();
@@ -18730,6 +18873,12 @@
                 if (localUrl) URL.revokeObjectURL(localUrl);
             });
             browserFastLocalFiles.clear();
+            waifu2xLocalFiles.forEach((entry) => {
+                const row = entry && entry.rowObj ? entry.rowObj.row : null;
+                const localUrl = row ? row.getAttribute('data-local-url') : null;
+                if (localUrl) URL.revokeObjectURL(localUrl);
+            });
+            waifu2xLocalFiles.clear();
             currentImageUrls = [];
             currentMaskImage = null;
             uploadProgressState = { total: 0, completed: 0, active: 0, perFilePct: {} };
@@ -19192,6 +19341,7 @@
                 removeBtn.onclick = () => {
                     uploadCancelTokens.add(uploadId);
                     browserFastLocalFiles.delete(uploadId);
+                    waifu2xLocalFiles.delete(uploadId);
                     decrementUploadTotal(uploadId);
                     const stored = row.getAttribute('data-filename');
                     if (stored) currentImageUrls = currentImageUrls.filter(x => x !== stored);
@@ -19289,6 +19439,7 @@
                 removeBtn.onclick = () => {
                     uploadCancelTokens.add(uploadId);
                     browserFastLocalFiles.delete(uploadId);
+                    waifu2xLocalFiles.delete(uploadId);
                     decrementUploadTotal(uploadId);
                     const localUrl = row.getAttribute('data-local-url');
                     if (localUrl) URL.revokeObjectURL(localUrl);
@@ -20496,6 +20647,12 @@
                         if (uploadProgressState.active > 0) uploadProgressState.active--;
                         return false;
                     }
+                    if (isWaifu2xModel() && (!f.type || !f.type.startsWith('image/'))) {
+                        showToast('Waifu2x は画像ファイル（PNG / JPEG / WebP）のみ対応しています', 'error', true);
+                        if (uploadProgressState.total > 0) uploadProgressState.total--;
+                        if (uploadProgressState.active > 0) uploadProgressState.active--;
+                        return false;
+                    }
                     const rowObj = addUploadRow(f);
                     rowObj.generation = generation;
                     updateFilePreview(); // Immediate feedback
@@ -20514,13 +20671,26 @@
                             showToast("音声抽出に失敗しました。動画のまま送信します。", "error", true);
                         }
                     }
-                    if (!opts.skipCompression && f.type.startsWith('image/')) {
+                    if (!opts.skipCompression && !isWaifu2xModel() && f.type.startsWith('image/')) {
                         try {
                             t = await applyImageCompression(f, readComposerCompression());
                             if (t !== f) updateUploadRowFile(rowObj, t);
                         } catch(e){}
                     }
                     if (isUploadCancelled(rowObj)) return false;
+                    if (isWaifu2xModel()) {
+                        if (waifu2xLocalFiles.size >= 4) {
+                            if (rowObj && rowObj.status) rowObj.status.textContent = '上限超過';
+                            if (rowObj && rowObj.row) rowObj.row.remove();
+                            showToast('Waifu2x は一度に4枚まで添付できます', 'error', true);
+                            return false;
+                        }
+                        waifu2xLocalFiles.set(rowObj.uploadId, { file: t, rowObj });
+                        if (rowObj.status) rowObj.status.textContent = '端末内ローカル準備完了';
+                        if (rowObj.bar) rowObj.bar.style.width = '100%';
+                        if (rowObj.row) rowObj.row.dataset.waifu2xLocal = '1';
+                        return true;
+                    }
                     if (browserFastModeEnabled) {
                         const existingBytes = Array.from(browserFastLocalFiles.values())
                             .reduce((sum, entry) => sum + Number(entry.file && entry.file.size || 0), 0);
@@ -23881,6 +24051,11 @@
                 return;
             }
             if (window.setPromptExpanded) window.setPromptExpanded(false);
+            // Waifu2x: 100% client-side local super-resolution & denoising (never calls /chat_stream).
+            if (isWaifu2xModel()) {
+                await sendWaifu2xLocalMessage(pendingStartedAt);
+                return;
+            }
             // Lyria RealTime: start or update live music generation directly from chat input.
             if (isLyriaRealtimeModel()) {
                 const promptText = get('prompt-input') ? get('prompt-input').value : '';
@@ -33518,4 +33693,192 @@
         };
         window.openPromptPresetModal = openPromptPresetModal;
         window.managePromptPresets = openPromptPresetModal;
+        // endregion
+
+        // region: Waifu2x local message sender
+        async function sendWaifu2xLocalMessage(pendingStartedAt) {
+            const rawText = get('prompt-input') ? get('prompt-input').value : '';
+            const localEntries = Array.from(waifu2xLocalFiles.values()).map((entry) => ({
+                blob: entry && entry.file ? entry.file : null,
+                filename: (entry && entry.file && entry.file.name) || 'image.png',
+                serverRef: null
+            })).filter((x) => x.blob);
+            const serverRefs = collectImageUrlsForSend();
+            const totalCount = localEntries.length + serverRefs.length;
+            if (!totalCount) {
+                showToast('Waifu2x で高画質化する画像を添付してください（PNG / JPEG / WebP）', 'warning', true);
+                return;
+            }
+            if (totalCount > 4) {
+                showToast('Waifu2x は一度に4枚まで処理できます', 'warning', true);
+                return;
+            }
+            let waifu2x;
+            let localSync;
+            try {
+                waifu2x = await ensureWaifu2xLoaded();
+                localSync = await ensureLocalImageSyncLoaded().catch(() => window.LocalImageSync || null);
+            } catch (err) {
+                showToast((err && err.message) || 'Waifu2x モジュールを読み込めませんでした', 'error', true);
+                return;
+            }
+
+            const opts = waifu2x.normalizeOptions(getWaifu2xOptions());
+            const summaryLabel = waifu2x.formatOptionsSummary(opts);
+            const displayUserText = rawText.trim() || `Waifu2x (${summaryLabel})`;
+            const targetThreadId = currentThreadId || null;
+            const targetProjectId = (typeof activeProjectUuid !== 'undefined' && activeProjectUuid) ? activeProjectUuid : null;
+            const isTempChat = !!(get('enable-temp-chat') && get('enable-temp-chat').checked);
+
+            if (typeof window.hideProjectViewForChat === 'function') window.hideProjectViewForChat();
+            playSendAnimation();
+            const welcome = get('welcome-screen');
+            if (welcome) welcome.classList.add('hidden');
+            const followSend = userAutoScroll && isChatNearBottom();
+            if (!followSend) pauseChatAutoScroll();
+
+            const thumbClones = Array.from(get('file-preview-thumbs')?.querySelectorAll('img') || []).map((img) => img.cloneNode(true));
+            const userRow = renderMessage(
+                Date.now(), 'user', displayUserText,
+                serverRefs.length ? JSON.stringify(serverRefs) : null,
+                null, null, null, false, null, null, null, null, null, null, null, null, followSend
+            );
+            if (thumbClones.length && !serverRefs.length && userRow) {
+                const thumbnails = document.createElement('div');
+                thumbnails.className = 'flex gap-2 flex-wrap mt-1';
+                thumbClones.forEach((img) => { img.removeAttribute('onclick'); thumbnails.appendChild(img); });
+                const bubble = userRow.querySelector('.message-bubble');
+                if (bubble) bubble.appendChild(thumbnails);
+            }
+
+            if (get('prompt-input')) {
+                get('prompt-input').value = '';
+                get('prompt-input').style.height = 'auto';
+            }
+            resetUploadState();
+
+            const aid = `waifu2x-local-${Date.now()}`;
+            get('chat-container').insertAdjacentHTML(
+                'beforeend',
+                `<div class="flex justify-start mb-4 ai-pending-row fade-in"><div id="${aid}" class="message-bubble ai-pending-bubble bg-gray-700 text-white p-4 rounded-2xl rounded-tl-none shadow-md relative space-y-2"><div class="text-xs font-semibold text-sky-300 flex items-center gap-2"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i><span>Waifu2x (ローカル処理)</span></div><div class="waifu2x-live-status text-xs text-gray-200">準備中...</div><div class="h-2 w-64 max-w-full bg-gray-900 rounded-full overflow-hidden"><div class="waifu2x-live-bar h-full bg-sky-500 transition-all duration-150" style="width: 2%"></div></div></div></div>`
+            );
+            const adiv = get(aid);
+            activeStreamingBubbleId = aid;
+            setSendBtnToStopMode();
+            if (followSend) resumeChatAutoScroll();
+
+            const updateProgressUi = (label, frac) => {
+                const pct = Math.max(0, Math.min(100, Math.round((Number(frac) || 0) * 100)));
+                if (adiv && adiv.isConnected) {
+                    const st = adiv.querySelector('.waifu2x-live-status');
+                    const bar = adiv.querySelector('.waifu2x-live-bar');
+                    if (st) st.textContent = label;
+                    if (bar) bar.style.width = `${pct}%`;
+                }
+                const inDifferentThread = Boolean(targetThreadId && currentThreadId && String(currentThreadId) !== String(targetThreadId));
+                waifu2x.updateBgProgressPill('waifu2x', {
+                    visible: inDifferentThread || !(adiv && adiv.isConnected),
+                    label: `Waifu2x: ${label}`,
+                    progress: frac,
+                    onClick: () => {
+                        if (targetThreadId && typeof loadMessages === 'function') loadMessages(targetThreadId);
+                    }
+                });
+            };
+
+            const inputs = [];
+            try {
+                for (const item of localEntries) {
+                    inputs.push(item);
+                }
+                for (const ref of serverRefs) {
+                    const resp = await fetch(buildFileUrl(ref), { credentials: 'same-origin' });
+                    if (!resp.ok) throw new Error(`添付画像を読み込めませんでした (HTTP ${resp.status})`);
+                    const blob = await resp.blob();
+                    inputs.push({ blob, filename: ref.split('/').pop() || 'image.png', serverRef: ref });
+                }
+
+                const outputs = [];
+                const metaLines = [];
+                for (let idx = 0; idx < inputs.length; idx++) {
+                    const inp = inputs[idx];
+                    const prefix = inputs.length > 1 ? `[${idx + 1}/${inputs.length}] ` : '';
+                    const res = await waifu2x.runUpscale(inp.blob, opts, {
+                        onProgress: (label, frac) => {
+                            const overall = (idx + frac) / inputs.length;
+                            updateProgressUi(`${prefix}${label}`, overall);
+                        }
+                    });
+                    const outName = waifu2x.buildOutputFilename(inp.filename, opts);
+                    const backendLabel = res.backend === 'webgpu' ? 'WebGPU' : 'CPU (WASM)';
+                    outputs.push({
+                        blob: res.blob,
+                        filename: outName,
+                        blobUrl: URL.createObjectURL(res.blob),
+                        width: res.width,
+                        height: res.height,
+                        inputWidth: res.inputWidth,
+                        inputHeight: res.inputHeight,
+                        elapsed: res.elapsed,
+                        backendLabel
+                    });
+                    metaLines.push(`${outName}: ${res.inputWidth}×${res.inputHeight} → ${res.width}×${res.height} (${res.elapsed.toFixed(1)}秒 • ${backendLabel})`);
+                }
+
+                const summaryMd = `**Waifu2x ローカル処理完了**（${summaryLabel}）\n${metaLines.map((l) => `- ${l}`).join('\n')}`;
+                if (adiv && adiv.isConnected) {
+                    adiv.classList.remove('ai-pending-bubble');
+                    const imgsHtml = outputs.map((o) => renderChatImageHtml(o.blobUrl, o.blobUrl, o.filename, o.filename, o.filename)).join('<br>');
+                    const metaHtml = metaLines.map((l) => `<div class="text-[11px] font-mono text-gray-300">${escapeHtml(l)}</div>`).join('');
+                    const dlBtns = outputs.map((o, i) => `<a href="${escapeHtml(o.blobUrl)}" download="${escapeHtml(o.filename)}" class="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-sky-600/80 hover:bg-sky-500 text-white text-[11px] font-medium transition"><i class="fas fa-download" aria-hidden="true"></i>PNG保存${outputs.length > 1 ? ` (${i + 1})` : ''}</a>`).join(' ');
+                    adiv.innerHTML = `<div class="space-y-2">${imgsHtml}<div class="text-xs text-sky-200 font-medium">Waifu2x ローカル処理完了（${escapeHtml(summaryLabel)}）</div>${metaHtml}<div class="flex flex-wrap gap-2 pt-1">${dlBtns}</div><div class="text-[10px] text-gray-400">Waifu2x (Local) • 端末内処理</div></div>`;
+                    if (typeof bindChatImages === 'function') bindChatImages(adiv);
+                    if (followSend) scrollToBottom();
+                } else {
+                    showToast(`Waifu2x の高画質化が完了しました（${outputs.length}枚）`, 'success');
+                }
+
+                // Persist turn to account (online) or queue in IndexedDB for automatic sync on reconnect.
+                if (localSync && typeof localSync.saveOrQueueLocalTurn === 'function') {
+                    const syncResult = await localSync.saveOrQueueLocalTurn({
+                        model: 'waifu2x',
+                        thread_id: targetThreadId,
+                        project_id: targetProjectId,
+                        temporary_chat: isTempChat,
+                        message: displayUserText,
+                        assistant_content: summaryMd,
+                        userImages: inputs.map((x) => ({ blob: x.blob, filename: x.filename, serverRef: x.serverRef })),
+                        outputImages: outputs.map((o) => ({ blob: o.blob, filename: o.filename })),
+                        prompt_options: {
+                            waifu2x_arch: opts.arch,
+                            waifu2x_style: opts.style,
+                            waifu2x_scale: String(opts.scale),
+                            waifu2x_noise: String(opts.noise)
+                        }
+                    });
+                    if (syncResult && syncResult.saved && syncResult.saved.thread_id) {
+                        if (!targetThreadId && !currentThreadId) {
+                            currentThreadId = syncResult.saved.thread_id;
+                            try { history.replaceState(null, '', `/c/${encodeURIComponent(currentThreadId)}`); } catch (_) {}
+                        }
+                        if (typeof loadThreads === 'function') loadThreads();
+                    } else if (syncResult && syncResult.queued) {
+                        showToast('オフラインのため端末に保存しました。オンライン復帰時に自動同期します', 'info', true);
+                    }
+                }
+            } catch (err) {
+                const cancelled = Boolean(err && err.cancelled);
+                const msg = cancelled ? 'Waifu2x 処理をキャンセルしました。' : ((err && err.message) || 'Waifu2x 処理に失敗しました。');
+                if (adiv && adiv.isConnected) {
+                    adiv.classList.remove('ai-pending-bubble');
+                    adiv.innerHTML = `<div class="text-xs ${cancelled ? 'text-gray-300' : 'text-red-300'}">${escapeHtml(msg)}</div>`;
+                }
+                showToast(msg, cancelled ? 'info' : 'error', !cancelled);
+            } finally {
+                waifu2x.updateBgProgressPill('waifu2x', { visible: false });
+                if (activeStreamingBubbleId === aid) activeStreamingBubbleId = null;
+                setSendBtnToSendMode();
+                updateFilePreview();
+            }
+        }
         // endregion

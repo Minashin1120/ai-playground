@@ -644,14 +644,18 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         attachments.runImageSplit(options, attach, tree)
     /** ローカルアニメ画像ノイズ除去 (Web `#anime-denoise-modal`). */
     internal val animeDenoise = animeDenoiseManager.dialogState
+    internal val animeDenoiseMinimized = animeDenoiseManager.minimized
     internal val animeDenoiseOverrides = animeDenoiseManager.localOverrides
     fun openAnimeDenoiseForMessageImage(reference: String) = animeDenoiseManager.openForMessageImage(reference)
     fun openAnimeDenoiseForAttachment(reference: String, displayName: String) = animeDenoiseManager.openForAttachment(reference, displayName)
     fun openAnimeDenoiseForLocalUri(uri: Uri) = animeDenoiseManager.openForLocalUri(uri)
     fun rerunAnimeDenoise(downscale: Float, l0Lambda: Float) = animeDenoiseManager.rerun(downscale, l0Lambda)
+    fun minimizeAnimeDenoise() = animeDenoiseManager.minimize()
+    fun restoreAnimeDenoise() = animeDenoiseManager.restore()
     fun cancelAnimeDenoise() = animeDenoiseManager.cancelRun()
     fun closeAnimeDenoise() = animeDenoiseManager.close()
     fun saveAnimeDenoiseResult(tree: Uri? = null) = animeDenoiseManager.saveResultToDevice(tree)
+    fun saveAnimeDenoiseToChat() = animeDenoiseManager.saveResultToChat()
     fun toggleAnimeDenoisePreviewOverride() = animeDenoiseManager.toggleMessagePreviewOverride()
     fun applyAnimeDenoiseToAttachment() = animeDenoiseManager.applyToAttachment()
     fun attachAnimeDenoiseResult() = animeDenoiseManager.attachResultAsNewFile()

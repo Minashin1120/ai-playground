@@ -20,7 +20,10 @@
                 <div id="anime-denoise-progress" class="hidden rounded-lg border border-sky-400/30 bg-slate-900/70 p-3 space-y-2">
                     <div class="flex items-center justify-between gap-2 text-xs text-sky-100">
                         <span id="anime-denoise-status-text" role="status" aria-live="polite">準備中...</span>
-                        <button id="anime-denoise-cancel-run" type="button" data-progress-no-spinner="true" class="text-[11px] px-2 py-0.5 rounded border border-gray-600 text-gray-300 hover:text-white">キャンセル</button>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <button id="anime-denoise-bg-btn" type="button" data-progress-no-spinner="true" class="text-[11px] px-2 py-0.5 rounded border border-sky-400/50 text-sky-200 hover:bg-sky-500/20">バックグラウンドで続ける</button>
+                            <button id="anime-denoise-cancel-run" type="button" data-progress-no-spinner="true" class="text-[11px] px-2 py-0.5 rounded border border-gray-600 text-gray-300 hover:text-white">キャンセル</button>
+                        </div>
                     </div>
                     <div class="h-2 w-full bg-gray-800 rounded-full overflow-hidden">
                         <div id="anime-denoise-progress-bar" class="h-full bg-sky-500 transition-all duration-150" style="width: 0%"></div>
@@ -71,6 +74,7 @@
             <div class="app-modal-footer flex-wrap">
                 <button id="anime-denoise-close-btn" type="button" data-progress-no-spinner="true" class="app-modal-btn app-modal-btn--ghost">閉じる</button>
                 <button id="anime-denoise-save-btn" type="button" data-progress-no-spinner="true" class="app-modal-btn app-modal-btn--ghost hidden">PNGを保存</button>
+                <button id="anime-denoise-sync-chat-btn" type="button" data-progress-no-spinner="true" class="app-modal-btn app-modal-btn--ghost hidden">チャットに保存</button>
                 <button id="anime-denoise-swap-btn" type="button" data-progress-no-spinner="true" class="app-modal-btn app-modal-btn--ghost hidden">画面上で適用</button>
                 <button id="anime-denoise-reuse-btn" type="button" data-progress-no-spinner="true" class="app-modal-btn app-modal-btn--primary hidden">添付として再利用</button>
                 <button id="anime-denoise-apply-btn" type="button" data-progress-no-spinner="true" class="app-modal-btn app-modal-btn--primary hidden">添付に反映</button>

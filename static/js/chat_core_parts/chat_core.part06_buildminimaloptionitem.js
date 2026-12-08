@@ -860,6 +860,12 @@
             isStopMode = false;
         }
         async function stopGeneration() {
+            if (window.Waifu2x && typeof window.Waifu2x.isRunning === 'function' && window.Waifu2x.isRunning()) {
+                window.Waifu2x.cancel();
+                setSendBtnToSendMode();
+                updateFilePreview();
+                return;
+            }
             const stopThreadId = (currentThreadId !== null && currentThreadId !== undefined && currentThreadId !== '') ? String(currentThreadId) : null;
             const stopJobId = normalizeJobIdForUi(currentJobId);
             const stopSeq = ++manualStopSeq;

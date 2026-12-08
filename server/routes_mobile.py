@@ -35,7 +35,7 @@ def _mobile_model_mode(model_id):
         return 'music'
     if 'video' in model_id or model_id.startswith('veo-') or model_id.startswith('gemini-omni'):
         return 'video'
-    if 'image' in model_id or model_id == 'gemini-nano-banana-2.1' or model_id.startswith('ideogram-'):
+    if 'image' in model_id or model_id == 'gemini-nano-banana-2.1' or model_id.startswith('ideogram-') or model_id == 'waifu2x':
         return 'image'
     if any(marker in model_id for marker in ('deep-research', 'antigravity', 'computer-use', 'robotics')):
         return 'agent'
@@ -43,6 +43,8 @@ def _mobile_model_mode(model_id):
 
 
 def _mobile_model_name(model_id):
+    if str(model_id).lower().strip() == 'waifu2x':
+        return 'Waifu2x (Local)'
     words = str(model_id).replace('_', '-').split('-')
     labels = {'gpt': 'GPT', 'tts': 'TTS', 'asr': 'ASR', 'ocr': 'OCR', 'ai': 'AI', 'xai': 'xAI',
               'gemini': 'Gemini', 'grok': 'Grok', 'claude': 'Claude',
@@ -58,6 +60,8 @@ def _mobile_model_metadata(model_id):
     mode = _mobile_model_mode(model_id)
     deprecated = model_id in _MOBILE_DEPRECATED_MODELS
     capabilities = [mode]
+    if provider == 'local':
+        capabilities.append('local')
     if mode == 'chat':
         capabilities += ['attachments', 'thinking']
         if model_id != 'gemini-3.8-flash-cyber' and provider != 'zai':

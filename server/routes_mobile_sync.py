@@ -234,7 +234,7 @@ def _sync_insert_messages(thread, entry, result):
             result['rejected'].append({'client_uuid': client_uuid, 'reason': 'invalid_role'})
             continue
         model = str(item.get('model') or '').strip()
-        if model and model not in ALL_VALID_MODEL_IDS:
+        if model and model not in ALL_VALID_MODEL_IDS and not is_local_tool_model_key(model):
             model = ''
         content = str(item.get('content') or '')
         thought = str(item.get('thought') or '')

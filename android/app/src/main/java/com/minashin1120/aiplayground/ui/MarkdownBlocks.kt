@@ -31,7 +31,11 @@ internal sealed interface MarkdownBlock {
     data class Audio(val src: String) : MarkdownBlock
     /** A created/edited file link line (`/files/...`) rendered as a native tappable card box. */
     data class FileCard(val reference: String, val displayName: String, val label: String = "") : MarkdownBlock
+    /** Collected GFM footnotes rendered at the bottom of the message. */
+    data class Footnotes(val items: List<FootnoteItem>) : MarkdownBlock
 }
+
+internal data class FootnoteItem(val number: Int, val id: String, val text: String)
 
 /** One list item; [checked] is non-null for GFM task items. */
 internal data class ListItem(val blocks: List<MarkdownBlock>, val checked: Boolean? = null)
@@ -187,8 +191,104 @@ private fun interruptsParagraph(line: String): Boolean {
     return !marker[0].isDigit() || marker.dropLast(1) == "1"
 }
 
-internal fun parseMarkdownBlocks(source: String): List<MarkdownBlock> =
-    parseBlocks(source.replace("\r\n", "\n").replace('\t', ' ').split('\n'))
+private val FOOTNOTE_DEF = Regex("^ {0,3}\\[\\^([^\\s\\]]+)]:[ \\t]*(.*)$")
+private val FOOTNOTE_CONT = Regex("^(?: {2,}|\\t)\\S")
+private val FOOTNOTE_REF = Regex("^\\[\\^([^\\s\\]]+)]")
+
+private fun extractFootnotes(lines: List<String>): Pair<List<String>, List<FootnoteItem>> {
+    val defs = LinkedHashMap<String, String>()
+    val bodyLines = mutableListOf<String>()
+    var fence: String? = null
+    var i = 0
+    while (i < lines.size) {
+        val line = lines[i]
+        if (fence != null) {
+            bodyLines += line
+            val candidate = line.trimStart()
+            if (candidate.startsWith(fence) && candidate.trimEnd().all { it == fence!![0] }) {
+                fence = null
+            }
+            i++
+            continue
+        }
+        val fenceMatch = FENCE.matchEntire(line)
+        if (fenceMatch != null && !(fenceMatch.groupValues[2][0] == '`' && fenceMatch.groupValues[3].contains('`'))) {
+            fence = fenceMatch.groupValues[2]
+            bodyLines += line
+            i++
+            continue
+        }
+        val def = FOOTNOTE_DEF.matchEntire(line)
+        if (def != null) {
+            val id = def.groupValues[1]
+            val parts = mutableListOf(def.groupValues[2])
+            while (i + 1 < lines.size) {
+                val next = lines[i + 1]
+                if (FOOTNOTE_CONT.containsMatchIn(next)) {
+                    parts += next.replaceFirst(Regex("^(?: {2,4}|\\t)"), "")
+                    i++
+                } else if (next.isBlank() && i + 2 < lines.size && FOOTNOTE_CONT.containsMatchIn(lines[i + 2])) {
+                    parts += ""
+                    i++
+                } else break
+            }
+            if (!defs.containsKey(id)) defs[id] = parts.joinToString("\n").trim()
+            i++
+            continue
+        }
+        bodyLines += line
+        i++
+    }
+    if (defs.isEmpty()) return lines to emptyList()
+    val order = LinkedHashMap<String, Int>()
+    var inFence: String? = null
+    for (line in bodyLines) {
+        if (inFence != null) {
+            val candidate = line.trimStart()
+            if (candidate.startsWith(inFence) && candidate.trimEnd().all { it == inFence[0] }) inFence = null
+            continue
+        }
+        val fenceMatch = FENCE.matchEntire(line)
+        if (fenceMatch != null && !(fenceMatch.groupValues[2][0] == '`' && fenceMatch.groupValues[3].contains('`'))) {
+            inFence = fenceMatch.groupValues[2]
+            continue
+        }
+        var j = 0
+        while (j < line.length) {
+            if (line[j] == '\\' && j + 1 < line.length) { j += 2; continue }
+            if (line[j] == '`') {
+                var ticks = 0
+                while (j + ticks < line.length && line[j + ticks] == '`') ticks++
+                val tickStr = "`".repeat(ticks)
+                val end = line.indexOf(tickStr, j + ticks)
+                j = if (end >= 0) end + ticks else j + ticks
+                continue
+            }
+            if (line[j] == '[' && j + 1 < line.length && line[j + 1] == '^') {
+                val ref = FOOTNOTE_REF.find(line.substring(j))
+                if (ref != null) {
+                    val id = ref.groupValues[1]
+                    if (defs.containsKey(id) && !order.containsKey(id)) order[id] = order.size + 1
+                    j += ref.value.length
+                    continue
+                }
+            }
+            j++
+        }
+    }
+    for (id in defs.keys) {
+        if (!order.containsKey(id)) order[id] = order.size + 1
+    }
+    val items = order.entries.sortedBy { it.value }.map { (id, num) -> FootnoteItem(num, id, defs[id].orEmpty()) }
+    return bodyLines to items
+}
+
+internal fun parseMarkdownBlocks(source: String): List<MarkdownBlock> {
+    val lines = source.replace("\r\n", "\n").replace('\t', ' ').split('\n')
+    val (bodyLines, footnotes) = extractFootnotes(lines)
+    val blocks = parseBlocks(bodyLines)
+    return if (footnotes.isEmpty()) blocks else blocks + MarkdownBlock.Footnotes(footnotes)
+}
 
 private fun parseBlocks(lines: List<String>): List<MarkdownBlock> {
     val result = mutableListOf<MarkdownBlock>()

@@ -59,6 +59,7 @@ internal data class MessageBubbleSegment(
     val blocks: List<MarkdownBlock>,
     val includeHeader: Boolean,
     val includeFooter: Boolean,
+    val footnotes: Map<String, Int> = emptyMap(),
 )
 
 internal const val MESSAGE_SPLIT_WEIGHT_THRESHOLD = 3500
@@ -81,6 +82,7 @@ internal fun estimateMarkdownBlockWeight(block: MarkdownBlock): Int = when (bloc
     is MarkdownBlock.Svg -> 400
     is MarkdownBlock.Details -> 240
     is MarkdownBlock.ChatError, is MarkdownBlock.Audio, is MarkdownBlock.FileCard -> 150
+    is MarkdownBlock.Footnotes -> block.items.sumOf { it.text.length + 40 }.coerceAtLeast(80)
     MarkdownBlock.Rule, MarkdownBlock.CanvasPlaceholder -> 60
 }
 
@@ -120,6 +122,7 @@ internal fun buildMessageBubbleSegments(
     if (chunks.size <= 1 && !hasFooterExtras) return emptyList()
 
     val segments = mutableListOf<MessageBubbleSegment>()
+    val footnotes = blocks.filterIsInstance<MarkdownBlock.Footnotes>().flatMap { it.items }.associate { it.id to it.number }
     val separateFooter = hasFooterExtras && (chunks.isEmpty() || chunks.last().sumOf(::estimateMarkdownBlockWeight) > 1200)
     val lastTextIndex = chunks.lastIndex
     chunks.forEachIndexed { index, chunk ->
@@ -136,6 +139,7 @@ internal fun buildMessageBubbleSegments(
             blocks = chunk,
             includeHeader = isFirst,
             includeFooter = isLast,
+            footnotes = footnotes,
         )
     }
     if (separateFooter) {
@@ -167,6 +171,7 @@ internal fun markdownBlockContainsText(block: MarkdownBlock, needle: String): Bo
             block.blocks.any { markdownBlockContainsText(it, needle) }
         is MarkdownBlock.Image -> block.alt.contains(needle)
         is MarkdownBlock.FileCard -> block.displayName.contains(needle) || block.label.contains(needle)
+        is MarkdownBlock.Footnotes -> block.items.any { it.text.contains(needle) }
         is MarkdownBlock.Svg, is MarkdownBlock.Audio, MarkdownBlock.Rule, MarkdownBlock.CanvasPlaceholder -> false
     }
 }
@@ -292,6 +297,7 @@ internal fun AssistantMessageSegmentBubble(
                             flashQuote = flashQuote,
                             flashAlpha = flash.value,
                             onQuoteFlashLocated = onQuoteFlashLocated,
+                            footnotes = segment.footnotes,
                         )
                     }
                     if (segment.includeFooter) {

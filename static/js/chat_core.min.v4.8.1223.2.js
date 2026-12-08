@@ -3064,15 +3064,36 @@ put")&&(get("mask-btn").onclick=()=>{if(isIdeogramObjectRemoval()){const e=Array
 "#upload-list .upload-row")).find(t=>getRowImageSource(t));if(!e){showToast("\u5148\u306B\u30DE\u30B9\u30AF\u5BFE\u8C61\u306E\u753B\u50CF\u3092\u6DFB\u4ED8\u3057\u3066\u304F\u3060\u3055\u3044",
 "error",!0);return}openMarkerModalForRow(e,!0);return}get("mask-input").click()},get("mask-input").addEventListener(
 "change",async e=>{const t=e.target.files&&e.target.files[0];t&&(await uploadMaskFile(t),e.target.value=
-"")}));const messageMeta={};let markdownLibraryFallbackReported=!1;function sanitizeMarkdownHtml(e,t={}){
-const n=String(e||"");if(!window.marked||typeof window.marked.parse!="function"||!window.DOMPurify||
-typeof window.DOMPurify.sanitize!="function")return markdownLibraryFallbackReported||(markdownLibraryFallbackReported=
-!0,console.error("Markdown sanitizer is unavailable; rendering escaped plain text.")),escapeHtml(n).
-replace(/\n/g,"<br>");const i=protectMathSegments(n);if(t.inline===!0&&typeof window.marked.parseInline==
-"function")return window.DOMPurify.sanitize(restoreMathSegments(window.marked.parseInline(i.text),i.
-blocks,t));markdownOpenFenceBody=/<\/svg/i.test(n)?findOpenMarkdownFenceBody(n):null;let o="";try{o=
-window.marked.parse(i.text)}finally{markdownOpenFenceBody=null}const l=restoreMathSegments(o,i.blocks,
-t);return window.DOMPurify.sanitize(l)}r(sanitizeMarkdownHtml,"sanitizeMarkdownHtml");let markdownOpenFenceBody=null;
+"")}));function extractMarkdownFootnotes(e){const t=String(e||"").split(/\r?\n/),n=new Map,i=[];let a=null;
+for(let g=0;g<t.length;g++){const b=t[g];if(a){i.push(b);const x=b.trimStart();x.startsWith(a)&&x.trimEnd().
+split("").every(k=>k===a[0])&&(a=null);continue}const y=b.match(/^\s*(`{3,}|~{3,})(.*)$/);if(y&&!(y[1][0]===
+"`"&&y[2].includes("`"))){a=y[1],i.push(b);continue}const w=b.match(/^ {0,3}\[\^([^\s\]]+)\]:[ \t]*(.*)$/);
+if(w){const x=w[1],k=[w[2]];for(;g+1<t.length;){const S=t[g+1];if(/^(?: {2,}|\t)\S/.test(S))k.push(S.
+replace(/^(?: {2,4}|\t)/,"")),g++;else if(S.trim()===""&&g+2<t.length&&/^(?: {2,}|\t)\S/.test(t[g+2]))
+k.push(""),g++;else break}n.has(x)||n.set(x,k.join(`
+`).trim());continue}i.push(b)}if(n.size===0)return{text:e,footnotes:[]};const o=new Map,l=r(g=>n.has(
+g)?(o.has(g)||o.set(g,o.size+1),o.get(g)):null,"assignNumber"),c=[];let d=null;for(const g of i){if(d){
+c.push(g);const x=g.trimStart();x.startsWith(d)&&x.trimEnd().split("").every(k=>k===d[0])&&(d=null);
+continue}const b=g.match(/^\s*(`{3,}|~{3,})(.*)$/);if(b&&!(b[1][0]==="`"&&b[2].includes("`"))){d=b[1],
+c.push(g);continue}let y="",w=0;for(;w<g.length;){if(g[w]==="\\"&&w+1<g.length){y+=g.slice(w,w+2),w+=
+2;continue}if(g[w]==="`"){let x=0;for(;w+x<g.length&&g[w+x]==="`";)x++;const k="`".repeat(x),S=g.indexOf(
+k,w+x);if(S>=0){y+=g.slice(w,S+x),w=S+x;continue}y+=k,w+=x;continue}if(g[w]==="["&&g[w+1]==="^"){const x=g.
+slice(w).match(/^\[\^([^\s\]]+)\]/);if(x&&n.has(x[1])&&g[w+x[0].length]!==":"){const k=l(x[1]);y+=`<\
+sup class="footnote-ref">[${k}]</sup>`,w+=x[0].length;continue}}y+=g[w],w++}c.push(y)}for(const g of n.
+keys())l(g);const m=Array.from(o.entries()).sort((g,b)=>g[1]-b[1]).map(([g,b])=>({id:g,num:b,text:n.
+get(g)}));return{text:c.join(`
+`),footnotes:m}}r(extractMarkdownFootnotes,"extractMarkdownFootnotes");const messageMeta={};let markdownLibraryFallbackReported=!1;
+function sanitizeMarkdownHtml(e,t={}){const n=String(e||"");if(!window.marked||typeof window.marked.
+parse!="function"||!window.DOMPurify||typeof window.DOMPurify.sanitize!="function")return markdownLibraryFallbackReported||
+(markdownLibraryFallbackReported=!0,console.error("Markdown sanitizer is unavailable; rendering esca\
+ped plain text.")),escapeHtml(n).replace(/\n/g,"<br>");const i=protectMathSegments(n);if(t.inline===
+!0&&typeof window.marked.parseInline=="function")return window.DOMPurify.sanitize(restoreMathSegments(
+window.marked.parseInline(i.text),i.blocks,t));const o=extractMarkdownFootnotes(i.text);markdownOpenFenceBody=
+/<\/svg/i.test(n)?findOpenMarkdownFenceBody(n):null;let l="";try{l=window.marked.parse(o.text)}finally{
+markdownOpenFenceBody=null}if(o.footnotes.length>0){const d=o.footnotes.map(m=>`<li>${typeof window.
+marked.parseInline=="function"?window.marked.parseInline(m.text):window.marked.parse(m.text)}</li>`).
+join("");l+=`<section class="footnotes"><hr><ol>${d}</ol></section>`}const c=restoreMathSegments(l,i.
+blocks,t);return window.DOMPurify.sanitize(c)}r(sanitizeMarkdownHtml,"sanitizeMarkdownHtml");let markdownOpenFenceBody=null;
 function findOpenMarkdownFenceBody(e){const t=String(e||"").split(/\r?\n/);let n=null,i=[];for(const a of t){
 if(!n){const l=a.match(/^\s*(`{3,}|~{3,})(.*)$/);l&&!(l[1][0]==="`"&&l[2].includes("`"))&&(n=l[1],i=
 []);continue}const o=a.trim();if(o.length>=n.length&&o[0]===n[0]&&/^(`+|~+)$/.test(o)){n=null;continue}

@@ -922,6 +922,115 @@
             });
         }
 
+        function extractMarkdownFootnotes(text) {
+            const lines = String(text || '').split(/\r?\n/);
+            const defs = new Map();
+            const bodyLines = [];
+            let fence = null;
+            for (let i = 0; i < lines.length; i++) {
+                const line = lines[i];
+                if (fence) {
+                    bodyLines.push(line);
+                    const trimmed = line.trimStart();
+                    if (trimmed.startsWith(fence) && trimmed.trimEnd().split('').every(ch => ch === fence[0])) {
+                        fence = null;
+                    }
+                    continue;
+                }
+                const fenceMatch = line.match(/^\s*(`{3,}|~{3,})(.*)$/);
+                if (fenceMatch && !(fenceMatch[1][0] === '`' && fenceMatch[2].includes('`'))) {
+                    fence = fenceMatch[1];
+                    bodyLines.push(line);
+                    continue;
+                }
+                const defMatch = line.match(/^ {0,3}\[\^([^\s\]]+)\]:[ \t]*(.*)$/);
+                if (defMatch) {
+                    const id = defMatch[1];
+                    const parts = [defMatch[2]];
+                    while (i + 1 < lines.length) {
+                        const next = lines[i + 1];
+                        if (/^(?: {2,}|\t)\S/.test(next)) {
+                            parts.push(next.replace(/^(?: {2,4}|\t)/, ''));
+                            i++;
+                        } else if (next.trim() === '' && i + 2 < lines.length && /^(?: {2,}|\t)\S/.test(lines[i + 2])) {
+                            parts.push('');
+                            i++;
+                        } else {
+                            break;
+                        }
+                    }
+                    if (!defs.has(id)) defs.set(id, parts.join('\n').trim());
+                    continue;
+                }
+                bodyLines.push(line);
+            }
+            if (defs.size === 0) return { text, footnotes: [] };
+            const order = new Map();
+            const assignNumber = (id) => {
+                if (!defs.has(id)) return null;
+                if (!order.has(id)) order.set(id, order.size + 1);
+                return order.get(id);
+            };
+            const outLines = [];
+            let inFence = null;
+            for (const line of bodyLines) {
+                if (inFence) {
+                    outLines.push(line);
+                    const trimmed = line.trimStart();
+                    if (trimmed.startsWith(inFence) && trimmed.trimEnd().split('').every(ch => ch === inFence[0])) {
+                        inFence = null;
+                    }
+                    continue;
+                }
+                const fenceMatch = line.match(/^\s*(`{3,}|~{3,})(.*)$/);
+                if (fenceMatch && !(fenceMatch[1][0] === '`' && fenceMatch[2].includes('`'))) {
+                    inFence = fenceMatch[1];
+                    outLines.push(line);
+                    continue;
+                }
+                let replaced = '';
+                let j = 0;
+                while (j < line.length) {
+                    if (line[j] === '\\' && j + 1 < line.length) {
+                        replaced += line.slice(j, j + 2);
+                        j += 2;
+                        continue;
+                    }
+                    if (line[j] === '`') {
+                        let ticks = 0;
+                        while (j + ticks < line.length && line[j + ticks] === '`') ticks++;
+                        const tickStr = '`'.repeat(ticks);
+                        const end = line.indexOf(tickStr, j + ticks);
+                        if (end >= 0) {
+                            replaced += line.slice(j, end + ticks);
+                            j = end + ticks;
+                            continue;
+                        }
+                        replaced += tickStr;
+                        j += ticks;
+                        continue;
+                    }
+                    if (line[j] === '[' && line[j + 1] === '^') {
+                        const refMatch = line.slice(j).match(/^\[\^([^\s\]]+)\]/);
+                        if (refMatch && defs.has(refMatch[1]) && line[j + refMatch[0].length] !== ':') {
+                            const num = assignNumber(refMatch[1]);
+                            replaced += `<sup class="footnote-ref">[${num}]</sup>`;
+                            j += refMatch[0].length;
+                            continue;
+                        }
+                    }
+                    replaced += line[j];
+                    j++;
+                }
+                outLines.push(replaced);
+            }
+            for (const id of defs.keys()) assignNumber(id);
+            const footnotes = Array.from(order.entries())
+                .sort((a, b) => a[1] - b[1])
+                .map(([id, num]) => ({ id, num, text: defs.get(id) }));
+            return { text: outLines.join('\n'), footnotes };
+        }
+
         const messageMeta = {};
         let markdownLibraryFallbackReported = false;
         function sanitizeMarkdownHtml(text, opts = {}) {
@@ -943,13 +1052,23 @@
                 return window.DOMPurify.sanitize(restoreMathSegments(
                     window.marked.parseInline(protectedMath.text), protectedMath.blocks, opts));
             }
+            const extracted = extractMarkdownFootnotes(protectedMath.text);
             // ストリーミング中の閉じていない SVG コードブロックは描画しない（コードの renderer が参照する）
             markdownOpenFenceBody = /<\/svg/i.test(source) ? findOpenMarkdownFenceBody(source) : null;
             let parsed = '';
             try {
-                parsed = window.marked.parse(protectedMath.text);
+                parsed = window.marked.parse(extracted.text);
             } finally {
                 markdownOpenFenceBody = null;
+            }
+            if (extracted.footnotes.length > 0) {
+                const itemsHtml = extracted.footnotes.map((fn) => {
+                    const fnHtml = typeof window.marked.parseInline === 'function'
+                        ? window.marked.parseInline(fn.text)
+                        : window.marked.parse(fn.text);
+                    return `<li>${fnHtml}</li>`;
+                }).join('');
+                parsed += `<section class="footnotes"><hr><ol>${itemsHtml}</ol></section>`;
             }
             const restored = restoreMathSegments(parsed, protectedMath.blocks, opts);
             return window.DOMPurify.sanitize(restored);

@@ -346,4 +346,16 @@ println("安全")
         val inline = parseInlineMarkdown("HTML: `<details><summary>More</summary>Hidden text</details>`", colors)
         assertFalse(inline.text.text.substring(inline.codeRanges.single().first, inline.codeRanges.single().last + 1).startsWith(" "))
     }
+
+    @Test fun footnotesAreExtractedAndReferencedOutsideCode() {
+        val blocks = parseMarkdownBlocks("脚注の例です。[^1]\n\n`[^1]` はそのまま。\n\n[^1]: これが脚注です。")
+        assertEquals(3, blocks.size)
+        val footnotes = blocks.last() as MarkdownBlock.Footnotes
+        assertEquals(listOf(FootnoteItem(1, "1", "これが脚注です。")), footnotes.items)
+
+        val colors = markdownColorsFor(webPalette(light = false, themeColor = null))
+        val inline = parseInlineMarkdown("脚注の例です。[^1] と `[^1]`", colors, mapOf("1" to 1))
+        assertTrue(inline.text.text.contains("[1]"))
+        assertTrue(inline.text.text.contains("[^1]"))
+    }
 }

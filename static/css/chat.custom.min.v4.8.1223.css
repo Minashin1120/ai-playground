@@ -80,6 +80,19 @@
         /* Typography & Code Blocks */
         .prose { font-size: 0.95rem; line-height: 1.72; color: #e6e9f0; max-width: none; white-space: pre-wrap; letter-spacing: 0.01em; }
         .prose p { margin-bottom: 1rem; }
+        .prose h1, .prose h2, .prose h3, .prose h4, .prose h5, .prose h6 { font-weight: 700; line-height: 1.38; margin: 1.1em 0 0.5em; white-space: normal; }
+        .prose h1 { font-size: 1.35em; }
+        .prose h2 { font-size: 1.2em; }
+        .prose h3 { font-size: 1.08em; }
+        .prose h4 { font-size: 1em; }
+        .prose h5 { font-size: 0.92em; font-weight: 600; }
+        .prose h6 { font-size: 0.88em; font-weight: 600; color: var(--muted); }
+        .prose > h1:first-child, .prose > h2:first-child, .prose > h3:first-child, .prose > h4:first-child, .prose > h5:first-child, .prose > h6:first-child { margin-top: 0; }
+        .prose .footnote-ref { color: var(--theme-300); font-weight: 600; font-size: 0.75em; margin-left: 0.1em; }
+        .prose .footnotes { margin-top: 1rem; font-size: 0.85em; color: var(--muted); white-space: normal; }
+        .prose .footnotes hr { border: 0; border-top: 1px solid var(--line); margin: 0.75rem 0; }
+        .prose .footnotes ol { padding-left: 1.35rem !important; margin-bottom: 0 !important; }
+        .prose .footnotes li { margin-bottom: 0.3rem; }
         .prose ol, .prose ul { padding-left: 1.5rem !important; margin-bottom: 1rem !important; white-space: normal; list-style-position: outside !important; }
         .prose ol { list-style-type: decimal !important; }
         .prose ul { list-style-type: disc !important; }

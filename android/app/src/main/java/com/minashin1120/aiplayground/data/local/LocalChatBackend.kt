@@ -1,6 +1,7 @@
 package com.minashin1120.aiplayground.data.local
 
 import com.minashin1120.aiplayground.data.ApiException
+import com.minashin1120.aiplayground.data.Waifu2xException
 import com.minashin1120.aiplayground.data.apiKeyInfoFor
 import com.minashin1120.aiplayground.data.Diagnostics
 import com.minashin1120.aiplayground.data.backend.ChatBackend
@@ -709,9 +710,14 @@ class LocalChatBackend(
             val text = when (e) {
                 is DirectApiException -> "API Error${if (e.status > 0) " (${e.status})" else ""}: ${e.message}"
                 is ApiException -> e.payload.optString("error").ifBlank { e.message }
-                else -> com.minashin1120.aiplayground.data.dnsFailureMessage(e) ?: if (com.minashin1120.aiplayground.data.direct.isSslFailure(e))
-                    "安全な通信が中断されました。回答を再生成してください。"
-                else "Connection Error: ${e.message ?: e.javaClass.simpleName}"
+                is Waifu2xException -> e.message ?: "Waifu2x 処理に失敗しました。"
+                else -> if (route.provider == "local") {
+                    e.message ?: e.javaClass.simpleName
+                } else {
+                    com.minashin1120.aiplayground.data.dnsFailureMessage(e) ?: if (com.minashin1120.aiplayground.data.direct.isSslFailure(e))
+                        "安全な通信が中断されました。回答を再生成してください。"
+                    else "Connection Error: ${e.message ?: e.javaClass.simpleName}"
+                }
             }
             store.updateMessage(chat.outboxId, assistantId, errorContent(text, partialContent), partialThought,
                 tokensOut = generationUsage.total("output_tokens"), tokensThought = generationUsage.total("thought_tokens"),

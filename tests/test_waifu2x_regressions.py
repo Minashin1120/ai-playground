@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import json
 import re
+import struct
 import subprocess
 import sys
+import zlib
 from pathlib import Path
 
 import pytest
@@ -99,10 +101,17 @@ if (!bf || bf.length !== 192 * 192) throw new Error('Bad blend filter length');
 if (Math.abs(bf[0] - 1 / 9) > 1e-5) throw new Error('Bad corner blend weight: ' + bf[0]);
 if (Math.abs(bf[96 * 192 + 96] - 1.0) > 1e-5) throw new Error('Bad center blend weight');
 
-// OOM guard
-let threw = false;
-try {{ w.validateDimensions(4096, 4096, 4); }} catch (_) {{ threw = true; }}
-if (!threw) throw new Error('Expected oversized 4x output to throw');
+// Large outputs (e.g. 4096x4096 -> 8192x8192 or 16384x16384) must be allowed (strip-based streaming PNG).
+w.validateDimensions(4096, 4096, 2);
+w.validateDimensions(4096, 4096, 4);
+w.validateDimensions(8192, 8192, 2);
+
+// Tiny or invalid inputs must still be rejected.
+for (const [bw, bh, bs] of [[15, 16, 2], [16, 15, 1], [0, 64, 2], [-10, 64, 2]]) {{
+  let threw = false;
+  try {{ w.validateDimensions(bw, bh, bs); }} catch (_) {{ threw = true; }}
+  if (!threw) throw new Error('Expected invalid dimensions to throw: ' + [bw, bh, bs].join('x'));
+}}
 
 // Alpha bleed check
 const rgba = new Uint8ClampedArray([
@@ -113,11 +122,127 @@ const bled = w.bleedTransparentRgb(rgba, 2, 2);
 if (!bled.hasAlpha || bled.rgb[4] !== 200 || bled.rgb[5] !== 100 || bled.rgb[6] !== 50 || bled.rgb[7] !== 0) {{
   throw new Error('Alpha edge bleed failed');
 }}
-console.log('OK');
+
+(async () => {{
+  // Streaming PNG encoder (RGB & RGBA with bilinear alpha upscale)
+  const testRgb = async (disableCompressionStream) => {{
+    const origCS = globalThis.CompressionStream;
+    if (disableCompressionStream) globalThis.CompressionStream = undefined;
+    try {{
+      const enc = w.createStreamingPngEncoder(3, 2, false);
+      const strip = new Float32Array([
+        1.0, 0.0, 0.0,   0.0, 1.0, 0.0,   0.0, 0.0, 1.0,
+        0.5, 0.5, 0.5,   1.0, 1.0, 0.0,   0.0, 1.0, 1.0,
+      ]);
+      const raw = new Uint8Array(3 * 3);
+      const scan0 = new Uint8Array(1 + 3 * 3);
+      const scan1 = new Uint8Array(1 + 3 * 3);
+      w.encodeStripRowSubFilter(strip, 0, 3, 0, raw, scan0, false, null, 3, 2, 1, null);
+      w.encodeStripRowSubFilter(strip, 1, 3, 1, raw, scan1, false, null, 3, 2, 1, null);
+      await enc.write(scan0);
+      await enc.write(scan1);
+      const out = await enc.finish();
+      const buf = out instanceof Uint8Array ? out : new Uint8Array(await out.arrayBuffer());
+      return Buffer.from(buf).toString('base64');
+    }} finally {{
+      globalThis.CompressionStream = origCS;
+    }}
+  }};
+
+  const testRgba2x = async () => {{
+    const inW = 2, inH = 2, scale = 2, outW = 4, outH = 4;
+    const orig = new Uint8ClampedArray([
+      10, 20, 30, 0,    40, 50, 60, 255,
+      70, 80, 90, 128,  100, 110, 120, 255,
+    ]);
+    const alphaX = w.buildAlphaBilinearX(inW, outW, scale);
+    const strip = new Float32Array(outW * outH * 3);
+    for (let i = 0; i < outW * outH; i++) {{
+      strip[i * 3] = 0.2;
+      strip[i * 3 + 1] = 0.4;
+      strip[i * 3 + 2] = 0.6;
+    }}
+    const enc = w.createStreamingPngEncoder(outW, outH, true);
+    const raw = new Uint8Array(outW * 4);
+    for (let y = 0; y < outH; y++) {{
+      const scan = new Uint8Array(1 + outW * 4);
+      w.encodeStripRowSubFilter(strip, y, outW, y, raw, scan, true, orig, inW, inH, scale, alphaX);
+      await enc.write(scan);
+    }}
+    const out = await enc.finish();
+    const buf = out instanceof Uint8Array ? out : new Uint8Array(await out.arrayBuffer());
+    return Buffer.from(buf).toString('base64');
+  }};
+
+  const payload = {{
+    rgb: await testRgb(false),
+    rgbFallback: await testRgb(true),
+    rgba2x: await testRgba2x(),
+  }};
+  console.log(JSON.stringify(payload));
+}})().catch((e) => {{ console.error(e); process.exit(1); }});
 """
     res = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=False)
     assert res.returncode == 0, f"Node check failed:\n{res.stdout}\n{res.stderr}"
-    assert res.stdout.strip() == "OK"
+
+    import base64
+
+    def decode_and_verify_png(png_bytes: bytes):
+        assert png_bytes[:8] == b"\x89PNG\r\n\x1a\n"
+        pos = 8
+        ihdr = None
+        idat = bytearray()
+        saw_iend = False
+        while pos < len(png_bytes):
+            length, ctype = struct.unpack(">I4s", png_bytes[pos : pos + 8])
+            data = png_bytes[pos + 8 : pos + 8 + length]
+            (crc_actual,) = struct.unpack(">I", png_bytes[pos + 8 + length : pos + 12 + length])
+            crc_expected = zlib.crc32(ctype + data) & 0xFFFFFFFF
+            assert crc_actual == crc_expected, f"CRC mismatch for {ctype}"
+            if ctype == b"IHDR":
+                ihdr = struct.unpack(">IIBBBBB", data)
+            elif ctype == b"IDAT":
+                idat.extend(data)
+            elif ctype == b"IEND":
+                saw_iend = True
+            pos += 12 + length
+        assert ihdr is not None and saw_iend
+        width, height, bit_depth, color_type, comp, filt, interlace = ihdr
+        assert (bit_depth, comp, filt, interlace) == (8, 0, 0, 0)
+        bpp = 4 if color_type == 6 else 3
+        raw_stream = zlib.decompress(bytes(idat))
+        stride = 1 + width * bpp
+        assert len(raw_stream) == height * stride
+        pixels = bytearray()
+        for y in range(height):
+            row = raw_stream[y * stride : (y + 1) * stride]
+            assert row[0] == 1  # Sub filter
+            out_row = bytearray(width * bpp)
+            for i in range(width * bpp):
+                left = out_row[i - bpp] if i >= bpp else 0
+                out_row[i] = (row[1 + i] + left) & 0xFF
+            pixels.extend(out_row)
+        return width, height, color_type, bytes(pixels)
+
+    out_map = json.loads(res.stdout.strip())
+    expected_rgb = bytes([
+        255, 0, 0,   0, 255, 0,   0, 0, 255,
+        128, 128, 128, 255, 255, 0, 0, 255, 255,
+    ])
+    for key in ("rgb", "rgbFallback"):
+        w, h, ct, px = decode_and_verify_png(base64.b64decode(out_map[key]))
+        assert (w, h, ct) == (3, 2, 2)
+        assert px == expected_rgb
+
+    w, h, ct, px = decode_and_verify_png(base64.b64decode(out_map["rgba2x"]))
+    assert (w, h, ct) == (4, 4, 6)
+    # Corner alphas must match original corners (top-left=0, top-right=255, bottom-left=128, bottom-right=255).
+    assert px[3] == 0
+    assert px[3 * 4 + 3] == 255
+    assert px[(3 * 4 + 0) * 4 + 3] == 128
+    assert px[(3 * 4 + 3) * 4 + 3] == 255
+    # Center pixels must be smoothly interpolated between corners.
+    assert 0 < px[(0 * 4 + 1) * 4 + 3] < 255
 
 
 def test_web_and_android_waifu2x_catalog_sha256_parity():

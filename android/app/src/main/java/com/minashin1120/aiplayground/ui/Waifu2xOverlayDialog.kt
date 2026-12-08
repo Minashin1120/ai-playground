@@ -62,7 +62,7 @@ internal fun Waifu2xOverlayDialog(
     LaunchedEffect(displayBytes) {
         previewBitmap = if (displayBytes != null) {
             withContext(Dispatchers.Default) {
-                runCatching { BitmapFactory.decodeByteArray(displayBytes, 0, displayBytes.size)?.asImageBitmap() }.getOrNull()
+                runCatching { decodeWaifu2xPreviewBitmap(displayBytes, maxSide = 2048) }.getOrNull()
             }
         } else null
     }
@@ -400,4 +400,19 @@ private fun Waifu2xTabPill(text: String, active: Boolean, onClick: () -> Unit) {
             .clickable(role = Role.Tab, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 5.dp),
     )
+}
+
+private fun decodeWaifu2xPreviewBitmap(
+    bytes: ByteArray,
+    maxSide: Int,
+): androidx.compose.ui.graphics.ImageBitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    val longest = maxOf(bounds.outWidth, bounds.outHeight)
+    var sample = 1
+    while (longest > 0 && longest / sample > maxSide) {
+        sample *= 2
+    }
+    val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.asImageBitmap()
 }

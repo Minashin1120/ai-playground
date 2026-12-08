@@ -18,8 +18,7 @@
   const ORT_CDN_BASE = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.24.3/dist/';
   const ORT_SCRIPT_URL = ORT_CDN_BASE + 'ort.webgpu.min.js';
   const MIN_SIDE = 16;
-  const MAX_OUTPUT_SIDE = 16384;
-  const MAX_OUTPUT_PIXELS = 33554432;
+  const MAX_PNG_DIM = 0x7fffffff;
 
   const MODEL_CATALOG = {
   "cunet/art/1x/0": {
@@ -688,16 +687,285 @@
   }
 
   function validateDimensions(w, h, scale) {
-    const outW = w * scale;
-    const outH = h * scale;
     if (
-      Math.min(w, h) < MIN_SIDE ||
-      Math.max(outW, outH) > MAX_OUTPUT_SIDE ||
-      outW * outH > MAX_OUTPUT_PIXELS
+      !Number.isFinite(w) || !Number.isFinite(h) || !Number.isFinite(scale) ||
+      w <= 0 || h <= 0 || scale <= 0
     ) {
+      throw new Error(`画像サイズが不正です（入力 ${w}×${h}）`);
+    }
+    if (Math.min(w, h) < MIN_SIDE) {
       throw new Error(
-        `出力サイズが上限を超えます（入力 ${w}×${h} → 出力 ${outW}×${outH}。単辺16384px・合計3355万画素以内にしてください）`
+        `画像サイズが小さすぎます（入力 ${w}×${h}。最小 ${MIN_SIDE}×${MIN_SIDE}px 以上にしてください）`
       );
+    }
+    const outW = Math.floor(w * scale);
+    const outH = Math.floor(h * scale);
+    if (outW <= 0 || outH <= 0 || outW > MAX_PNG_DIM || outH > MAX_PNG_DIM) {
+      throw new Error(`出力サイズが有効範囲を超えています（入力 ${w}×${h} → 出力 ${outW}×${outH}）`);
+    }
+  }
+
+  const CRC32_TABLE = (function () {
+    const t = new Uint32Array(256);
+    for (let i = 0; i < 256; i++) {
+      let c = i;
+      for (let k = 0; k < 8; k++) {
+        c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+      }
+      t[i] = c >>> 0;
+    }
+    return t;
+  })();
+
+  function crc32Of(typeBytes, dataBytes) {
+    let c = 0xffffffff;
+    for (let i = 0; i < typeBytes.length; i++) {
+      c = CRC32_TABLE[(c ^ typeBytes[i]) & 0xff] ^ (c >>> 8);
+    }
+    if (dataBytes) {
+      for (let i = 0; i < dataBytes.length; i++) {
+        c = CRC32_TABLE[(c ^ dataBytes[i]) & 0xff] ^ (c >>> 8);
+      }
+    }
+    return (c ^ 0xffffffff) >>> 0;
+  }
+
+  function makePngChunk(typeStr, dataBytes) {
+    const len = dataBytes ? dataBytes.length : 0;
+    const out = new Uint8Array(12 + len);
+    const dv = new DataView(out.buffer);
+    dv.setUint32(0, len, false);
+    const typeBytes = new Uint8Array(4);
+    for (let i = 0; i < 4; i++) {
+      const code = typeStr.charCodeAt(i);
+      typeBytes[i] = code;
+      out[4 + i] = code;
+    }
+    if (len > 0) out.set(dataBytes, 8);
+    dv.setUint32(8 + len, crc32Of(typeBytes, dataBytes), false);
+    return out;
+  }
+
+  function createStreamingPngEncoder(width, height, hasAlpha) {
+    const PNG_SIG = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+    const ihdr = new Uint8Array(13);
+    const ihdrDv = new DataView(ihdr.buffer);
+    ihdrDv.setUint32(0, width, false);
+    ihdrDv.setUint32(4, height, false);
+    ihdr[8] = 8; // bit depth
+    ihdr[9] = hasAlpha ? 6 : 2; // 6=RGBA, 2=RGB
+    ihdr[10] = 0;
+    ihdr[11] = 0;
+    ihdr[12] = 0;
+
+    const ihdrChunk = makePngChunk('IHDR', ihdr);
+    const iendChunk = makePngChunk('IEND', null);
+
+    if (typeof CompressionStream === 'function') {
+      const cs = new CompressionStream('deflate');
+      const writer = cs.writable.getWriter();
+      const reader = cs.readable.getReader();
+      const idatChunks = [];
+      let pendingBuf = [];
+      let pendingBytes = 0;
+      const IDAT_TARGET = 131072;
+
+      const flushPending = () => {
+        if (pendingBytes === 0) return;
+        let payload;
+        if (pendingBuf.length === 1) {
+          payload = pendingBuf[0];
+        } else {
+          payload = new Uint8Array(pendingBytes);
+          let off = 0;
+          for (let i = 0; i < pendingBuf.length; i++) {
+            payload.set(pendingBuf[i], off);
+            off += pendingBuf[i].length;
+          }
+        }
+        idatChunks.push(makePngChunk('IDAT', payload));
+        pendingBuf = [];
+        pendingBytes = 0;
+      };
+
+      const readPromise = (async () => {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value && value.byteLength > 0) {
+            pendingBuf.push(value);
+            pendingBytes += value.byteLength;
+            if (pendingBytes >= IDAT_TARGET) flushPending();
+          }
+        }
+        flushPending();
+      })();
+
+      return {
+        async write(bytes) {
+          if (!bytes || bytes.byteLength === 0) return;
+          await writer.write(bytes);
+        },
+        async finish() {
+          await writer.close();
+          await readPromise;
+          const parts = [PNG_SIG, ihdrChunk, ...idatChunks, iendChunk];
+          if (typeof Blob !== 'undefined') {
+            return new Blob(parts, { type: 'image/png' });
+          }
+          let total = 0;
+          for (let i = 0; i < parts.length; i++) total += parts[i].byteLength;
+          const merged = new Uint8Array(total);
+          let off = 0;
+          for (let i = 0; i < parts.length; i++) {
+            merged.set(parts[i], off);
+            off += parts[i].byteLength;
+          }
+          return merged;
+        },
+        async abort() {
+          try { await writer.abort(); } catch (_) {}
+          try { await reader.cancel(); } catch (_) {}
+          try { await readPromise; } catch (_) {}
+        }
+      };
+    }
+
+    // Fallback when CompressionStream is unavailable: uncompressed zlib stored blocks.
+    const idatChunks = [makePngChunk('IDAT', new Uint8Array([0x78, 0x01]))];
+    let adlerA = 1;
+    let adlerB = 0;
+    const MOD_ADLER = 65521;
+    const MAX_STORED = 65535;
+    return {
+      async write(bytes) {
+        if (!bytes || bytes.byteLength === 0) return;
+        for (let i = 0; i < bytes.length; i++) {
+          adlerA = (adlerA + bytes[i]) % MOD_ADLER;
+          adlerB = (adlerB + adlerA) % MOD_ADLER;
+        }
+        let off = 0;
+        while (off < bytes.length) {
+          const chunkLen = Math.min(MAX_STORED, bytes.length - off);
+          const nlen = (~chunkLen) & 0xffff;
+          const block = new Uint8Array(5 + chunkLen);
+          block[0] = 0x00; // non-final stored block
+          block[1] = chunkLen & 0xff;
+          block[2] = (chunkLen >>> 8) & 0xff;
+          block[3] = nlen & 0xff;
+          block[4] = (nlen >>> 8) & 0xff;
+          block.set(bytes.subarray(off, off + chunkLen), 5);
+          idatChunks.push(makePngChunk('IDAT', block));
+          off += chunkLen;
+        }
+      },
+      async finish() {
+        const trailer = new Uint8Array(9);
+        trailer[0] = 0x01; // final empty stored block
+        trailer[1] = 0x00;
+        trailer[2] = 0x00;
+        trailer[3] = 0xff;
+        trailer[4] = 0xff;
+        const adler = ((adlerB << 16) | adlerA) >>> 0;
+        const dv = new DataView(trailer.buffer);
+        dv.setUint32(5, adler, false);
+        idatChunks.push(makePngChunk('IDAT', trailer));
+        const parts = [PNG_SIG, ihdrChunk, ...idatChunks, iendChunk];
+        if (typeof Blob !== 'undefined') {
+          return new Blob(parts, { type: 'image/png' });
+        }
+        let total = 0;
+        for (let i = 0; i < parts.length; i++) total += parts[i].byteLength;
+        const merged = new Uint8Array(total);
+        let off = 0;
+        for (let i = 0; i < parts.length; i++) {
+          merged.set(parts[i], off);
+          off += parts[i].byteLength;
+        }
+        return merged;
+      },
+      async abort() {}
+    };
+  }
+
+  function buildAlphaBilinearX(inW, outW, scale) {
+    const x0 = new Int32Array(outW);
+    const x1 = new Int32Array(outW);
+    const fx = new Float32Array(outW);
+    const maxX = inW - 1;
+    for (let x = 0; x < outW; x++) {
+      let sx = (x + 0.5) / scale - 0.5;
+      if (sx < 0) sx = 0;
+      else if (sx > maxX) sx = maxX;
+      const i0 = Math.floor(sx);
+      const i1 = i0 + 1 < inW ? i0 + 1 : maxX;
+      x0[x] = i0;
+      x1[x] = i1;
+      fx[x] = sx - i0;
+    }
+    return { x0, x1, fx };
+  }
+
+  function encodeStripRowSubFilter(stripPixels, rowInStrip, yW, dstY, rawRow, scanline, hasAlpha, origData, inW, inH, scale, alphaX) {
+    const bpp = hasAlpha ? 4 : 3;
+    const srcBase = rowInStrip * yW * 3;
+    if (!hasAlpha) {
+      for (let x = 0; x < yW; x++) {
+        const s3 = srcBase + x * 3;
+        const r = Math.round(Math.max(0, Math.min(1, stripPixels[s3])) * 255);
+        const g = Math.round(Math.max(0, Math.min(1, stripPixels[s3 + 1])) * 255);
+        const b = Math.round(Math.max(0, Math.min(1, stripPixels[s3 + 2])) * 255);
+        rawRow[x * 3] = r;
+        rawRow[x * 3 + 1] = g;
+        rawRow[x * 3 + 2] = b;
+      }
+    } else if (scale === 1) {
+      const aRowBase = dstY * inW * 4;
+      for (let x = 0; x < yW; x++) {
+        const s3 = srcBase + x * 3;
+        const p4 = x * 4;
+        rawRow[p4] = Math.round(Math.max(0, Math.min(1, stripPixels[s3])) * 255);
+        rawRow[p4 + 1] = Math.round(Math.max(0, Math.min(1, stripPixels[s3 + 1])) * 255);
+        rawRow[p4 + 2] = Math.round(Math.max(0, Math.min(1, stripPixels[s3 + 2])) * 255);
+        rawRow[p4 + 3] = origData[aRowBase + x * 4 + 3];
+      }
+    } else {
+      let sy = (dstY + 0.5) / scale - 0.5;
+      if (sy < 0) sy = 0;
+      else if (sy > inH - 1) sy = inH - 1;
+      const y0 = Math.floor(sy);
+      const y1 = y0 + 1 < inH ? y0 + 1 : inH - 1;
+      const fy = sy - y0;
+      const row0 = y0 * inW;
+      const row1 = y1 * inW;
+      const ax0 = alphaX.x0;
+      const ax1 = alphaX.x1;
+      const afx = alphaX.fx;
+      for (let x = 0; x < yW; x++) {
+        const s3 = srcBase + x * 3;
+        const p4 = x * 4;
+        rawRow[p4] = Math.round(Math.max(0, Math.min(1, stripPixels[s3])) * 255);
+        rawRow[p4 + 1] = Math.round(Math.max(0, Math.min(1, stripPixels[s3 + 1])) * 255);
+        rawRow[p4 + 2] = Math.round(Math.max(0, Math.min(1, stripPixels[s3 + 2])) * 255);
+        const ix0 = ax0[x];
+        const ix1 = ax1[x];
+        const f = afx[x];
+        const a00 = origData[(row0 + ix0) * 4 + 3];
+        const a10 = origData[(row0 + ix1) * 4 + 3];
+        const a01 = origData[(row1 + ix0) * 4 + 3];
+        const a11 = origData[(row1 + ix1) * 4 + 3];
+        const top = a00 + (a10 - a00) * f;
+        const bot = a01 + (a11 - a01) * f;
+        rawRow[p4 + 3] = Math.round(top + (bot - top) * fy);
+      }
+    }
+    scanline[0] = 1; // Sub filter
+    for (let i = 0; i < bpp; i++) {
+      scanline[1 + i] = rawRow[i];
+    }
+    const rowLen = yW * bpp;
+    for (let i = bpp; i < rowLen; i++) {
+      scanline[1 + i] = (rawRow[i] - rawRow[i - bpp]) & 0xff;
     }
   }
 
@@ -915,7 +1183,7 @@
     }
   }
 
-  async function runTiles(net, entry, backend, srcRgb, w, h, postStage, guard) {
+  async function runTilesToPng(net, entry, backend, srcRgb, origData, hasAlpha, w, h, postStage, guard) {
     const ort = rootScope.ort;
     const inputName = (net.inputNames && net.inputNames[0]) || 'x';
     const outputName = (net.outputNames && net.outputNames[0]) || 'y';
@@ -923,104 +1191,161 @@
     const cfg = createSeamConfig(w, h, entry.scale, entry.offset, tileSize, entry.blendSize);
     const blendFilter = createBlendFilter(cfg.outTileSize, entry.blendSize);
 
-    const outPixels = new Float32Array(cfg.yW * cfg.yH * 3);
-    const outWeights = blendFilter ? new Float32Array(cfg.yW * cfg.yH) : null;
+    const stripH = cfg.outTileSize;
+    const overlapH = Math.max(0, cfg.outTileSize - cfg.outputTileStep);
+    const stripPixels = new Float32Array(stripH * cfg.yW * 3);
+    const stripWeights = blendFilter ? new Float32Array(stripH * cfg.yW) : null;
     const tilePlane = tileSize * tileSize;
     const tensorBuf = new Float32Array(tilePlane * 3);
+
+    const bpp = hasAlpha ? 4 : 3;
+    const stride = 1 + cfg.yW * bpp;
+    const rawRow = new Uint8Array(cfg.yW * bpp);
+    const alphaX = (hasAlpha && entry.scale > 1) ? buildAlphaBilinearX(w, cfg.yW, entry.scale) : null;
+    const pngEncoder = createStreamingPngEncoder(cfg.yW, cfg.yH, hasAlpha);
 
     const totalTiles = cfg.hBlocks * cfg.wBlocks;
     let doneTiles = 0;
     const backendLabel = backend === 'webgpu' ? 'WebGPU' : 'CPU (WASM)';
+    const MAX_CHUNK_BYTES = 1024 * 1024;
+    const rowsPerWrite = Math.max(1, Math.floor(MAX_CHUNK_BYTES / stride));
 
-    for (let hi = 0; hi < cfg.hBlocks; hi++) {
-      const inTop = hi * cfg.inputTileStep;
-      const outTop = hi * cfg.outputTileStep;
-      for (let wi = 0; wi < cfg.wBlocks; wi++) {
-        guard();
-        doneTiles += 1;
-        postStage(
-          'infer',
-          `${backendLabel} Waifu2x 処理中 (${doneTiles}/${totalTiles} タイル)...`,
-          0.26 + ((doneTiles - 1) / totalTiles) * 0.68
-        );
-        const inLeft = wi * cfg.inputTileStep;
-        const outLeft = wi * cfg.outputTileStep;
+    try {
+      for (let hi = 0; hi < cfg.hBlocks; hi++) {
+        const inTop = hi * cfg.inputTileStep;
+        const outTop = hi * cfg.outputTileStep;
+        if (outTop >= cfg.yH) break;
 
-        for (let ty = 0; ty < tileSize; ty++) {
-          let sy = inTop + ty - cfg.padTop;
-          if (sy < 0) sy = 0;
-          else if (sy >= h) sy = h - 1;
-          const srcRow = sy * w;
-          const dstRow = ty * tileSize;
-          for (let tx = 0; tx < tileSize; tx++) {
-            let sx = inLeft + tx - cfg.padLeft;
-            if (sx < 0) sx = 0;
-            else if (sx >= w) sx = w - 1;
-            const pIdx = (srcRow + sx) * 4;
-            const tIdx = dstRow + tx;
-            tensorBuf[tIdx] = srcRgb[pIdx] / 255.0;
-            tensorBuf[tilePlane + tIdx] = srcRgb[pIdx + 1] / 255.0;
-            tensorBuf[2 * tilePlane + tIdx] = srcRgb[pIdx + 2] / 255.0;
+        for (let wi = 0; wi < cfg.wBlocks; wi++) {
+          guard();
+          doneTiles += 1;
+          postStage(
+            'infer',
+            `${backendLabel} Waifu2x 処理中 (${doneTiles}/${totalTiles} タイル)...`,
+            0.26 + ((doneTiles - 1) / totalTiles) * 0.68
+          );
+          const inLeft = wi * cfg.inputTileStep;
+          const outLeft = wi * cfg.outputTileStep;
+
+          for (let ty = 0; ty < tileSize; ty++) {
+            let sy = inTop + ty - cfg.padTop;
+            if (sy < 0) sy = 0;
+            else if (sy >= h) sy = h - 1;
+            const srcRow = sy * w;
+            const dstRow = ty * tileSize;
+            for (let tx = 0; tx < tileSize; tx++) {
+              let sx = inLeft + tx - cfg.padLeft;
+              if (sx < 0) sx = 0;
+              else if (sx >= w) sx = w - 1;
+              const pIdx = (srcRow + sx) * 4;
+              const tIdx = dstRow + tx;
+              tensorBuf[tIdx] = srcRgb[pIdx] / 255.0;
+              tensorBuf[tilePlane + tIdx] = srcRgb[pIdx + 1] / 255.0;
+              tensorBuf[2 * tilePlane + tIdx] = srcRgb[pIdx + 2] / 255.0;
+            }
           }
-        }
 
-        const inputTensor = new ort.Tensor('float32', tensorBuf, [1, 3, tileSize, tileSize]);
-        let outputs = null;
-        try {
-          outputs = await net.run({ [inputName]: inputTensor });
-          const outTensor = outputs[outputName] || outputs[Object.keys(outputs)[0]];
-          const outData = outTensor.data;
-          const dims = outTensor.dims;
-          const oh = dims[dims.length - 2];
-          const ow = dims[dims.length - 1];
-          const outPlane = oh * ow;
+          const inputTensor = new ort.Tensor('float32', tensorBuf, [1, 3, tileSize, tileSize]);
+          let outputs = null;
+          try {
+            outputs = await net.run({ [inputName]: inputTensor });
+            const outTensor = outputs[outputName] || outputs[Object.keys(outputs)[0]];
+            const outData = outTensor.data;
+            const dims = outTensor.dims;
+            const oh = dims[dims.length - 2];
+            const ow = dims[dims.length - 1];
+            const outPlane = oh * ow;
 
-          const yMax = Math.min(oh, cfg.yH - outTop);
-          const xMax = Math.min(ow, cfg.yW - outLeft);
-          for (let oy = 0; oy < yMax; oy++) {
-            const dstY = outTop + oy;
-            const dstRow = dstY * cfg.yW;
-            const srcRow = oy * ow;
-            for (let ox = 0; ox < xMax; ox++) {
-              const dstX = outLeft + ox;
-              const dstIdx = dstRow + dstX;
-              const dst3 = dstIdx * 3;
-              const sIdx = srcRow + ox;
-              let r = outData[sIdx];
-              let g = outData[outPlane + sIdx];
-              let b = outData[2 * outPlane + sIdx];
-              if (r < 0) r = 0; else if (r > 1) r = 1;
-              if (g < 0) g = 0; else if (g > 1) g = 1;
-              if (b < 0) b = 0; else if (b > 1) b = 1;
+            const yMax = Math.min(oh, stripH, cfg.yH - outTop);
+            const xMax = Math.min(ow, cfg.yW - outLeft);
+            for (let oy = 0; oy < yMax; oy++) {
+              const dstRow = oy * cfg.yW;
+              const srcRow = oy * ow;
+              for (let ox = 0; ox < xMax; ox++) {
+                const dstX = outLeft + ox;
+                const dstIdx = dstRow + dstX;
+                const dst3 = dstIdx * 3;
+                const sIdx = srcRow + ox;
+                let r = outData[sIdx];
+                let g = outData[outPlane + sIdx];
+                let b = outData[2 * outPlane + sIdx];
+                if (r < 0) r = 0; else if (r > 1) r = 1;
+                if (g < 0) g = 0; else if (g > 1) g = 1;
+                if (b < 0) b = 0; else if (b > 1) b = 1;
 
-              if (blendFilter && outWeights) {
-                const fw = blendFilter[oy * cfg.outTileSize + ox];
-                const oldW = outWeights[dstIdx];
-                const nextW = oldW + fw;
-                const prevRatio = oldW / nextW;
-                const curRatio = 1.0 - prevRatio;
-                outPixels[dst3] = outPixels[dst3] * prevRatio + r * curRatio;
-                outPixels[dst3 + 1] = outPixels[dst3 + 1] * prevRatio + g * curRatio;
-                outPixels[dst3 + 2] = outPixels[dst3 + 2] * prevRatio + b * curRatio;
-                outWeights[dstIdx] = nextW;
-              } else {
-                outPixels[dst3] = r;
-                outPixels[dst3 + 1] = g;
-                outPixels[dst3 + 2] = b;
+                if (blendFilter && stripWeights) {
+                  const fw = blendFilter[oy * cfg.outTileSize + ox];
+                  const oldW = stripWeights[dstIdx];
+                  const nextW = oldW + fw;
+                  const prevRatio = oldW / nextW;
+                  const curRatio = 1.0 - prevRatio;
+                  stripPixels[dst3] = stripPixels[dst3] * prevRatio + r * curRatio;
+                  stripPixels[dst3 + 1] = stripPixels[dst3 + 1] * prevRatio + g * curRatio;
+                  stripPixels[dst3 + 2] = stripPixels[dst3 + 2] * prevRatio + b * curRatio;
+                  stripWeights[dstIdx] = nextW;
+                } else {
+                  stripPixels[dst3] = r;
+                  stripPixels[dst3 + 1] = g;
+                  stripPixels[dst3 + 2] = b;
+                }
               }
             }
-          }
-        } finally {
-          if (outputs) {
-            for (const key of Object.keys(outputs)) {
-              try { if (outputs[key] && typeof outputs[key].dispose === 'function') outputs[key].dispose(); } catch (_) {}
+          } finally {
+            if (outputs) {
+              for (const key of Object.keys(outputs)) {
+                try { if (outputs[key] && typeof outputs[key].dispose === 'function') outputs[key].dispose(); } catch (_) {}
+              }
             }
+            try { if (typeof inputTensor.dispose === 'function') inputTensor.dispose(); } catch (_) {}
           }
-          try { if (typeof inputTensor.dispose === 'function') inputTensor.dispose(); } catch (_) {}
+        }
+
+        // Flush finalized rows of this tile strip directly into the streaming PNG encoder.
+        const isLastBlock = (hi === cfg.hBlocks - 1) || ((hi + 1) * cfg.outputTileStep >= cfg.yH);
+        const flushRows = isLastBlock ? (cfg.yH - outTop) : Math.min(cfg.outputTileStep, cfg.yH - outTop);
+        let written = 0;
+        while (written < flushRows) {
+          guard();
+          const batch = Math.min(rowsPerWrite, flushRows - written);
+          const chunk = new Uint8Array(batch * stride);
+          for (let r = 0; r < batch; r++) {
+            const sy = written + r;
+            const scanlineView = chunk.subarray(r * stride, (r + 1) * stride);
+            encodeStripRowSubFilter(
+              stripPixels, sy, cfg.yW, outTop + sy, rawRow, scanlineView,
+              hasAlpha, origData, w, h, entry.scale, alphaX
+            );
+          }
+          await pngEncoder.write(chunk);
+          written += batch;
+        }
+
+        // Shift overlap rows to the top of the strip for the next tile row.
+        if (!isLastBlock) {
+          const shiftStartPx = cfg.outputTileStep * cfg.yW;
+          const overlapPx = overlapH * cfg.yW;
+          if (overlapH > 0) {
+            stripPixels.copyWithin(0, shiftStartPx * 3, (shiftStartPx + overlapPx) * 3);
+            stripPixels.fill(0, overlapPx * 3);
+            if (stripWeights) {
+              stripWeights.copyWithin(0, shiftStartPx, shiftStartPx + overlapPx);
+              stripWeights.fill(0, overlapPx);
+            }
+          } else {
+            stripPixels.fill(0);
+            if (stripWeights) stripWeights.fill(0);
+          }
         }
       }
+
+      guard();
+      postStage('encode', 'PNG画像を生成中...', 0.96);
+      const blob = await pngEncoder.finish();
+      return { blob, outW: cfg.yW, outH: cfg.yH };
+    } catch (err) {
+      await pngEncoder.abort();
+      throw err;
     }
-    return { outPixels, outW: cfg.yW, outH: cfg.yH };
   }
 
   async function runUpscaleJob(msg) {
@@ -1047,12 +1372,14 @@
     og.drawImage(bitmap, 0, 0);
     bitmap.close();
     const origData = og.getImageData(0, 0, w, h).data;
+    origCanvas.width = 1;
+    origCanvas.height = 1;
     const { rgb: srcRgb, hasAlpha } = bleedTransparentRgb(origData, w, h);
 
     let { net, backend } = await ensureSession(entry, msg.backend || null, postStage, guard);
     let result;
     try {
-      result = await runTiles(net, entry, backend, srcRgb, w, h, postStage, guard);
+      result = await runTilesToPng(net, entry, backend, srcRgb, origData, hasAlpha, w, h, postStage, guard);
     } catch (err) {
       if (err && err.cancelled) throw err;
       if (backend === 'webgpu') {
@@ -1061,73 +1388,21 @@
         const fb = await ensureSession(entry, 'wasm', postStage, guard);
         net = fb.net;
         backend = fb.backend;
-        result = await runTiles(net, entry, backend, srcRgb, w, h, postStage, guard);
+        result = await runTilesToPng(net, entry, backend, srcRgb, origData, hasAlpha, w, h, postStage, guard);
       } else {
         throw err;
       }
     }
 
-    guard();
-    postStage('encode', 'PNG画像を生成中...', 0.95);
-    const outW = result.outW;
-    const outH = result.outH;
-    let alphaScaled = null;
-    if (hasAlpha && entry.scale > 1) {
-      const aCanvas = new OffscreenCanvas(w, h);
-      const ag = aCanvas.getContext('2d');
-      const aImg = ag.createImageData(w, h);
-      for (let i = 0; i < w * h; i++) {
-        const a = origData[i * 4 + 3];
-        const p = i * 4;
-        aImg.data[p] = a;
-        aImg.data[p + 1] = a;
-        aImg.data[p + 2] = a;
-        aImg.data[p + 3] = 255;
-      }
-      ag.putImageData(aImg, 0, 0);
-      const sCanvas = new OffscreenCanvas(outW, outH);
-      const sg = sCanvas.getContext('2d');
-      sg.imageSmoothingEnabled = true;
-      sg.imageSmoothingQuality = 'high';
-      sg.drawImage(aCanvas, 0, 0, outW, outH);
-      alphaScaled = sg.getImageData(0, 0, outW, outH).data;
-      aCanvas.width = 1; aCanvas.height = 1;
-      sCanvas.width = 1; sCanvas.height = 1;
-    }
-    origCanvas.width = 1; origCanvas.height = 1;
-
-    const outCanvas = new OffscreenCanvas(outW, outH);
-    const outCtx = outCanvas.getContext('2d');
-    const outImg = outCtx.createImageData(outW, outH);
-    const outRgba = outImg.data;
-    const px = result.outPixels;
-    for (let i = 0, n = outW * outH; i < n; i++) {
-      const p3 = i * 3;
-      const p4 = i * 4;
-      outRgba[p4] = Math.round(Math.max(0, Math.min(1, px[p3])) * 255);
-      outRgba[p4 + 1] = Math.round(Math.max(0, Math.min(1, px[p3 + 1])) * 255);
-      outRgba[p4 + 2] = Math.round(Math.max(0, Math.min(1, px[p3 + 2])) * 255);
-      if (!hasAlpha) {
-        outRgba[p4 + 3] = 255;
-      } else if (entry.scale === 1) {
-        outRgba[p4 + 3] = origData[p4 + 3];
-      } else {
-        outRgba[p4 + 3] = alphaScaled[p4];
-      }
-    }
-    outCtx.putImageData(outImg, 0, 0);
-    const outBlob = await outCanvas.convertToBlob({ type: 'image/png' });
-    outCanvas.width = 1; outCanvas.height = 1;
-
     const elapsed = (performance.now() - startedAt) / 1000;
     rootScope.postMessage({
       id: jobId,
       type: 'done',
-      blob: outBlob,
+      blob: result.blob,
       inputWidth: w,
       inputHeight: h,
-      width: outW,
-      height: outH,
+      width: result.outW,
+      height: result.outH,
       elapsed,
       backend,
       modelKey: entry.key
@@ -1171,7 +1446,10 @@
       createSeamConfig,
       createBlendFilter,
       validateDimensions,
-      bleedTransparentRgb
+      bleedTransparentRgb,
+      createStreamingPngEncoder,
+      buildAlphaBilinearX,
+      encodeStripRowSubFilter
     };
   }
 })(typeof self !== 'undefined' ? self : globalThis);

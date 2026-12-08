@@ -1,7 +1,9 @@
 package com.minashin1120.aiplayground
 
+import com.minashin1120.aiplayground.data.StreamingPngEncoder
 import com.minashin1120.aiplayground.data.Waifu2xCatalog
 import com.minashin1120.aiplayground.data.Waifu2xEngine
+import com.minashin1120.aiplayground.data.Waifu2xException
 import com.minashin1120.aiplayground.data.Waifu2xModelStore
 import com.minashin1120.aiplayground.data.Waifu2xOptions
 import com.minashin1120.aiplayground.data.composerRules
@@ -18,11 +20,15 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.Locale
+import java.util.zip.CRC32
+import java.util.zip.Inflater
 
 class Waifu2xTest {
     @Test
@@ -64,9 +70,168 @@ class Waifu2xTest {
         assertNull(Waifu2xEngine.createBlendFilter(128, 0))
     }
 
-    @Test(expected = IOException::class)
-    fun dimensionGuardRejectsExcessiveOutput() {
+    @Test
+    fun dimensionValidationAllowsHighResOutputsAndRejectsTooSmall() {
+        // Strip-based streaming PNG removes the old 33.5M pixel cap.
+        Waifu2xEngine.validateDimensions(4096, 4096, 2)
         Waifu2xEngine.validateDimensions(4096, 4096, 4)
+        Waifu2xEngine.validateDimensions(8192, 8192, 2)
+
+        for ((w, h, s) in listOf(Triple(15, 16, 2), Triple(16, 15, 1), Triple(0, 64, 2), Triple(-1, 64, 2))) {
+            var threw = false
+            try {
+                Waifu2xEngine.validateDimensions(w, h, s)
+            } catch (_: Waifu2xException) {
+                threw = true
+            }
+            assertTrue("Expected Waifu2xException for ${w}x${h}@${s}x", threw)
+        }
+    }
+
+    @Test
+    fun streamingPngEncoderProducesValidRgbAndRgbaPng() {
+        val rgbBytes = StreamingPngEncoder(width = 3, height = 2, hasAlpha = false).use { enc ->
+            enc.writeRow(byteArrayOf(255.toByte(), 0, 0, 0, 255.toByte(), 0, 0, 0, 255.toByte()))
+            enc.writeRow(byteArrayOf(128.toByte(), 128.toByte(), 128.toByte(), 255.toByte(), 255.toByte(), 0, 0, 255.toByte(), 255.toByte()))
+            enc.finish()
+        }
+        val rgbDecoded = decodeTestPng(rgbBytes)
+        assertEquals(3, rgbDecoded.width)
+        assertEquals(2, rgbDecoded.height)
+        assertEquals(2, rgbDecoded.colorType)
+        assertEquals(
+            listOf(255, 0, 0, 0, 255, 0, 0, 0, 255, 128, 128, 128, 255, 255, 0, 0, 255, 255),
+            rgbDecoded.pixels.map { it.toInt() and 0xFF },
+        )
+
+        // RGBA with 2x bilinear alpha interpolation via fillStripRowBytes
+        val orig = intArrayOf(
+            (0x00 shl 24) or (10 shl 16) or (20 shl 8) or 30,
+            (0xFF shl 24) or (40 shl 16) or (50 shl 8) or 60,
+            (0x80 shl 24) or (70 shl 16) or (80 shl 8) or 90,
+            (0xFF shl 24) or (100 shl 16) or (110 shl 8) or 120,
+        )
+        val alphaX = Waifu2xEngine.buildAlphaBilinearX(inW = 2, outW = 4, scale = 2)
+        val strip = FloatArray(4 * 4 * 3) { idx ->
+            when (idx % 3) {
+                0 -> 0.2f
+                1 -> 0.4f
+                else -> 0.6f
+            }
+        }
+        val rowBuf = ByteArray(4 * 4)
+        val rgbaBytes = StreamingPngEncoder(width = 4, height = 4, hasAlpha = true).use { enc ->
+            for (y in 0 until 4) {
+                Waifu2xEngine.fillStripRowBytes(
+                    stripPixels = strip,
+                    rowInStrip = y,
+                    yW = 4,
+                    dstY = y,
+                    rawRow = rowBuf,
+                    hasAlpha = true,
+                    origPixels = orig,
+                    inW = 2,
+                    inH = 2,
+                    scale = 2,
+                    alphaX = alphaX,
+                )
+                enc.writeRow(rowBuf)
+            }
+            enc.finish()
+        }
+        val rgbaDecoded = decodeTestPng(rgbaBytes)
+        assertEquals(4, rgbaDecoded.width)
+        assertEquals(4, rgbaDecoded.height)
+        assertEquals(6, rgbaDecoded.colorType)
+        val apx = rgbaDecoded.pixels
+        assertEquals(0, apx[3].toInt() and 0xFF)
+        assertEquals(255, apx[3 * 4 + 3].toInt() and 0xFF)
+        assertEquals(128, apx[(3 * 4 + 0) * 4 + 3].toInt() and 0xFF)
+        assertEquals(255, apx[(3 * 4 + 3) * 4 + 3].toInt() and 0xFF)
+        val midAlpha = apx[1 * 4 + 3].toInt() and 0xFF
+        assertTrue("Expected interpolated alpha in (0, 255), got $midAlpha", midAlpha in 1..254)
+    }
+
+    @Test
+    fun bleedTransparentRgbInPlacePreservesAlphaBytes() {
+        val px = intArrayOf(
+            (0xFF shl 24) or (200 shl 16) or (100 shl 8) or 50,
+            0x00000000,
+            (0xFF shl 24) or (200 shl 16) or (100 shl 8) or 50,
+            0x00000000,
+        )
+        val hasAlpha = Waifu2xEngine.bleedTransparentRgbInPlace(px, 2, 2)
+        assertTrue(hasAlpha)
+        assertEquals(0, (px[1] ushr 24) and 0xFF)
+        assertEquals(200, (px[1] ushr 16) and 0xFF)
+        assertEquals(100, (px[1] ushr 8) and 0xFF)
+        assertEquals(50, px[1] and 0xFF)
+    }
+
+    private class DecodedPng(val width: Int, val height: Int, val colorType: Int, val pixels: ByteArray)
+
+    private fun decodeTestPng(png: ByteArray): DecodedPng {
+        assertTrue(png.size > 33)
+        val expectedSig = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+        for (i in expectedSig.indices) assertEquals(expectedSig[i], png[i])
+
+        var pos = 8
+        var w = 0
+        var h = 0
+        var ct = 0
+        val idat = ByteArrayOutputStream()
+        var sawIend = false
+        while (pos < png.size) {
+            val len = ByteBuffer.wrap(png, pos, 4).int
+            val type = String(png, pos + 4, 4, Charsets.US_ASCII)
+            val dataStart = pos + 8
+            val crcActual = ByteBuffer.wrap(png, dataStart + len, 4).int
+            val crc = CRC32()
+            crc.update(png, pos + 4, 4 + len)
+            assertEquals("CRC mismatch for $type", crc.value.toInt(), crcActual)
+            when (type) {
+                "IHDR" -> {
+                    val bb = ByteBuffer.wrap(png, dataStart, len)
+                    w = bb.int
+                    h = bb.int
+                    assertEquals(8, bb.get().toInt())
+                    ct = bb.get().toInt()
+                }
+                "IDAT" -> idat.write(png, dataStart, len)
+                "IEND" -> sawIend = true
+            }
+            pos = dataStart + len + 4
+        }
+        assertTrue(sawIend)
+        val bpp = if (ct == 6) 4 else 3
+        val inflater = Inflater()
+        val raw = ByteArrayOutputStream()
+        try {
+            val compressed = idat.toByteArray()
+            inflater.setInput(compressed)
+            val buf = ByteArray(4096)
+            while (!inflater.finished()) {
+                val n = inflater.inflate(buf)
+                if (n <= 0) break
+                raw.write(buf, 0, n)
+            }
+        } finally {
+            inflater.end()
+        }
+        val stream = raw.toByteArray()
+        val stride = 1 + w * bpp
+        assertEquals(h * stride, stream.size)
+        val out = ByteArray(w * h * bpp)
+        for (y in 0 until h) {
+            val rowOff = y * stride
+            assertEquals(1, stream[rowOff].toInt())
+            val outOff = y * w * bpp
+            for (i in 0 until w * bpp) {
+                val left = if (i >= bpp) (out[outOff + i - bpp].toInt() and 0xFF) else 0
+                out[outOff + i] = ((stream[rowOff + 1 + i].toInt() and 0xFF) + left).toByte()
+            }
+        }
+        return DecodedPng(w, h, ct, out)
     }
 
     @Test

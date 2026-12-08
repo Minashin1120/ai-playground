@@ -290,6 +290,9 @@ internal class ChatSubmissionRunner(
         } catch (e: CancellationException) {
             ActivityLog.log("waifu2x.cancelled")
             throw e
+        } catch (e: OutOfMemoryError) {
+            ActivityLog.log("waifu2x.error")
+            throw Waifu2xException("端末のメモリが不足したため処理できませんでした。", e)
         } catch (e: Exception) {
             ActivityLog.log("waifu2x.error")
             throw e

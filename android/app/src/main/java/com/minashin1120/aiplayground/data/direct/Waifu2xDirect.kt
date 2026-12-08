@@ -3,6 +3,7 @@ package com.minashin1120.aiplayground.data.direct
 import com.minashin1120.aiplayground.data.ActivityLog
 import com.minashin1120.aiplayground.data.Waifu2xCatalog
 import com.minashin1120.aiplayground.data.Waifu2xEngine
+import com.minashin1120.aiplayground.data.Waifu2xException
 import com.minashin1120.aiplayground.data.Waifu2xOptions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -77,6 +78,9 @@ class Waifu2xDirect(
         } catch (e: kotlinx.coroutines.CancellationException) {
             ActivityLog.log("waifu2x.cancelled")
             throw e
+        } catch (e: OutOfMemoryError) {
+            ActivityLog.log("waifu2x.error")
+            throw Waifu2xException("端末のメモリが不足したため処理できませんでした。", e)
         } catch (e: Exception) {
             ActivityLog.log("waifu2x.error")
             throw e

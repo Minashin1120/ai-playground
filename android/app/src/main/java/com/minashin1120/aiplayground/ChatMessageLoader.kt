@@ -236,7 +236,7 @@ internal class ChatMessageLoader(
             includeProjectInstruction = cached.optBoolean("include_project_instruction", true),
             tempChatRemainingSeconds = cached.optLong("temp_chat_remaining_seconds")
                 .takeIf { value -> !cached.isNull("temp_chat_remaining_seconds") && value >= 0 },
-            offline = true,
+            offline = if (cachedPayload != null) true else it.offline,
         ) }
         if (!older) mutable.update { latestPromptOptions(it) }
         generations.restore(mutable, id, finished = streamFinished)

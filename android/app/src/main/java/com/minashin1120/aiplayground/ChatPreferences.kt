@@ -41,6 +41,7 @@ internal class ChatPreferences(
     private val report: suspend (Throwable) -> Unit,
     /** `assets/model-pricing.json` (same official table as Web's `static/model_pricing.json`). */
     private val pricingJson: () -> String,
+    private val onOnlineThreadsUpdated: () -> Unit = {},
 ) {
     private var cacheSyncJob: Job? = null
     private var usageCostJob: Job? = null
@@ -288,7 +289,7 @@ internal class ChatPreferences(
             val rows = reply.getJSONArray("threads")
             val items = (0 until rows.length()).map { parseThreadItem(rows.getJSONObject(it)) }
             threads += items
-            withContext(Dispatchers.IO) { offlineCache.saveThreads(accountId, items, merge = page != 1) }
+            withContext(Dispatchers.IO) { offlineCache.saveThreads(accountId, items, merge = page != 1, prepend = page == 1) }
             hasNext = reply.optBoolean("has_next")
             page = reply.optInt("next_page", page + 1)
         } while (hasNext && currentCoroutineContext().isActive)
@@ -335,5 +336,6 @@ internal class ChatPreferences(
             }
             current.copy(threads = visible, nextPage = null, offline = false)
         }
+        onOnlineThreadsUpdated()
     }
 }

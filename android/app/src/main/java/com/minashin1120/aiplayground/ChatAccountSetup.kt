@@ -54,7 +54,11 @@ internal class ChatAccountSetup(
     private val startCacheSyncIfAllowed: () -> Unit,
     private val report: suspend (Throwable) -> Unit,
     private val onSessionExpiresAt: (Long) -> Unit = {},
+    private val onOfflineThreadsRestored: () -> Unit = {},
 ) {
+    @Volatile
+    var loadingAccount: Boolean = false
+        private set
     suspend fun loadSetup() {
         chatHistory.clear()
         val reply = backend().get("/api/mobile/v1/setup", token())
@@ -125,41 +129,46 @@ internal class ChatAccountSetup(
     }
 
     suspend fun loadAccount() {
-        val me = backend().get("/api/mobile/v1/me", token())
-        val serverModels = parseModels(me)
-        val displayModels = displayModels(serverModels)
-        val account = Account(me.getInt("id"), me.getString("username"), displayModels,
-            me.optString("default_model"), me.optBoolean("e2ee_enabled"))
-        if (state.value.account?.id != account.id) chatHistory.clear()
-        val chosen = prefs.getString("model_${account.id}", account.defaultModel).orEmpty()
-            .takeIf { chosen -> account.models.any { it.id == chosen && it.selectable } }
-            ?: account.models.firstOrNull { it.selectable }?.id.orEmpty()
-        if (!state.value.localProfile) {
-            runCatching { Instant.parse(me.optString("expires_at")).toEpochMilli() }.getOrNull()
-                ?.takeIf { it > 0L }
-                ?.let(onSessionExpiresAt)
-            withContext(Dispatchers.IO) { offlineCache.saveAccount(account.id, me) }
-            prefs.edit().putString("offline_cache_account_id", account.id.toString()).apply()
-            markConnectionReachable()
-            applyServerlessMode(account)
+        loadingAccount = true
+        try {
+            val me = backend().get("/api/mobile/v1/me", token())
+            val serverModels = parseModels(me)
+            val displayModels = displayModels(serverModels)
+            val account = Account(me.getInt("id"), me.getString("username"), displayModels,
+                me.optString("default_model"), me.optBoolean("e2ee_enabled"))
+            if (state.value.account?.id != account.id) chatHistory.clear()
+            val chosen = prefs.getString("model_${account.id}", account.defaultModel).orEmpty()
+                .takeIf { chosen -> account.models.any { it.id == chosen && it.selectable } }
+                ?: account.models.firstOrNull { it.selectable }?.id.orEmpty()
+            if (!state.value.localProfile) {
+                runCatching { Instant.parse(me.optString("expires_at")).toEpochMilli() }.getOrNull()
+                    ?.takeIf { it > 0L }
+                    ?.let(onSessionExpiresAt)
+                withContext(Dispatchers.IO) { offlineCache.saveAccount(account.id, me) }
+                prefs.edit().putString("offline_cache_account_id", account.id.toString()).apply()
+                markConnectionReachable()
+                applyServerlessMode(account)
+            }
+            mutable.update { it.copy(
+                account = account, model = if (it.account?.id == account.id && account.models.any { m -> m.id == it.model && m.selectable }) it.model else chosen, pairing = false, userCode = "", offline = false,
+                setupRequired = false, authBusy = false, authError = null,
+                canGoBackInChats = chatHistory.canGoBack,
+            ) }
+            fetchThreads(false)
+            runCatching { fetchProjects() }.onFailure { report(it) }
+            runCatching { fetchSkills() }.onFailure { report(it) }
+            runCatching {
+                fetchPreferences(state.value.selected == null && !state.value.streaming && !composer.modelChosenManually)
+            }.onFailure { report(it) }
+            runCatching { fetchBatchJobs(false) }.onFailure { if (it is CancellationException) throw it }
+            // The composer shows the MCP chip only when a server is enabled (Web `applyMcpPromptChipUi`).
+            loadMcpServers()
+            if (state.value.localProfile) return
+            if (foreground()) startBatchPolling()
+            if (state.value.historyCacheMode == HistoryCacheMode.FULL) startCacheSyncIfAllowed()
+        } finally {
+            loadingAccount = false
         }
-        mutable.update { it.copy(
-            account = account, model = if (it.account?.id == account.id && account.models.any { m -> m.id == it.model && m.selectable }) it.model else chosen, pairing = false, userCode = "", offline = false,
-            setupRequired = false, authBusy = false, authError = null,
-            canGoBackInChats = chatHistory.canGoBack,
-        ) }
-        fetchThreads(false)
-        runCatching { fetchProjects() }.onFailure { report(it) }
-        runCatching { fetchSkills() }.onFailure { report(it) }
-        runCatching {
-            fetchPreferences(state.value.selected == null && !state.value.streaming && !composer.modelChosenManually)
-        }.onFailure { report(it) }
-        runCatching { fetchBatchJobs(false) }.onFailure { if (it is CancellationException) throw it }
-        // The composer shows the MCP chip only when a server is enabled (Web `applyMcpPromptChipUi`).
-        loadMcpServers()
-        if (state.value.localProfile) return
-        if (foreground()) startBatchPolling()
-        if (state.value.historyCacheMode == HistoryCacheMode.FULL) startCacheSyncIfAllowed()
     }
 
     private suspend fun displayModels(serverModels: List<ModelInfo>): List<ModelInfo> = runCatching {
@@ -209,6 +218,7 @@ internal class ChatAccountSetup(
                 connectionBannerVisible = true,
             )
         } }
+        onOfflineThreadsRestored()
         refreshCacheStats(account.id)
         return true
     }

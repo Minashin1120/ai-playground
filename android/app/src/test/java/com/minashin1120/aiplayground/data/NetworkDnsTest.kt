@@ -52,10 +52,12 @@ class NetworkDnsTest {
 
     @Test fun bothResolversFailWithoutReturningAnAddressOrLooping() {
         var calls = 0
-        val dns = RecoveringDns(failed, Dns { calls++; throw UnknownHostException("fake fallback error") }, { true })
+        var notices = 0
+        val dns = RecoveringDns(failed, Dns { calls++; throw UnknownHostException("fake fallback error") }, { true }, { notices++ })
         val error = runCatching { dns.lookup("github.com") }.exceptionOrNull()!!
         assertTrue(error is UnknownHostException)
         assertEquals(1, calls)
+        assertEquals(0, notices)
         assertEquals(1, error.suppressed.size)
         assertFalse(dnsFailureMessage(error)!!.contains("fake private hostname"))
     }

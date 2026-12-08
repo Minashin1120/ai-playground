@@ -49,6 +49,7 @@ internal class ChatConnectionMonitor(
     private val syncClient: () -> PlaygroundApi,
     private val discardIdle: suspend () -> Unit,
     private val lowBandwidthChanged: () -> Unit,
+    private val onReachable: (Boolean) -> Unit = {},
 ) {
     private val connectivity = application.getSystemService(ConnectivityManager::class.java)
     private val probeMutex = Mutex()
@@ -159,11 +160,12 @@ internal class ChatConnectionMonitor(
             probeHealth.succeeded()
             val latencyMs = SystemClock.elapsedRealtime() - startedAt
             val wasDisconnected = state.value.connectionStatus.isDisconnected()
+            val wasOffline = wasDisconnected || state.value.offline
             slowCount = if (latencyMs >= 2_000L) slowCount + 1 else 0
             if (slowCount >= 3) {
                 setUnavailable(ConnectionStatus.UNSTABLE, "サーバーとの通信が不安定です（遅延 ${latencyMs}ms）")
             } else {
-                markReachable(wasDisconnected, resetSlowCount = false)
+                markReachable(wasDisconnected, resetSlowCount = false, wasOffline = wasOffline)
             }
             // Parsing also ensures a proxy's non-JSON response is not accepted as a heartbeat.
             reply.optString("version")
@@ -187,7 +189,8 @@ internal class ChatConnectionMonitor(
             if (source.encodedPath != "/api/version" && source.scheme == active.scheme && source.host == active.host && source.port == active.port) {
                 probeHealth.succeeded()
                 scope.launch {
-                    if (foreground() && !state.value.localProfile && state.value.connectionStatus != ConnectionStatus.ONLINE) {
+                    if (foreground() && !state.value.localProfile &&
+                        (state.value.connectionStatus != ConnectionStatus.ONLINE || state.value.offline)) {
                         markReachable()
                     }
                 }
@@ -212,7 +215,11 @@ internal class ChatConnectionMonitor(
         ) }
     }
 
-    fun markReachable(wasDisconnected: Boolean = state.value.connectionStatus.isDisconnected(), resetSlowCount: Boolean = true) {
+    fun markReachable(
+        wasDisconnected: Boolean = state.value.connectionStatus.isDisconnected(),
+        resetSlowCount: Boolean = true,
+        wasOffline: Boolean = wasDisconnected || state.value.offline,
+    ) {
         if (resetSlowCount) slowCount = 0
         recoveredHideJob?.cancel()
         mutable.update { it.copy(
@@ -223,7 +230,8 @@ internal class ChatConnectionMonitor(
         ) }
         retryFeedback()
         // Serverless mode: answers finished while the server was out of reach go up now.
-        if (wasDisconnected && state.value.serverless) scheduleSync()
+        if (wasOffline && state.value.serverless) scheduleSync()
+        onReachable(wasOffline)
         if (wasDisconnected) {
             recoveredHideJob = scope.launch {
                 delay(5_000L)

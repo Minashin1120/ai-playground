@@ -49,6 +49,15 @@ internal class ChatGraph(
             feedback.discardIdleConnections()
         },
         lowBandwidthChanged = { lowBandwidth.recompute(state.value.lowBandwidthPreference == "auto") },
+        onReachable = { wasOffline ->
+            if (!startup.startupRunning && !accountSetup.loadingAccount) {
+                if (startup.needsOnlineReload) {
+                    startup.refreshOnlineIfNeeded()
+                } else if (wasOffline || threadList.showingOfflineCache) {
+                    threadList.refreshIfShowingOfflineCache()
+                }
+            }
+        },
     )
     /** 管理者向け診断の送信と端末の活動ログ ([ChatDiagnostics])。 */
     internal val diagnostics: ChatDiagnostics = ChatDiagnostics(
@@ -307,6 +316,7 @@ internal class ChatGraph(
         pricingJson = {
             application.assets.open("model-pricing.json").bufferedReader().use { it.readText() }
         },
+        onOnlineThreadsUpdated = { threadList.clearShowingOfflineCache() },
     )
     /** AI設定コマンド（`/settings <指示>`）の会話・モデル経由の設定変更・結果バブル。 */
     internal val aiSettings: ChatAiSettings = ChatAiSettings(
@@ -351,6 +361,7 @@ internal class ChatGraph(
                 viewModelScope.launch(Dispatchers.IO) { runCatching { store.save(updated) } }
             }
         },
+        onOfflineThreadsRestored = { threadList.markShowingOfflineCache() },
     )
     /** スレッド一覧と検索（デバウンス・ページ送り・オフラインキャッシュ・端末モードの端末チャット）。 */
     internal val threadList: ChatThreadList = ChatThreadList(

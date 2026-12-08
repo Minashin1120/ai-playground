@@ -37,12 +37,12 @@ internal class RecoveringDns(
         val op = UUID.randomUUID().toString()
         val started = System.nanoTime()
         ActivityLog.log("dns.fallback", "op" to op, "phase" to "start")
-        runCatching { onFallback() }
         try {
             val addresses = fallback.lookup(host)
             if (addresses.isEmpty()) throw UnknownHostException("Empty DNS response")
             ActivityLog.log("dns.fallback", "op" to op, "phase" to "done", "count" to addresses.size,
                 "ms" to (System.nanoTime() - started) / 1_000_000)
+            runCatching { onFallback() }
             return addresses
         } catch (error: UnknownHostException) {
             ActivityLog.log("dns.fallback", "op" to op, "phase" to "error", "error_code" to NetworkTrace.failureCode(error),

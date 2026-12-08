@@ -8,6 +8,8 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
 import java.io.InputStream
+import java.time.Instant
+import java.time.OffsetDateTime
 
 enum class CacheCategory { CHAT_HISTORY, FILES }
 
@@ -36,6 +38,41 @@ data class CachedFile(val bytes: ByteArray, val mime: String)
  */
 fun offlineAccountScope(accountId: Int, origin: HttpUrl): String =
     if (ServerOrigin.isOfficial(origin)) accountId.toString() else "${originLabel(origin)}#$accountId"
+
+internal fun parseThreadUpdatedAt(value: String): Instant? {
+    val trimmed = value.trim()
+    if (trimmed.isEmpty()) return null
+    return runCatching { Instant.parse(trimmed) }.getOrNull()
+        ?: runCatching { OffsetDateTime.parse(trimmed).toInstant() }.getOrNull()
+}
+
+/** Orders cached chats like the server list: bookmarked first, then newest updated_at first. */
+internal fun sortCachedThreads(threads: List<ThreadItem>): List<ThreadItem> {
+    if (threads.size <= 1) return threads
+    val parsed = threads.associate { it.id to parseThreadUpdatedAt(it.updatedAt) }
+    return threads.sortedWith(
+        compareByDescending<ThreadItem> { it.isBookmarked }
+            .thenByDescending { parsed[it.id] != null }
+            .thenByDescending { parsed[it.id] ?: Instant.EPOCH },
+    )
+}
+
+/** Merges server thread rows into the offline cache without letting older rows push newer ones down. */
+internal fun mergeCachedThreads(
+    existing: List<ThreadItem>,
+    incoming: List<ThreadItem>,
+    prepend: Boolean = true,
+): List<ThreadItem> {
+    val byId = LinkedHashMap<String, ThreadItem>()
+    if (prepend) {
+        incoming.forEach { byId[it.id] = it }
+        existing.forEach { if (it.id !in byId) byId[it.id] = it }
+    } else {
+        existing.forEach { byId[it.id] = it }
+        incoming.forEach { byId[it.id] = it }
+    }
+    return sortCachedThreads(byId.values.toList())
+}
 
 /**
  * Encrypted, account-scoped storage for data that has already been displayed in the app.
@@ -70,13 +107,12 @@ class OfflineCacheStore(private val context: Context) {
     fun loadPreferences(accountId: Int): JSONObject? = readJson(File(accountDir(accountId), "preferences.enc"))
 
     @Synchronized
-    fun saveThreads(accountId: Int, threads: List<ThreadItem>, merge: Boolean = true) {
+    fun saveThreads(accountId: Int, threads: List<ThreadItem>, merge: Boolean = true, prepend: Boolean = true) {
         val values = if (merge) {
-            val existing = loadThreads(accountId)
-            val byId = LinkedHashMap<String, ThreadItem>()
-            (existing + threads).forEach { byId[it.id] = it }
-            byId.values.toList()
-        } else threads
+            mergeCachedThreads(loadThreads(accountId), threads, prepend = prepend)
+        } else {
+            sortCachedThreads(threads)
+        }
         val rows = JSONArray()
         values.forEach { rows.put(threadJson(it)) }
         writeJson(File(accountDir(accountId), "threads.enc"), JSONObject().put("threads", rows))
@@ -85,11 +121,12 @@ class OfflineCacheStore(private val context: Context) {
     @Synchronized
     fun loadThreads(accountId: Int): List<ThreadItem> {
         val rows = readJson(File(accountDir(accountId), "threads.enc"))?.optJSONArray("threads") ?: return emptyList()
-        return (0 until rows.length()).mapNotNull { index ->
+        val parsed = (0 until rows.length()).mapNotNull { index ->
             rows.optJSONObject(index)?.let { row ->
                 runCatching { parseThread(row) }.getOrNull()
             }
         }
+        return sortCachedThreads(parsed)
     }
 
     @Synchronized

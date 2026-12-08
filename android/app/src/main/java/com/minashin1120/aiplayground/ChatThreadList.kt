@@ -38,6 +38,19 @@ internal class ChatThreadList(
     private var listJob: Job? = null
     private var fetchGeneration = 0L
 
+    /** Whether the visible list came from the offline cache and should refresh once online. */
+    @Volatile
+    var showingOfflineCache: Boolean = false
+        private set
+
+    fun markShowingOfflineCache() {
+        showingOfflineCache = true
+    }
+
+    fun clearShowingOfflineCache() {
+        showingOfflineCache = false
+    }
+
     /** The running list request (BAN・ログアウトで止める対象). */
     val activeJob: Job? get() = listJob
 
@@ -48,7 +61,7 @@ internal class ChatThreadList(
         listJob = scope.launch {
             delay(300)
             try {
-                if (isOfflineBlocked()) applyCached(query) else fetch(more = false)
+                if (isOfflineBlocked()) applyCached(query, fromNetworkFailure = false) else fetch(more = false)
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { report(e) }
         }
@@ -58,7 +71,7 @@ internal class ChatThreadList(
     suspend fun fetch(more: Boolean) {
         val generation = ++fetchGeneration
         if (isOfflineBlocked()) {
-            applyCached(state.value.search)
+            applyCached(state.value.search, fromNetworkFailure = false)
             return
         }
         val current = state.value
@@ -70,23 +83,46 @@ internal class ChatThreadList(
         } catch (e: Exception) {
             // Serverless mode keeps working without the server: the cached list and the device chats stand in.
             if (!current.serverless || more || !ServerHistory.unreachable(e)) throw e
-            applyCached(current.search)
+            applyCached(current.search, fromNetworkFailure = true)
             return
         }
         if (generation != fetchGeneration || current.search != state.value.search) return
         val rows = reply.getJSONArray("threads")
         val items = (0 until rows.length()).map { parseThreadItem(rows.getJSONObject(it)) }
         if (!isChatLocal()) state.value.account?.let { account ->
-            withContext(Dispatchers.IO) { offlineCache.saveThreads(account.id, items.filterNot { LocalChatStore.isDeviceThreadId(it.id) }) }
+            withContext(Dispatchers.IO) {
+                offlineCache.saveThreads(
+                    account.id,
+                    items.filterNot { LocalChatStore.isDeviceThreadId(it.id) },
+                    prepend = !more,
+                )
+            }
             refreshCacheStats(account.id)
         }
         if (generation != fetchGeneration || current.search != state.value.search) return
+        if (!more) showingOfflineCache = false
         mutable.update { it.copy(threads = if (more) (it.threads + items).distinctBy { t -> t.id } else items,
             nextPage = if (reply.optBoolean("has_next")) reply.optInt("next_page", page + 1) else null,
             offline = false) }
     }
 
-    private suspend fun applyCached(query: String) {
+    /** Refreshes the thread list from the server once connectivity recovers after an offline fallback. */
+    fun refreshIfShowingOfflineCache() {
+        if (!showingOfflineCache || isOfflineBlocked() || isChatLocal()) return
+        if (state.value.account == null || state.value.streaming) return
+        if (listJob?.isActive == true) return
+        listJob = scope.launch {
+            try {
+                fetch(more = false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Keep showingOfflineCache = true so the next connectivity recovery retries silently.
+            }
+        }
+    }
+
+    private suspend fun applyCached(query: String, fromNetworkFailure: Boolean) {
         val accountId = state.value.account?.id ?: return
         val cached = withContext(Dispatchers.IO) { offlineCache.loadThreads(accountId) }
         val normalized = query.trim()
@@ -101,7 +137,14 @@ internal class ChatThreadList(
             (0 until rows.length()).map { parseThreadItem(rows.getJSONObject(it)) }
         }.orEmpty()
         if (query != state.value.search || accountId != state.value.account?.id) return
-        mutable.update { it.copy(threads = device + visible, nextPage = null, offline = true) }
+        showingOfflineCache = true
+        mutable.update {
+            it.copy(
+                threads = device + visible,
+                nextPage = null,
+                offline = if (fromNetworkFailure) true else it.offline,
+            )
+        }
     }
 
     fun more() {

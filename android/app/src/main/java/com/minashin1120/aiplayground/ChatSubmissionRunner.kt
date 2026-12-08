@@ -73,6 +73,7 @@ internal class ChatSubmissionRunner(
                     style = current.generationValues["waifu2x_style"] ?: "art",
                     scale = current.generationValues["waifu2x_scale"]?.toIntOrNull() ?: 2,
                     noise = current.generationValues["waifu2x_noise"]?.toIntOrNull() ?: 1,
+                    computeMode = current.generationValues["waifu2x_compute"] ?: Waifu2xCatalog.COMPUTE_STANDARD,
                 ),
             )
             if (current.attachments.isEmpty()) {
@@ -250,6 +251,7 @@ internal class ChatSubmissionRunner(
             style = body.optString("waifu2x_style").ifBlank { "art" },
             scale = body.optString("waifu2x_scale").toIntOrNull() ?: 2,
             noise = body.optString("waifu2x_noise").toIntOrNull() ?: 1,
+            computeMode = body.optString("waifu2x_compute").ifBlank { Waifu2xCatalog.COMPUTE_STANDARD },
         )
         val opts = Waifu2xCatalog.normalizeOptions(rawOpts)
         val summaryLabel = Waifu2xCatalog.formatSummary(opts)
@@ -283,7 +285,7 @@ internal class ChatSubmissionRunner(
                     val outName = Waifu2xCatalog.buildOutputFileName(img.fileName, opts)
                     outputItems += LocalTurnImage(outName, "image/png", res.pngBytes)
                     val secs = String.format(java.util.Locale.US, "%.1f", res.elapsedMs / 1000.0)
-                    metaLines += "- $outName: ${res.inputWidth}×${res.inputHeight} → ${res.width}×${res.height} (${secs}秒 • 端末内処理)"
+                    metaLines += "- $outName: ${res.inputWidth}×${res.inputHeight} → ${res.width}×${res.height} (${secs}秒 • ${res.backendLabel} • 端末内処理)"
                     ActivityLog.log("waifu2x.done", "ms" to res.elapsedMs, "width" to res.width, "height" to res.height)
                 }
             }

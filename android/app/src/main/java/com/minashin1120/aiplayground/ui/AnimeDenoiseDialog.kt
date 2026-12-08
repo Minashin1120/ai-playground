@@ -103,7 +103,7 @@ internal fun DenoisableChatImageBlock(
     LaunchedEffect(overrideBytes) {
         overrideBitmap = if (overrideBytes != null) {
             withContext(Dispatchers.Default) {
-                runCatching { BitmapFactory.decodeByteArray(overrideBytes, 0, overrideBytes.size)?.asImageBitmap() }.getOrNull()
+                runCatching { decodeAnimeDenoisePreviewBitmap(overrideBytes, maxSide = 2048) }.getOrNull()
             }
         } else null
     }
@@ -182,7 +182,7 @@ internal fun AnimeDenoiseDialog(
     LaunchedEffect(activeBytes) {
         previewBitmap = if (activeBytes != null) {
             withContext(Dispatchers.Default) {
-                runCatching { BitmapFactory.decodeByteArray(activeBytes, 0, activeBytes.size)?.asImageBitmap() }.getOrNull()
+                runCatching { decodeAnimeDenoisePreviewBitmap(activeBytes, maxSide = 2048) }.getOrNull()
             }
         } else null
     }
@@ -539,4 +539,19 @@ private fun CompareTabButton(label: String, selected: Boolean, onClick: () -> Un
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 4.dp),
     )
+}
+
+private fun decodeAnimeDenoisePreviewBitmap(
+    bytes: ByteArray,
+    maxSide: Int,
+): androidx.compose.ui.graphics.ImageBitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    val longest = maxOf(bounds.outWidth, bounds.outHeight)
+    var sample = 1
+    while (longest > 0 && longest / sample > maxSide) {
+        sample *= 2
+    }
+    val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.asImageBitmap()
 }

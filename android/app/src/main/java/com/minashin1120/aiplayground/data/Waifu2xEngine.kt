@@ -6,20 +6,26 @@ package com.minashin1120.aiplayground.data
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
+import ai.onnxruntime.TensorInfo
+import ai.onnxruntime.providers.NNAPIFlags
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BitmapRegionDecoder
+import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.MediaStore
+import kotlinx.coroutines.CancellationException
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.File
 import java.io.IOException
 import java.nio.FloatBuffer
+import java.util.EnumSet
 import java.util.Locale
 import java.util.zip.CRC32
 import java.util.zip.Deflater
@@ -186,35 +192,108 @@ data class Waifu2xResult(
     val height: Int,
     val elapsedMs: Long,
     val spec: Waifu2xModelSpec,
+    val backendLabel: String = "CPU (XNNPACK)",
 )
 
 class Waifu2xEngine(
     private val modelStore: Waifu2xModelStore,
 ) {
+    private enum class ProviderTier(val label: String, val isGpu: Boolean) {
+        NNAPI_GPU_STRICT("GPU (NNAPI)", true),
+        NNAPI_COMPAT("GPU/NPU (NNAPI)", true),
+        CPU_MAX("CPU最大 (XNNPACK)", false),
+        CPU_STANDARD("CPU (XNNPACK)", false),
+    }
+
+    private data class ActiveSession(
+        val session: OrtSession,
+        val tier: ProviderTier,
+        val dynamicBatch: Boolean,
+    )
+
     private var session: OrtSession? = null
     private var sessionKey: String? = null
+    private var sessionTier: ProviderTier = ProviderTier.CPU_STANDARD
+    private var sessionDynamicBatch: Boolean = false
 
-    @Synchronized
-    private fun ensureSession(spec: Waifu2xModelSpec, modelFile: File): OrtSession {
-        val current = session
-        if (current != null && sessionKey == spec.key) return current
-        close()
+    private fun createSessionForTier(modelFile: File, tier: ProviderTier): ActiveSession {
         val env = OrtEnvironment.getEnvironment()
-        val threads = min(4, max(1, Runtime.getRuntime().availableProcessors() / 2))
+        val allCores = max(1, Runtime.getRuntime().availableProcessors())
+        val stdThreads = min(4, max(1, allCores / 2))
         val options = OrtSession.SessionOptions()
         try {
             options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
-            options.setIntraOpNumThreads(threads)
-            runCatching {
-                options.addXnnpack(mapOf("intra_op_num_threads" to threads.toString()))
+            when (tier) {
+                ProviderTier.NNAPI_GPU_STRICT -> {
+                    options.setIntraOpNumThreads(allCores)
+                    options.setInterOpNumThreads(max(2, allCores / 2))
+                    options.setExecutionMode(OrtSession.SessionOptions.ExecutionMode.PARALLEL)
+                    val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        EnumSet.of(NNAPIFlags.USE_FP16, NNAPIFlags.CPU_DISABLED)
+                    } else {
+                        EnumSet.of(NNAPIFlags.USE_FP16)
+                    }
+                    options.addNnapi(flags)
+                    runCatching {
+                        options.addXnnpack(mapOf("intra_op_num_threads" to allCores.toString()))
+                    }
+                }
+                ProviderTier.NNAPI_COMPAT -> {
+                    options.setIntraOpNumThreads(allCores)
+                    options.setInterOpNumThreads(max(2, allCores / 2))
+                    options.setExecutionMode(OrtSession.SessionOptions.ExecutionMode.PARALLEL)
+                    options.addNnapi(EnumSet.of(NNAPIFlags.USE_FP16))
+                    runCatching {
+                        options.addXnnpack(mapOf("intra_op_num_threads" to allCores.toString()))
+                    }
+                }
+                ProviderTier.CPU_MAX -> {
+                    options.setIntraOpNumThreads(allCores)
+                    options.setInterOpNumThreads(max(2, allCores / 2))
+                    options.setExecutionMode(OrtSession.SessionOptions.ExecutionMode.PARALLEL)
+                    runCatching {
+                        options.addXnnpack(mapOf("intra_op_num_threads" to allCores.toString()))
+                    }
+                }
+                ProviderTier.CPU_STANDARD -> {
+                    options.setIntraOpNumThreads(stdThreads)
+                    runCatching {
+                        options.addXnnpack(mapOf("intra_op_num_threads" to stdThreads.toString()))
+                    }
+                }
             }
             val created = env.createSession(modelFile.absolutePath, options)
-            session = created
-            sessionKey = spec.key
-            return created
+            val inputName = created.inputNames.firstOrNull() ?: "x"
+            val info = runCatching { created.inputInfo[inputName]?.info as? TensorInfo }.getOrNull()
+            val dynamicBatch = info != null && info.shape.size == 4 && info.shape[0] <= 0L
+            return ActiveSession(created, tier, dynamicBatch)
         } finally {
             runCatching { options.close() }
         }
+    }
+
+    @Synchronized
+    private fun ensureSession(spec: Waifu2xModelSpec, modelFile: File, tiers: List<ProviderTier>): ActiveSession {
+        val wantKey = "${spec.key}|${tiers.first().name}"
+        val current = session
+        if (current != null && sessionKey == wantKey && sessionTier in tiers) {
+            return ActiveSession(current, sessionTier, sessionDynamicBatch)
+        }
+        close()
+        var lastErr: Throwable? = null
+        for (tier in tiers) {
+            try {
+                val active = createSessionForTier(modelFile, tier)
+                session = active.session
+                sessionKey = wantKey
+                sessionTier = active.tier
+                sessionDynamicBatch = active.dynamicBatch
+                return active
+            } catch (t: Throwable) {
+                lastErr = t
+            }
+        }
+        throw Waifu2xException("Waifu2x 推論セッションを初期化できませんでした。", lastErr)
     }
 
     @Synchronized
@@ -222,6 +301,8 @@ class Waifu2xEngine(
         runCatching { session?.close() }
         session = null
         sessionKey = null
+        sessionTier = ProviderTier.CPU_STANDARD
+        sessionDynamicBatch = false
     }
 
     suspend fun upscale(
@@ -232,28 +313,22 @@ class Waifu2xEngine(
     ): Waifu2xResult {
         val startMs = System.currentTimeMillis()
         checkCancel()
-        val spec = Waifu2xCatalog.resolve(options)
+        val norm = Waifu2xCatalog.normalizeOptions(options)
+        val spec = Waifu2xCatalog.resolve(norm)
+        val gpuMax = norm.computeMode == Waifu2xCatalog.COMPUTE_GPU_MAX
 
-        val decoded = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size)
-            ?: throw Waifu2xException("画像をデコードできませんでした。")
-        val source = if (decoded.config == Bitmap.Config.ARGB_8888) {
-            decoded
-        } else {
-            val converted = decoded.copy(Bitmap.Config.ARGB_8888, false)
-            decoded.recycle()
-            converted ?: throw Waifu2xException("画像の形式変換に失敗しました。")
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size, bounds)
+        var w = bounds.outWidth
+        var h = bounds.outHeight
+        if (w <= 0 || h <= 0) {
+            val probeBmp = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size)
+                ?: throw Waifu2xException("画像をデコードできませんでした。")
+            w = probeBmp.width
+            h = probeBmp.height
+            probeBmp.recycle()
         }
-
-        val w = source.width
-        val h = source.height
-        val origPixels: IntArray
-        try {
-            validateDimensions(w, h, spec.scale)
-            origPixels = IntArray(w * h)
-            source.getPixels(origPixels, 0, w, 0, 0, w, h)
-        } finally {
-            if (!source.isRecycled) source.recycle()
-        }
+        validateDimensions(w, h, spec.scale)
 
         onProgress("モデルを確認中...", 0.03f)
         val modelFile = modelStore.ensureModel(spec) { prog ->
@@ -266,15 +341,136 @@ class Waifu2xEngine(
             onProgress("初回モデルを取得中 ($mb / $totalMb MB)...", 0.04f + frac * 0.18f)
         }
         checkCancel()
-        onProgress("Waifu2x 推論エンジンを初期化中...", 0.24f)
-        val ortSession = ensureSession(spec, modelFile)
+
+        // For very large inputs (> 16M px), decode per tile-row band via BitmapRegionDecoder to avoid full-image RAM spikes.
+        val useRegion = w.toLong() * h.toLong() > REGION_DECODE_THRESHOLD_PIXELS
+        val regionDecoder: BitmapRegionDecoder? = if (useRegion) createRegionDecoder(imageBytes) else null
+        var fullOrigPixels: IntArray? = null
+        var hasAlpha: Boolean
+
+        try {
+            if (regionDecoder != null) {
+                hasAlpha = probeImageHasAlpha(imageBytes)
+            } else {
+                val decoded = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size)
+                    ?: throw Waifu2xException("画像をデコードできませんでした。")
+                val source = if (decoded.config == Bitmap.Config.ARGB_8888) {
+                    decoded
+                } else {
+                    val converted = decoded.copy(Bitmap.Config.ARGB_8888, false)
+                    decoded.recycle()
+                    converted ?: throw Waifu2xException("画像の形式変換に失敗しました。")
+                }
+                val pixels = IntArray(w * h)
+                try {
+                    source.getPixels(pixels, 0, w, 0, 0, w, h)
+                } finally {
+                    if (!source.isRecycled) source.recycle()
+                }
+                hasAlpha = bleedTransparentRgbInPlace(pixels, w, h)
+                fullOrigPixels = pixels
+            }
+
+            // Build prioritized execution plans: GPU max mode tries NNAPI + large tiles + batching, then gracefully degrades.
+            val tierPlans: List<List<ProviderTier>> = if (gpuMax) {
+                listOf(
+                    listOf(ProviderTier.NNAPI_GPU_STRICT, ProviderTier.NNAPI_COMPAT, ProviderTier.CPU_MAX),
+                    listOf(ProviderTier.NNAPI_COMPAT, ProviderTier.CPU_MAX),
+                    listOf(ProviderTier.CPU_MAX),
+                )
+            } else {
+                listOf(listOf(ProviderTier.CPU_STANDARD))
+            }
+
+            val tileCandidates: List<Pair<Int, Int>> = if (gpuMax) {
+                val bigTile = chooseTileSize(spec.arch, gpuMax = true)
+                val midTile = if (spec.arch == "cunet") 192 else 160
+                val stdTile = chooseTileSize(spec.arch, gpuMax = false)
+                val maxBatch = if (spec.arch == "cunet") 4 else 2
+                listOf(bigTile to maxBatch, bigTile to 1, midTile to 1, stdTile to 1).distinct()
+            } else {
+                listOf(chooseTileSize(spec.arch, gpuMax = false) to 1)
+            }
+
+            var lastFailure: Throwable? = null
+            val triedTiers = mutableSetOf<ProviderTier>()
+            for (tierIdx in tierPlans.indices) {
+                checkCancel()
+                val tiers = tierPlans[tierIdx].filter { it !in triedTiers }
+                if (tiers.isEmpty()) continue
+                onProgress(
+                    if (gpuMax && tierIdx == 0) "GPU (NNAPI) 推論エンジンを初期化中..." else "Waifu2x 推論エンジンを初期化中...",
+                    0.24f,
+                )
+                val active = ensureSession(spec, modelFile, tiers)
+                triedTiers += active.tier
+                val effectiveTiles = if (active.tier.isGpu) tileCandidates else listOf(chooseTileSize(spec.arch, gpuMax = false) to 1)
+
+                for ((tileSize, requestedBatch) in effectiveTiles) {
+                    checkCancel()
+                    val batchLimit = if (active.dynamicBatch && active.tier.isGpu) requestedBatch else 1
+                    try {
+                        val pngBytes = runStripInference(
+                            active = active,
+                            spec = spec,
+                            w = w,
+                            h = h,
+                            hasAlpha = hasAlpha,
+                            fullOrigPixels = fullOrigPixels,
+                            regionDecoder = regionDecoder,
+                            tileSize = tileSize,
+                            maxBatch = batchLimit,
+                            checkCancel = checkCancel,
+                            onProgress = onProgress,
+                        )
+                        return Waifu2xResult(
+                            pngBytes = pngBytes,
+                            inputWidth = w,
+                            inputHeight = h,
+                            width = w * spec.scale,
+                            height = h * spec.scale,
+                            elapsedMs = System.currentTimeMillis() - startMs,
+                            spec = spec,
+                            backendLabel = active.tier.label,
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (t: Throwable) {
+                        lastFailure = t
+                        // Continue to smaller tile / batch=1 / next fallback tier.
+                    }
+                }
+                if (active.tier == ProviderTier.CPU_STANDARD || active.tier == ProviderTier.CPU_MAX) {
+                    break
+                }
+            }
+            if (lastFailure is OutOfMemoryError) throw lastFailure
+            throw Waifu2xException(
+                lastFailure?.message ?: "Waifu2x 推論に失敗しました。",
+                lastFailure,
+            )
+        } finally {
+            runCatching { regionDecoder?.recycle() }
+        }
+    }
+
+    private suspend fun runStripInference(
+        active: ActiveSession,
+        spec: Waifu2xModelSpec,
+        w: Int,
+        h: Int,
+        hasAlpha: Boolean,
+        fullOrigPixels: IntArray?,
+        regionDecoder: BitmapRegionDecoder?,
+        tileSize: Int,
+        maxBatch: Int,
+        checkCancel: () -> Unit,
+        onProgress: suspend (label: String, progress: Float) -> Unit,
+    ): ByteArray {
+        val ortSession = active.session
         val inputName = ortSession.inputNames.firstOrNull() ?: "x"
         val env = OrtEnvironment.getEnvironment()
 
-        // Bleed RGB into transparent pixels in-place; alpha channel bytes in origPixels remain untouched.
-        val hasAlpha = bleedTransparentRgbInPlace(origPixels, w, h)
-
-        val tileSize = chooseTileSize(spec.arch)
         val cfg = createSeamConfig(w, h, spec.scale, spec.offset, tileSize, spec.blendSize)
         val blendFilter = createBlendFilter(cfg.outTileSize, spec.blendSize)
 
@@ -283,8 +479,8 @@ class Waifu2xEngine(
         val stripPixels = FloatArray(stripH * cfg.yW * 3)
         val stripWeights = if (blendFilter != null) FloatArray(stripH * cfg.yW) else null
         val tilePlane = tileSize * tileSize
-        val tensorInput = FloatArray(tilePlane * 3)
-        val shape = longArrayOf(1L, 3L, tileSize.toLong(), tileSize.toLong())
+        val tileFloats = tilePlane * 3
+        var tensorInput = FloatArray(tileFloats * maxBatch)
         var outData = FloatArray(0)
 
         val bpp = if (hasAlpha) 4 else 3
@@ -293,37 +489,72 @@ class Waifu2xEngine(
 
         val totalTiles = cfg.hBlocks * cfg.wBlocks
         var doneTiles = 0
+        val backendTag = active.tier.label
 
-        val pngBytes = StreamingPngEncoder(cfg.yW, cfg.yH, hasAlpha).use { pngEncoder ->
+        return StreamingPngEncoder(cfg.yW, cfg.yH, hasAlpha).use { pngEncoder ->
             for (hi in 0 until cfg.hBlocks) {
                 val inTop = hi * cfg.inputTileStep
                 val outTop = hi * cfg.outputTileStep
                 if (outTop >= cfg.yH) break
 
-                for (wi in 0 until cfg.wBlocks) {
-                    checkCancel()
-                    doneTiles += 1
-                    onProgress(
-                        "Waifu2x 処理中 ($doneTiles/$totalTiles タイル)...",
-                        0.26f + ((doneTiles - 1).toFloat() / totalTiles.toFloat()) * 0.68f,
-                    )
-                    val inLeft = wi * cfg.inputTileStep
-                    val outLeft = wi * cfg.outputTileStep
+                val isLastBlock = (hi == cfg.hBlocks - 1) || ((hi + 1) * cfg.outputTileStep >= cfg.yH)
+                val flushRows = if (isLastBlock) (cfg.yH - outTop) else min(cfg.outputTileStep, cfg.yH - outTop)
 
-                    for (ty in 0 until tileSize) {
-                        val sy = (inTop + ty - cfg.padTop).coerceIn(0, h - 1)
-                        val srcRow = sy * w
-                        val dstRow = ty * tileSize
-                        for (tx in 0 until tileSize) {
-                            val sx = (inLeft + tx - cfg.padLeft).coerceIn(0, w - 1)
-                            val argb = origPixels[srcRow + sx]
-                            val tIdx = dstRow + tx
-                            tensorInput[tIdx] = ((argb ushr 16) and 0xFF) / 255f
-                            tensorInput[tilePlane + tIdx] = ((argb ushr 8) and 0xFF) / 255f
-                            tensorInput[2 * tilePlane + tIdx] = (argb and 0xFF) / 255f
+                // Obtain pixel array covering this tile row (and alpha lookup rows if region-decoded).
+                val bandPixels: IntArray
+                val bandTop: Int
+                val bandH: Int
+                if (fullOrigPixels != null) {
+                    bandPixels = fullOrigPixels
+                    bandTop = 0
+                    bandH = h
+                } else {
+                    val bleedMargin = if (hasAlpha) 4 else 0
+                    val tileMinY = (inTop - cfg.padTop).coerceIn(0, h - 1)
+                    val tileMaxY = (inTop + tileSize - 1 - cfg.padTop).coerceIn(0, h - 1)
+                    val alphaMinY = if (hasAlpha) max(0, (outTop / spec.scale) - 1) else tileMinY
+                    val alphaMaxY = if (hasAlpha) min(h - 1, ((outTop + flushRows) / spec.scale) + 1) else tileMaxY
+                    bandTop = max(0, min(tileMinY, alphaMinY) - bleedMargin)
+                    val bandBottom = min(h, max(tileMaxY, alphaMaxY) + 1 + bleedMargin)
+                    bandH = max(1, bandBottom - bandTop)
+                    bandPixels = decodeRegionArgb(regionDecoder!!, w, bandTop, bandBottom)
+                    if (hasAlpha) {
+                        bleedTransparentRgbInPlace(bandPixels, w, bandH)
+                    }
+                }
+
+                var wi = 0
+                while (wi < cfg.wBlocks) {
+                    checkCancel()
+                    val curBatch = min(maxBatch, cfg.wBlocks - wi)
+                    val neededIn = curBatch * tileFloats
+                    if (tensorInput.size != neededIn) tensorInput = FloatArray(neededIn)
+
+                    onProgress(
+                        "$backendTag Waifu2x 処理中 (${doneTiles + 1}/$totalTiles タイル)...",
+                        0.26f + (doneTiles.toFloat() / totalTiles.toFloat()) * 0.68f,
+                    )
+
+                    for (bi in 0 until curBatch) {
+                        val inLeft = (wi + bi) * cfg.inputTileStep
+                        val batchBase = bi * tileFloats
+                        for (ty in 0 until tileSize) {
+                            val sy = (inTop + ty - cfg.padTop).coerceIn(0, h - 1)
+                            val localY = (sy - bandTop).coerceIn(0, bandH - 1)
+                            val srcRow = localY * w
+                            val dstRow = ty * tileSize
+                            for (tx in 0 until tileSize) {
+                                val sx = (inLeft + tx - cfg.padLeft).coerceIn(0, w - 1)
+                                val argb = bandPixels[srcRow + sx]
+                                val tIdx = dstRow + tx
+                                tensorInput[batchBase + tIdx] = ((argb ushr 16) and 0xFF) / 255f
+                                tensorInput[batchBase + tilePlane + tIdx] = ((argb ushr 8) and 0xFF) / 255f
+                                tensorInput[batchBase + 2 * tilePlane + tIdx] = (argb and 0xFF) / 255f
+                            }
                         }
                     }
 
+                    val shape = longArrayOf(curBatch.toLong(), 3L, tileSize.toLong(), tileSize.toLong())
                     OnnxTensor.createTensor(env, FloatBuffer.wrap(tensorInput), shape).use { inputTensor ->
                         ortSession.run(mapOf(inputName to inputTensor)).use { result ->
                             val outTensor = result[0] as OnnxTensor
@@ -331,50 +562,56 @@ class Waifu2xEngine(
                             val oh = dims[dims.size - 2].toInt()
                             val ow = dims[dims.size - 1].toInt()
                             val outPlane = oh * ow
-                            val needed = outPlane * 3
-                            if (outData.size != needed) outData = FloatArray(needed)
+                            val outStride = outPlane * 3
+                            val neededOut = outStride * curBatch
+                            if (outData.size != neededOut) outData = FloatArray(neededOut)
                             val outBuf = outTensor.floatBuffer
                             outBuf.rewind()
                             outBuf.get(outData)
 
                             val yMax = min(min(oh, stripH), cfg.yH - outTop)
-                            val xMax = min(ow, cfg.yW - outLeft)
-                            for (oy in 0 until yMax) {
-                                val dstRow = oy * cfg.yW
-                                val srcRow = oy * ow
-                                for (ox in 0 until xMax) {
-                                    val dstX = outLeft + ox
-                                    val dstIdx = dstRow + dstX
-                                    val dst3 = dstIdx * 3
-                                    val sIdx = srcRow + ox
-                                    val r = outData[sIdx].coerceIn(0f, 1f)
-                                    val g = outData[outPlane + sIdx].coerceIn(0f, 1f)
-                                    val b = outData[2 * outPlane + sIdx].coerceIn(0f, 1f)
+                            for (bi in 0 until curBatch) {
+                                val outLeft = (wi + bi) * cfg.outputTileStep
+                                val xMax = min(ow, cfg.yW - outLeft)
+                                val bOff = bi * outStride
+                                for (oy in 0 until yMax) {
+                                    val dstRow = oy * cfg.yW
+                                    val srcRow = oy * ow
+                                    for (ox in 0 until xMax) {
+                                        val dstX = outLeft + ox
+                                        val dstIdx = dstRow + dstX
+                                        val dst3 = dstIdx * 3
+                                        val sIdx = srcRow + ox
+                                        val r = outData[bOff + sIdx].coerceIn(0f, 1f)
+                                        val g = outData[bOff + outPlane + sIdx].coerceIn(0f, 1f)
+                                        val b = outData[bOff + 2 * outPlane + sIdx].coerceIn(0f, 1f)
 
-                                    if (blendFilter != null && stripWeights != null) {
-                                        val fw = blendFilter[oy * cfg.outTileSize + ox]
-                                        val oldW = stripWeights[dstIdx]
-                                        val nextW = oldW + fw
-                                        val prevRatio = oldW / nextW
-                                        val curRatio = 1f - prevRatio
-                                        stripPixels[dst3] = stripPixels[dst3] * prevRatio + r * curRatio
-                                        stripPixels[dst3 + 1] = stripPixels[dst3 + 1] * prevRatio + g * curRatio
-                                        stripPixels[dst3 + 2] = stripPixels[dst3 + 2] * prevRatio + b * curRatio
-                                        stripWeights[dstIdx] = nextW
-                                    } else {
-                                        stripPixels[dst3] = r
-                                        stripPixels[dst3 + 1] = g
-                                        stripPixels[dst3 + 2] = b
+                                        if (blendFilter != null && stripWeights != null) {
+                                            val fw = blendFilter[oy * cfg.outTileSize + ox]
+                                            val oldW = stripWeights[dstIdx]
+                                            val nextW = oldW + fw
+                                            val prevRatio = oldW / nextW
+                                            val curRatio = 1f - prevRatio
+                                            stripPixels[dst3] = stripPixels[dst3] * prevRatio + r * curRatio
+                                            stripPixels[dst3 + 1] = stripPixels[dst3 + 1] * prevRatio + g * curRatio
+                                            stripPixels[dst3 + 2] = stripPixels[dst3 + 2] * prevRatio + b * curRatio
+                                            stripWeights[dstIdx] = nextW
+                                        } else {
+                                            stripPixels[dst3] = r
+                                            stripPixels[dst3 + 1] = g
+                                            stripPixels[dst3 + 2] = b
+                                        }
                                     }
                                 }
                             }
                         }
                     }
+
+                    doneTiles += curBatch
+                    wi += curBatch
                 }
 
                 // Flush finalized rows of this tile strip directly to the streaming PNG encoder.
-                val isLastBlock = (hi == cfg.hBlocks - 1) || ((hi + 1) * cfg.outputTileStep >= cfg.yH)
-                val flushRows = if (isLastBlock) (cfg.yH - outTop) else min(cfg.outputTileStep, cfg.yH - outTop)
                 for (sy in 0 until flushRows) {
                     checkCancel()
                     fillStripRowBytes(
@@ -384,11 +621,13 @@ class Waifu2xEngine(
                         dstY = outTop + sy,
                         rawRow = rawRow,
                         hasAlpha = hasAlpha,
-                        origPixels = origPixels,
+                        origPixels = bandPixels,
                         inW = w,
                         inH = h,
                         scale = spec.scale,
                         alphaX = alphaX,
+                        bandTop = bandTop,
+                        bandH = bandH,
                     )
                     pngEncoder.writeRow(rawRow)
                 }
@@ -415,37 +654,110 @@ class Waifu2xEngine(
             onProgress("PNG画像を生成中...", 0.96f)
             pngEncoder.finish()
         }
+    }
 
-        return Waifu2xResult(
-            pngBytes = pngBytes,
-            inputWidth = w,
-            inputHeight = h,
-            width = cfg.yW,
-            height = cfg.yH,
-            elapsedMs = System.currentTimeMillis() - startMs,
-            spec = spec,
-        )
+    private fun createRegionDecoder(imageBytes: ByteArray): BitmapRegionDecoder? = runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            BitmapRegionDecoder.newInstance(imageBytes, 0, imageBytes.size)
+        } else {
+            @Suppress("DEPRECATION")
+            BitmapRegionDecoder.newInstance(imageBytes, 0, imageBytes.size, false)
+        }
+    }.getOrNull()
+
+    private fun decodeRegionArgb(decoder: BitmapRegionDecoder, width: Int, top: Int, bottom: Int): IntArray {
+        val opts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 }
+        val decoded = decoder.decodeRegion(Rect(0, top, width, bottom), opts)
+            ?: throw Waifu2xException("画像の領域デコードに失敗しました。")
+        val argbBmp = if (decoded.config == Bitmap.Config.ARGB_8888) {
+            decoded
+        } else {
+            val converted = decoded.copy(Bitmap.Config.ARGB_8888, false)
+            decoded.recycle()
+            converted ?: throw Waifu2xException("画像の形式変換に失敗しました。")
+        }
+        val bandH = argbBmp.height
+        val pixels = IntArray(width * bandH)
+        try {
+            argbBmp.getPixels(pixels, 0, width, 0, 0, width, bandH)
+        } finally {
+            if (!argbBmp.isRecycled) argbBmp.recycle()
+        }
+        return pixels
     }
 
     companion object {
-        private const val MIN_SIDE = 16
+        private const val REGION_DECODE_THRESHOLD_PIXELS = 16_777_216L
 
-        fun chooseTileSize(arch: String): Int = if (arch == "cunet") 128 else 112
+        fun chooseTileSize(arch: String, gpuMax: Boolean = false): Int = when {
+            arch == "cunet" -> if (gpuMax) 256 else 128
+            gpuMax -> 208 // (208 - 16) % 48 == 0 for SwinUNet
+            else -> 112
+        }
 
         fun validateDimensions(w: Int, h: Int, scale: Int) {
             if (w <= 0 || h <= 0 || scale <= 0) {
                 throw Waifu2xException("画像サイズが不正です（入力 ${w}×${h}）。")
-            }
-            if (min(w, h) < MIN_SIDE) {
-                throw Waifu2xException(
-                    "画像サイズが小さすぎます（入力 ${w}×${h}。最小 ${MIN_SIDE}×${MIN_SIDE}px 以上にしてください）。",
-                )
             }
             val outW = w.toLong() * scale.toLong()
             val outH = h.toLong() * scale.toLong()
             if (outW <= 0L || outH <= 0L || outW > Int.MAX_VALUE.toLong() || outH > Int.MAX_VALUE.toLong()) {
                 throw Waifu2xException("出力サイズが有効範囲を超えています（入力 ${w}×${h} → 出力 ${outW}×${outH}）。")
             }
+        }
+
+        /**
+         * Fast header inspection to detect whether an encoded image may carry an alpha channel.
+         * Used before region-band decoding so StreamingPngEncoder can pick RGB vs RGBA upfront.
+         */
+        fun probeImageHasAlpha(bytes: ByteArray): Boolean {
+            if (bytes.size >= 2 && (bytes[0].toInt() and 0xFF) == 0xFF && (bytes[1].toInt() and 0xFF) == 0xD8) {
+                return false // JPEG never has alpha
+            }
+            if (bytes.size >= 26 &&
+                (bytes[0].toInt() and 0xFF) == 0x89 && bytes[1] == 0x50.toByte() &&
+                bytes[2] == 0x4E.toByte() && bytes[3] == 0x47.toByte()
+            ) {
+                // PNG IHDR colorType is at byte offset 25 (4=gray+alpha, 6=RGBA)
+                val colorType = bytes[25].toInt() and 0xFF
+                if (colorType == 4 || colorType == 6) return true
+                // Scan top-level chunks before IDAT for tRNS transparency chunk
+                var pos = 8
+                while (pos + 12 <= bytes.size) {
+                    val len = ((bytes[pos].toInt() and 0xFF) shl 24) or
+                        ((bytes[pos + 1].toInt() and 0xFF) shl 16) or
+                        ((bytes[pos + 2].toInt() and 0xFF) shl 8) or
+                        (bytes[pos + 3].toInt() and 0xFF)
+                    if (len < 0) break
+                    val t0 = bytes[pos + 4].toInt() and 0xFF
+                    val t1 = bytes[pos + 5].toInt() and 0xFF
+                    val t2 = bytes[pos + 6].toInt() and 0xFF
+                    val t3 = bytes[pos + 7].toInt() and 0xFF
+                    if (t0 == 't'.code && t1 == 'R'.code && t2 == 'N'.code && t3 == 'S'.code) return true
+                    if (t0 == 'I'.code && t1 == 'D'.code && t2 == 'A'.code && t3 == 'T'.code) return false
+                    val next = pos.toLong() + 12L + len.toLong()
+                    if (next > bytes.size.toLong()) break
+                    pos = next.toInt()
+                }
+                return false
+            }
+            if (bytes.size >= 21 &&
+                bytes[0] == 'R'.code.toByte() && bytes[1] == 'I'.code.toByte() &&
+                bytes[2] == 'F'.code.toByte() && bytes[3] == 'F'.code.toByte() &&
+                bytes[8] == 'W'.code.toByte() && bytes[9] == 'E'.code.toByte() &&
+                bytes[10] == 'B'.code.toByte() && bytes[11] == 'P'.code.toByte()
+            ) {
+                // WebP VP8X chunk carries alpha flag in bit 4 (0x10) of byte 20
+                if (bytes[12] == 'V'.code.toByte() && bytes[13] == 'P'.code.toByte() &&
+                    bytes[14] == '8'.code.toByte() && bytes[15] == 'X'.code.toByte()
+                ) {
+                    return (bytes[20].toInt() and 0x10) != 0
+                }
+                // VP8L (lossless) can carry alpha; VP8 (lossy) cannot
+                return bytes[12] == 'V'.code.toByte() && bytes[13] == 'P'.code.toByte() &&
+                    bytes[14] == '8'.code.toByte() && bytes[15] == 'L'.code.toByte()
+            }
+            return true
         }
 
         fun buildAlphaBilinearX(inW: Int, outW: Int, scale: Int): Waifu2xAlphaBilinearX {
@@ -477,6 +789,8 @@ class Waifu2xEngine(
             inH: Int,
             scale: Int,
             alphaX: Waifu2xAlphaBilinearX?,
+            bandTop: Int = 0,
+            bandH: Int = inH,
         ) {
             val srcBase = rowInStrip * yW * 3
             if (!hasAlpha) {
@@ -490,7 +804,8 @@ class Waifu2xEngine(
                 return
             }
             if (scale == 1 || alphaX == null) {
-                val aRow = dstY * inW
+                val localY = (dstY - bandTop).coerceIn(0, bandH - 1)
+                val aRow = localY * inW
                 for (x in 0 until yW) {
                     val s3 = srcBase + x * 3
                     val d4 = x * 4
@@ -506,8 +821,10 @@ class Waifu2xEngine(
             val y0 = floor(sy).toInt()
             val y1 = if (y0 + 1 < inH) y0 + 1 else maxY
             val fy = sy - y0
-            val row0 = y0 * inW
-            val row1 = y1 * inW
+            val localY0 = (y0 - bandTop).coerceIn(0, bandH - 1)
+            val localY1 = (y1 - bandTop).coerceIn(0, bandH - 1)
+            val row0 = localY0 * inW
+            val row1 = localY1 * inW
             val ax0 = alphaX.x0
             val ax1 = alphaX.x1
             val afx = alphaX.fx

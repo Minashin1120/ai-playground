@@ -279,25 +279,36 @@ internal class AnimeDenoiser(
 
             checkCancel()
             onProgress("PNG画像を生成中...", 0.96f)
-            val origPixels = IntArray(w * h)
-            source.getPixels(origPixels, 0, w, 0, 0, w, h)
-            for (i in origPixels.indices) {
-                val a = origPixels[i] and (0xFF shl 24)
-                val p3 = i * 3
-                val r = (rgb[p3].coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255)
-                val g = (rgb[p3 + 1].coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255)
-                val b = (rgb[p3 + 2].coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255)
-                origPixels[i] = a or (r shl 16) or (g shl 8) or b
-            }
-            val outBitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-            val pngBytes = try {
-                outBitmap.setPixels(origPixels, 0, w, 0, 0, w, h)
-                ByteArrayOutputStream().use { out ->
-                    outBitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
-                    out.toByteArray()
+            val hasAlpha = source.hasAlpha()
+            val bpp = if (hasAlpha) 4 else 3
+            val rowPixels = if (hasAlpha) IntArray(w) else null
+            val rawRow = ByteArray(w * bpp)
+            val pngBytes = StreamingPngEncoder(w, h, hasAlpha).use { encoder ->
+                for (rowY in 0 until h) {
+                    checkCancel()
+                    val rowBase = rowY * w * 3
+                    if (hasAlpha && rowPixels != null) {
+                        source.getPixels(rowPixels, 0, w, 0, rowY, w, 1)
+                        for (x in 0 until w) {
+                            val p3 = rowBase + x * 3
+                            val d4 = x * 4
+                            rawRow[d4] = (rgb[p3].coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255).toByte()
+                            rawRow[d4 + 1] = (rgb[p3 + 1].coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255).toByte()
+                            rawRow[d4 + 2] = (rgb[p3 + 2].coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255).toByte()
+                            rawRow[d4 + 3] = ((rowPixels[x] ushr 24) and 0xFF).toByte()
+                        }
+                    } else {
+                        for (x in 0 until w) {
+                            val p3 = rowBase + x * 3
+                            val d3 = x * 3
+                            rawRow[d3] = (rgb[p3].coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255).toByte()
+                            rawRow[d3 + 1] = (rgb[p3 + 1].coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255).toByte()
+                            rawRow[d3 + 2] = (rgb[p3 + 2].coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255).toByte()
+                        }
+                    }
+                    encoder.writeRow(rawRow)
                 }
-            } finally {
-                outBitmap.recycle()
+                encoder.finish()
             }
 
             return AnimeDenoiseResult(
@@ -315,16 +326,13 @@ internal class AnimeDenoiser(
     companion object {
         const val DEFAULT_DOWNSCALE = 0.6f
         const val DEFAULT_L0_LAMBDA = 0.001f
-        private const val MIN_SIDE = 16
-        private const val MAX_SIDE = 16384
-        private const val MAX_PIXELS = 16_777_216L
         private const val TILE_SIZE = 128
         private const val TILE_HALO = 64
         private const val SR_CACHE_MAX_BYTES = 48L * 1024L * 1024L
 
         fun validateDimensions(w: Int, h: Int) {
-            if (min(w, h) < MIN_SIDE || max(w, h) > MAX_SIDE || w.toLong() * h.toLong() > MAX_PIXELS) {
-                throw IOException("画像サイズが処理範囲外です（16×16以上、最大1677万画素、単辺16384px以内）。")
+            if (w <= 0 || h <= 0) {
+                throw IOException("画像サイズが不正です（入力 ${w}×${h}）。")
             }
         }
 

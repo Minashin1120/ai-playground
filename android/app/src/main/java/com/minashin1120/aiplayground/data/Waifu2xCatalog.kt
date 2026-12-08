@@ -5,6 +5,7 @@ data class Waifu2xOptions(
     val style: String = "art",
     val scale: Int = 2,
     val noise: Int = 1,
+    val computeMode: String = Waifu2xCatalog.COMPUTE_STANDARD,
 )
 
 data class Waifu2xModelSpec(
@@ -24,6 +25,8 @@ data class Waifu2xModelSpec(
 }
 
 object Waifu2xCatalog {
+    const val COMPUTE_STANDARD = "standard"
+    const val COMPUTE_GPU_MAX = "gpu_max"
     const val MODEL_BASE_URL = "https://huggingface.co/deepghs/waifu2x_onnx/resolve/main/20250502/onnx_models/"
 
     const val LICENSE_TEXT =
@@ -105,7 +108,14 @@ object Waifu2xCatalog {
         if (arch == "cunet" && scale == 4) scale = 2
         var noise = if (raw.noise in setOf(-1, 0, 1, 2, 3)) raw.noise else 1
         if (scale == 1 && noise < 0) noise = 1
-        return Waifu2xOptions(arch = arch, style = style, scale = scale, noise = noise)
+        val computeMode = if (raw.computeMode == COMPUTE_GPU_MAX) COMPUTE_GPU_MAX else COMPUTE_STANDARD
+        return Waifu2xOptions(
+            arch = arch,
+            style = style,
+            scale = scale,
+            noise = noise,
+            computeMode = computeMode,
+        )
     }
 
     fun resolve(raw: Waifu2xOptions): Waifu2xModelSpec {
@@ -123,7 +133,8 @@ object Waifu2xCatalog {
             else -> "イラスト"
         }
         val noiseLabel = if (o.noise < 0) "ノイズ除去なし" else "ノイズ${o.noise}"
-        return "$archLabel / $styleLabel / ${o.scale}x / $noiseLabel"
+        val modeSuffix = if (o.computeMode == COMPUTE_GPU_MAX) " / GPU最大" else ""
+        return "$archLabel / $styleLabel / ${o.scale}x / $noiseLabel$modeSuffix"
     }
 
     fun buildOutputFileName(name: String, raw: Waifu2xOptions): String {

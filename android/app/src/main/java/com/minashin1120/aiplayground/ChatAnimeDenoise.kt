@@ -95,7 +95,7 @@ internal class ChatAnimeDenoiseManager(
             ),
             serverBaseUrl = currentServerBase(),
         ) {
-            attachmentFiles.loadBytes(reference, thumbnail = false, limit = 50L * 1024L * 1024L)
+            attachmentFiles.loadBytes(reference, thumbnail = false, limit = 256L * 1024L * 1024L)
                 ?: throw IOException("画像を読み込めませんでした。")
         }
     }
@@ -113,7 +113,7 @@ internal class ChatAnimeDenoiseManager(
             ),
             serverBaseUrl = currentServerBase(),
         ) {
-            attachmentFiles.loadBytes(reference, thumbnail = false, limit = 50L * 1024L * 1024L)
+            attachmentFiles.loadBytes(reference, thumbnail = false, limit = 256L * 1024L * 1024L)
                 ?: throw IOException("添付画像を読み込めませんでした。")
         }
     }

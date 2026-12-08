@@ -685,7 +685,7 @@ internal class ChatGraph(
         sendCompletion = sendCompletion,
         deviceAnswer = deviceAnswer,
         waifu2xEngine = (application as? PlaygroundApplication)?.localImageJobs?.waifu2xEngine,
-        loadAttachmentBytes = { ref -> attachmentFiles.loadBytes(ref, thumbnail = false, limit = 50L * 1024L * 1024L) },
+        loadAttachmentBytes = { ref -> attachmentFiles.loadBytes(ref, thumbnail = false, limit = 256L * 1024L * 1024L) },
         outboxStore = { profiles.accountOutbox() },
         scheduleSync = {
             syncRunner.refreshPendingCount()

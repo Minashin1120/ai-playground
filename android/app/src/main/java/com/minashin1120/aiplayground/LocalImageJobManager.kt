@@ -31,6 +31,7 @@ internal data class Waifu2xOverlayItem(
     val width: Int = 0,
     val height: Int = 0,
     val elapsedMs: Long? = null,
+    val backendLabel: String? = null,
 )
 
 internal data class Waifu2xOverlayJobState(
@@ -110,7 +111,7 @@ class LocalImageJobManager(private val app: Application) {
         waifu2xJob?.cancel()
         waifu2xOverlayMutable.value = current.copy(
             options = norm,
-            items = current.items.map { it.copy(resultBytes = null, elapsedMs = null) },
+            items = current.items.map { it.copy(resultBytes = null, elapsedMs = null, backendLabel = null) },
             running = true,
             progressLabel = "Waifu2x を準備中...",
             progress = 0.02f,
@@ -149,6 +150,7 @@ class LocalImageJobManager(private val app: Application) {
                             width = res.width,
                             height = res.height,
                             elapsedMs = res.elapsedMs,
+                            backendLabel = res.backendLabel,
                         )
                         ActivityLog.log("waifu2x.done", "ms" to res.elapsedMs, "width" to res.width, "height" to res.height)
                     }

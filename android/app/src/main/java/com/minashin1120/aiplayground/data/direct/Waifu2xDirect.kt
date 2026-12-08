@@ -39,6 +39,7 @@ class Waifu2xDirect(
             style = request.options.optString("waifu2x_style").ifBlank { "art" },
             scale = request.options.optString("waifu2x_scale").toIntOrNull() ?: 2,
             noise = request.options.optString("waifu2x_noise").toIntOrNull() ?: 1,
+            computeMode = request.options.optString("waifu2x_compute").ifBlank { Waifu2xCatalog.COMPUTE_STANDARD },
         )
         val opts = Waifu2xCatalog.normalizeOptions(rawOpts)
         val summaryLabel = Waifu2xCatalog.formatSummary(opts)
@@ -71,7 +72,7 @@ class Waifu2xDirect(
                         outputFiles += outFile
                     }
                     val secs = String.format(Locale.US, "%.1f", res.elapsedMs / 1000.0)
-                    metaLines += "- $outName: ${res.inputWidth}×${res.inputHeight} → ${res.width}×${res.height} (${secs}秒 • 端末内処理)"
+                    metaLines += "- $outName: ${res.inputWidth}×${res.inputHeight} → ${res.width}×${res.height} (${secs}秒 • ${res.backendLabel} • 端末内処理)"
                     ActivityLog.log("waifu2x.done", "ms" to res.elapsedMs, "width" to res.width, "height" to res.height)
                 }
             }

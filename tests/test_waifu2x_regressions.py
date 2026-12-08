@@ -101,13 +101,16 @@ if (!bf || bf.length !== 192 * 192) throw new Error('Bad blend filter length');
 if (Math.abs(bf[0] - 1 / 9) > 1e-5) throw new Error('Bad corner blend weight: ' + bf[0]);
 if (Math.abs(bf[96 * 192 + 96] - 1.0) > 1e-5) throw new Error('Bad center blend weight');
 
-// Large outputs (e.g. 4096x4096 -> 8192x8192 or 16384x16384) must be allowed (strip-based streaming PNG).
+// Any positive dimensions (tiny 1x1 up to ultra high-res outputs) must be allowed.
+w.validateDimensions(1, 1, 2);
+w.validateDimensions(8, 8, 4);
+w.validateDimensions(15, 16, 2);
 w.validateDimensions(4096, 4096, 2);
 w.validateDimensions(4096, 4096, 4);
 w.validateDimensions(8192, 8192, 2);
 
-// Tiny or invalid inputs must still be rejected.
-for (const [bw, bh, bs] of [[15, 16, 2], [16, 15, 1], [0, 64, 2], [-10, 64, 2]]) {{
+// Non-positive or invalid dimensions must still be rejected.
+for (const [bw, bh, bs] of [[0, 64, 2], [64, 0, 2], [-10, 64, 2], [64, 64, 0]]) {{
   let threw = false;
   try {{ w.validateDimensions(bw, bh, bs); }} catch (_) {{ threw = true; }}
   if (!threw) throw new Error('Expected invalid dimensions to throw: ' + [bw, bh, bs].join('x'));
@@ -297,4 +300,6 @@ def test_android_manifest_and_serverless_defaults_include_waifu2x_and_bg_service
 
     android_only = (ROOT / "android" / "ANDROID_ONLY.md").read_text(encoding="utf-8")
     assert "Waifu2xの共有シート連携" in android_only
+    assert "Waifu2xのGPU最大活用モードと大容量画像処理" in android_only
     assert "画像のローカル処理のバックグラウンド継続" in android_only
+    assert 'android:largeHeap="true"' in manifest

@@ -653,7 +653,12 @@ class LocalChatBackend(
         val generationUsage = com.minashin1120.aiplayground.data.ModelUsageLedger()
         val last: JSONObject = try {
             // Attachments that cannot be read (a server file out of reach) end the answer with an error.
-            val turns = history(all, userScreenId, preferences, quote, body.optInt("quote_message_id", -1).takeIf { it > 0 })
+            val currentAttachLimit = if (route.provider == "local") 256L * 1024L * 1024L else MAX_ATTACHMENT_BYTES
+            val turns = history(
+                all, userScreenId, preferences, quote,
+                body.optInt("quote_message_id", -1).takeIf { it > 0 },
+                maxCurrentAttachmentBytes = currentAttachLimit,
+            )
             turns.lastOrNull()?.takeIf { it.role == "user" }?.let { store.savePromptText(chat.outboxId, userId, it.text) }
             Diagnostics.log("gen.turns", "turns" to turns.size, "attachments" to turns.sumOf { it.attachments.size },
                 "attachment_bytes" to turns.sumOf { turn -> turn.attachments.sumOf { it.bytes?.size?.toLong() ?: 0L } },
@@ -779,7 +784,14 @@ class LocalChatBackend(
     }
 
     /** Ancestors of the new message (server `_iter_chat_history_ancestors`), oldest first, with attachments. */
-    private suspend fun history(all: List<JSONObject>, userId: Int, preferences: JSONObject, quote: String, quoteMessageId: Int? = null): List<DirectTurn> {
+    private suspend fun history(
+        all: List<JSONObject>,
+        userId: Int,
+        preferences: JSONObject,
+        quote: String,
+        quoteMessageId: Int? = null,
+        maxCurrentAttachmentBytes: Long = MAX_ATTACHMENT_BYTES,
+    ): List<DirectTurn> {
         val byId = all.associateBy { it.optInt("id") }
         val chain = ArrayList<JSONObject>()
         var cursor: JSONObject? = byId[userId]
@@ -806,7 +818,7 @@ class LocalChatBackend(
                 if (!LocalChatStore.isLocalReference(ref)) {
                     // A server attachment (a server chat, or a file sent again): read from the server or the offline cache.
                     val loadStarted = System.currentTimeMillis()
-                    val bytes = remote?.file(ref, if (current) MAX_ATTACHMENT_BYTES else minOf(budget, MAX_ATTACHMENT_BYTES))
+                    val bytes = remote?.file(ref, if (current) maxCurrentAttachmentBytes else minOf(budget, MAX_ATTACHMENT_BYTES))
                     Diagnostics.log("gen.attachment_loaded", "source" to "server", "bytes" to (bytes?.size ?: -1), "current" to current,
                         "ms" to System.currentTimeMillis() - loadStarted)
                     if (bytes == null) {
@@ -823,7 +835,7 @@ class LocalChatBackend(
                 if (!current && info != null && size > budget) return@mapNotNull null
                 val loadStarted = System.currentTimeMillis()
                 val job = currentCoroutineContext()[Job]
-                val bytes = if (info != null) store.loadFile(ref, MAX_ATTACHMENT_BYTES) { job?.isActive == false } else null
+                val bytes = if (info != null) store.loadFile(ref, if (current) maxCurrentAttachmentBytes else MAX_ATTACHMENT_BYTES) { job?.isActive == false } else null
                 Diagnostics.log("gen.attachment_loaded", "source" to "device", "mime" to info?.optString("mime").orEmpty(), "bytes" to size,
                     "loaded" to (bytes != null), "current" to current, "ms" to System.currentTimeMillis() - loadStarted,
                     "memory" to Diagnostics.memory())
@@ -831,7 +843,7 @@ class LocalChatBackend(
                     val remoteRef = store.serverFileReference(ref)?.takeIf { !LocalChatStore.isLocalReference(it) }
                     if (remoteRef != null) {
                         val remoteStarted = System.currentTimeMillis()
-                        val remoteBytes = remote?.file(remoteRef, if (current) MAX_ATTACHMENT_BYTES else minOf(budget, MAX_ATTACHMENT_BYTES))
+                        val remoteBytes = remote?.file(remoteRef, if (current) maxCurrentAttachmentBytes else minOf(budget, MAX_ATTACHMENT_BYTES))
                         Diagnostics.log("gen.attachment_loaded", "source" to "server_fallback", "bytes" to (remoteBytes?.size ?: -1),
                             "current" to current, "ms" to System.currentTimeMillis() - remoteStarted)
                         if (remoteBytes != null) {

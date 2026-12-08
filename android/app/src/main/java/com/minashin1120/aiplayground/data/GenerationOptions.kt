@@ -237,7 +237,12 @@ fun generationPanels(modelId: String, values: Map<String, String> = emptyMap()):
                 "-1" to "なし", "0" to "0 (最弱)", "1" to "1 (弱)", "2" to "2 (中)", "3" to "3 (強)",
                 disabled = if (is1x) setOf("-1") else emptySet(),
             ),
-        ), "※ 端末内ローカル処理（推論はサーバーへ送信されません・初回モデル取得 約5〜18MB）"))
+            select(
+                "waifu2x_compute", "Mode", Waifu2xCatalog.COMPUTE_STANDARD,
+                Waifu2xCatalog.COMPUTE_STANDARD to "標準 (CPU)",
+                Waifu2xCatalog.COMPUTE_GPU_MAX to "GPU最大 (NNAPI)",
+            ),
+        ), "※ 端末内ローカル処理（推論はサーバーへ送信されません・初回モデル取得 約5〜18MB。GPU最大はNNAPI・大タイル・バッチ推論でGPU/NPUを優先活用）"))
     }
     if (m.startsWith("grok-") && !isGrokImageModel(m) && !isGrokVideoModel(m) && !m.contains("voice")) {
         val noLogprobs = m.contains("grok-4.20")

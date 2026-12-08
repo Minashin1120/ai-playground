@@ -121,6 +121,16 @@ internal fun Waifu2xOverlayDialog(
                         disabledValues = if (opts.scale == 1) setOf("-1") else emptySet(),
                         onSelect = { onOptionsChange(Waifu2xCatalog.normalizeOptions(opts.copy(noise = it.toInt()))) },
                     )
+                    Waifu2xChipRow(
+                        label = "Mode",
+                        options = listOf(
+                            Waifu2xCatalog.COMPUTE_STANDARD to "標準 (CPU)",
+                            Waifu2xCatalog.COMPUTE_GPU_MAX to "GPU最大 (NNAPI)",
+                        ),
+                        selected = opts.computeMode,
+                        enabled = !state.running,
+                        onSelect = { onOptionsChange(Waifu2xCatalog.normalizeOptions(opts.copy(computeMode = it))) },
+                    )
                 }
 
                 if (state.running) {
@@ -272,8 +282,9 @@ internal fun Waifu2xOverlayDialog(
 
                 if (activeItem != null && activeItem.resultBytes != null && activeItem.elapsedMs != null) {
                     val secs = String.format(Locale.US, "%.1f", activeItem.elapsedMs / 1000.0)
+                    val backendText = activeItem.backendLabel?.takeIf { it.isNotBlank() }?.let { " • $it" }.orEmpty()
                     Text(
-                        text = "${activeItem.inputWidth}×${activeItem.inputHeight} → ${activeItem.width}×${activeItem.height} • ${secs}秒 • ${Waifu2xCatalog.formatSummary(opts)}",
+                        text = "${activeItem.inputWidth}×${activeItem.inputHeight} → ${activeItem.width}×${activeItem.height} • ${secs}秒$backendText • ${Waifu2xCatalog.formatSummary(opts)}",
                         fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace,
                         color = Tw.gray400,

@@ -17,7 +17,6 @@
   const MODEL_BASE_URL = 'https://huggingface.co/deepghs/waifu2x_onnx/resolve/main/20250502/onnx_models/';
   const ORT_CDN_BASE = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.24.3/dist/';
   const ORT_SCRIPT_URL = ORT_CDN_BASE + 'ort.webgpu.min.js';
-  const MIN_SIDE = 16;
   const MAX_PNG_DIM = 0x7fffffff;
 
   const MODEL_CATALOG = {
@@ -692,11 +691,6 @@
       w <= 0 || h <= 0 || scale <= 0
     ) {
       throw new Error(`画像サイズが不正です（入力 ${w}×${h}）`);
-    }
-    if (Math.min(w, h) < MIN_SIDE) {
-      throw new Error(
-        `画像サイズが小さすぎます（入力 ${w}×${h}。最小 ${MIN_SIDE}×${MIN_SIDE}px 以上にしてください）`
-      );
     }
     const outW = Math.floor(w * scale);
     const outH = Math.floor(h * scale);

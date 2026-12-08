@@ -1,5 +1,6 @@
 package com.minashin1120.aiplayground
 
+import com.minashin1120.aiplayground.data.AnimeDenoiser
 import com.minashin1120.aiplayground.data.StreamingPngEncoder
 import com.minashin1120.aiplayground.data.Waifu2xCatalog
 import com.minashin1120.aiplayground.data.Waifu2xEngine
@@ -71,13 +72,17 @@ class Waifu2xTest {
     }
 
     @Test
-    fun dimensionValidationAllowsHighResOutputsAndRejectsTooSmall() {
-        // Strip-based streaming PNG removes the old 33.5M pixel cap.
+    fun dimensionValidationAllowsAnyPositiveImageSizeAndRejectsNonPositive() {
+        // Any positive image size (tiny 1x1 icons up to ultra high-res outputs) must be accepted.
+        Waifu2xEngine.validateDimensions(1, 1, 2)
+        Waifu2xEngine.validateDimensions(8, 8, 4)
+        Waifu2xEngine.validateDimensions(15, 16, 2)
         Waifu2xEngine.validateDimensions(4096, 4096, 2)
         Waifu2xEngine.validateDimensions(4096, 4096, 4)
         Waifu2xEngine.validateDimensions(8192, 8192, 2)
+        Waifu2xEngine.validateDimensions(16384, 16384, 2)
 
-        for ((w, h, s) in listOf(Triple(15, 16, 2), Triple(16, 15, 1), Triple(0, 64, 2), Triple(-1, 64, 2))) {
+        for ((w, h, s) in listOf(Triple(0, 64, 2), Triple(64, 0, 2), Triple(-1, 64, 2), Triple(64, 64, 0))) {
             var threw = false
             try {
                 Waifu2xEngine.validateDimensions(w, h, s)
@@ -86,6 +91,59 @@ class Waifu2xTest {
             }
             assertTrue("Expected Waifu2xException for ${w}x${h}@${s}x", threw)
         }
+
+        // AnimeDenoiser also allows any positive image dimensions.
+        AnimeDenoiser.validateDimensions(1, 1)
+        AnimeDenoiser.validateDimensions(8192, 8192)
+        var denoiseThrew = false
+        try {
+            AnimeDenoiser.validateDimensions(0, 100)
+        } catch (_: IOException) {
+            denoiseThrew = true
+        }
+        assertTrue("Expected AnimeDenoiser.validateDimensions to reject zero dimension", denoiseThrew)
+    }
+
+    @Test
+    fun gpuMaxModeOptionsTileSizesAndAlphaProbe() {
+        val gpuOpts = Waifu2xCatalog.normalizeOptions(Waifu2xOptions(computeMode = Waifu2xCatalog.COMPUTE_GPU_MAX))
+        assertEquals(Waifu2xCatalog.COMPUTE_GPU_MAX, gpuOpts.computeMode)
+        assertTrue(Waifu2xCatalog.formatSummary(gpuOpts).contains("GPU最大"))
+
+        val unknownOpts = Waifu2xCatalog.normalizeOptions(Waifu2xOptions(computeMode = "invalid"))
+        assertEquals(Waifu2xCatalog.COMPUTE_STANDARD, unknownOpts.computeMode)
+
+        assertEquals(128, Waifu2xEngine.chooseTileSize("cunet", gpuMax = false))
+        assertEquals(256, Waifu2xEngine.chooseTileSize("cunet", gpuMax = true))
+        assertEquals(112, Waifu2xEngine.chooseTileSize("swin_unet", gpuMax = false))
+        val swinGpuTile = Waifu2xEngine.chooseTileSize("swin_unet", gpuMax = true)
+        assertEquals(208, swinGpuTile)
+        assertEquals(0, (swinGpuTile - 16) % 48)
+
+        // Fast alpha probe for region decoding
+        assertFalse(Waifu2xEngine.probeImageHasAlpha(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte())))
+        val rgbPng = StreamingPngEncoder(width = 2, height = 2, hasAlpha = false).use { enc ->
+            enc.writeRow(ByteArray(6))
+            enc.writeRow(ByteArray(6))
+            enc.finish()
+        }
+        assertFalse(Waifu2xEngine.probeImageHasAlpha(rgbPng))
+        val rgbaPng = StreamingPngEncoder(width = 2, height = 2, hasAlpha = true).use { enc ->
+            enc.writeRow(ByteArray(8))
+            enc.writeRow(ByteArray(8))
+            enc.finish()
+        }
+        assertTrue(Waifu2xEngine.probeImageHasAlpha(rgbaPng))
+
+        // WebP VP8X alpha bit check
+        val webpAlpha = ByteArray(24)
+        "RIFF".toByteArray().copyInto(webpAlpha, 0)
+        "WEBP".toByteArray().copyInto(webpAlpha, 8)
+        "VP8X".toByteArray().copyInto(webpAlpha, 12)
+        webpAlpha[20] = 0x10
+        assertTrue(Waifu2xEngine.probeImageHasAlpha(webpAlpha))
+        webpAlpha[20] = 0x00
+        assertFalse(Waifu2xEngine.probeImageHasAlpha(webpAlpha))
     }
 
     @Test
@@ -259,6 +317,10 @@ class Waifu2xTest {
         assertTrue("4" in scaleField.disabledValues)
         val noiseField = panels.single().fields.first { it.key == "waifu2x_noise" }
         assertTrue("-1" in noiseField.disabledValues)
+        val computeField = panels.single().fields.first { it.key == "waifu2x_compute" }
+        val computeValues = computeField.options.map { it.first }
+        assertTrue(Waifu2xCatalog.COMPUTE_STANDARD in computeValues)
+        assertTrue(Waifu2xCatalog.COMPUTE_GPU_MAX in computeValues)
     }
 
     @Test

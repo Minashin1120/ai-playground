@@ -332,4 +332,18 @@ println("安全")
         assertNull(appFileLinkReference("/help"))
         assertNull(appFileLinkReference("https://example.com/files/1/doc.docx"))
     }
+
+    @Test fun imageSyntaxInsideCodeOrEscapedStaysText() {
+        val blocks = parseMarkdownBlocks("- `![Alt text](image-url)` Image\n- ``![x](https://example.org/a.png)``\n- \\![y](https://example.org/b.png)")
+        val list = blocks.single() as MarkdownBlock.ListBlock
+        assertEquals(3, list.items.size)
+        list.items.forEach { item ->
+            assertTrue(item.blocks.single() is MarkdownBlock.Paragraph)
+        }
+        assertTrue(markdownImageReferences("- `![Alt text](image-url)`\n```\n![z](https://example.org/c.png)\n```").isEmpty())
+
+        val colors = markdownColorsFor(webPalette(light = false, themeColor = null))
+        val inline = parseInlineMarkdown("HTML: `<details><summary>More</summary>Hidden text</details>`", colors)
+        assertFalse(inline.text.text.substring(inline.codeRanges.single().first, inline.codeRanges.single().last + 1).startsWith(" "))
+    }
 }

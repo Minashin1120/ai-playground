@@ -404,15 +404,45 @@ private fun parseList(lines: List<String>, start: Int): Pair<MarkdownBlock.ListB
     return MarkdownBlock.ListBlock(ordered, startNumber, items, loose) to index
 }
 
+private fun findImageMatchesOutsideCode(text: String): List<MatchResult> {
+    val matches = mutableListOf<MatchResult>()
+    var i = 0
+    while (i < text.length) {
+        val c = text[i]
+        if (c == '\\' && i + 1 < text.length) {
+            i += 2
+            continue
+        }
+        if (c == '`') {
+            var ticks = 0
+            while (i + ticks < text.length && text[i + ticks] == '`') ticks++
+            val fence = "`".repeat(ticks)
+            val end = text.indexOf(fence, i + ticks)
+            i = if (end >= 0) end + ticks else i + ticks
+            continue
+        }
+        if (text.startsWith("![", i)) {
+            val match = IMAGE_TOKEN.find(text, i)?.takeIf { it.range.first == i }
+            if (match != null) {
+                matches += match
+                i = match.range.last + 1
+                continue
+            }
+        }
+        i++
+    }
+    return matches
+}
+
 /** Web `openImageViewer('.chat-image')`: the images a reply shows, in order (site files and https images). */
-internal fun markdownImageReferences(text: String): List<String> = IMAGE_TOKEN.findAll(text).mapNotNull { match ->
+internal fun markdownImageReferences(text: String): List<String> = findImageMatchesOutsideCode(text).mapNotNull { match ->
     val target = match.groupValues[2].trim().substringBefore(' ')
     fileReferencePath(target) ?: target.takeIf { it.startsWith("https://") && safeWebUrl(it) != null }
-}.toList()
+}
 
 private fun appendParagraph(result: MutableList<MarkdownBlock>, text: String) {
     var cursor = 0
-    IMAGE_TOKEN.findAll(text).forEach { match ->
+    findImageMatchesOutsideCode(text).forEach { match ->
         // Web keeps a Markdown title ("…") out of the source; images on other sites load over https.
         val target = match.groupValues[2].trim().substringBefore(' ')
         val reference = fileReferencePath(target)

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
@@ -341,13 +342,15 @@ private fun ListContent(
         block.items.forEachIndexed { index, item ->
             Row(Modifier.fillMaxWidth().padding(bottom = ListItemGap)) {
                 Box(Modifier.width(ListIndent), contentAlignment = Alignment.TopEnd) {
-                    val marker = when {
-                        block.ordered -> "${block.start + index}."
-                        depth == 0 -> "•"
-                        depth == 1 -> "◦"
-                        else -> "▪"
+                    if (item.checked == null || block.ordered) {
+                        val marker = when {
+                            block.ordered -> "${block.start + index}."
+                            depth == 0 -> "•"
+                            depth == 1 -> "◦"
+                            else -> "▪"
+                        }
+                        Text(marker, style = style, modifier = Modifier.padding(end = 6.dp), textAlign = TextAlign.End)
                     }
-                    Text(marker, style = style, modifier = Modifier.padding(end = 6.dp), textAlign = TextAlign.End)
                 }
                 Column(Modifier.weight(1f)) {
                     item.blocks.forEachIndexed { blockIndex, child ->
@@ -356,9 +359,22 @@ private fun ListContent(
                             is MarkdownBlock.ListBlock -> ListContent(child, style, colors, loader, onOpen, startCollapsed, depth + 1)
                             is MarkdownBlock.Paragraph -> {
                                 if (firstLine && item.checked != null) {
+                                    var checked by rememberSaveable(item.checked) { mutableStateOf(item.checked) }
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        WebCheckbox(item.checked, onCheckedChange = null, accent = colors.link, enabled = false,
-                                            modifier = Modifier.padding(end = 6.dp))
+                                        Box(
+                                            Modifier
+                                                .padding(end = 4.dp)
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .toggleable(
+                                                    value = checked,
+                                                    role = Role.Checkbox,
+                                                    onValueChange = { checked = it },
+                                                )
+                                                .padding(2.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            WebCheckbox(checked, onCheckedChange = null, accent = colors.link)
+                                        }
                                         InlineText(child.text, style, colors)
                                     }
                                 } else InlineText(child.text, style, colors)
@@ -532,9 +548,9 @@ private fun AnnotatedString.Builder.appendInline(source: String, colors: Markdow
                 var code = source.substring(i + ticks, end).replace('\n', ' ')
                 if (code.length > 2 && code.startsWith(" ") && code.endsWith(" ")) code = code.substring(1, code.length - 1)
                 val startIndex = length
-                appendInlineContent(CODE_PAD, " ")
+                appendInlineContent(CODE_PAD, "\u2060")
                 withStyle(SpanStyle(fontFamily = WebFonts.mono, fontSize = InlineCodeSize, color = colors.inlineCode)) { append(code) }
-                appendInlineContent(CODE_PAD, " ")
+                appendInlineContent(CODE_PAD, "\u2060")
                 parts.codeRanges += startIndex until length
                 i = end + ticks; continue
             }
@@ -815,15 +831,20 @@ internal fun InlineRichText(
                     for (offset in range.first..last + 1) {
                         val lineAt = if (offset <= last) result.getLineForOffset(offset) else -1
                         if (lineAt != lineIndex) {
-                            val left = result.getBoundingBox(segmentStart).left
-                            val right = result.getBoundingBox(offset - 1).right
-                            val center = (result.getLineTop(lineIndex) + result.getLineBottom(lineIndex)) / 2f
-                            drawRoundRect(
-                                codeBackground,
-                                topLeft = Offset(left, center - chipHeight / 2f),
-                                size = Size(right - left, chipHeight),
-                                cornerRadius = CornerRadius(radius, radius),
-                            )
+                            val isOrphanPad = (last - range.first >= 2) &&
+                                ((segmentStart == range.first && offset - 1 == range.first) ||
+                                    (segmentStart == last && offset - 1 == last))
+                            if (!isOrphanPad) {
+                                val left = result.getBoundingBox(segmentStart).left
+                                val right = result.getBoundingBox(offset - 1).right
+                                val center = (result.getLineTop(lineIndex) + result.getLineBottom(lineIndex)) / 2f
+                                drawRoundRect(
+                                    codeBackground,
+                                    topLeft = Offset(left, center - chipHeight / 2f),
+                                    size = Size(right - left, chipHeight),
+                                    cornerRadius = CornerRadius(radius, radius),
+                                )
+                            }
                             lineIndex = lineAt
                             segmentStart = offset
                         }

@@ -181,13 +181,40 @@ internal object ImageOriginRegistry {
 private fun decodeScaled(bytes: ByteArray, maxWidth: Int): Bitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-    var sample = 1
-    val width = bounds.outWidth
-    if (width > 0) {
+    if (bounds.outWidth > 0 && bounds.outHeight > 0) {
+        var sample = 1
+        val width = bounds.outWidth
         while (width / sample > maxWidth * 2) sample *= 2
+        val options = BitmapFactory.Options().apply { inSampleSize = sample }
+        return runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) }.getOrNull()
     }
-    val options = BitmapFactory.Options().apply { inSampleSize = sample }
-    return runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) }.getOrNull()
+    return decodeSvgBitmap(bytes, maxWidth)
+}
+
+internal fun isSvgImageBytes(bytes: ByteArray): Boolean {
+    if (bytes.isEmpty() || bytes.size > 1024 * 1024) return false
+    val prefix = String(bytes, 0, bytes.size.coerceAtMost(256), Charsets.UTF_8).trimStart()
+    return prefix.startsWith("<svg", ignoreCase = true) ||
+        prefix.startsWith("<?xml", ignoreCase = true) ||
+        prefix.startsWith("<!DOCTYPE svg", ignoreCase = true)
+}
+
+private fun decodeSvgBitmap(bytes: ByteArray, maxWidth: Int): Bitmap? {
+    if (!isSvgImageBytes(bytes)) return null
+    return runCatching {
+        val svg = com.caverock.androidsvg.SVG.getFromInputStream(bytes.inputStream())
+        val viewBox = svg.documentViewBox
+        val rawW = svg.documentWidth.takeIf { it > 0f } ?: viewBox?.width()?.takeIf { it > 0f } ?: 300f
+        val rawH = svg.documentHeight.takeIf { it > 0f } ?: viewBox?.height()?.takeIf { it > 0f } ?: 150f
+        if (viewBox == null) svg.setDocumentViewBox(0f, 0f, rawW, rawH)
+        val targetW = maxWidth.coerceIn(1, 2048)
+        val targetH = ((targetW.toFloat() / rawW) * rawH).toInt().coerceIn(1, 2048)
+        svg.documentWidth = targetW.toFloat()
+        svg.documentHeight = targetH.toFloat()
+        Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888).also { bitmap ->
+            svg.renderToCanvas(android.graphics.Canvas(bitmap))
+        }
+    }.getOrNull()
 }
 
 /**

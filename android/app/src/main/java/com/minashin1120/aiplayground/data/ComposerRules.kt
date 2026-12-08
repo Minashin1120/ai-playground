@@ -252,7 +252,7 @@ fun composerRules(model: String, mcpEnabledServer: Boolean, geminiBackend: Strin
             urls.off(); urls.dimmed = true
             maps.off(); maps.dimmed = true
         }
-        !isOcr -> { search.dimmed = false; maps.off(); maps.visible = false; maps.dimmed = true }
+        !isOcr && !isWaifu2x -> { search.dimmed = false; maps.off(); maps.visible = false; maps.dimmed = true }
     }
 
     if (isTts) python.dimmed = true
@@ -260,20 +260,24 @@ fun composerRules(model: String, mcpEnabledServer: Boolean, geminiBackend: Strin
         python.dimmed = false
         if ((!isGeminiImage || isNb2) && !model.contains("gpt-image")) { sys.disabled = false; sys.dimmed = false }
     }
-    if ((isGeminiImage && !isNb2) || model.contains("gpt-image") || isGrokImage || isIdeogram || isGrokVideo || isOcr) {
+    if ((isGeminiImage && !isNb2) || model.contains("gpt-image") || isGrokImage || isIdeogram || isWaifu2x || isGrokVideo || isOcr) {
         sys.off(); sys.disabled = true; sys.dimmed = true
     }
     if (llm) { python.visible = true; python.disabled = false } else { python.off(); python.disabled = true; python.visible = false }
     if (isSearchModel) {
         search.forced = true; search.disabled = true; search.dimmed = true
         python.off(); python.disabled = true; python.dimmed = true
-    } else if (!model.contains("tts") && !isOcr && !isNb2Lite) {
+    } else if (!model.contains("tts") && !isOcr && !isNb2Lite && !isWaifu2x) {
         search.disabled = false
     }
     if (isCyber) {
         listOf(search, maps, python).forEach { it.off(); it.disabled = true }
         urls.off(); urls.disabled = true
         listOf(search, urls, maps, python).forEach { it.dimmed = true }
+    }
+    if (isWaifu2x) {
+        listOf(search, urls, maps, python).forEach { it.off(); it.disabled = true; it.dimmed = true }
+        sys.off(); sys.disabled = true; sys.dimmed = true
     }
     if (isZai) {
         listOf(search, python).forEach { it.off(); it.disabled = true; it.dimmed = true }

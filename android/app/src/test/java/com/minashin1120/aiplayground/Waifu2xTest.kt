@@ -76,9 +76,14 @@ class Waifu2xTest {
         assertEquals("local", modelApiProvider("waifu2x"))
 
         val rules = composerRules("waifu2x", mcpEnabledServer = true)
-        assertTrue(rules.search.disabled)
-        assertTrue(rules.python.disabled)
-        assertTrue(rules.sysPrompt.disabled)
+        assertTrue("search should be disabled for waifu2x: $rules", rules.search.disabled)
+        assertTrue("search should be dimmed for waifu2x: $rules", rules.search.dimmed)
+        assertTrue("urls should be disabled for waifu2x: $rules", rules.urls.disabled)
+        assertTrue("maps should be disabled for waifu2x: $rules", rules.maps.disabled)
+        assertTrue("python should be disabled for waifu2x: $rules", rules.python.disabled)
+        assertTrue("sysPrompt should be disabled for waifu2x: $rules", rules.sysPrompt.disabled)
+        assertTrue("sysPrompt should be dimmed for waifu2x: $rules", rules.sysPrompt.dimmed)
+        assertFalse("mcp should be hidden for waifu2x: $rules", rules.mcp.visible)
 
         val panels = generationPanels("waifu2x", mapOf("waifu2x_arch" to "cunet", "waifu2x_scale" to "1"))
         assertEquals(1, panels.size)

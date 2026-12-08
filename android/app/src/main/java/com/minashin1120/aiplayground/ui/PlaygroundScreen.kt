@@ -173,6 +173,8 @@ fun PlaygroundScreen(
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     val imageSplit by model.imageSplit.collectAsStateWithLifecycle()
+    val animeDenoise by model.animeDenoise.collectAsStateWithLifecycle()
+    val animeDenoiseOverrides by model.animeDenoiseOverrides.collectAsStateWithLifecycle()
     val sharedTextPreview by model.sharedTextPreview.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
@@ -203,6 +205,8 @@ fun PlaygroundScreen(
             LocalReduceMotion provides reduceMotion,
             LocalAttachmentDownloader provides model::downloadAttachment,
             LocalImageCacheKey provides model::attachmentImageCacheKey,
+            LocalAnimeDenoiseTrigger provides model::openAnimeDenoiseForMessageImage,
+            LocalAnimeDenoisedPreviews provides animeDenoiseOverrides,
         ) {
             InAppNoticeProvider(
                 progress = state.feedbackProgress,
@@ -372,6 +376,9 @@ fun PlaygroundScreen(
             val splitPicker = rememberLauncherForActivityResult(
                 ActivityResultContracts.PickMultipleVisualMedia(IMAGE_SPLIT_MAX_IMAGES),
             ) { model.openImageSplit(it) }
+            val denoisePicker = rememberLauncherForActivityResult(
+                ActivityResultContracts.PickVisualMedia(),
+            ) { uri -> if (uri != null) model.openAnimeDenoiseForLocalUri(uri) }
             // Android 17 (API 37) can leave the app window without input focus after the system Files
             // picker (DocumentsUI) returns, which then looks like a crash / frozen app (feedback
             // fccc59662437). Start the picker only after the upload sheet's dialog window is gone.
@@ -384,6 +391,8 @@ fun PlaygroundScreen(
                         AttachmentPicker.Photos -> photoPicker.launch(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
                         AttachmentPicker.Split -> splitPicker.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        AttachmentPicker.Denoise -> denoisePicker.launch(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     }
                     ActivityLog.log("ui.show", "source" to "picker")
@@ -406,6 +415,19 @@ fun PlaygroundScreen(
                     overlays.pendingSplitSave = options
                     try { splitFolderPicker.launch(null) }
                     catch (ignored: Exception) { overlays.pendingSplitSave = null; model.notify("保存先のフォルダーを選択できません。") }
+                }
+            }
+            val denoiseFolderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+                val pending = overlays.pendingDenoiseSave
+                overlays.pendingDenoiseSave = false
+                if (tree != null && pending) model.saveAnimeDenoiseResult(tree = tree)
+            }
+            val saveDenoiseOnly: () -> Unit = {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) model.saveAnimeDenoiseResult()
+                else {
+                    overlays.pendingDenoiseSave = true
+                    try { denoiseFolderPicker.launch(null) }
+                    catch (ignored: Exception) { overlays.pendingDenoiseSave = false; model.notify("保存先のフォルダーを選択できません。") }
                 }
             }
             val maskPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -465,6 +487,11 @@ fun PlaygroundScreen(
                 },
                 onReuse = { reference -> model.reuseImage(reference) },
                 onEdit = { reference -> overlays.markerMaskMode = false; overlays.markerTarget = state.attachments.firstOrNull { it.reference == reference } },
+                onDenoise = { reference ->
+                    val att = state.attachments.firstOrNull { it.reference == reference }
+                    if (att != null) model.openAnimeDenoiseForAttachment(att.reference, att.name)
+                    else model.openAnimeDenoiseForMessageImage(reference)
+                },
             )
             val sharePdf: () -> Unit = {
                 model.exportPdf { file ->
@@ -891,6 +918,8 @@ fun PlaygroundScreen(
                 loader = loader,
                 imageActions = imageActions,
                 imageSplit = imageSplit,
+                animeDenoise = animeDenoise,
+                animeDenoiseOverrides = animeDenoiseOverrides,
                 sharedTextPreview = sharedTextPreview,
                 codeActions = codeActions,
                 sidebarActions = { onNavigate -> sidebarActions(onNavigate) },
@@ -908,6 +937,7 @@ fun PlaygroundScreen(
                 launchCamera = launchCamera,
                 startRealtimeWithPermission = startRealtimeWithPermission,
                 onSaveSplitOnly = saveSplitOnly,
+                onSaveDenoiseOnly = saveDenoiseOnly,
             )
             // endregion
             // region: Status overlays

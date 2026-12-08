@@ -182,7 +182,7 @@ join("")}else f.includes("grok")&&f.includes("video")&&(v=!0,h=['<div class="fon
 0p</div>","<div>\u753B\u50CF\u304B\u3089\u306E\u52D5\u753B\u751F\u6210\u306B\u5BFE\u5FDC (PNG\u30FBJPG)</div>"].
 join(""));v?(u.innerHTML=h,u.classList.remove("hidden")):(u.classList.add("hidden"),u.innerHTML="")}
 r(C,"updateImageInputLimits");function $(){const u=get("enable-sys-prompt"),f=!!(u&&u.disabled),h=!!(u&&
-u.checked);q(),u&&(u.disabled?!f&&h?u.dataset.restoreChecked="1":f||delete u.dataset.restoreChecked:
+u.checked);U(),u&&(u.disabled?!f&&h?u.dataset.restoreChecked="1":f||delete u.dataset.restoreChecked:
 (f&&u.dataset.restoreChecked==="1"&&(u.checked=!0),delete u.dataset.restoreChecked))}r($,"toggleOpti\
 ons"),window.toggleOptions=$;function j(u){const f=get("thinking-options"),h=get("thinking-level"),v=get(
 "reasoning-effort"),_=get("enable-thinking"),M=get("thinking-budget-label"),A=get("thinking-budget"),
@@ -192,7 +192,7 @@ T),!!_)if(T){_.dataset.thinkingChecked===void 0&&(_.dataset.thinkingChecked=_.ch
 Array.from(v.options).find(B=>B.value==="none"):null,N=!!(E&&!E.disabled&&!E.classList.contains("hid\
 den"));_.checked=N?!!(v&&String(v.value||"").toLowerCase()!=="none"):!0,_.disabled=!N}else _.dataset.
 thinkingChecked!==void 0&&(_.checked=_.dataset.thinkingChecked==="1",delete _.dataset.thinkingChecked)}
-r(j,"setComposerThinkingMode");function q(){const u=get("model-select");if(!u)return;const f=u.value,
+r(j,"setComposerThinkingMode");function U(){const u=get("model-select");if(!u)return;const f=u.value,
 h=String(f||"").toLowerCase(),v=h.includes("deepseek"),_=h.startsWith("glm-"),M=get("thinking-option\
 s"),A=get("reasoning-effort-container"),T=get("enable-thinking"),E=get("thinking-level"),N=get("thin\
 king-budget"),B=get("enable-search"),Y=get("search-container"),te=get("url-context-container"),ce=get(
@@ -279,13 +279,13 @@ idden"):(xt.classList.add("hidden"),currentMaskImage=null,updateMaskPreview())),
 updateStsOptions(),d(),m(),g(),b(),y(),w(),x(),updateBatchUi(f);const Ut=get("gemini-free-tier-conta\
 iner");if(Ut){const Ae=typeof isGeminiApiModel=="function"&&isGeminiApiModel(f)&&(typeof currentGeminiBackend!=
 "function"||currentGeminiBackend()!=="vertex_ai");Ut.classList.toggle("hidden",!Ae)}k(),S(),C(),purgeUnsupportedAttachments(
-!0),refreshMinimalOptionsIfOpen(),applyMcpPromptChipUi()}r(q,"toggleOptionsForModel"),get("model-sel\
+!0),refreshMinimalOptionsIfOpen(),applyMcpPromptChipUi()}r(U,"toggleOptionsForModel"),get("model-sel\
 ect")&&(get("model-select").addEventListener("change",$),get("model-select").addEventListener("chang\
 e",()=>schedulePromptTokenEstimate(!0))),bindPromptCacheControls(),$(),minimalPromptMode?setMinimalPromptMode(
-!0):setCompactPromptMode(compactPromptMode,!0),renderWelcomeQuickStart();const J=get("enable-canvas-\
-mode");J&&(J.checked=canvasModeEnabled,J.addEventListener("change",()=>syncCanvasModeUi(J.checked))),
-syncCanvasModeUi(canvasModeEnabled,{persist:!1,skipReset:!1});const U=get("enable-coding-mode");U&&(U.
-checked=codingModeEnabled,U.addEventListener("change",()=>syncCodingModeUi(U.checked))),get("clear-c\
+!0):setCompactPromptMode(compactPromptMode,!0),renderWelcomeQuickStart();const W=get("enable-canvas-\
+mode");W&&(W.checked=canvasModeEnabled,W.addEventListener("change",()=>syncCanvasModeUi(W.checked))),
+syncCanvasModeUi(canvasModeEnabled,{persist:!1,skipReset:!1});const q=get("enable-coding-mode");q&&(q.
+checked=codingModeEnabled,q.addEventListener("change",()=>syncCodingModeUi(q.checked))),get("clear-c\
 oding-target-btn")&&get("clear-coding-target-btn").addEventListener("click",()=>{codingTargetSelection=
 null,syncCodingModeUi(codingModeEnabled,{persist:!1}),showToast("\u6700\u65B0\u306E\u30B3\u30FC\u30C9\u30D6\u30ED\u30C3\u30AF\u3092\u81EA\u52D5\u9078\u629E\u3057\u307E\u3059",
 "info",!1)}),syncCodingModeUi(codingModeEnabled,{persist:!1}),get("canvas-panel-close-btn")&&get("ca\
@@ -433,7 +433,7 @@ f),ensureTemporaryChatHeartbeat(!1))})},"bindTemporaryChatToggle");D(),document.
 sibilitychange",()=>{document.visibilityState==="visible"&&ensureTemporaryChatHeartbeat(!0)}),window.
 addEventListener("focus",()=>{ensureTemporaryChatHeartbeat(!0)}),window.addEventListener("beforeunlo\
 ad",()=>{stopTemporaryChatHeartbeat(),stopCameraCaptureStream()});const G=get("storage-usage-refresh");
-G&&(G.onclick=()=>loadStorageUsage());let se=null;const W=r(()=>{const u=new Uint8Array(16);return window.
+G&&(G.onclick=()=>loadStorageUsage());let se=null;const J=r(()=>{const u=new Uint8Array(16);return window.
 crypto.getRandomValues(u),Array.from(u,f=>f.toString(16).padStart(2,"0")).join("")},"createAccountTr\
 ansferId"),X=r((u={})=>{const f=get("account-transfer-progress"),h=get("account-transfer-progress-ba\
 r"),v=get("account-transfer-progress-percent"),_=get("account-transfer-progress-text"),M=get("accoun\
@@ -452,7 +452,7 @@ importing_diagnostics:"\u8A3A\u65AD\u30C7\u30FC\u30BF\u3092\u8FFD\u52A0\u4E2D",c
 cancelled:"\u30AD\u30E3\u30F3\u30BB\u30EB\u6E08\u307F",expired:"\u4FDD\u5B58\u671F\u9650\u5207\u308C",
 completed:"\u5B8C\u4E86",failed:"\u5931\u6557"};M.textContent=E[u.phase]||"\u51E6\u7406\u72B6\u6CC1\u3092\u78BA\u8A8D\u3057\u3066\u3044\u307E\u3059\u3002"}
 const T=get("account-transfer-cancel-btn");T&&T.classList.toggle("hidden",["ready","completed","fail\
-ed","cancelled","expired"].includes(u.phase))},"renderAccountTransferProgress"),de=r(u=>{ke&&(ke.disabled=
+ed","cancelled","expired"].includes(u.phase))},"renderAccountTransferProgress"),de=r(u=>{_e&&(_e.disabled=
 !!u);const f=get("account-import-btn");f&&(f.disabled=!!u);const h=get("account-transfer-cancel-btn");
 h&&(h.disabled=!u)},"setAccountTransferControls"),ue=r((u={})=>{const f=get("account-export-ready"),
 h=get("account-export-ready-text"),v=get("account-export-expiry"),_=get("account-export-download-btn"),
@@ -484,7 +484,7 @@ if(!(!u||u.stopped)){u.cancelRequested=!0,xe.disabled=!0,X({progress:0,phase:"ca
 id}/cancel`,manualSpinnerRequestOptions({method:"POST"}))}catch{}u.controller&&u.controller.abort(),
 X({progress:0,phase:"cancelled",message:"\u30AD\u30E3\u30F3\u30BB\u30EB\u3057\u307E\u3057\u305F"}),u.
 type==="export"&&ue({available:!1}),Ce(u),showToast("\u51E6\u7406\u3092\u30AD\u30E3\u30F3\u30BB\u30EB\u3057\u307E\u3057\u305F",
-"info")}});const ke=get("account-export-btn");ke&&(ke.onclick=async()=>{if(se)return;const u={id:W(),
+"info")}});const _e=get("account-export-btn");_e&&(_e.onclick=async()=>{if(se)return;const u={id:J(),
 type:"export",stopped:!1};se=u,de(!0),ue({available:!1}),X({progress:0,phase:"queued",message:"\u30A8\u30AF\u30B9\u30DD\u30FC\
 \u30C8\u3092\u53D7\u3051\u4ED8\u3051\u3066\u3044\u307E\u3059"});try{const f=await apiFetch("/api/acc\
 ount/export",manualSpinnerRequestOptions({method:"POST",headers:{"Content-Type":"application/json"},
@@ -500,7 +500,7 @@ d",message:h}),showToast(h,"error",!0),Ce(u)}});const Ie=get("account-export-dow
 "/api/account/export/latest",manualSpinnerRequestOptions({cache:"no-store"})),v=await h.json().catch(
 ()=>({}));h.ok&&v.available&&v.download_url?(Ie.href=v.download_url,window.location.assign(v.download_url)):
 (ue(v),X(v),showToast("\u30A8\u30AF\u30B9\u30DD\u30FC\u30C8ZIP\u3092\u30C0\u30A6\u30F3\u30ED\u30FC\u30C9\u3067\u304D\u307E\u305B\u3093\u3002\u6700\u65B0\u306E\u72B6\u614B\u3092\u78BA\u8A8D\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
-"warning",!0),Q())}catch{window.location.assign(f)}}}),de(!1),Q();const _e=get("import-files-grid"),
+"warning",!0),Q())}catch{window.location.assign(f)}}}),de(!1),Q();const ke=get("import-files-grid"),
 lt=get("import-files-info"),he=get("import-files-summary"),ye=r(u=>{const f=Math.max(0,Number(u)||0);
 return f>=1024*1024*1024?`${(f/(1024*1024*1024)).toFixed(2)} GB`:f>=1024*1024?`${(f/(1024*1024)).toFixed(
 1)} MB`:f>=1024?`${Math.round(f/1024)} KB`:`${f} B`},"importFormatBytes");let me=null;const oe=r(()=>{
@@ -508,7 +508,7 @@ if(!me)return;const u=me.files,f=me.selection;let h=0;u.forEach(M=>{f.has(M.arch
 M.size_bytes)||0)});const v=Number(me.available_bytes)||0,_=h>v;he&&(he.textContent=`\u9078\u629E\u4E2D: ${ye(
 h)} / \u5229\u7528\u53EF\u80FD: ${ye(v)}${_?" \uFF08\u5BB9\u91CF\u8D85\u904E\uFF09":""}`,he.classList.
 toggle("text-red-300",_)),lt&&(lt.textContent=`${u.length} files`)},"updateImportFileSelectionUi"),Je=r(
-()=>{if(!_e||!me)return;_e.innerHTML="";const u=me.files;if(!u.length){_e.innerHTML='<div class="tex\
+()=>{if(!ke||!me)return;ke.innerHTML="";const u=me.files;if(!u.length){ke.innerHTML='<div class="tex\
 t-xs text-gray-500">\u30A4\u30F3\u30DD\u30FC\u30C8\u53EF\u80FD\u306A\u30D5\u30A1\u30A4\u30EB\u304C\u3042\u308A\u307E\u305B\u3093\u3002</div>',
 oe();return}u.forEach(f=>{const h=document.createElement("label"),v=me.selection.has(f.archive_path);
 h.className=`relative bg-gray-800 border rounded flex items-center gap-2 p-2 cursor-pointer transiti\
@@ -518,7 +518,7 @@ flex-1"><div class="text-xs text-gray-200 truncate" title="${escapeHtml(f.displa
 f.display_name)}</div><div class="text-[10px] text-gray-500">${ye(f.size_bytes)}</div></div>`;const _=h.
 querySelector(".import-file-check");_.addEventListener("change",()=>{_.checked?me.selection.add(f.archive_path):
 me.selection.delete(f.archive_path),h.classList.toggle("border-blue-500",_.checked),h.classList.toggle(
-"border-gray-600",!_.checked),oe()}),_e.appendChild(h)}),oe()},"renderImportFileItems"),et=r(u=>new Promise(
+"border-gray-600",!_.checked),oe()}),ke.appendChild(h)}),oe()},"renderImportFileItems"),et=r(u=>new Promise(
 f=>{if(me={files:u.files||[],selection:new Set((u.files||[]).map(h=>h.archive_path)),available_bytes:u.
 available_bytes,resolve:f},Je(),!get("import-files-modal")){f(null);return}showModal("import-files-m\
 odal")}),"showImportFileSelection"),yt=r(u=>{if(hideModal("import-files-modal"),me){const f=me.resolve;
@@ -600,7 +600,7 @@ ${N.join("\u3001")}${M?`
 \u203B\u300C\u5143\u306E\u5834\u6240\u3078\u5FA9\u5143\u300D: \u3053\u306E\u30A2\u30AB\u30A6\u30F3\u30C8\u306E\u540C\u540D\u30D5\u30A1\u30A4\u30EB\u3092\u4E0A\u66F8\u304D\u3057\u307E\u3059`:
 ""}
 
-\u7D9A\u884C\u3057\u307E\u3059\u304B\uFF1F`))return;const B={id:W(),type:"import",stopped:!1,controller:new AbortController};
+\u7D9A\u884C\u3057\u307E\u3059\u304B\uFF1F`))return;const B={id:J(),type:"import",stopped:!1,controller:new AbortController};
 se=B,de(!0),X({progress:0,phase:"uploading",message:"\u30A2\u30C3\u30D7\u30ED\u30FC\u30C9\u3092\u6E96\u5099\u3057\u3066\u3044\u307E\u3059"});
 const Y=get("account-import-result");let te=Promise.resolve(null);try{const ae=Math.max(1,Math.ceil(
 f.size/10485760)),ge=await apiFetch("/api/account/import/upload/start",manualSpinnerRequestOptions({
@@ -2390,10 +2390,10 @@ u&&pi(u.id)})}),currentThreadId?loadMessages(currentThreadId):schedulePromptToke
 const e=get("file-preview"),t=get("file-name"),n=get("upload-total-progress"),i=get("upload-total-pr\
 ogress-bar"),a=get("file-preview-thumbs"),o=get("upload-modal-status-text"),l=get("upload-modal-tota\
 l-progress"),c=get("upload-modal-total-progress-bar");if(!e||!t)return;if(a){const C=document.querySelectorAll(
-"#upload-list .upload-row");a.innerHTML="",C.forEach(($,j)=>{const q=$.getAttribute("data-local-url"),
-J=$.getAttribute("data-filename"),U=$.querySelector("img.upload-preview")!==null;let I;if(U){let L=q;
-if(!L&&J){const O=J.replace(/^\d+\//,"");L=buildAttachmentPreviewUrl(O)}L&&(I=document.createElement(
-"img"),I.src=L,I.className="thumb-item shadow-sm",I.dataset.viewerSrc=L,I.dataset.viewerFilename=J||
+"#upload-list .upload-row");a.innerHTML="",C.forEach(($,j)=>{const U=$.getAttribute("data-local-url"),
+W=$.getAttribute("data-filename"),q=$.querySelector("img.upload-preview")!==null;let I;if(q){let L=U;
+if(!L&&W){const O=W.replace(/^\d+\//,"");L=buildAttachmentPreviewUrl(O)}L&&(I=document.createElement(
+"img"),I.src=L,I.className="thumb-item shadow-sm",I.dataset.viewerSrc=L,I.dataset.viewerFilename=W||
 L.split("/").pop(),I.uploadRow=$,I.onclick=function(O){O.preventDefault(),openImageViewer(this.dataset.
 viewerSrc,".thumb-item",this)},I.onerror=function(){this.parentElement.replaceChild(d("ERR"),this)})}
 I||(I=d("FILE")),I.style.animationDelay=`${j*32}ms`,a.appendChild(I)}),C.length>0?a.classList.remove(
@@ -2405,9 +2405,9 @@ classList.add("hidden"),l&&l.classList.add("hidden"),a&&a.classList.add("hidden"
 -btn"),x=get("mic-btn"),k=get("mask-btn"),S=isStopMode;if(y>0?(w&&(w.disabled=!0),x&&(x.disabled=!0),
 k&&(k.disabled=!0)):S||(w&&(w.disabled=!1),x&&(x.disabled=!1),k&&(k.disabled=!1)),y>0){const C=`Prep\
 aring... (${b}/${g})`;e.classList.remove("hidden"),t.innerText=C,o&&(o.innerText=`(${b}/${g})`);let $=b*
-100,j=0;for(let U in uploadProgressState.perFilePct)$+=uploadProgressState.perFilePct[U],j++;const q=g>
-0?$/(g*100)*100:0,J=`${Math.min(100,q)}%`;n&&i&&(n.classList.remove("hidden"),i.style.width=J),l&&c&&
-(l.classList.remove("hidden"),c.style.width=J)}else o&&(o.innerText=""),l&&l.classList.add("hidden"),
+100,j=0;for(let q in uploadProgressState.perFilePct)$+=uploadProgressState.perFilePct[q],j++;const U=g>
+0?$/(g*100)*100:0,W=`${Math.min(100,U)}%`;n&&i&&(n.classList.remove("hidden"),i.style.width=W),l&&c&&
+(l.classList.remove("hidden"),c.style.width=W)}else o&&(o.innerText=""),l&&l.classList.add("hidden"),
 m.length>0?(e.classList.remove("hidden"),t.innerText=`${m.length} files ready`,n&&n.classList.add("h\
 idden")):(e.classList.add("hidden"),t.innerText="",n&&n.classList.add("hidden"));schedulePromptTokenEstimate()}
 r(updateFilePreview,"updateFilePreview");function updateMaskPreview(){const e=get("mask-preview"),t=get(
@@ -2714,12 +2714,14 @@ random().toString(36).slice(2,8)}`,b=document.createElement("div");b.className="
 bg-gray-900/60 rounded p-2",b.dataset.uploadId=g,b.setAttribute("data-filename",e),b.dataset.fileSource=
 n,b.dataset.displayName=o,b.dataset.defaultDisplayName=o,b.dataset.sendNameCustomized="";const y=escapeHtml(
 o),w=c&&!browserFastModeEnabled?'<button class="upload-marker text-[10px] border rounded px-2 py-1">\
-\u753B\u50CF\u7DE8\u96C6</button>':"",x=c?`<img src="${m}" loading="lazy" decoding="async" class="up\
-load-preview w-12 h-12 object-cover rounded border border-gray-700 cursor-pointer" alt="${y}">`:'<di\
-v class="upload-preview w-12 h-12 bg-gray-800 rounded border border-gray-700 flex items-center justi\
-fy-center text-gray-400 text-sm cursor-pointer">FILE</div>';b.innerHTML=`
+\u753B\u50CF\u7DE8\u96C6</button>':"",x=c&&isDenoisableStaticImageUrl(d,o)?'<button class="upload-de\
+noise text-[10px] border rounded px-2 py-1" title="\u7AEF\u672B\u5185\u3067\u30CE\u30A4\u30BA\u9664\u53BB">\u30CE\u30A4\u30BA\u9664\u53BB</button>':
+"",k=c?`<img src="${m}" loading="lazy" decoding="async" class="upload-preview w-12 h-12 object-cover\
+ rounded border border-gray-700 cursor-pointer" alt="${y}">`:'<div class="upload-preview w-12 h-12 b\
+g-gray-800 rounded border border-gray-700 flex items-center justify-center text-gray-400 text-sm cur\
+sor-pointer">FILE</div>';b.innerHTML=`
                 <div class="flex items-center gap-3">
-                    ${x}
+                    ${k}
                     <div class="flex-1 min-w-0">
                         <div class="truncate text-xs text-gray-200">${y}</div>
                         <div class="flex items-center gap-2">
@@ -2727,7 +2729,8 @@ fy-center text-gray-400 text-sm cursor-pointer">FILE</div>';b.innerHTML=`
                             <span class="upload-marker-tag hidden">\u7DE8\u96C6\u6E08\u307F</span>
                         </div>
                     </div>
-                    <div class="flex items-center gap-1">
+                    <div class="flex items-center gap-1 flex-wrap justify-end">
+                        ${x}
                         ${w}
                         <button class="upload-send-name text-[10px] text-gray-300 hover:text-white b\
 order border-gray-700 rounded px-2 py-1">\u9001\u4FE1\u540D</button>
@@ -2738,15 +2741,16 @@ rder border-gray-700 rounded px-2 py-1">\u524A\u9664</button>
                 <div class="upload-progress h-2 rounded mt-2 overflow-hidden">
                     <div style="width:100%"></div>
                 </div>
-            `;const k=b.querySelector(".upload-preview");k&&(k.onclick=()=>openFileViewer(d,getRowAttachmentName(
-b)||o));const S=b.querySelector(".upload-send-name");S&&(S.onclick=()=>promptRowAttachmentName(b));const C=b.
-querySelector(".upload-remove");C&&(C.onclick=()=>{uploadCancelTokens.add(g),browserFastLocalFiles.delete(
-g),decrementUploadTotal(g);const j=b.getAttribute("data-filename");j&&(currentImageUrls=currentImageUrls.
-filter(q=>q!==j)),setRowMarkerState(b,!1),b.remove(),updateFilePreview(),i.children.length===0&&(i.innerHTML=
+            `;const S=b.querySelector(".upload-preview");S&&(S.onclick=()=>openFileViewer(d,getRowAttachmentName(
+b)||o));const C=b.querySelector(".upload-send-name");C&&(C.onclick=()=>promptRowAttachmentName(b));const $=b.
+querySelector(".upload-remove");$&&($.onclick=()=>{uploadCancelTokens.add(g),browserFastLocalFiles.delete(
+g),decrementUploadTotal(g);const W=b.getAttribute("data-filename");W&&(currentImageUrls=currentImageUrls.
+filter(q=>q!==W)),setRowMarkerState(b,!1),b.remove(),updateFilePreview(),i.children.length===0&&(i.innerHTML=
 '<div class="text-xs text-gray-500">\u307E\u3060\u30A2\u30C3\u30D7\u30ED\u30FC\u30C9\u304C\u3042\u308A\u307E\u305B\u3093\u3002</div>')});
-const $=b.querySelector(".upload-marker");return $&&($.onclick=()=>openMarkerModalForRow(b)),setAttachmentSourceForPath(
-e,n),setAttachmentNameForPath(e,o),i.prepend(b),{row:b,bar:b.querySelector(".upload-progress > div"),
-status:b.querySelector(".upload-status"),uploadId:g}}r(addStoredUploadRow,"addStoredUploadRow");function addUploadRow(e){
+const j=b.querySelector(".upload-marker");j&&(j.onclick=()=>openMarkerModalForRow(b));const U=b.querySelector(
+".upload-denoise");return U&&(U.onclick=()=>openAnimeDenoiseForRow(b)),setAttachmentSourceForPath(e,
+n),setAttachmentNameForPath(e,o),i.prepend(b),{row:b,bar:b.querySelector(".upload-progress > div"),status:b.
+querySelector(".upload-status"),uploadId:g}}r(addStoredUploadRow,"addStoredUploadRow");function addUploadRow(e){
 const t=get("upload-list");if(!t)return null;t.children.length===1&&t.children[0].classList.contains(
 "text-gray-500")&&(t.innerHTML="");const n=`up_${Date.now()}_${Math.random().toString(36).slice(2,8)}`,
 i=document.createElement("div");i.className="upload-row ui-enter bg-gray-900/60 rounded p-2",i.dataset.
@@ -2755,10 +2759,12 @@ le";i.dataset.displayName=a,i.dataset.defaultDisplayName=a,i.dataset.sendNameCus
 a),l=e&&e.type&&e.type.startsWith("image/");let c='<div class="upload-preview w-12 h-12 bg-gray-800 \
 rounded border border-gray-700 flex items-center justify-center text-gray-400 text-sm">FILE</div>';const d=l&&
 !browserFastModeEnabled?'<button class="upload-marker text-[10px] border rounded px-2 py-1">\u753B\u50CF\u7DE8\u96C6</bu\
-tton>':"";let m="";l?(m=URL.createObjectURL(e),c=`<img src="${m}" class="upload-preview w-12 h-12 ob\
-ject-cover rounded border border-gray-700 cursor-pointer" alt="${o}">`):(m=URL.createObjectURL(e),c=
-'<div class="upload-preview w-12 h-12 bg-gray-800 rounded border border-gray-700 flex items-center j\
-ustify-center text-gray-400 text-sm cursor-pointer">FILE</div>'),i.innerHTML=`
+tton>':"",m=l&&isDenoisableStaticImageUrl("",a)?'<button class="upload-denoise text-[10px] border ro\
+unded px-2 py-1" title="\u7AEF\u672B\u5185\u3067\u30CE\u30A4\u30BA\u9664\u53BB">\u30CE\u30A4\u30BA\u9664\u53BB</button>':
+"";let g="";l?(g=URL.createObjectURL(e),c=`<img src="${g}" class="upload-preview w-12 h-12 object-co\
+ver rounded border border-gray-700 cursor-pointer" alt="${o}">`):(g=URL.createObjectURL(e),c='<div c\
+lass="upload-preview w-12 h-12 bg-gray-800 rounded border border-gray-700 flex items-center justify-\
+center text-gray-400 text-sm cursor-pointer">FILE</div>'),i.innerHTML=`
                 <div class="flex items-center gap-3">
                     ${c}
                     <div class="flex-1 min-w-0">
@@ -2768,7 +2774,8 @@ ustify-center text-gray-400 text-sm cursor-pointer">FILE</div>'),i.innerHTML=`
                             <span class="upload-marker-tag hidden">\u7DE8\u96C6\u6E08\u307F</span>
                         </div>
                     </div>
-                    <div class="flex items-center gap-1">
+                    <div class="flex items-center gap-1 flex-wrap justify-end">
+                        ${m}
                         ${d}
                         <button class="upload-send-name text-[10px] text-gray-300 hover:text-white b\
 order border-gray-700 rounded px-2 py-1">\u9001\u4FE1\u540D</button>
@@ -2779,18 +2786,19 @@ rder border-gray-700 rounded px-2 py-1">\u524A\u9664</button>
                 <div class="upload-progress h-2 rounded mt-2 overflow-hidden">
                     <div style="width:0%"></div>
                 </div>
-            `,m&&i.setAttribute("data-local-url",m);const g=i.querySelector(".upload-preview");g&&(g.
-onclick=()=>{const x=i.getAttribute("data-filename"),k=x?buildFileUrl(x):i.getAttribute("data-local-\
-url"),S=normalizeAttachmentDisplayName(i.dataset.displayName)||e.name||x||"";openFileViewer(k,S)});const b=i.
-querySelector(".upload-remove");b&&(b.onclick=()=>{uploadCancelTokens.add(n),browserFastLocalFiles.delete(
-n),decrementUploadTotal(n);const x=i.getAttribute("data-local-url");x&&URL.revokeObjectURL(x);const k=i.
-getAttribute("data-filename");k&&(currentImageUrls=currentImageUrls.filter(S=>S!==k)),setRowMarkerState(
+            `,g&&i.setAttribute("data-local-url",g);const b=i.querySelector(".upload-preview");b&&(b.
+onclick=()=>{const S=i.getAttribute("data-filename"),C=S?buildFileUrl(S):i.getAttribute("data-local-\
+url"),$=normalizeAttachmentDisplayName(i.dataset.displayName)||e.name||S||"";openFileViewer(C,$)});const y=i.
+querySelector(".upload-remove");y&&(y.onclick=()=>{uploadCancelTokens.add(n),browserFastLocalFiles.delete(
+n),decrementUploadTotal(n);const S=i.getAttribute("data-local-url");S&&URL.revokeObjectURL(S);const C=i.
+getAttribute("data-filename");C&&(currentImageUrls=currentImageUrls.filter($=>$!==C)),setRowMarkerState(
 i,!1),i.remove(),updateFilePreview(),t.children.length===0&&(t.innerHTML='<div class="text-xs text-g\
 ray-500">\u307E\u3060\u30A2\u30C3\u30D7\u30ED\u30FC\u30C9\u304C\u3042\u308A\u307E\u305B\u3093\u3002</div>')});
-const y=i.querySelector(".upload-marker");y&&(y.onclick=()=>openMarkerModalForRow(i));const w=i.querySelector(
-".upload-send-name");return w&&(w.onclick=()=>promptRowAttachmentName(i)),t.prepend(i),{uploadId:n,row:i,
-status:i.querySelector(".upload-status"),bar:i.querySelector(".upload-progress > div")}}r(addUploadRow,
-"addUploadRow");const CHUNK_THRESHOLD_BYTES=20*1024*1024;async function uploadFileChunked(e,t){if(isUploadCancelled(
+const w=i.querySelector(".upload-marker");w&&(w.onclick=()=>openMarkerModalForRow(i));const x=i.querySelector(
+".upload-denoise");x&&(x.onclick=()=>openAnimeDenoiseForRow(i));const k=i.querySelector(".upload-sen\
+d-name");return k&&(k.onclick=()=>promptRowAttachmentName(i)),t.prepend(i),{uploadId:n,row:i,status:i.
+querySelector(".upload-status"),bar:i.querySelector(".upload-progress > div")}}r(addUploadRow,"addUp\
+loadRow");const CHUNK_THRESHOLD_BYTES=20*1024*1024;async function uploadFileChunked(e,t){if(isUploadCancelled(
 t)||!e)return!1;let n=!1;window.ConnectionMonitor&&(window.ConnectionMonitor.operationStarted(),n=!0);
 try{const i=await apiFetch("/upload/init",{method:"POST",headers:{"Content-Type":"application/json",
 "X-CSRF-Token":csrfToken},body:JSON.stringify({filename:e.name,size:e.size})}),a=await i.json();if(!i.
@@ -2799,8 +2807,8 @@ return t&&t.status&&(t.status.textContent="\u5931\u6557"),showToast(b,"error",!0
 l=a.chunk_size||10*1024*1024,c=Math.ceil(e.size/l);for(let b=0;b<c;b++){const y=b*l,w=Math.min(e.size,
 y+l),x=e.slice(y,w);if(!await new Promise(S=>{const C=new XMLHttpRequest;C.open("POST","/upload/chun\
 k",!0),C.setRequestHeader("X-CSRF-Token",csrfToken),C.upload.onprogress=j=>{if(j.lengthComputable&&t&&
-t.bar){const q=y+j.loaded,J=Math.min(100,Math.floor(q/e.size*100));t.bar.style.width=`${J}%`,t.status&&
-(t.status.textContent=`${J}%`),t.uploadId&&updateGlobalUploadProgress(t.uploadId,J)}window.ConnectionMonitor&&
+t.bar){const U=y+j.loaded,W=Math.min(100,Math.floor(U/e.size*100));t.bar.style.width=`${W}%`,t.status&&
+(t.status.textContent=`${W}%`),t.uploadId&&updateGlobalUploadProgress(t.uploadId,W)}window.ConnectionMonitor&&
 window.ConnectionMonitor.reportActivity()},C.onload=()=>{C.status>=200&&C.status<300?S(!0):S(!1)},C.
 onerror=()=>S(!1);const $=new FormData;$.append("upload_id",o),$.append("index",String(b)),$.append(
 "total",String(c)),$.append("chunk",x,e.name),C.send($)}))return t&&t.status&&(t.status.textContent=
@@ -2867,12 +2875,13 @@ o);const l=URL.createObjectURL(t);e.row.setAttribute("data-local-url",l);const c
 border border-gray-700 cursor-pointer" alt="${d}">`:'<div class="upload-preview w-12 h-12 bg-gray-80\
 0 rounded border border-gray-700 flex items-center justify-center text-gray-400 text-sm cursor-point\
 er">FILE</div>',g=e.row.querySelector(".upload-preview");g&&(g.outerHTML=m);const b=e.row.querySelector(
-".upload-preview");b&&(b.onclick=()=>{const w=e.row.getAttribute("data-filename"),x=w?buildFileUrl(w):
-e.row.getAttribute("data-local-url");openFileViewer(x,getRowAttachmentName(e.row)||a||w||"")});const y=e.
-row.querySelector(".upload-marker");y&&y.classList.toggle("hidden",!c),c||(setRowMarkerState(e.row,!1),
-e.row.dataset.originalFilename="",e.row.dataset.originalSource="",e.row.dataset.attachOriginal="")}r(
-updateUploadRowFile,"updateUploadRowFile");function saveMarkerHistory(){const e=get("marker-canvas");
-if(!e)return;const t=e.getContext("2d");if(!t)return;const n=Array.isArray(markerState.mosaicRects)?
+".upload-preview");b&&(b.onclick=()=>{const x=e.row.getAttribute("data-filename"),k=x?buildFileUrl(x):
+e.row.getAttribute("data-local-url");openFileViewer(k,getRowAttachmentName(e.row)||a||x||"")});const y=e.
+row.querySelector(".upload-marker");y&&y.classList.toggle("hidden",!c);const w=e.row.querySelector("\
+.upload-denoise");w&&w.classList.toggle("hidden",!(c&&isDenoisableStaticImageUrl("",a))),c||(setRowMarkerState(
+e.row,!1),e.row.dataset.originalFilename="",e.row.dataset.originalSource="",e.row.dataset.attachOriginal=
+"")}r(updateUploadRowFile,"updateUploadRowFile");function saveMarkerHistory(){const e=get("marker-ca\
+nvas");if(!e)return;const t=e.getContext("2d");if(!t)return;const n=Array.isArray(markerState.mosaicRects)?
 markerState.mosaicRects.map(i=>({x:i.x,y:i.y,w:i.w,h:i.h})):[];markerState.history.push({imageData:t.
 getImageData(0,0,e.width,e.height),mosaicRects:n}),markerState.history.length>40&&markerState.history.
 shift()}r(saveMarkerHistory,"saveMarkerHistory");function undoMarkerCanvas(){if(markerState.history.
@@ -2887,72 +2896,72 @@ markerState.hasStroke=!1,markerState.mosaicRects=[],markerState.mosaicPreviewRec
 saveMarkerHistory()}r(clearMarkerCanvas,"clearMarkerCanvas");function initMarkerCanvas(){const e=get(
 "marker-canvas");if(!e)return;const t=e.getContext("2d"),n=get("marker-size"),i=new Map;let a=!1,o=0,
 l=markerView.scale,c={x:0,y:0},d={x:0,y:0},m=[],g=16,b="",y=null,w=null,x=null,k=null,S=null,C=!1,$=null;
-const j=r(W=>{const X=e.getBoundingClientRect(),de=(W.clientX-X.left)*(e.width/X.width),ue=(W.clientY-
-X.top)*(e.height/X.height);return{x:de,y:ue}},"getPoint"),q=r((W,X)=>({x:(W.x+X.x)/2,y:(W.y+X.y)/2}),
-"getMid"),J=r((W,X)=>Math.hypot(W.x-X.x,W.y-X.y),"getDist");let U=!1;const I=r(()=>{w||(w=document.createElement(
+const j=r(J=>{const X=e.getBoundingClientRect(),de=(J.clientX-X.left)*(e.width/X.width),ue=(J.clientY-
+X.top)*(e.height/X.height);return{x:de,y:ue}},"getPoint"),U=r((J,X)=>({x:(J.x+X.x)/2,y:(J.y+X.y)/2}),
+"getMid"),W=r((J,X)=>Math.hypot(J.x-X.x,J.y-X.y),"getDist");let q=!1;const I=r(()=>{w||(w=document.createElement(
 "canvas"),x=w.getContext("2d")),k||(k=document.createElement("canvas"),S=k.getContext("2d")),(w.width!==
 e.width||w.height!==e.height)&&(w.width=e.width,w.height=e.height),(k.width!==e.width||k.height!==e.
-height)&&(k.width=e.width,k.height=e.height)},"ensureDrawBuffers"),L=r(()=>{if(!t||!w||!k)return;const W=markerState.
+height)&&(k.width=e.width,k.height=e.height)},"ensureDrawBuffers"),L=r(()=>{if(!t||!w||!k)return;const J=markerState.
 maskMode?1:Math.max(MARKER_OPACITY_MIN_ALPHA,Math.min(1,Number(markerState.opacity)||.6));t.clearRect(
-0,0,e.width,e.height),t.drawImage(w,0,0),t.save(),t.globalAlpha=W,t.drawImage(k,0,0),t.restore()},"r\
+0,0,e.width,e.height),t.drawImage(w,0,0),t.save(),t.globalAlpha=J,t.drawImage(k,0,0),t.restore()},"r\
 enderDrawPreview"),O=r(()=>{S&&(S.strokeStyle=b,S.fillStyle=b,S.lineWidth=g,S.lineCap="round",S.lineJoin=
-"round")},"applyMarkerBrush"),F=r(W=>{if(!W)return!1;if(m.length===0)return m.push(W),!0;const X=m[m.
-length-1],de=W.x-X.x,ue=W.y-X.y,ne=Math.hypot(de,ue),pe=Math.max(.35,g*.04);if(ne<pe)return!1;const Q=Math.
-max(1,g*.25),Ce=Math.max(1,Math.ceil(ne/Q));for(let xe=1;xe<=Ce;xe++){const ke=xe/Ce;m.push({x:X.x+de*
-ke,y:X.y+ue*ke})}return!0},"appendStrokePoint"),R=r(()=>{if(S&&(S.clearRect(0,0,k.width,k.height),m.
-length!==0)){if(O(),m.length===1){const W=m[0];S.beginPath(),S.arc(W.x,W.y,g/2,0,Math.PI*2),S.fill();
+"round")},"applyMarkerBrush"),F=r(J=>{if(!J)return!1;if(m.length===0)return m.push(J),!0;const X=m[m.
+length-1],de=J.x-X.x,ue=J.y-X.y,ne=Math.hypot(de,ue),pe=Math.max(.35,g*.04);if(ne<pe)return!1;const Q=Math.
+max(1,g*.25),Ce=Math.max(1,Math.ceil(ne/Q));for(let xe=1;xe<=Ce;xe++){const _e=xe/Ce;m.push({x:X.x+de*
+_e,y:X.y+ue*_e})}return!0},"appendStrokePoint"),R=r(()=>{if(S&&(S.clearRect(0,0,k.width,k.height),m.
+length!==0)){if(O(),m.length===1){const J=m[0];S.beginPath(),S.arc(J.x,J.y,g/2,0,Math.PI*2),S.fill();
 return}if(S.beginPath(),S.moveTo(m[0].x,m[0].y),m.length===2)S.lineTo(m[1].x,m[1].y);else{for(let de=1;de<
-m.length-2;de++){const ue=m[de],ne=m[de+1],pe=q(ue,ne);S.quadraticCurveTo(ue.x,ue.y,pe.x,pe.y)}const W=m[m.
-length-2],X=m[m.length-1];S.quadraticCurveTo(W.x,W.y,X.x,X.y)}S.stroke()}},"renderStrokeLayer"),K=r(
-(W,X)=>{if(!W||!X)return null;const de=Math.min(W.x,X.x),ue=Math.min(W.y,X.y),ne=Math.abs(W.x-X.x),pe=Math.
-abs(W.y-X.y);return{x:de,y:ue,w:ne,h:pe}},"normalizeMosaicRect"),P=r(W=>{const X=n?Number(n.value||16):
-16,de=Math.max(6,Math.floor(X)),ue=Math.floor(de/2);return{x:W.x-ue,y:W.y-ue,w:de,h:de}},"buildMosai\
-cRectFromPoint"),H=r(()=>{const W=document.createElement("canvas");W.width=e.width,W.height=e.height;
-const X=W.getContext("2d");if(!X)return null;markerState.baseCanvas&&X.drawImage(markerState.baseCanvas,
+m.length-2;de++){const ue=m[de],ne=m[de+1],pe=U(ue,ne);S.quadraticCurveTo(ue.x,ue.y,pe.x,pe.y)}const J=m[m.
+length-2],X=m[m.length-1];S.quadraticCurveTo(J.x,J.y,X.x,X.y)}S.stroke()}},"renderStrokeLayer"),K=r(
+(J,X)=>{if(!J||!X)return null;const de=Math.min(J.x,X.x),ue=Math.min(J.y,X.y),ne=Math.abs(J.x-X.x),pe=Math.
+abs(J.y-X.y);return{x:de,y:ue,w:ne,h:pe}},"normalizeMosaicRect"),P=r(J=>{const X=n?Number(n.value||16):
+16,de=Math.max(6,Math.floor(X)),ue=Math.floor(de/2);return{x:J.x-ue,y:J.y-ue,w:de,h:de}},"buildMosai\
+cRectFromPoint"),H=r(()=>{const J=document.createElement("canvas");J.width=e.width,J.height=e.height;
+const X=J.getContext("2d");if(!X)return null;markerState.baseCanvas&&X.drawImage(markerState.baseCanvas,
 0,0),X.drawImage(e,0,0);try{return X.getImageData(0,0,e.width,e.height)}catch{return null}},"getMosa\
-icSourceImageData"),V=r(W=>{if(!t||!W)return!1;const X=H();if(!X)return!1;const de=n?Number(n.value||
-16):16,ue=Math.max(4,Math.floor(de/2)),ne=Math.max(0,Math.floor(W.x)),pe=Math.max(0,Math.floor(W.y)),
-Q=Math.min(e.width,Math.ceil(W.x+W.w)),Ce=Math.min(e.height,Math.ceil(W.y+W.h));if(Q<=ne||Ce<=pe)return!1;
-for(let xe=pe;xe<Ce;xe+=ue)for(let ke=ne;ke<Q;ke+=ue){const Ie=Math.min(ue,Q-ke),_e=Math.min(ue,Ce-xe),
-lt=Math.min(e.width-1,Math.max(0,ke+Math.floor(Ie/2))),ye=(Math.min(e.height-1,Math.max(0,xe+Math.floor(
-_e/2)))*e.width+lt)*4,me=X.data[ye],oe=X.data[ye+1],Je=X.data[ye+2];t.fillStyle=`rgb(${me},${oe},${Je}\
-)`,t.fillRect(ke,xe,Ie,_e)}return!0},"applyMosaicRect"),D=r(W=>{if(!t)return;if(i.set(W.pointerId,{x:W.
-clientX,y:W.clientY}),i.size>=2){const de=Array.from(i.values()),ue=de[0],ne=de[1];a=!0,U=!1,m=[],C=
-!1,$=null,y=null,markerState.mosaicPreviewRect=null,o=J(ue,ne)||1,l=markerView.scale,c={x:markerView.
-offsetX,y:markerView.offsetY},d=q(ue,ne),renderCropOverlay(),e.setPointerCapture&&e.setPointerCapture(
-W.pointerId),W.preventDefault();return}if(a||markerState.mode==="crop")return;U=!0;const X=j(W);if(markerState.
+icSourceImageData"),V=r(J=>{if(!t||!J)return!1;const X=H();if(!X)return!1;const de=n?Number(n.value||
+16):16,ue=Math.max(4,Math.floor(de/2)),ne=Math.max(0,Math.floor(J.x)),pe=Math.max(0,Math.floor(J.y)),
+Q=Math.min(e.width,Math.ceil(J.x+J.w)),Ce=Math.min(e.height,Math.ceil(J.y+J.h));if(Q<=ne||Ce<=pe)return!1;
+for(let xe=pe;xe<Ce;xe+=ue)for(let _e=ne;_e<Q;_e+=ue){const Ie=Math.min(ue,Q-_e),ke=Math.min(ue,Ce-xe),
+lt=Math.min(e.width-1,Math.max(0,_e+Math.floor(Ie/2))),ye=(Math.min(e.height-1,Math.max(0,xe+Math.floor(
+ke/2)))*e.width+lt)*4,me=X.data[ye],oe=X.data[ye+1],Je=X.data[ye+2];t.fillStyle=`rgb(${me},${oe},${Je}\
+)`,t.fillRect(_e,xe,Ie,ke)}return!0},"applyMosaicRect"),D=r(J=>{if(!t)return;if(i.set(J.pointerId,{x:J.
+clientX,y:J.clientY}),i.size>=2){const de=Array.from(i.values()),ue=de[0],ne=de[1];a=!0,q=!1,m=[],C=
+!1,$=null,y=null,markerState.mosaicPreviewRect=null,o=W(ue,ne)||1,l=markerView.scale,c={x:markerView.
+offsetX,y:markerView.offsetY},d=U(ue,ne),renderCropOverlay(),e.setPointerCapture&&e.setPointerCapture(
+J.pointerId),J.preventDefault();return}if(a||markerState.mode==="crop")return;q=!0;const X=j(J);if(markerState.
 mode==="auto"&&markerState.maskMode)y=X;else if(markerState.mode==="mosaic")C=!0,$=X,markerState.mosaicPreviewRect=
 P(X),renderCropOverlay();else{if(I(),!x||!S)return;x.clearRect(0,0,w.width,w.height),x.drawImage(e,0,
 0),S.clearRect(0,0,k.width,k.height),g=n?Number(n.value||16):16,b=markerState.maskMode?"#ffffff":normalizeMarkerHexColor(
 markerState.colorHex),m=[],F(X),R(),markerState.hasStroke=!0,L()}e.setPointerCapture&&e.setPointerCapture(
-W.pointerId),W.preventDefault()},"start"),G=r(W=>{if(i.has(W.pointerId)&&i.set(W.pointerId,{x:W.clientX,
-y:W.clientY}),a&&i.size>=2){const de=Array.from(i.values()),ue=de[0],ne=de[1],pe=q(ue,ne),Q=J(ue,ne)||
+J.pointerId),J.preventDefault()},"start"),G=r(J=>{if(i.has(J.pointerId)&&i.set(J.pointerId,{x:J.clientX,
+y:J.clientY}),a&&i.size>=2){const de=Array.from(i.values()),ue=de[0],ne=de[1],pe=U(ue,ne),Q=W(ue,ne)||
 1,Ce=l*(Q/o);markerView.scale=Math.min(markerView.maxScale,Math.max(markerView.minScale,Ce)),markerView.
-offsetX=c.x+(pe.x-d.x),markerView.offsetY=c.y+(pe.y-d.y),applyMarkerTransform(),W.preventDefault();return}
-if(!U||!t)return;if(markerState.mode==="auto"&&markerState.maskMode){W.preventDefault();return}const X=j(
-W);if(markerState.mode==="mosaic"){if(!C||!$)return;markerState.mosaicPreviewRect=K($,X)||P(X),renderCropOverlay()}else
-F(X)&&(R(),L());W.preventDefault()},"move"),se=r(W=>{const X=U;if(i.delete(W.pointerId),i.size<2&&(a=
-!1),i.size===0){U=!1;const de=X&&W.type!=="pointercancel"&&markerState.mode==="auto"&&markerState.maskMode&&
+offsetX=c.x+(pe.x-d.x),markerView.offsetY=c.y+(pe.y-d.y),applyMarkerTransform(),J.preventDefault();return}
+if(!q||!t)return;if(markerState.mode==="auto"&&markerState.maskMode){J.preventDefault();return}const X=j(
+J);if(markerState.mode==="mosaic"){if(!C||!$)return;markerState.mosaicPreviewRect=K($,X)||P(X),renderCropOverlay()}else
+F(X)&&(R(),L());J.preventDefault()},"move"),se=r(J=>{const X=q;if(i.delete(J.pointerId),i.size<2&&(a=
+!1),i.size===0){q=!1;const de=X&&J.type!=="pointercancel"&&markerState.mode==="auto"&&markerState.maskMode&&
 y?fillMaskSimilarRegion(y):!1;if(y=null,X&&t&&markerState.mode==="draw"&&m.length>0&&(R(),L()),X&&markerState.
-mode==="mosaic"&&$){const ue=j(W);let ne=K($,ue);(!ne||ne.w<2||ne.h<2)&&(ne=P($)),V(ne)&&(markerState.
+mode==="mosaic"&&$){const ue=j(J);let ne=K($,ue);(!ne||ne.w<2||ne.h<2)&&(ne=P($)),V(ne)&&(markerState.
 hasStroke=!0,markerState.mosaicRects.push(ne))}m=[],C=!1,$=null,markerState.mosaicPreviewRect=null,renderCropOverlay(),
 X&&(markerState.mode!=="auto"||de)&&saveMarkerHistory()}e.releasePointerCapture&&e.releasePointerCapture(
-W.pointerId),W.preventDefault()},"end");e.addEventListener("pointerdown",D),e.addEventListener("poin\
+J.pointerId),J.preventDefault()},"end");e.addEventListener("pointerdown",D),e.addEventListener("poin\
 termove",G),e.addEventListener("pointerup",se),e.addEventListener("pointercancel",se)}r(initMarkerCanvas,
-"initMarkerCanvas");function fillMaskSimilarRegion(e){var U;const t=get("marker-canvas"),n=markerState.
+"initMarkerCanvas");function fillMaskSimilarRegion(e){var q;const t=get("marker-canvas"),n=markerState.
 baseImageData;if(!t||!n)return showToast("\u753B\u50CF\u306E\u8272\u3092\u8AAD\u307F\u53D6\u308C\u307E\u305B\u3093\u3067\u3057\u305F",
 "error",!0),!1;const i=n.width,a=n.height,o=Math.floor(e.x),l=Math.floor(e.y);if(o<0||l<0||o>=i||l>=
 a)return!1;const c=n.data,d=l*i+o,m=d*4;if(c[m+3]<16)return!1;const g=c[m],b=c[m+1],y=c[m+2],w=Number(
-((U=get("marker-auto-tolerance"))==null?void 0:U.value)||32),x=new Uint8Array(i*a),k=[d],S=[],C=25e4,
+((q=get("marker-auto-tolerance"))==null?void 0:q.value)||32),x=new Uint8Array(i*a),k=[d],S=[],C=25e4,
 $=r(I=>{const L=I*4;return c[L+3]>=16&&Math.max(Math.abs(c[L]-g),Math.abs(c[L+1]-b),Math.abs(c[L+2]-
 y))<=w},"matches");for(x[d]=1;k.length;){const I=k.pop();if(x[I]===2||!$(I))continue;const L=Math.floor(
 I/i);let O=I%i,F=O;for(;O>0&&x[L*i+O-1]!==2&&$(L*i+O-1);)O--;for(;F+1<i&&x[L*i+F+1]!==2&&$(L*i+F+1);)
 F++;for(let R=O;R<=F;R++)x[L*i+R]=2;if(S.push(L,O,F+1),S.length/3>C)return showToast("\u7BC4\u56F2\u304C\u8907\u96D1\u3067\u3059\u3002\u8A31\u5BB9\u5DEE\u3092\u4E0B\u3052\
 \u3066\u304F\u3060\u3055\u3044","error",!0),!1;for(const R of[L-1,L+1]){if(R<0||R>=a)continue;let K=O;
 for(;K<=F;){const P=R*i+K;if(x[P]===0&&$(P))for(x[P]=1,k.push(P);K+1<=F&&x[R*i+K+1]===0&&$(R*i+K+1);)
-K++,x[R*i+K]=1;K++}}}if(!S.length)return!1;const j=t.getContext("2d");if(!j)return!1;const q=j.getImageData(
-0,0,i,a),J=q.data;for(let I=0;I<S.length;I+=3){const L=S[I]*i+S[I+1],O=S[I]*i+S[I+2];for(let F=L;F<O;F++){
-const R=F*4;J[R]=J[R+1]=J[R+2]=J[R+3]=255}}return j.putImageData(q,0,0),markerState.hasStroke=!0,!0}
+K++,x[R*i+K]=1;K++}}}if(!S.length)return!1;const j=t.getContext("2d");if(!j)return!1;const U=j.getImageData(
+0,0,i,a),W=U.data;for(let I=0;I<S.length;I+=3){const L=S[I]*i+S[I+1],O=S[I]*i+S[I+2];for(let F=L;F<O;F++){
+const R=F*4;W[R]=W[R+1]=W[R+2]=W[R+3]=255}}return j.putImageData(U,0,0),markerState.hasStroke=!0,!0}
 r(fillMaskSimilarRegion,"fillMaskSimilarRegion");function initCropCanvas(){const e=get("marker-crop-\
 canvas");if(!e)return;const t=e.getContext("2d"),n=new Map;let i=!1,a=null,o=null,l=null,c=!1,d=0,m=markerView.
 scale,g={x:0,y:0},b={x:0,y:0};const y=8,w=14,x=r((I,L,O)=>Math.min(O,Math.max(L,I)),"clamp"),k=r(I=>{
@@ -2962,29 +2971,29 @@ hypot(I.x-L.x,I.y-L.y),"getDist"),$=r(()=>(markerState.cropRect||resetCropRectTo
 "ensureCropRect"),j=r((I,L)=>{if(!L)return"move";const O=L.x,F=L.y,R=L.x+L.w,K=L.y+L.h,P=Math.abs(I.
 x-O)<=w,H=Math.abs(I.x-R)<=w,V=Math.abs(I.y-F)<=w,D=Math.abs(I.y-K)<=w;if(P&&V)return"nw";if(H&&V)return"\
 ne";if(P&&D)return"sw";if(H&&D)return"se";if(V)return"n";if(D)return"s";if(P)return"w";if(H)return"e";
-if(I.x>O+w&&I.x<R-w&&I.y>F+w&&I.y<K-w)return"move";const se=I.x<O?"left":I.x>R?"right":null,W=I.y<F?
-"top":I.y>K?"bottom":null;if(se&&W){if(se==="left"&&W==="top")return"nw";if(se==="right"&&W==="top")
-return"ne";if(se==="left"&&W==="bottom")return"sw";if(se==="right"&&W==="bottom")return"se"}return se?
-se==="left"?"w":"e":W?W==="top"?"n":"s":"move"},"hitTest"),q=r(I=>{if(markerState.mode!=="crop")return;
+if(I.x>O+w&&I.x<R-w&&I.y>F+w&&I.y<K-w)return"move";const se=I.x<O?"left":I.x>R?"right":null,J=I.y<F?
+"top":I.y>K?"bottom":null;if(se&&J){if(se==="left"&&J==="top")return"nw";if(se==="right"&&J==="top")
+return"ne";if(se==="left"&&J==="bottom")return"sw";if(se==="right"&&J==="bottom")return"se"}return se?
+se==="left"?"w":"e":J?J==="top"?"n":"s":"move"},"hitTest"),U=r(I=>{if(markerState.mode!=="crop")return;
 if(n.set(I.pointerId,{x:I.clientX,y:I.clientY}),n.size>=2){const F=Array.from(n.values()),R=F[0],K=F[1];
 c=!0,i=!1,d=C(R,K)||1,m=markerView.scale,g={x:markerView.offsetX,y:markerView.offsetY},b=S(R,K),e.setPointerCapture&&
 e.setPointerCapture(I.pointerId),I.preventDefault();return}if(c)return;i=!0;const L=k(I),O=$();o=j(L,
 O),a=L,l=O?{x:O.x,y:O.y,w:O.w,h:O.h}:null,renderCropOverlay(),e.setPointerCapture&&e.setPointerCapture(
-I.pointerId),I.preventDefault()},"start"),J=r(I=>{if(markerState.mode!=="crop")return;if(n.has(I.pointerId)&&
-n.set(I.pointerId,{x:I.clientX,y:I.clientY}),c&&n.size>=2){const se=Array.from(n.values()),W=se[0],X=se[1],
-de=S(W,X),ue=C(W,X)||1,ne=m*(ue/d);markerView.scale=Math.min(markerView.maxScale,Math.max(markerView.
+I.pointerId),I.preventDefault()},"start"),W=r(I=>{if(markerState.mode!=="crop")return;if(n.has(I.pointerId)&&
+n.set(I.pointerId,{x:I.clientX,y:I.clientY}),c&&n.size>=2){const se=Array.from(n.values()),J=se[0],X=se[1],
+de=S(J,X),ue=C(J,X)||1,ne=m*(ue/d);markerView.scale=Math.min(markerView.maxScale,Math.max(markerView.
 minScale,ne)),markerView.offsetX=g.x+(de.x-b.x),markerView.offsetY=g.y+(de.y-b.y),applyMarkerTransform(),
 renderCropOverlay(),I.preventDefault();return}if(!i||!a||!l)return;const L=k(I),O=e.width,F=e.height,
 R={x:l.x,y:l.y,w:l.w,h:l.h},K=l.x+l.w,P=l.y+l.h,H=r(()=>{const se=x(L.x,0,K-y);R.x=se,R.w=K-se},"app\
 lyW"),V=r(()=>{R.w=x(L.x-l.x,y,O-l.x)},"applyE"),D=r(()=>{const se=x(L.y,0,P-y);R.y=se,R.h=P-se},"ap\
-plyN"),G=r(()=>{R.h=x(L.y-l.y,y,F-l.y)},"applyS");switch(o){case"move":{const se=L.x-a.x,W=L.y-a.y;R.
-x=x(l.x+se,0,O-l.w),R.y=x(l.y+W,0,F-l.h);break}case"w":H();break;case"e":V();break;case"n":D();break;case"\
+plyN"),G=r(()=>{R.h=x(L.y-l.y,y,F-l.y)},"applyS");switch(o){case"move":{const se=L.x-a.x,J=L.y-a.y;R.
+x=x(l.x+se,0,O-l.w),R.y=x(l.y+J,0,F-l.h);break}case"w":H();break;case"e":V();break;case"n":D();break;case"\
 s":G();break;case"nw":D(),H();break;case"ne":D(),V();break;case"sw":G(),H();break;case"se":G(),V();break;default:
 break}R.x=x(R.x,0,O-R.w),R.y=x(R.y,0,F-R.h),markerState.cropRect=R,renderCropOverlay(),I.preventDefault()},
-"move"),U=r(I=>{n.delete(I.pointerId),n.size<2&&(c=!1),n.size===0&&(renderCropOverlay(),i=!1,a=null,
+"move"),q=r(I=>{n.delete(I.pointerId),n.size<2&&(c=!1),n.size===0&&(renderCropOverlay(),i=!1,a=null,
 o=null,l=null),e.releasePointerCapture&&e.releasePointerCapture(I.pointerId),I.preventDefault()},"en\
-d");e.addEventListener("pointerdown",q),e.addEventListener("pointermove",J),e.addEventListener("poin\
-terup",U),e.addEventListener("pointercancel",U),e.addEventListener("pointerleave",U)}r(initCropCanvas,
+d");e.addEventListener("pointerdown",U),e.addEventListener("pointermove",W),e.addEventListener("poin\
+terup",q),e.addEventListener("pointercancel",q),e.addEventListener("pointerleave",q)}r(initCropCanvas,
 "initCropCanvas");async function saveMarkerToRow(){const e=markerState.row,t=get("marker-image"),n=get(
 "marker-canvas");if(!e||!t||!n)return;const i=get("marker-attach-original");i&&(e.dataset.attachOriginal=
 i.checked?"1":"");let a=document.createElement("canvas");const o=markerState.naturalWidth||t.naturalWidth||
@@ -2992,15 +3001,15 @@ n.width,l=markerState.naturalHeight||t.naturalHeight||n.height;if(markerState.ma
 hasStroke){showToast("\u524A\u9664\u3059\u308B\u7BC4\u56F2\u3092\u767D\u304F\u5857\u3063\u3066\u304F\u3060\u3055\u3044",
 "error",!0);return}const S=document.createElement("canvas");S.width=o,S.height=l;const C=S.getContext(
 "2d");if(!C)return;C.fillStyle="#000000",C.fillRect(0,0,o,l),C.drawImage(n,0,0,o,l);const $=await new Promise(
-J=>S.toBlob(J,"image/png"));if(!$){showToast("\u30DE\u30B9\u30AF\u753B\u50CF\u306E\u751F\u6210\u306B\u5931\u6557\u3057\u307E\u3057\u305F",
+W=>S.toBlob(W,"image/png"));if(!$){showToast("\u30DE\u30B9\u30AF\u753B\u50CF\u306E\u751F\u6210\u306B\u5931\u6557\u3057\u307E\u3057\u305F",
 "error",!0);return}const j=(markerState.filename||"image").replace(/\.[^/.]+$/,"");await uploadMaskFile(
 new File([$],`${j}_mask.png`,{type:"image/png"}))&&(window.closeMarkerModal(),markerState.row=null,markerState.
 maskMode=!1);return}a.width=o,a.height=l;const c=a.getContext("2d");if(!c)return;if(c.drawImage(t,0,
 0,o,l),c.drawImage(n,0,0,o,l),markerState.cropRect){const S=o/n.width,C=l/n.height,$=Math.max(0,Math.
-floor(markerState.cropRect.x*S)),j=Math.max(0,Math.floor(markerState.cropRect.y*C)),q=Math.min(o,Math.
-max(1,Math.floor(markerState.cropRect.w*S))),J=Math.min(l,Math.max(1,Math.floor(markerState.cropRect.
-h*C))),U=document.createElement("canvas");U.width=q,U.height=J;const I=U.getContext("2d");I&&(I.drawImage(
-a,$,j,q,J,0,0,q,J),a=U)}const d=await new Promise(S=>a.toBlob(S,"image/png",.92));if(!d){showToast("\
+floor(markerState.cropRect.x*S)),j=Math.max(0,Math.floor(markerState.cropRect.y*C)),U=Math.min(o,Math.
+max(1,Math.floor(markerState.cropRect.w*S))),W=Math.min(l,Math.max(1,Math.floor(markerState.cropRect.
+h*C))),q=document.createElement("canvas");q.width=U,q.height=W;const I=q.getContext("2d");I&&(I.drawImage(
+a,$,j,U,W,0,0,U,W),a=q)}const d=await new Promise(S=>a.toBlob(S,"image/png",.92));if(!d){showToast("\
 \u7DE8\u96C6\u753B\u50CF\u306E\u751F\u6210\u306B\u5931\u6557\u3057\u307E\u3057\u305F","error",!0);return}
 const g=(markerState.filename||"marked.png").replace(/\.[^/.]+$/,""),b=new File([d],`${g}_marked.png`,
 {type:"image/png"}),y={row:e,uploadId:e.dataset.uploadId,status:e.querySelector(".upload-status"),bar:e.
@@ -3472,17 +3481,19 @@ e.querySelectorAll(".stream-math-segment[data-stream-math-key]").forEach(g=>{con
 "data-stream-math-key");b&&d.set(b,g)});const m=[];c.content.querySelectorAll(".stream-math-segment[\
 data-stream-math-key]").forEach(g=>{const b=d.get(g.getAttribute("data-stream-math-key"));b?g.replaceWith(
 b):m.push(g)}),restoreSvgCodeRenders(c.content,collectSvgCodeRenders(e)),e.replaceChildren(c.content),
-wrapRenderedSvgBoxes(e),queueHighlight(e,o.renderText),queueIncrementalMathTypeset(m);return}const l=collectSvgCodeRenders(
-e);e.innerHTML=sanitizeMarkdownHtml(o.renderText),restoreSvgCodeRenders(e,l),wrapRenderedSvgBoxes(e),
-queueMessageDecorations(e,o.renderText)}r(renderAiMarkdownInto,"renderAiMarkdownInto");function collectSvgCodeRenders(e){
-const t=new Map;return!e||typeof e.querySelectorAll!="function"||e.querySelectorAll(".svg-code-rende\
-r[data-svg-key]").forEach(n=>{const i=n.getAttribute("data-svg-key");i&&!t.has(i)&&t.set(i,n)}),t}r(
-collectSvgCodeRenders,"collectSvgCodeRenders");function restoreSvgCodeRenders(e,t){!e||!t||!t.size||
-typeof e.querySelectorAll!="function"||e.querySelectorAll(".svg-code-render[data-svg-key]").forEach(
-n=>{const i=n.getAttribute("data-svg-key"),a=i?t.get(i):null;a&&(t.delete(i),n.replaceWith(a))})}r(restoreSvgCodeRenders,
-"restoreSvgCodeRenders");function wrapRenderedSvgBoxes(e){!e||typeof e.querySelectorAll!="function"||
-e.querySelectorAll("svg").forEach(t=>{if(!t||!t.parentNode||t.closest(".svg-render-box")||t.closest(
-"pre, code, .code-wrapper, .thought-container"))return;const n=document.createElement("span");n.className=
-"svg-render-box",t.parentNode.insertBefore(n,t),n.appendChild(t)})}r(wrapRenderedSvgBoxes,"wrapRende\
-redSvgBoxes");const SEARCH_COMPLETE_HTML='<div class="search-box visible mb-2"><i class="fas fa-chec\
-k-circle text-green-400"></i> Search complete</div>';
+wrapRenderedSvgBoxes(e),typeof attachGptImageDenoiseButtons=="function"&&attachGptImageDenoiseButtons(
+e,get("model-select")&&get("model-select").value||""),queueHighlight(e,o.renderText),queueIncrementalMathTypeset(
+m);return}const l=collectSvgCodeRenders(e);e.innerHTML=sanitizeMarkdownHtml(o.renderText),restoreSvgCodeRenders(
+e,l),wrapRenderedSvgBoxes(e),typeof attachGptImageDenoiseButtons=="function"&&attachGptImageDenoiseButtons(
+e,get("model-select")&&get("model-select").value||""),queueMessageDecorations(e,o.renderText)}r(renderAiMarkdownInto,
+"renderAiMarkdownInto");function collectSvgCodeRenders(e){const t=new Map;return!e||typeof e.querySelectorAll!=
+"function"||e.querySelectorAll(".svg-code-render[data-svg-key]").forEach(n=>{const i=n.getAttribute(
+"data-svg-key");i&&!t.has(i)&&t.set(i,n)}),t}r(collectSvgCodeRenders,"collectSvgCodeRenders");function restoreSvgCodeRenders(e,t){
+!e||!t||!t.size||typeof e.querySelectorAll!="function"||e.querySelectorAll(".svg-code-render[data-sv\
+g-key]").forEach(n=>{const i=n.getAttribute("data-svg-key"),a=i?t.get(i):null;a&&(t.delete(i),n.replaceWith(
+a))})}r(restoreSvgCodeRenders,"restoreSvgCodeRenders");function wrapRenderedSvgBoxes(e){!e||typeof e.
+querySelectorAll!="function"||e.querySelectorAll("svg").forEach(t=>{if(!t||!t.parentNode||t.closest(
+".svg-render-box")||t.closest("pre, code, .code-wrapper, .thought-container"))return;const n=document.
+createElement("span");n.className="svg-render-box",t.parentNode.insertBefore(n,t),n.appendChild(t)})}
+r(wrapRenderedSvgBoxes,"wrapRenderedSvgBoxes");const SEARCH_COMPLETE_HTML='<div class="search-box vi\
+sible mb-2"><i class="fas fa-check-circle text-green-400"></i> Search complete</div>';

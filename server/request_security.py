@@ -7,7 +7,7 @@
 # =============================================================================
 @app.before_request
 def ensure_client_token():
-    if request.endpoint == 'static':
+    if request.endpoint in _PUBLIC_STATIC_ENDPOINTS:
         return
     try:
         get_client_token()
@@ -16,7 +16,7 @@ def ensure_client_token():
 
 @app.before_request
 def ensure_temp_chat_monitor():
-    if request.endpoint == 'static':
+    if request.endpoint in _PUBLIC_STATIC_ENDPOINTS:
         return
     try:
         _ensure_temp_chat_monitor_running()
@@ -149,7 +149,7 @@ def check_maintenance():
         if not validate_csrf():
             return jsonify({'error': 'CSRF token missing/invalid'}), 403
     if app.config.get('MAINTENANCE_MODE'):
-        if request.endpoint in ['static', 'login', 'logout', 'mobile_revoke', 'toggle_maintenance', 'login_passkey_options', 'login_passkey_verify']: return
+        if request.endpoint in ['static', 'serve_anime_denoise_model', 'login', 'logout', 'mobile_revoke', 'toggle_maintenance', 'login_passkey_options', 'login_passkey_verify']: return
         if current_user.is_authenticated and getattr(current_user, "is_admin", False): return
         response = make_response(render_template('maintenance.html'), 503)
         response.headers['X-AI-Maintenance'] = '1'
@@ -160,7 +160,7 @@ def check_bot_ban():
     # Versioned static assets are public and immutable. Avoid loading the user
     # session here; touching it adds Set-Cookie/Vary headers and prevents CDN
     # caching of the largest JS/CSS files.
-    if request.endpoint == 'static':
+    if request.endpoint in _PUBLIC_STATIC_ENDPOINTS:
         return
     if not current_user.is_authenticated:
         return
@@ -171,7 +171,7 @@ def check_bot_ban():
         current_user.bot_unban_notice = False
         safe_db_commit()
     if current_user.is_bot_banned:
-        if request.endpoint in ['logout', 'mobile_revoke', 'static', 'banned', 'submit_ban_appeal', 'api_ban_appeal_status',
+        if request.endpoint in ['logout', 'mobile_revoke', 'static', 'serve_anime_denoise_model', 'banned', 'submit_ban_appeal', 'api_ban_appeal_status',
                                 'mobile_ban_status', 'mobile_ban_appeal']:
             return
         if request.endpoint in ['api_ban_appeal', 'api_ban_appeals_summary']:
@@ -182,7 +182,7 @@ def check_bot_ban():
 
 @app.before_request
 def ensure_active_session():
-    if request.endpoint == 'static':
+    if request.endpoint in _PUBLIC_STATIC_ENDPOINTS:
         return
     if not current_user.is_authenticated:
         return
@@ -264,6 +264,7 @@ _BOT_TURNSTILE_GATE_WHITELIST = {
     'receive_client_log',
     'client_log',
     'static',
+    'serve_anime_denoise_model',
     'delete_account',
 }
 
@@ -295,6 +296,7 @@ _BOT_LOCK_GATE_WHITELIST = {
     'bot_telemetry',
     'bot_turnstile_verify',
     'static',
+    'serve_anime_denoise_model',
     'delete_account',
 }
 
@@ -605,7 +607,7 @@ def _bot_lock_gate():
     the same network/device, closing the "clear cookies / create new account"
     bypass. Admins are never locked (same exemption as related-account ban).
     """
-    if request.endpoint == 'static':
+    if request.endpoint in _PUBLIC_STATIC_ENDPOINTS:
         return
     if not current_user.is_authenticated:
         return
@@ -851,7 +853,7 @@ def gate_bot_detection_unverified():
     still render; a valid inline turnstile_token lets a request through when
     the marker simply expired mid-session.
     """
-    if request.endpoint == 'static':
+    if request.endpoint in _PUBLIC_STATIC_ENDPOINTS:
         return
     if request.method != 'POST':
         return

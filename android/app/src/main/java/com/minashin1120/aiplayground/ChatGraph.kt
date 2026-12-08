@@ -194,6 +194,15 @@ internal class ChatGraph(
         upload = { uris, skip -> attachmentUploader.upload(uris, skip) },
         notify = ::notify,
     )
+    /** ローカルアニメ画像ノイズ除去（Web `#anime-denoise-modal` 相当）。 */
+    internal val animeDenoiseManager: ChatAnimeDenoiseManager = ChatAnimeDenoiseManager(
+        scope = viewModelScope,
+        app = application,
+        state = state,
+        attachmentFiles = attachmentFiles,
+        attachmentUploader = attachmentUploader,
+        notify = ::notify,
+    )
     /** チャット入力の音声録音と文字起こし。 */
     internal val micInput: ChatMicRecorder = ChatMicRecorder(
         scope = viewModelScope,
@@ -827,6 +836,7 @@ internal class ChatGraph(
     internal fun release() {
         generations.cancelAll()
         micInput.cancel()
+        animeDenoiseManager.release()
         connection.release()
     }
 }

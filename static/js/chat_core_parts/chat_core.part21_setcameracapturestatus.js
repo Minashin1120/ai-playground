@@ -376,6 +376,9 @@
             const markerBtnHtml = isImage && !browserFastModeEnabled
                 ? `<button class="upload-marker text-[10px] border rounded px-2 py-1">画像編集</button>`
                 : '';
+            const denoiseBtnHtml = isImage && isDenoisableStaticImageUrl(fileUrl, displayName)
+                ? `<button class="upload-denoise text-[10px] border rounded px-2 py-1" title="端末内でノイズ除去">ノイズ除去</button>`
+                : '';
             const previewHtml = isImage
                 ? `<img src="${previewUrl}" loading="lazy" decoding="async" class="upload-preview w-12 h-12 object-cover rounded border border-gray-700 cursor-pointer" alt="${safeName}">`
                 : `<div class="upload-preview w-12 h-12 bg-gray-800 rounded border border-gray-700 flex items-center justify-center text-gray-400 text-sm cursor-pointer">FILE</div>`;
@@ -389,7 +392,8 @@
                             <span class="upload-marker-tag hidden">編集済み</span>
                         </div>
                     </div>
-                    <div class="flex items-center gap-1">
+                    <div class="flex items-center gap-1 flex-wrap justify-end">
+                        ${denoiseBtnHtml}
                         ${markerBtnHtml}
                         <button class="upload-send-name text-[10px] text-gray-300 hover:text-white border border-gray-700 rounded px-2 py-1">送信名</button>
                         <button class="upload-remove text-[10px] text-gray-400 hover:text-red-400 border border-gray-700 rounded px-2 py-1">削除</button>
@@ -427,6 +431,10 @@
             if (markerBtn) {
                 markerBtn.onclick = () => openMarkerModalForRow(row);
             }
+            const denoiseBtn = row.querySelector('.upload-denoise');
+            if (denoiseBtn) {
+                denoiseBtn.onclick = () => openAnimeDenoiseForRow(row);
+            }
             setAttachmentSourceForPath(filepath, source);
             setAttachmentNameForPath(filepath, displayName);
             list.prepend(row);
@@ -458,6 +466,9 @@
             const markerBtnHtml = isImage && !browserFastModeEnabled
                 ? `<button class="upload-marker text-[10px] border rounded px-2 py-1">画像編集</button>`
                 : '';
+            const denoiseBtnHtml = isImage && isDenoisableStaticImageUrl('', displayName)
+                ? `<button class="upload-denoise text-[10px] border rounded px-2 py-1" title="端末内でノイズ除去">ノイズ除去</button>`
+                : '';
             let previewUrl = '';
             if (isImage) {
                 previewUrl = URL.createObjectURL(file);
@@ -476,7 +487,8 @@
                             <span class="upload-marker-tag hidden">編集済み</span>
                         </div>
                     </div>
-                    <div class="flex items-center gap-1">
+                    <div class="flex items-center gap-1 flex-wrap justify-end">
+                        ${denoiseBtnHtml}
                         ${markerBtnHtml}
                         <button class="upload-send-name text-[10px] text-gray-300 hover:text-white border border-gray-700 rounded px-2 py-1">送信名</button>
                         <button class="upload-remove text-[10px] text-gray-400 hover:text-red-400 border border-gray-700 rounded px-2 py-1">削除</button>
@@ -517,6 +529,10 @@
             const markerBtn = row.querySelector('.upload-marker');
             if (markerBtn) {
                 markerBtn.onclick = () => openMarkerModalForRow(row);
+            }
+            const denoiseBtn = row.querySelector('.upload-denoise');
+            if (denoiseBtn) {
+                denoiseBtn.onclick = () => openAnimeDenoiseForRow(row);
             }
             const sendNameBtn = row.querySelector('.upload-send-name');
             if (sendNameBtn) {
@@ -836,6 +852,10 @@
             const markerBtn = row.row.querySelector('.upload-marker');
             if (markerBtn) {
                 markerBtn.classList.toggle('hidden', !isImage);
+            }
+            const denoiseBtn = row.row.querySelector('.upload-denoise');
+            if (denoiseBtn) {
+                denoiseBtn.classList.toggle('hidden', !(isImage && isDenoisableStaticImageUrl('', displayName)));
             }
             if (!isImage) {
                 setRowMarkerState(row.row, false);

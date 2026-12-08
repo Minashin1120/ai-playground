@@ -706,6 +706,29 @@
             if (!get('image-split-modal')) return;
             get('upload-split-btn').onclick = () => get('image-split-input').click();
             get('image-split-input').onchange = e => { openImageSplit(e.target.files); e.target.value = ''; };
+            if (get('upload-denoise-btn') && get('anime-denoise-input')) {
+                get('upload-denoise-btn').onclick = () => get('anime-denoise-input').click();
+                get('anime-denoise-input').onchange = async (e) => {
+                    const file = e.target.files && e.target.files[0];
+                    e.target.value = '';
+                    if (!file) return;
+                    if (!isDenoisableStaticImageUrl('', file.name)) {
+                        showToast('アニメーションGIFやSVGはノイズ除去に対応していません', 'error', true);
+                        return;
+                    }
+                    try {
+                        const denoise = await ensureAnimeDenoiseLoaded();
+                        await denoise.openForLocalFile(file, {
+                            onAttachNewFile: async (outFile) => {
+                                await handleFiles([outFile], { skipCompression: true });
+                                showToast('ノイズ除去後の画像を添付しました', 'success');
+                            }
+                        });
+                    } catch (err) {
+                        showToast((err && err.message) || 'ノイズ除去を起動できませんでした', 'error', true);
+                    }
+                };
+            }
             get('image-split-prev').onclick = () => { splitState.index--; loadSplitPreview(); };
             get('image-split-next').onclick = () => { splitState.index++; loadSplitPreview(); };
             for (const field of ['pieces','overlap','original','mark-original','mark-pieces']) get(`image-split-${field}`).oninput = updateSplitPreview;

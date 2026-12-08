@@ -30,6 +30,7 @@ import com.minashin1120.aiplayground.ChatState
 import com.minashin1120.aiplayground.ChatViewModel
 import com.minashin1120.aiplayground.R
 import com.minashin1120.aiplayground.data.Attachment
+import com.minashin1120.aiplayground.data.isDenoisableStaticImageReference
 import com.minashin1120.aiplayground.data.isImageReference
 
 /** Web `#vision-model-info`: DeepSeek models without native image input analyse images with the Vision Model. */
@@ -55,10 +56,12 @@ internal fun UploadSheet(
     onCamera: () -> Unit,
     onPhotos: () -> Unit,
     onSplitImage: () -> Unit,
+    onDenoiseLocal: () -> Unit = {},
     onLibrary: () -> Unit,
     onChangeVisionModel: () -> Unit,
     onOpenFile: (String) -> Unit,
     onEditImage: (Attachment) -> Unit,
+    onDenoiseAttachment: (Attachment) -> Unit = {},
 ) {
     val web = LocalWebPalette.current
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -84,6 +87,7 @@ internal fun UploadSheet(
                 Triple("カメラで撮影", Tw.emerald600, onCamera),
                 Triple("写真", Tw.sky600, onPhotos),
                 Triple("画像を分割", Tw.violet600, onSplitImage),
+                Triple("ノイズ除去", Color(0xFF0284C7), onDenoiseLocal),
                 Triple("ライブラリから選択", Tw.gray700, onLibrary),
                 Triple("リストをクリア", Tw.gray700, { model.resetUploads() }),
             )
@@ -133,6 +137,7 @@ internal fun UploadSheet(
                 state.attachments.asReversed().forEach { attachment ->
                     key(attachment.reference) {
                         val image = isImageReference(attachment.name) || attachment.mime.startsWith("image/")
+                        val denoisable = image && isDenoisableStaticImageReference(attachment.reference, attachment.name)
                         val preview: (@Composable (Modifier) -> Unit)? = if (image) {
                             { modifier ->
                                 ProtectedImage(attachment.reference, loader, onOpen = onOpenFile, modifier = modifier,
@@ -150,6 +155,7 @@ internal fun UploadSheet(
                             edited = attachment.edited,
                             preview = preview,
                             onOpen = { onOpenFile(attachment.reference) },
+                            onDenoise = if (denoisable) ({ onDenoiseAttachment(attachment) }) else null,
                             onEdit = if (image) ({ onEditImage(attachment) }) else null,
                             onRename = { renaming = attachment },
                             onRemove = { model.removeAttachment(attachment.reference) },
@@ -195,6 +201,7 @@ private fun UploadRow(
     preview: (@Composable (Modifier) -> Unit)?,
     edited: Boolean = false,
     onOpen: (() -> Unit)? = null,
+    onDenoise: (() -> Unit)? = null,
     onEdit: (() -> Unit)? = null,
     onRename: (() -> Unit)? = null,
     onRemove: () -> Unit,
@@ -222,6 +229,8 @@ private fun UploadRow(
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (onDenoise != null) RowButton("ノイズ除去", Color(0xFFBAE6FD), Color(0x290284C7),
+                    Color(0x6B38BDF8), onDenoise)
                 if (onEdit != null) RowButton("画像編集", Color(0xFFFDE68A), Color(250, 204, 21).copy(alpha = 0.14f),
                     Color(250, 204, 21).copy(alpha = 0.35f), onEdit)
                 if (onRename != null) RowButton("送信名", web.twText(Tw.gray300), Color.Transparent, web.twBorder(Tw.gray700), onRename)

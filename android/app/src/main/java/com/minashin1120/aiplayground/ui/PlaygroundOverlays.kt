@@ -11,7 +11,7 @@ import com.minashin1120.aiplayground.data.Skill
 import com.minashin1120.aiplayground.data.ThreadItem
 
 /** A system picker the upload sheet asks for after it has closed (see the launch effect in `PlaygroundScreen`). */
-internal enum class AttachmentPicker { Files, Photos, Split }
+internal enum class AttachmentPicker { Files, Photos, Split, Denoise }
 
 /**
  * Dialog, sheet and overlay state of the chat screen.
@@ -61,4 +61,5 @@ internal class PlaygroundOverlays {
     var cameraOpen by mutableStateOf(false)
     var pendingAttachmentPicker by mutableStateOf<AttachmentPicker?>(null)
     var pendingSplitSave by mutableStateOf<ImageSplitOptions?>(null)
+    var pendingDenoiseSave by mutableStateOf(false)
 }

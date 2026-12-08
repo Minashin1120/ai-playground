@@ -64,6 +64,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val feedback get() = graph.feedback
     private val attachmentUploader get() = graph.attachmentUploader
     private val imageSplitManager get() = graph.imageSplitManager
+    private val animeDenoiseManager get() = graph.animeDenoiseManager
     private val micInput get() = graph.micInput
     private val deviceAnswer get() = graph.deviceAnswer
     private val pendingSend get() = graph.pendingSend
@@ -612,7 +613,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         preferences.refreshOfflineCacheStats(accountId)
 
     fun saveCacheSettings(mode: HistoryCacheMode, mobileDataAllowed: Boolean) = preferences.saveCacheSettings(mode, mobileDataAllowed)
-    fun clearOfflineCache(category: CacheCategory) = preferences.clearOfflineCache(category)
+    fun clearOfflineCache(category: CacheCategory) {
+        preferences.clearOfflineCache(category)
+        if (category == CacheCategory.FILES) {
+            viewModelScope.launch(Dispatchers.IO) { runCatching { animeDenoiseManager.clearModelCache() } }
+        }
+    }
     fun syncOfflineCache() = preferences.syncOfflineCache()
     fun cancelCacheSync() = preferences.cancelCacheSync()
     internal fun startCacheSyncIfAllowed() = preferences.startCacheSyncIfAllowed()
@@ -636,6 +642,19 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     fun closeImageSplit() = attachments.closeImageSplit()
     internal fun runImageSplit(options: ImageSplitOptions, attach: Boolean, tree: Uri? = null) =
         attachments.runImageSplit(options, attach, tree)
+    /** ローカルアニメ画像ノイズ除去 (Web `#anime-denoise-modal`). */
+    internal val animeDenoise = animeDenoiseManager.dialogState
+    internal val animeDenoiseOverrides = animeDenoiseManager.localOverrides
+    fun openAnimeDenoiseForMessageImage(reference: String) = animeDenoiseManager.openForMessageImage(reference)
+    fun openAnimeDenoiseForAttachment(reference: String, displayName: String) = animeDenoiseManager.openForAttachment(reference, displayName)
+    fun openAnimeDenoiseForLocalUri(uri: Uri) = animeDenoiseManager.openForLocalUri(uri)
+    fun rerunAnimeDenoise(downscale: Float, l0Lambda: Float) = animeDenoiseManager.rerun(downscale, l0Lambda)
+    fun cancelAnimeDenoise() = animeDenoiseManager.cancelRun()
+    fun closeAnimeDenoise() = animeDenoiseManager.close()
+    fun saveAnimeDenoiseResult(tree: Uri? = null) = animeDenoiseManager.saveResultToDevice(tree)
+    fun toggleAnimeDenoisePreviewOverride() = animeDenoiseManager.toggleMessagePreviewOverride()
+    fun applyAnimeDenoiseToAttachment() = animeDenoiseManager.applyToAttachment()
+    fun attachAnimeDenoiseResult() = animeDenoiseManager.attachResultAsNewFile()
     fun cancelUpload() = attachments.cancelUpload()
     fun resetUploads() = attachments.resetUploads()
     fun saveCompressionSettings(settings: CompressionSettings) = attachments.saveCompression(settings)

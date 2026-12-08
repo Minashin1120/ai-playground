@@ -857,19 +857,21 @@ def _get_xai_client(api_key):
 
 app = Flask(__name__)
 
+_PUBLIC_STATIC_ENDPOINTS = frozenset({'static', 'serve_anime_denoise_model'})
+
 class _StaticAssetSessionInterface(SecureCookieSessionInterface):
     def save_session(self, flask_app, session_obj, response):
         # Flask-Login checks the remember-cookie flag during every response,
         # which marks the session as accessed and makes Flask add Vary: Cookie
         # even for public static files. Static handlers never mutate session
         # state, so suppressing the no-op save keeps CDN responses shareable.
-        if request.endpoint == 'static':
+        if request.endpoint in _PUBLIC_STATIC_ENDPOINTS:
             return
         return super().save_session(flask_app, session_obj, response)
 
 app.session_interface = _StaticAssetSessionInterface()
-app.config['APP_VERSION'] = os.getenv('APP_VERSION', '2026-12-08-002')
-app.config['SYSTEM_VERSION'] = 'V4.8.1224'
+app.config['APP_VERSION'] = os.getenv('APP_VERSION', '2026-12-09-001')
+app.config['SYSTEM_VERSION'] = 'V4.8.1225'
 app.config['SESSION_COOKIE_SECURE'] = True
 app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'

@@ -1,0 +1,80 @@
+    <div id="anime-denoise-modal" class="fixed inset-0 bg-gray-900/95 hidden items-start sm:items-center justify-center backdrop-blur-sm modal-overlay app-modal-overlay overflow-y-auto" style="z-index:66;">
+        <div class="app-modal-panel app-modal-panel--md app-modal-panel--tall modal-panel" role="dialog" aria-modal="true" aria-labelledby="anime-denoise-title">
+            <div class="app-modal-header">
+                <div class="app-modal-title-wrap">
+                    <div class="app-modal-title-icon app-modal-title-icon--info"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i></div>
+                    <div class="app-modal-title-text">
+                        <h2 id="anime-denoise-title" class="app-modal-title">ノイズ除去</h2>
+                        <p class="app-modal-subtitle">端末内で魚鱗ノイズを除去（画像はサーバーへ送信されません）</p>
+                    </div>
+                </div>
+                <button id="anime-denoise-close" type="button" data-progress-no-spinner="true" class="app-modal-close" aria-label="閉じる"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="app-modal-body space-y-3">
+                <div id="anime-denoise-webgpu-warning" class="hidden rounded-lg border border-amber-400/40 bg-amber-950/35 p-3 text-xs text-amber-100 space-y-2">
+                    <div class="font-semibold"><i class="fas fa-exclamation-triangle mr-1" aria-hidden="true"></i>WebGPU非対応ブラウザーです</div>
+                    <p class="text-[11px] leading-relaxed text-amber-100/90">このままCPU（WASM）で処理すると時間がかかる場合があります（画像は端末内で処理され、サーバーへ送信されません）。続行しますか？</p>
+                    <button id="anime-denoise-wasm-proceed" type="button" data-progress-no-spinner="true" class="px-3 py-1.5 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition">CPU（WASM）で処理する</button>
+                </div>
+
+                <div id="anime-denoise-progress" class="hidden rounded-lg border border-sky-400/30 bg-slate-900/70 p-3 space-y-2">
+                    <div class="flex items-center justify-between gap-2 text-xs text-sky-100">
+                        <span id="anime-denoise-status-text" role="status" aria-live="polite">準備中...</span>
+                        <button id="anime-denoise-cancel-run" type="button" data-progress-no-spinner="true" class="text-[11px] px-2 py-0.5 rounded border border-gray-600 text-gray-300 hover:text-white">キャンセル</button>
+                    </div>
+                    <div class="h-2 w-full bg-gray-800 rounded-full overflow-hidden">
+                        <div id="anime-denoise-progress-bar" class="h-full bg-sky-500 transition-all duration-150" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <div id="anime-denoise-error" class="hidden rounded-lg border border-red-400/40 bg-red-950/35 p-3 text-xs text-red-100">
+                    <div id="anime-denoise-error-text"></div>
+                </div>
+
+                <div id="anime-denoise-compare-bar" class="hidden flex items-center justify-between gap-2">
+                    <div class="inline-flex rounded-lg border border-gray-700 bg-gray-900/80 p-0.5 text-xs">
+                        <button id="anime-denoise-tab-after" type="button" data-progress-no-spinner="true" class="denoise-tab-btn active px-3 py-1 rounded-md font-medium">除去後</button>
+                        <button id="anime-denoise-tab-before" type="button" data-progress-no-spinner="true" class="denoise-tab-btn px-3 py-1 rounded-md font-medium">元画像</button>
+                    </div>
+                    <span class="text-[11px] text-gray-400">画像長押しで元画像と比較</span>
+                </div>
+
+                <div class="denoise-preview-stage relative rounded-lg border border-gray-700 bg-gray-950/80 flex items-center justify-center overflow-hidden">
+                    <img id="anime-denoise-preview-img" alt="ノイズ除去プレビュー" class="max-h-[46vh] max-w-full object-contain select-none">
+                    <span id="anime-denoise-compare-badge" class="hidden absolute top-2 left-2 px-2 py-0.5 rounded bg-black/70 text-[10px] font-semibold text-white pointer-events-none">元画像</span>
+                </div>
+
+                <p id="anime-denoise-meta" class="hidden text-[11px] font-mono text-gray-400"></p>
+
+                <details class="rounded-lg border border-gray-700/80 bg-gray-900/40 px-3 py-2 text-xs text-gray-300">
+                    <summary class="cursor-pointer select-none font-medium text-gray-200">詳細調整（既定: 60%縮小 + L0 0.001）</summary>
+                    <div class="mt-3 space-y-3">
+                        <label class="block text-[11px] text-gray-300">
+                            <span class="flex justify-between"><span>事前縮小率</span><span id="anime-denoise-down-val" class="font-mono">60%</span></span>
+                            <input id="anime-denoise-down" type="range" min="50" max="80" step="5" value="60" class="w-full mt-1 accent-sky-500">
+                        </label>
+                        <label class="block text-[11px] text-gray-300">
+                            <span class="flex justify-between"><span>L0スムージング強度（λ）</span><span id="anime-denoise-l0-val" class="font-mono">0.001</span></span>
+                            <input id="anime-denoise-l0" type="range" min="0" max="0.003" step="0.0005" value="0.001" class="w-full mt-1 accent-sky-500">
+                        </label>
+                        <button id="anime-denoise-rerun-btn" type="button" data-progress-no-spinner="true" class="px-3 py-1.5 rounded bg-gray-700 hover:bg-gray-600 text-white text-xs font-medium disabled:opacity-40">この設定で再適用</button>
+                    </div>
+                </details>
+
+                <details class="text-[11px] text-gray-400 pt-1 border-t border-gray-800">
+                    <summary class="cursor-pointer select-none hover:text-gray-200">
+                        Powered by gpt-anime-denoise (MIT) &amp; Real-ESRGAN anime 6B (BSD-3-Clause) — ライセンス表示
+                    </summary>
+                    <pre id="anime-denoise-license-text" class="mt-2 p-2 rounded bg-gray-950/80 border border-gray-800 text-[10px] text-gray-300 whitespace-pre-wrap overflow-x-auto max-h-40"></pre>
+                </details>
+            </div>
+            <div class="app-modal-footer flex-wrap">
+                <button id="anime-denoise-close-btn" type="button" data-progress-no-spinner="true" class="app-modal-btn app-modal-btn--ghost">閉じる</button>
+                <button id="anime-denoise-save-btn" type="button" data-progress-no-spinner="true" class="app-modal-btn app-modal-btn--ghost hidden">PNGを保存</button>
+                <button id="anime-denoise-swap-btn" type="button" data-progress-no-spinner="true" class="app-modal-btn app-modal-btn--ghost hidden">画面上で適用</button>
+                <button id="anime-denoise-reuse-btn" type="button" data-progress-no-spinner="true" class="app-modal-btn app-modal-btn--primary hidden">添付として再利用</button>
+                <button id="anime-denoise-apply-btn" type="button" data-progress-no-spinner="true" class="app-modal-btn app-modal-btn--primary hidden">添付に反映</button>
+                <button id="anime-denoise-attach-btn" type="button" data-progress-no-spinner="true" class="app-modal-btn app-modal-btn--primary hidden">ノイズ除去して添付</button>
+            </div>
+        </div>
+    </div>

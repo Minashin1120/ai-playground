@@ -138,6 +138,26 @@ fi
 if [[ -f static/js/landing_demo.js ]]; then
   minify_standalone_js static/js/landing_demo.js static/js/landing_demo.min.js
 fi
+if [[ -f static/js/anime_denoise.js ]]; then
+  "${ESBUILD[@]}" static/js/anime_denoise.js \
+    --minify \
+    --legal-comments=inline \
+    --keep-names \
+    --format=iife \
+    --target=es2020 \
+    --line-limit=100 \
+    --outfile=static/js/anime_denoise.min.js
+fi
+if [[ -f static/js/anime_denoise_worker.js ]]; then
+  "${ESBUILD[@]}" static/js/anime_denoise_worker.js \
+    --minify \
+    --legal-comments=inline \
+    --keep-names \
+    --format=iife \
+    --target=es2020 \
+    --line-limit=100 \
+    --outfile=static/js/anime_denoise_worker.min.js
+fi
 
 python3 - "$JS_SRC" "$CSS_SRC" "$CSS_MIN" "${JS_MINS[@]}" <<'PY'
 import sys

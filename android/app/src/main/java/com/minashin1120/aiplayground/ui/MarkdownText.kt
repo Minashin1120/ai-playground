@@ -70,6 +70,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.minashin1120.aiplayground.R
+import com.minashin1120.aiplayground.data.isDenoisableStaticImageReference
+import com.minashin1120.aiplayground.data.isGptGeneratedImageMessage
 import com.minashin1120.aiplayground.data.codingTargetKey
 import com.minashin1120.aiplayground.data.CANVAS_PLACEHOLDER_TEXT
 import com.minashin1120.aiplayground.data.parseCanvasMarkdown
@@ -329,12 +331,14 @@ private fun BlockContent(
         is MarkdownBlock.ChatError -> ChatErrorBlock(block.text)
         is MarkdownBlock.Math -> MathBlock(block, style)
         is MarkdownBlock.Table -> TableBlock(block, colors)
-        is MarkdownBlock.Image -> ProtectedImage(
-            block.reference, loader, onOpen,
-            modifier = Modifier.fillMaxWidth(), thumbnail = true,
-            contentDescription = block.alt.ifBlank { null },
-            // `.chat-image-frame`: up to 320px wide with the image's own height.
-            fitToImage = true, fitMaxWidth = 320.dp,
+        is MarkdownBlock.Image -> DenoisableChatImageBlock(
+            reference = block.reference,
+            alt = block.alt.ifBlank { null },
+            loader = loader,
+            onOpen = onOpen,
+            showButton = (LocalShowGptImageDenoise.current || isGptGeneratedImageMessage("", block.reference)) && isDenoisableStaticImageReference(block.reference),
+            modifier = Modifier.fillMaxWidth(),
+            fitMaxWidth = 320.dp,
         )
         MarkdownBlock.Rule -> Box(Modifier.fillMaxWidth().height(1.dp).background(colors.rule))
         MarkdownBlock.CanvasPlaceholder -> CanvasPlaceholderPill(style)

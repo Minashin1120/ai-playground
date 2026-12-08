@@ -47,7 +47,24 @@ return`<span class="chat-image-frame" data-chat-image-state="loading" aria-busy=
 chat-image-loading" role="status" aria-label="\u753B\u50CF\u3092\u8AAD\u307F\u8FBC\u307F\u4E2D"><i class="fas fa-spinner fa-spin" aria-hidde\
 n="true"></i><span>\u753B\u50CF\u3092\u8AAD\u307F\u8FBC\u307F\u4E2D\u2026</span></span><img src="${escapeHtml(
 n)}" data-viewer-src="${escapeHtml(o)}" alt="${escapeHtml(i)}"${c}${d} class="chat-image" loading="l\
-azy" decoding="async" width="320" height="320"></span>`}r(buildChatImageHtml,"buildChatImageHtml");const isAdminSidebarDebugEnabled=r(
+azy" decoding="async" width="320" height="320"></span>`}r(buildChatImageHtml,"buildChatImageHtml");let animeDenoiseLoadPromise=null;
+function ensureAnimeDenoiseLoaded(){if(window.AnimeDenoise)return Promise.resolve(window.AnimeDenoise);
+if(animeDenoiseLoadPromise)return animeDenoiseLoadPromise;const t=(window.CHAT_CONFIG&&window.CHAT_CONFIG.
+urls?window.CHAT_CONFIG.urls:{}).animeDenoiseScript||"/static/js/anime_denoise.min.js";return animeDenoiseLoadPromise=
+new Promise((n,i)=>{const a=document.createElement("script");a.src=t,a.async=!0,a.onload=()=>{window.
+AnimeDenoise?n(window.AnimeDenoise):(animeDenoiseLoadPromise=null,i(new Error("\u30CE\u30A4\u30BA\u9664\u53BB\u30B9\u30AF\u30EA\u30D7\u30C8\u306E\u521D\u671F\u5316\u306B\u5931\u6557\u3057\u307E\u3057\u305F")))},
+a.onerror=()=>{animeDenoiseLoadPromise=null,i(new Error("\u30CE\u30A4\u30BA\u9664\u53BB\u30B9\u30AF\u30EA\u30D7\u30C8\u3092\u8AAD\u307F\u8FBC\u3081\u307E\u305B\u3093\u3067\u3057\u305F"))},
+document.head.appendChild(a)}),animeDenoiseLoadPromise}r(ensureAnimeDenoiseLoaded,"ensureAnimeDenois\
+eLoaded");function isDenoisableStaticImageUrl(e,t=""){const n=String(e||"").trim();if(!n||n.startsWith(
+"sandbox:"))return!1;const i=String(t||n).split("?")[0].split("#")[0].toLowerCase();return!(i.endsWith(
+".gif")||i.endsWith(".svg"))}r(isDenoisableStaticImageUrl,"isDenoisableStaticImageUrl");function isGptGeneratedImageContext(e,t="",n=""){
+return String(e||"").toLowerCase().includes("gpt-image")?!0:String(n||t||"").split("?")[0].split("/").
+pop().toLowerCase().startsWith("gen_gpt_")}r(isGptGeneratedImageContext,"isGptGeneratedImageContext");
+async function openAnimeDenoiseForMessageImage(e,t,n){try{await(await ensureAnimeDenoiseLoaded()).openForMessageImage(
+{imgEl:e,url:t,filename:n,onReuseFile:r(async a=>{await handleFiles([a],{skipCompression:!0}),showToast(
+"\u30CE\u30A4\u30BA\u9664\u53BB\u5F8C\u306E\u753B\u50CF\u3092\u6DFB\u4ED8\u3057\u307E\u3057\u305F","\
+success")},"onReuseFile")})}catch(i){showToast(i&&i.message||"\u30CE\u30A4\u30BA\u9664\u53BB\u3092\u8D77\u52D5\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F",
+"error",!0)}}r(openAnimeDenoiseForMessageImage,"openAnimeDenoiseForMessageImage");const isAdminSidebarDebugEnabled=r(
 ()=>{try{const e=window.CHAT_CONFIG||{};return!!(e.botConfig&&e.botConfig.isAdmin)}catch{return!1}},
 "isAdminSidebarDebugEnabled"),ADMIN_SIDEBAR_DEBUG_PREFIX="[admin-sidebar]",adminSidebarDebugEntries=[],
 snapshotSidebarHistory=r(e=>{if(!isAdminSidebarDebugEnabled())return null;const t=get("thread-list"),
@@ -324,9 +341,9 @@ i,255,l*.22)):rgbToHex(mix(t,0,.32),mix(n,0,.32),mix(i,0,.32)),w=o?"#ffffff":"#0
 , 255, 255, 0.18)":`rgba(${t}, ${n}, ${i}, 0.28)`,k=o?"rgba(255, 255, 255, 0.28)":`rgba(${t}, ${n}, ${i}\
 , 0.4)`,S=o?rgbToHex(mix(t,255,l*.18),mix(n,255,l*.18),mix(i,255,l*.18)):e,C=o?rgbToHex(mix(t,255,l*
 .28),mix(n,255,l*.28),mix(n,255,l*.28)):b,$=`linear-gradient(135deg, ${S}, ${C})`,j=o?"rgba(255, 255\
-, 255, 0.09)":`rgba(${t}, ${n}, ${i}, 0.14)`,q=o?"rgba(255, 255, 255, 0.20)":`rgba(${t}, ${n}, ${i},\
+, 255, 0.09)":`rgba(${t}, ${n}, ${i}, 0.14)`,U=o?"rgba(255, 255, 255, 0.20)":`rgba(${t}, ${n}, ${i},\
  0.28)`;return{base:e,light:m,lighter:g,dark:b,darker:y,rgb:`${t}, ${n}, ${i}`,textInverse:w,bubbleBorder:x,
-btnBorder:k,btnBg:$,btnBgStart:S,btnBgEnd:C,tabActiveBg:j,tabActiveBorder:q}},"deriveTheme"),applyThemeColor=r(
+btnBorder:k,btnBg:$,btnBgStart:S,btnBgEnd:C,tabActiveBg:j,tabActiveBorder:U}},"deriveTheme"),applyThemeColor=r(
 (e,t=!1)=>{const n=normalizeHex(e)||THEME_DEFAULT,i=deriveTheme(n),a=document.documentElement;[["--t\
 heme-500",i.base],["--theme-600",i.dark],["--theme-700",i.darker],["--theme-300",i.light],["--theme-\
 200",i.lighter],["--theme-rgb",i.rgb],["--text-inverse",i.textInverse],["--theme-bubble-border",i.bubbleBorder],
@@ -553,7 +570,7 @@ from(a.querySelectorAll("*")).slice(0,5e3)],l=[],c=new Map;let d=0;const m=r(x=>
 []).reduce((k,S)=>S&&S.nodeType===Node.TEXT_NODE?k+String(S.textContent||"").replace(/\s+/g," ").trim().
 length:k,0),"directTextLength");o.forEach(x=>{if(!x||x===a||!x.style)return;const k=window.getComputedStyle(
 x),S=m(x);if(S>0){const $=parseRichPasteCssColor(k.color);if($&&$.a>=.5){const j=richPasteColorCss($),
-q=c.get(j)||{color:$,weight:0};q.weight+=S,c.set(j,q),d+=S}}if(!!(String(x.style.backgroundColor||"").
+U=c.get(j)||{color:$,weight:0};U.weight+=S,c.set(j,U),d+=S}}if(!!(String(x.style.backgroundColor||"").
 trim()||String(x.style.background||"").trim())){const $=parseRichPasteCssColor(k.backgroundColor);if($&&
 $.a>=.72){const j=String(x.textContent||"").replace(/\s+/g," ").trim().length;l.push({color:$,weight:Math.
 max(1,j)})}}});const g=Array.from(c.values()).sort((x,k)=>k.weight-x.weight),b=g.length?g[0].color:null,
@@ -933,8 +950,8 @@ nd); font-weight: bold; }
                 </div>
             `,document.body.appendChild(b),await waitForRichPasteMedia(b,4e3),i(15);try{const y=new m(
 {unit:"mm",format:"a4",orientation:"portrait",compress:!0}),w=y.internal.pageSize.getWidth(),x=y.internal.
-pageSize.getHeight(),k=794,S=Math.floor(x/w*k),C=b.scrollHeight||b.offsetHeight;let $=0,j=!0;const q=Math.
-ceil(C/S);let J=0;for(;$<C;){if(richPasteAbortController&&richPasteAbortController.signal.aborted)throw new DOMException(
+pageSize.getHeight(),k=794,S=Math.floor(x/w*k),C=b.scrollHeight||b.offsetHeight;let $=0,j=!0;const U=Math.
+ceil(C/S);let W=0;for(;$<C;){if(richPasteAbortController&&richPasteAbortController.signal.aborted)throw new DOMException(
 "Aborted","AbortError");const I=Math.min(S,C-$),O=(await new Promise((P,H)=>{const V=setTimeout(()=>H(
 new Error("PDF chunk rendering timed out")),12e4);g(b,{scale:1,useCORS:!0,allowTaint:!1,backgroundColor:c.
 background,logging:!1,imageTimeout:5e3,x:0,y:$,width:k,height:I,windowWidth:k,scrollX:0,scrollY:0,signal:richPasteAbortController?
@@ -942,7 +959,7 @@ richPasteAbortController.signal:void 0,onclone:r(D=>{prepareRichPastePdfClone(D,
 ".pdf-root-wrapper");G&&(G.style.position="relative",G.style.left="0",G.style.top="0")},"onclone")}).
 then(D=>{clearTimeout(V),P(D)}).catch(D=>{clearTimeout(V),H(D)})})).toDataURL("image/jpeg",.95),F=y.
 getImageProperties(O),R=Math.min(x,F.height*w/F.width);j||y.addPage(),y.addImage(O,"JPEG",0,0,w,R),j=
-!1,$+=I,J++;const K=Math.min(100,15+Math.round(J/q*85));i(K),await new Promise(P=>setTimeout(P,100))}
+!1,$+=I,W++;const K=Math.min(100,15+Math.round(W/U*85));i(K),await new Promise(P=>setTimeout(P,100))}
 return i(100),{blob:y.output("blob"),fileName:buildRichPastePdfFilename()}}finally{e&&(e.classList.add(
 "hidden"),e.style.display="none"),b&&b.parentNode&&document.body.removeChild(b)}},"renderRichPastePd\
 fBlob"),createRichPastePdfBlob=r(async()=>await renderRichPastePdfBlob(),"createRichPastePdfBlob"),buildRichPasteServerPayload=r(
@@ -2072,8 +2089,8 @@ ordKey"),l=r(y=>{const w=performance.now();if(!(w-e.lastMoveSample<80)){if(e.las
 sqrt(x*x+k*k)/(S/1e3);e.speedMax=Math.max(e.speedMax,C),e.speedSum+=C,e.speedSamples+=1}}e.lastMove=
 {x:y.clientX,y:y.clientY,t:w}}},"recordMove"),c=r(()=>{const y=Math.max(1,performance.now()-e.windowStart),
 w=e.clickTimes.length,x=e.keyTimes.length,k=e.speedSamples?e.speedSum/e.speedSamples:0;let S=0,C=1;if(e.
-clickIntervals.length>=3){const $=e.clickIntervals.reduce((q,J)=>q+J,0)/e.clickIntervals.length,j=e.
-clickIntervals.reduce((q,J)=>q+Math.pow(J-$,2),0)/e.clickIntervals.length;S=$,C=$>0?Math.sqrt(j)/$:1}
+clickIntervals.length>=3){const $=e.clickIntervals.reduce((U,W)=>U+W,0)/e.clickIntervals.length,j=e.
+clickIntervals.reduce((U,W)=>U+Math.pow(W-$,2),0)/e.clickIntervals.length;S=$,C=$>0?Math.sqrt(j)/$:1}
 return{window_ms:Math.round(y),clicks:e.clicks,keys:e.keys,moves:e.moves,fast_clicks:e.fastClicks,fast_keys:e.
 fastKeys,untrusted_input:!!e.untrustedInput,click_burst:w,key_burst:x,avg_click_ms:S,click_cv:C,event_rate:(e.
 clicks+e.keys+e.moves)/(y/1e3),pointer_speed_max:e.speedMax,pointer_speed_avg:k}},"computeStats"),d=r(

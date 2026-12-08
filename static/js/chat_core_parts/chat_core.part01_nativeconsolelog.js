@@ -152,6 +152,57 @@
             const filenameAttr = filename ? ` data-viewer-filename="${escapeHtml(filename)}"` : '';
             return `<span class="chat-image-frame" data-chat-image-state="loading" aria-busy="true"><span class="chat-image-loading" role="status" aria-label="画像を読み込み中"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i><span>画像を読み込み中…</span></span><img src="${escapeHtml(rawSrc)}" data-viewer-src="${escapeHtml(viewerSrc)}" alt="${escapeHtml(alt)}"${titleAttr}${filenameAttr} class="chat-image" loading="lazy" decoding="async" width="320" height="320"></span>`;
         }
+        let animeDenoiseLoadPromise = null;
+        function ensureAnimeDenoiseLoaded() {
+            if (window.AnimeDenoise) return Promise.resolve(window.AnimeDenoise);
+            if (animeDenoiseLoadPromise) return animeDenoiseLoadPromise;
+            const cfg = window.CHAT_CONFIG && window.CHAT_CONFIG.urls ? window.CHAT_CONFIG.urls : {};
+            const scriptUrl = cfg.animeDenoiseScript || '/static/js/anime_denoise.min.js';
+            animeDenoiseLoadPromise = new Promise((resolve, reject) => {
+                const script = document.createElement('script');
+                script.src = scriptUrl;
+                script.async = true;
+                script.onload = () => {
+                    if (window.AnimeDenoise) resolve(window.AnimeDenoise);
+                    else { animeDenoiseLoadPromise = null; reject(new Error('ノイズ除去スクリプトの初期化に失敗しました')); }
+                };
+                script.onerror = () => {
+                    animeDenoiseLoadPromise = null;
+                    reject(new Error('ノイズ除去スクリプトを読み込めませんでした'));
+                };
+                document.head.appendChild(script);
+            });
+            return animeDenoiseLoadPromise;
+        }
+        function isDenoisableStaticImageUrl(url, filename = '') {
+            const raw = String(url || '').trim();
+            if (!raw || raw.startsWith('sandbox:')) return false;
+            const checkName = String(filename || raw).split('?')[0].split('#')[0].toLowerCase();
+            if (checkName.endsWith('.gif') || checkName.endsWith('.svg')) return false;
+            return true;
+        }
+        function isGptGeneratedImageContext(modelName, url = '', filename = '') {
+            const m = String(modelName || '').toLowerCase();
+            if (m.includes('gpt-image')) return true;
+            const base = String(filename || url || '').split('?')[0].split('/').pop().toLowerCase();
+            return base.startsWith('gen_gpt_');
+        }
+        async function openAnimeDenoiseForMessageImage(imgEl, url, filename) {
+            try {
+                const denoise = await ensureAnimeDenoiseLoaded();
+                await denoise.openForMessageImage({
+                    imgEl,
+                    url,
+                    filename,
+                    onReuseFile: async (file) => {
+                        await handleFiles([file], { skipCompression: true });
+                        showToast('ノイズ除去後の画像を添付しました', 'success');
+                    }
+                });
+            } catch (err) {
+                showToast((err && err.message) || 'ノイズ除去を起動できませんでした', 'error', true);
+            }
+        }
         const isAdminSidebarDebugEnabled = () => {
             try {
                 const cfg = window.CHAT_CONFIG || {};

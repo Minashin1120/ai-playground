@@ -464,3 +464,48 @@ def handle_thread_item(thread_id):
     except Exception:
         pass
     return jsonify({'status': 'deleted'})
+
+
+_ANIME_DENOISE_MODEL_FILENAME = "esrgan.onnx"
+_ANIME_DENOISE_MODEL_SHA256 = "80b3a3b92d69ab457220925f5deb5b9c8b113cb41b075603139a4234c912344d"
+
+
+def _anime_denoise_model_path():
+    return os.path.join(app.root_path, "instance", "models", _ANIME_DENOISE_MODEL_FILENAME)
+
+
+@app.route('/models/anime-denoise/esrgan.onnx', methods=['GET', 'HEAD'])
+def serve_anime_denoise_model():
+    """Serve the locally provisioned Real-ESRGAN anime 6B ONNX model same-origin.
+
+    The model binary is not committed to git; provision it once on the host via
+    `python3 scripts/fetch_denoise_model.py`.
+    """
+    model_path = _anime_denoise_model_path()
+    if not os.path.isfile(model_path):
+        return jsonify({
+            'error': 'denoise_model_not_installed',
+            'message': 'ノイズ除去モデルがサーバーに配置されていません（scripts/fetch_denoise_model.py で取得してください）。',
+        }), 404
+
+    etag = _ANIME_DENOISE_MODEL_SHA256
+    req_etag = (request.headers.get('If-None-Match') or '').strip()
+    if req_etag:
+        tokens = [t.strip().strip('"') for t in req_etag.split(',') if t.strip()]
+        if '*' in tokens or etag in tokens:
+            resp = Response(status=304)
+            resp.headers['ETag'] = f'"{etag}"'
+            resp.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
+            return resp
+
+    resp = send_file(
+        model_path,
+        mimetype='application/octet-stream',
+        as_attachment=False,
+        conditional=True,
+        etag=False,
+    )
+    resp.headers['ETag'] = f'"{etag}"'
+    resp.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
+    resp.headers['X-Content-Type-Options'] = 'nosniff'
+    return resp

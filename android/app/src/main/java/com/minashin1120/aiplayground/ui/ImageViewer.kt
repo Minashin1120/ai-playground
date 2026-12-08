@@ -50,6 +50,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import com.minashin1120.aiplayground.R
+import com.minashin1120.aiplayground.data.isDenoisableStaticImageReference
 import com.minashin1120.aiplayground.data.ActivityLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -575,6 +576,9 @@ internal fun ImageViewer(request: FileViewRequest, loader: FileBytesLoader, onDi
                 (listOfNotNull<Triple<Int, String, () -> Unit>>(
                     actions.onEdit?.takeIf { request.editAttachment }?.let { edit ->
                         Triple(R.drawable.fa_solid_pen, "画像編集", { dismissAnimated(immediate = true); edit(current) })
+                    },
+                    actions.onDenoise?.takeIf { isDenoisableStaticImageReference(current) }?.let { denoise ->
+                        Triple(R.drawable.fa_solid_wand_magic_sparkles, "ノイズ除去", { dismissAnimated(immediate = true); denoise(current) })
                     },
                 ) + listOf<Triple<Int, String, () -> Unit>>(
                     Triple(R.drawable.fa_solid_download, "Download", { actions.onDownload(current) }),

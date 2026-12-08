@@ -87,6 +87,8 @@ import com.minashin1120.aiplayground.data.MathStepsConfig
 import com.minashin1120.aiplayground.data.ProcessingTime
 import com.minashin1120.aiplayground.data.TokenTotals
 import com.minashin1120.aiplayground.data.isAudioPath
+import com.minashin1120.aiplayground.data.isDenoisableStaticImageReference
+import com.minashin1120.aiplayground.data.isGptGeneratedImageMessage
 import com.minashin1120.aiplayground.data.isImageReference
 import com.minashin1120.aiplayground.data.isVideoPath
 import com.minashin1120.aiplayground.data.messageTokenLabel
@@ -369,19 +371,21 @@ internal fun MessageBubble(
                     message.batch?.let { BatchStatusCard(it) }
                     if (display.isNotEmpty()) {
                         val markup = com.minashin1120.aiplayground.data.missingFileMarkup(display, message.missingFiles)
-                        if (mathSteps) {
-                            MathStepsContent(
-                                text = markup, message = message, actions = mathStepsActions, config = mathStepsConfig,
-                                loader = loader, onOpen = onFile, startCollapsed = true,
-                                canvasMode = LocalCanvasMode.current,
-                                flashQuote = flashQuote, flashAlpha = flash.value,
-                                onQuoteFlashLocated = onQuoteFlashLocated,
-                            )
-                        } else {
-                            MarkdownText(markup, loader, onFile,
-                                startCollapsed = true, canvasMode = LocalCanvasMode.current,
-                                flashQuote = flashQuote, flashAlpha = flash.value,
-                                onQuoteFlashLocated = onQuoteFlashLocated)
+                        CompositionLocalProvider(LocalShowGptImageDenoise provides isGptGeneratedImageMessage(message.model)) {
+                            if (mathSteps) {
+                                MathStepsContent(
+                                    text = markup, message = message, actions = mathStepsActions, config = mathStepsConfig,
+                                    loader = loader, onOpen = onFile, startCollapsed = true,
+                                    canvasMode = LocalCanvasMode.current,
+                                    flashQuote = flashQuote, flashAlpha = flash.value,
+                                    onQuoteFlashLocated = onQuoteFlashLocated,
+                                )
+                            } else {
+                                MarkdownText(markup, loader, onFile,
+                                    startCollapsed = true, canvasMode = LocalCanvasMode.current,
+                                    flashQuote = flashQuote, flashAlpha = flash.value,
+                                    onQuoteFlashLocated = onQuoteFlashLocated)
+                            }
                         }
                     }
                 }
@@ -395,7 +399,11 @@ internal fun MessageBubble(
                 val (videos, cards) = if (user) emptyList<String>() to others
                     else others.partition { isVideoPath(it) && it !in message.missingFiles }
                 videos.forEach { InlineVideoPlayer(it, onFile) }
-                if (cards.isNotEmpty()) AttachmentGrid(cards, loader, onFile, message.missingFiles)
+                if (cards.isNotEmpty()) {
+                    CompositionLocalProvider(LocalShowGptImageDenoise provides (!user && isGptGeneratedImageMessage(message.model))) {
+                        AttachmentGrid(cards, loader, onFile, message.missingFiles)
+                    }
+                }
                 if (maskImage.isNotBlank()) MaskAttachmentPreview(maskImage, loader, onFile)
                 if (branchCount > 1) VersionSwitcher(branchIndex, branchCount, actions.onSwitchBranch)
                 MessageFooter(message, user, actions, pythonRuns, cost, pricing)
@@ -674,13 +682,17 @@ private fun AttachmentCell(
         // A single image is narrower than the grid, so it carries the grid's 14px corners itself.
         val imageShape = cellShape ?: if (single) RoundedCornerShape(14.dp) else shape
         if (single) {
-            ProtectedImage(
-                file, loader, onFile, modifier = modifier, thumbnail = true, compact = true,
-                contentDescription = file.substringAfterLast('/'), shape = imageShape,
-                contentScale = ContentScale.Fit,
+            DenoisableChatImageBlock(
+                reference = file,
+                alt = file.substringAfterLast('/'),
+                loader = loader,
+                onOpen = onFile,
+                showButton = (LocalShowGptImageDenoise.current || isGptGeneratedImageMessage("", file)) && isDenoisableStaticImageReference(file),
+                modifier = modifier,
+                fitMaxHeight = 400.dp,
+                shape = imageShape,
                 background = Color.Transparent,
-                // `.grid-1`: up to the grid width and 400px tall, framed to the image so the margin does not open it.
-                fitToImage = true, fitMaxHeight = 400.dp, fitAlignment = Alignment.TopCenter,
+                fitAlignment = Alignment.TopCenter,
             )
         } else {
             // A multi-image cell is exactly the image, so the whole cell opens the viewer. Keeping the

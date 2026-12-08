@@ -26,6 +26,18 @@ AI Chat Playground本体のMIT Licenseは、第三者のコード、フォント
 | highlight.js | 11.9.0 | BSD-3-Clause | <https://github.com/highlightjs/highlight.js> |
 | Noto Sans JP | Google Fonts配信版（400／700、非同期読み込み） | OFL-1.1 | <https://fonts.google.com/noto> |
 | JetBrains Mono | Google Fonts配信版（400、非同期読み込み） | OFL-1.1 | <https://github.com/JetBrains/JetBrainsMono> |
+| onnxruntime-web | 1.24.3（jsDelivr CDN、WebGPU/WASM 遅延読み込み） | MIT | <https://github.com/microsoft/onnxruntime> |
+
+## クライアントサイド画像ノイズ除去（Web版・Android版）
+
+| コンポーネント | バージョン／識別子 | ライセンス | 配布元 |
+|---|---|---|---|
+| gpt-anime-denoise | アルゴリズム・既定パイプライン（60%縮小 → Real-ESRGAN anime → L0スムージング） | MIT | <https://github.com/CXP-2024/gpt-anime-denoise> |
+| GPT-anime-denoise-web | WebGPU タイル推論・WGSL L0 シェーダー実装参考 | MIT | <https://github.com/hhxki/GPT-anime-denoise-web> |
+| Real-ESRGAN (`RealESRGAN_x4plus_anime_6B`) | ONNXモデル `esrgan.onnx`（SHA-256: `80b3a3b92d69ab457220925f5deb5b9c8b113cb41b075603139a4234c912344d`、git管理外・実行時取得） | BSD-3-Clause | <https://github.com/xinntao/Real-ESRGAN> / <https://github.com/hhxki/GPT-anime-denoise-web/releases/tag/models-v1> |
+| onnxruntime-android | 1.22.0（Maven Central、Android版ローカル推論） | MIT | <https://github.com/microsoft/onnxruntime> |
+
+ライセンス本文は `LICENSES/MIT-third-party.txt` および `LICENSES/BSD-3-Clause-Real-ESRGAN.txt` に収録し、Web版・Android版のノイズ除去モーダル内にもクレジットとライセンス表示を残しています。
 
 CDNから取得するだけでリポジトリへバイナリを同梱していない資産も、ブラウザー上では第三者コードとして実行されます。自己ホストへ切り替える場合は、対象バージョンのライセンス本文、著作権表示、NOTICE、フォント名の予約条件等を確認し、配布物へ同梱してください。
 

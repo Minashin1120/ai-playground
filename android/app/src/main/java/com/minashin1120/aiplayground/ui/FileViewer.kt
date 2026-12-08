@@ -74,6 +74,7 @@ internal class ImageViewerActions(
     /** Returns whether the image was added (the viewer then closes, as on Web). */
     val onReuse: (String) -> Boolean = { false },
     val onEdit: ((String) -> Unit)? = null,
+    val onDenoise: ((String) -> Unit)? = null,
 )
 
 internal fun fileViewerTitle(reference: String, displayName: String = ""): String {

@@ -75,6 +75,8 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp-dnsoverhttps:5.3.0")
     // Inline <svg> in answers (Web `.svg-render-box`); it never loads external references.
     implementation("com.caverock:androidsvg-aar:1.4")
+    // Local Real-ESRGAN anime denoising (ONNX Runtime Android, MIT License).
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.22.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
     androidTestImplementation(platform("androidx.compose:compose-bom:2025.08.00"))

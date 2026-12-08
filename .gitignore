@@ -12,6 +12,7 @@ db_fix.py
 cookie.txt
 .DS_Store
 instance/uploads/*
+instance/models/
 instance/account_exports/
 instance/account_import_uploads/
 static/uploads/*

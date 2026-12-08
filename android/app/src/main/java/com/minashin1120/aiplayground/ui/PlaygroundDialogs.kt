@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
+import com.minashin1120.aiplayground.AnimeDenoiseUiState
 import com.minashin1120.aiplayground.AppChangelogUiState
 import com.minashin1120.aiplayground.AppUpdateUiState
 import com.minashin1120.aiplayground.ChatViewModel
@@ -28,6 +29,8 @@ internal fun PlaygroundDialogs(
     loader: FileBytesLoader,
     imageActions: ImageViewerActions,
     imageSplit: ImageSplitRequest?,
+    animeDenoise: AnimeDenoiseUiState?,
+    animeDenoiseOverrides: Map<String, ByteArray>,
     sharedTextPreview: String?,
     codeActions: MarkdownCodeActions,
     sidebarActions: (() -> Unit) -> SidebarActions,
@@ -45,6 +48,7 @@ internal fun PlaygroundDialogs(
     launchCamera: () -> Unit,
     startRealtimeWithPermission: () -> Unit,
     onSaveSplitOnly: (ImageSplitOptions) -> Unit,
+    onSaveDenoiseOnly: () -> Unit,
 ) {
     // region: Pickers, viewers and dialogs
     ModalHost(overlays.modelPicker) { ModelPicker(state, onDismiss = { overlays.modelPicker = false }, onSelect = { model.chooseModelByUser(it); overlays.modelPicker = false }) }
@@ -217,10 +221,18 @@ internal fun PlaygroundDialogs(
             overlays.attachMenu = false
             overlays.pendingAttachmentPicker = AttachmentPicker.Split
         },
+        onDenoiseLocal = {
+            overlays.attachMenu = false
+            overlays.pendingAttachmentPicker = AttachmentPicker.Denoise
+        },
         onLibrary = { overlays.libraryOpen = true },
         onChangeVisionModel = { overlays.visionPicker = true },
         onOpenFile = openPendingAttachment,
         onEditImage = { overlays.markerMaskMode = false; overlays.markerTarget = it },
+        onDenoiseAttachment = {
+            overlays.attachMenu = false
+            model.openAnimeDenoiseForAttachment(it.reference, it.name)
+        },
     )
     ModalValueHost(sharedTextPreview.takeIf { startupSplashFinished }) { text ->
         // The chat's code-block actions, so code blocks get the same buttons as in an answer.
@@ -232,6 +244,19 @@ internal fun PlaygroundDialogs(
         ImageSplitDialog(request, onDismiss = model::closeImageSplit,
             onAttach = { options -> model.runImageSplit(options, attach = true) },
             onSaveOnly = onSaveSplitOnly)
+    }
+    ModalValueHost(animeDenoise) { denoiseState ->
+        AnimeDenoiseDialog(
+            uiState = denoiseState,
+            isPreviewOverridden = denoiseState.reference != null && animeDenoiseOverrides.containsKey(denoiseState.reference),
+            onDismiss = model::closeAnimeDenoise,
+            onCancelRun = model::cancelAnimeDenoise,
+            onRerun = model::rerunAnimeDenoise,
+            onSaveOnly = onSaveDenoiseOnly,
+            onTogglePreviewOverride = model::toggleAnimeDenoisePreviewOverride,
+            onApplyToAttachment = model::applyAnimeDenoiseToAttachment,
+            onAttachNew = model::attachAnimeDenoiseResult,
+        )
     }
     ModalHost(overlays.cameraOpen) {
         InAppCameraDialog(

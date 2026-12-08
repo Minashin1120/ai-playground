@@ -43,5 +43,6 @@
 | [test_realtime_text_input_regressions.py](../test_realtime_text_input_regressions.py) | realtime / text input |
 | [test_xai_live_stt.py](../test_xai_live_stt.py) | xai / live / stt |
 | [test_xai_stt_models.py](../test_xai_stt_models.py) | xai / stt / models |
+| [test_anime_denoise_regressions.py](../test_anime_denoise_regressions.py) | anime denoise / WebGPU / ONNX model route / licenses |
 
 実行・失敗時の手順は [workflow.md](workflow.md) を参照してください。

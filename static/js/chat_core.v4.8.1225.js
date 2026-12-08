@@ -152,6 +152,57 @@
             const filenameAttr = filename ? ` data-viewer-filename="${escapeHtml(filename)}"` : '';
             return `<span class="chat-image-frame" data-chat-image-state="loading" aria-busy="true"><span class="chat-image-loading" role="status" aria-label="画像を読み込み中"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i><span>画像を読み込み中…</span></span><img src="${escapeHtml(rawSrc)}" data-viewer-src="${escapeHtml(viewerSrc)}" alt="${escapeHtml(alt)}"${titleAttr}${filenameAttr} class="chat-image" loading="lazy" decoding="async" width="320" height="320"></span>`;
         }
+        let animeDenoiseLoadPromise = null;
+        function ensureAnimeDenoiseLoaded() {
+            if (window.AnimeDenoise) return Promise.resolve(window.AnimeDenoise);
+            if (animeDenoiseLoadPromise) return animeDenoiseLoadPromise;
+            const cfg = window.CHAT_CONFIG && window.CHAT_CONFIG.urls ? window.CHAT_CONFIG.urls : {};
+            const scriptUrl = cfg.animeDenoiseScript || '/static/js/anime_denoise.min.js';
+            animeDenoiseLoadPromise = new Promise((resolve, reject) => {
+                const script = document.createElement('script');
+                script.src = scriptUrl;
+                script.async = true;
+                script.onload = () => {
+                    if (window.AnimeDenoise) resolve(window.AnimeDenoise);
+                    else { animeDenoiseLoadPromise = null; reject(new Error('ノイズ除去スクリプトの初期化に失敗しました')); }
+                };
+                script.onerror = () => {
+                    animeDenoiseLoadPromise = null;
+                    reject(new Error('ノイズ除去スクリプトを読み込めませんでした'));
+                };
+                document.head.appendChild(script);
+            });
+            return animeDenoiseLoadPromise;
+        }
+        function isDenoisableStaticImageUrl(url, filename = '') {
+            const raw = String(url || '').trim();
+            if (!raw || raw.startsWith('sandbox:')) return false;
+            const checkName = String(filename || raw).split('?')[0].split('#')[0].toLowerCase();
+            if (checkName.endsWith('.gif') || checkName.endsWith('.svg')) return false;
+            return true;
+        }
+        function isGptGeneratedImageContext(modelName, url = '', filename = '') {
+            const m = String(modelName || '').toLowerCase();
+            if (m.includes('gpt-image')) return true;
+            const base = String(filename || url || '').split('?')[0].split('/').pop().toLowerCase();
+            return base.startsWith('gen_gpt_');
+        }
+        async function openAnimeDenoiseForMessageImage(imgEl, url, filename) {
+            try {
+                const denoise = await ensureAnimeDenoiseLoaded();
+                await denoise.openForMessageImage({
+                    imgEl,
+                    url,
+                    filename,
+                    onReuseFile: async (file) => {
+                        await handleFiles([file], { skipCompression: true });
+                        showToast('ノイズ除去後の画像を添付しました', 'success');
+                    }
+                });
+            } catch (err) {
+                showToast((err && err.message) || 'ノイズ除去を起動できませんでした', 'error', true);
+            }
+        }
         const isAdminSidebarDebugEnabled = () => {
             try {
                 const cfg = window.CHAT_CONFIG || {};
@@ -19101,6 +19152,9 @@
             const markerBtnHtml = isImage && !browserFastModeEnabled
                 ? `<button class="upload-marker text-[10px] border rounded px-2 py-1">画像編集</button>`
                 : '';
+            const denoiseBtnHtml = isImage && isDenoisableStaticImageUrl(fileUrl, displayName)
+                ? `<button class="upload-denoise text-[10px] border rounded px-2 py-1" title="端末内でノイズ除去">ノイズ除去</button>`
+                : '';
             const previewHtml = isImage
                 ? `<img src="${previewUrl}" loading="lazy" decoding="async" class="upload-preview w-12 h-12 object-cover rounded border border-gray-700 cursor-pointer" alt="${safeName}">`
                 : `<div class="upload-preview w-12 h-12 bg-gray-800 rounded border border-gray-700 flex items-center justify-center text-gray-400 text-sm cursor-pointer">FILE</div>`;
@@ -19114,7 +19168,8 @@
                             <span class="upload-marker-tag hidden">編集済み</span>
                         </div>
                     </div>
-                    <div class="flex items-center gap-1">
+                    <div class="flex items-center gap-1 flex-wrap justify-end">
+                        ${denoiseBtnHtml}
                         ${markerBtnHtml}
                         <button class="upload-send-name text-[10px] text-gray-300 hover:text-white border border-gray-700 rounded px-2 py-1">送信名</button>
                         <button class="upload-remove text-[10px] text-gray-400 hover:text-red-400 border border-gray-700 rounded px-2 py-1">削除</button>
@@ -19152,6 +19207,10 @@
             if (markerBtn) {
                 markerBtn.onclick = () => openMarkerModalForRow(row);
             }
+            const denoiseBtn = row.querySelector('.upload-denoise');
+            if (denoiseBtn) {
+                denoiseBtn.onclick = () => openAnimeDenoiseForRow(row);
+            }
             setAttachmentSourceForPath(filepath, source);
             setAttachmentNameForPath(filepath, displayName);
             list.prepend(row);
@@ -19183,6 +19242,9 @@
             const markerBtnHtml = isImage && !browserFastModeEnabled
                 ? `<button class="upload-marker text-[10px] border rounded px-2 py-1">画像編集</button>`
                 : '';
+            const denoiseBtnHtml = isImage && isDenoisableStaticImageUrl('', displayName)
+                ? `<button class="upload-denoise text-[10px] border rounded px-2 py-1" title="端末内でノイズ除去">ノイズ除去</button>`
+                : '';
             let previewUrl = '';
             if (isImage) {
                 previewUrl = URL.createObjectURL(file);
@@ -19201,7 +19263,8 @@
                             <span class="upload-marker-tag hidden">編集済み</span>
                         </div>
                     </div>
-                    <div class="flex items-center gap-1">
+                    <div class="flex items-center gap-1 flex-wrap justify-end">
+                        ${denoiseBtnHtml}
                         ${markerBtnHtml}
                         <button class="upload-send-name text-[10px] text-gray-300 hover:text-white border border-gray-700 rounded px-2 py-1">送信名</button>
                         <button class="upload-remove text-[10px] text-gray-400 hover:text-red-400 border border-gray-700 rounded px-2 py-1">削除</button>
@@ -19242,6 +19305,10 @@
             const markerBtn = row.querySelector('.upload-marker');
             if (markerBtn) {
                 markerBtn.onclick = () => openMarkerModalForRow(row);
+            }
+            const denoiseBtn = row.querySelector('.upload-denoise');
+            if (denoiseBtn) {
+                denoiseBtn.onclick = () => openAnimeDenoiseForRow(row);
             }
             const sendNameBtn = row.querySelector('.upload-send-name');
             if (sendNameBtn) {
@@ -19561,6 +19628,10 @@
             const markerBtn = row.row.querySelector('.upload-marker');
             if (markerBtn) {
                 markerBtn.classList.toggle('hidden', !isImage);
+            }
+            const denoiseBtn = row.row.querySelector('.upload-denoise');
+            if (denoiseBtn) {
+                denoiseBtn.classList.toggle('hidden', !(isImage && isDenoisableStaticImageUrl('', displayName)));
             }
             if (!isImage) {
                 setRowMarkerState(row.row, false);
@@ -21700,6 +21771,9 @@
                 restoreSvgCodeRenders(template.content, collectSvgCodeRenders(container));
                 container.replaceChildren(template.content);
                 wrapRenderedSvgBoxes(container);
+                if (typeof attachGptImageDenoiseButtons === 'function') {
+                    attachGptImageDenoiseButtons(container, (get('model-select') && get('model-select').value) || '');
+                }
                 queueHighlight(container, canvasData.renderText);
                 queueIncrementalMathTypeset(newMathSegments);
                 return;
@@ -21708,6 +21782,9 @@
             container.innerHTML = sanitizeMarkdownHtml(canvasData.renderText);
             restoreSvgCodeRenders(container, preservedSvgRenders);
             wrapRenderedSvgBoxes(container);
+            if (typeof attachGptImageDenoiseButtons === 'function') {
+                attachGptImageDenoiseButtons(container, (get('model-select') && get('model-select').value) || '');
+            }
             queueMessageDecorations(container, canvasData.renderText);
         }
         // Drawn SVG code blocks keep their <img> across stream re-renders so the drawing does not flicker.
@@ -21990,11 +22067,45 @@
                         }
                     }
                     if (msgEl.isConnected) queueMessageDecorations(msgEl, displayText);
+                    attachGptImageDenoiseButtons(msgEl, modelName);
                     syncCodingTargetButtons(msgEl);
                     syncCodingModeUi(codingModeEnabled, { persist: false });
                 }
             }
             return msgEl;
+        }
+
+        function attachGptImageDenoiseButtons(msgEl, modelName) {
+            if (!msgEl) return;
+            const frames = msgEl.querySelectorAll('.chat-image-frame');
+            frames.forEach((frame) => {
+                if (!frame || frame.dataset.denoiseBound === '1') return;
+                const img = frame.querySelector('img.chat-image');
+                if (!img) return;
+                const viewerSrc = img.dataset.viewerSrc || img.src || '';
+                const filename = img.dataset.viewerFilename || img.title || viewerSrc.split('/').pop() || 'image.png';
+                if (!isDenoisableStaticImageUrl(viewerSrc, filename)) return;
+                if (!isGptGeneratedImageContext(modelName, viewerSrc, filename)) return;
+                frame.dataset.denoiseBound = '1';
+                const wrap = document.createElement('span');
+                wrap.className = 'chat-image-denoise-wrap';
+                frame.parentNode.insertBefore(wrap, frame);
+                wrap.appendChild(frame);
+                const bar = document.createElement('span');
+                bar.className = 'chat-image-denoise-bar';
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'chat-image-denoise-btn';
+                btn.setAttribute('data-progress-no-spinner', 'true');
+                btn.title = '端末内で二次元イラストの魚鱗ノイズを除去';
+                btn.innerHTML = '<i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i><span class="chat-image-denoise-label">ノイズ除去</span>';
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    openAnimeDenoiseForMessageImage(img, img.dataset.viewerSrc || img.src, filename);
+                });
+                bar.appendChild(btn);
+                wrap.appendChild(bar);
+            });
         }
 
         const PROMPT_COLLAPSE_THRESHOLD_PX = 220;
@@ -28863,6 +28974,29 @@
             if (!get('image-split-modal')) return;
             get('upload-split-btn').onclick = () => get('image-split-input').click();
             get('image-split-input').onchange = e => { openImageSplit(e.target.files); e.target.value = ''; };
+            if (get('upload-denoise-btn') && get('anime-denoise-input')) {
+                get('upload-denoise-btn').onclick = () => get('anime-denoise-input').click();
+                get('anime-denoise-input').onchange = async (e) => {
+                    const file = e.target.files && e.target.files[0];
+                    e.target.value = '';
+                    if (!file) return;
+                    if (!isDenoisableStaticImageUrl('', file.name)) {
+                        showToast('アニメーションGIFやSVGはノイズ除去に対応していません', 'error', true);
+                        return;
+                    }
+                    try {
+                        const denoise = await ensureAnimeDenoiseLoaded();
+                        await denoise.openForLocalFile(file, {
+                            onAttachNewFile: async (outFile) => {
+                                await handleFiles([outFile], { skipCompression: true });
+                                showToast('ノイズ除去後の画像を添付しました', 'success');
+                            }
+                        });
+                    } catch (err) {
+                        showToast((err && err.message) || 'ノイズ除去を起動できませんでした', 'error', true);
+                    }
+                };
+            }
             get('image-split-prev').onclick = () => { splitState.index--; loadSplitPreview(); };
             get('image-split-next').onclick = () => { splitState.index++; loadSplitPreview(); };
             for (const field of ['pieces','overlap','original','mark-original','mark-pieces']) get(`image-split-${field}`).oninput = updateSplitPreview;
@@ -32525,6 +32659,11 @@
             const item = viewerImages[viewerIndex];
             const editButton = get('viewer-edit-image');
             if (editButton) editButton.style.display = getViewerAttachmentRow(item) ? 'flex' : 'none';
+            const denoiseButton = get('viewer-denoise-image');
+            if (denoiseButton) {
+                const canDenoise = Boolean(item && isDenoisableStaticImageUrl(item.url, item.filename));
+                denoiseButton.style.display = canDenoise ? 'flex' : 'none';
+            }
 
             meta.innerText = `${viewerIndex + 1} / ${viewerImages.length} • ${item.filename}`;
 
@@ -32552,6 +32691,76 @@
             if (!row) return;
             closeImageViewer({ immediate: true });
             openMarkerModalForRow(row);
+        }
+
+        async function openAnimeDenoiseForRow(row) {
+            if (!row || !row.isConnected) return;
+            const uploadId = row.dataset.uploadId;
+            const fastEntry = uploadId && typeof browserFastLocalFiles !== 'undefined' ? browserFastLocalFiles.get(uploadId) : null;
+            const filepath = row.getAttribute('data-filename');
+            const localUrl = row.getAttribute('data-local-url');
+            const srcUrl = localUrl || (filepath ? buildFileUrl(filepath) : '');
+            const filename = (typeof getRowAttachmentName === 'function' ? getRowAttachmentName(row) : '') || row.dataset.displayName || 'image.png';
+            try {
+                const denoise = await ensureAnimeDenoiseLoaded();
+                await denoise.openForAttachmentRow({
+                    row,
+                    blob: fastEntry && fastEntry.file ? fastEntry.file : null,
+                    url: srcUrl,
+                    filename,
+                    onApplyAttachment: async (blob, outName) => {
+                        const file = new File([blob], outName, { type: 'image/png' });
+                        const rowObj = {
+                            row,
+                            uploadId,
+                            status: row.querySelector('.upload-status'),
+                            bar: row.querySelector('.upload-progress > div')
+                        };
+                        if (rowObj.status) rowObj.status.textContent = 'ノイズ除去反映中...';
+                        updateUploadRowFile(rowObj, file);
+                        if (browserFastModeEnabled && uploadId && typeof browserFastLocalFiles !== 'undefined') {
+                            browserFastLocalFiles.set(uploadId, { file, name: outName });
+                            if (rowObj.status) rowObj.status.textContent = 'ノイズ除去済み';
+                            updateFilePreview();
+                            showToast('添付画像をノイズ除去後の画像に更新しました', 'success');
+                            return;
+                        }
+                        const prevFilename = row.getAttribute('data-filename');
+                        const prevSource = getRowAttachmentSource(row);
+                        if (prevFilename && !row.dataset.originalFilename) {
+                            row.dataset.originalFilename = prevFilename;
+                            row.dataset.originalSource = prevSource;
+                            setAttachmentSourceForPath(prevFilename, prevSource);
+                        }
+                        const success = await uploadFileWithProgress(file, rowObj);
+                        if (success) {
+                            if (prevFilename) currentImageUrls = currentImageUrls.filter(x => x !== prevFilename);
+                            setRowAttachmentSource(row, 'upload');
+                            setRowMarkerState(row, true);
+                            showToast('添付画像をノイズ除去後の画像に更新しました', 'success');
+                        } else {
+                            showToast('ノイズ除去後の画像の反映に失敗しました', 'error', true);
+                        }
+                        updateFilePreview();
+                    }
+                });
+            } catch (err) {
+                showToast((err && err.message) || 'ノイズ除去を起動できませんでした', 'error', true);
+            }
+        }
+
+        function denoiseCurrentViewerImage() {
+            if (!viewerImages.length) return;
+            const item = viewerImages[viewerIndex];
+            if (!item || !isDenoisableStaticImageUrl(item.url, item.filename)) return;
+            const row = item.element && item.element.uploadRow && item.element.uploadRow.isConnected ? item.element.uploadRow : null;
+            closeImageViewer({ immediate: true });
+            if (row) {
+                openAnimeDenoiseForRow(row);
+                return;
+            }
+            const imgEl = item.element && item.element.tagName === 'IMG' ? item.element : null;
+            openAnimeDenoiseForMessageImage(imgEl, item.url, item.filename);
         }
 
         function updateViewerState(opts) {

@@ -245,11 +245,45 @@
                         }
                     }
                     if (msgEl.isConnected) queueMessageDecorations(msgEl, displayText);
+                    attachGptImageDenoiseButtons(msgEl, modelName);
                     syncCodingTargetButtons(msgEl);
                     syncCodingModeUi(codingModeEnabled, { persist: false });
                 }
             }
             return msgEl;
+        }
+
+        function attachGptImageDenoiseButtons(msgEl, modelName) {
+            if (!msgEl) return;
+            const frames = msgEl.querySelectorAll('.chat-image-frame');
+            frames.forEach((frame) => {
+                if (!frame || frame.dataset.denoiseBound === '1') return;
+                const img = frame.querySelector('img.chat-image');
+                if (!img) return;
+                const viewerSrc = img.dataset.viewerSrc || img.src || '';
+                const filename = img.dataset.viewerFilename || img.title || viewerSrc.split('/').pop() || 'image.png';
+                if (!isDenoisableStaticImageUrl(viewerSrc, filename)) return;
+                if (!isGptGeneratedImageContext(modelName, viewerSrc, filename)) return;
+                frame.dataset.denoiseBound = '1';
+                const wrap = document.createElement('span');
+                wrap.className = 'chat-image-denoise-wrap';
+                frame.parentNode.insertBefore(wrap, frame);
+                wrap.appendChild(frame);
+                const bar = document.createElement('span');
+                bar.className = 'chat-image-denoise-bar';
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'chat-image-denoise-btn';
+                btn.setAttribute('data-progress-no-spinner', 'true');
+                btn.title = '端末内で二次元イラストの魚鱗ノイズを除去';
+                btn.innerHTML = '<i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i><span class="chat-image-denoise-label">ノイズ除去</span>';
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    openAnimeDenoiseForMessageImage(img, img.dataset.viewerSrc || img.src, filename);
+                });
+                bar.appendChild(btn);
+                wrap.appendChild(bar);
+            });
         }
 
         const PROMPT_COLLAPSE_THRESHOLD_PX = 220;

@@ -18,6 +18,13 @@ Copyright (c) 2018+, MarkedJS
 Tailwind CSS:
 Copyright (c) Tailwind Labs, Inc.
 
+gpt-anime-denoise / GPT-anime-denoise-web:
+Copyright (c) 2026 CXP-2024
+(WebGPU port reference: hhxki/GPT-anime-denoise-web)
+
+ONNX Runtime (onnxruntime-web / onnxruntime-android):
+Copyright (c) Microsoft Corporation
+
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
 in the Software without restriction, including without limitation the rights

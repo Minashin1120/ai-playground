@@ -295,6 +295,11 @@
             const item = viewerImages[viewerIndex];
             const editButton = get('viewer-edit-image');
             if (editButton) editButton.style.display = getViewerAttachmentRow(item) ? 'flex' : 'none';
+            const denoiseButton = get('viewer-denoise-image');
+            if (denoiseButton) {
+                const canDenoise = Boolean(item && isDenoisableStaticImageUrl(item.url, item.filename));
+                denoiseButton.style.display = canDenoise ? 'flex' : 'none';
+            }
 
             meta.innerText = `${viewerIndex + 1} / ${viewerImages.length} • ${item.filename}`;
 
@@ -322,6 +327,76 @@
             if (!row) return;
             closeImageViewer({ immediate: true });
             openMarkerModalForRow(row);
+        }
+
+        async function openAnimeDenoiseForRow(row) {
+            if (!row || !row.isConnected) return;
+            const uploadId = row.dataset.uploadId;
+            const fastEntry = uploadId && typeof browserFastLocalFiles !== 'undefined' ? browserFastLocalFiles.get(uploadId) : null;
+            const filepath = row.getAttribute('data-filename');
+            const localUrl = row.getAttribute('data-local-url');
+            const srcUrl = localUrl || (filepath ? buildFileUrl(filepath) : '');
+            const filename = (typeof getRowAttachmentName === 'function' ? getRowAttachmentName(row) : '') || row.dataset.displayName || 'image.png';
+            try {
+                const denoise = await ensureAnimeDenoiseLoaded();
+                await denoise.openForAttachmentRow({
+                    row,
+                    blob: fastEntry && fastEntry.file ? fastEntry.file : null,
+                    url: srcUrl,
+                    filename,
+                    onApplyAttachment: async (blob, outName) => {
+                        const file = new File([blob], outName, { type: 'image/png' });
+                        const rowObj = {
+                            row,
+                            uploadId,
+                            status: row.querySelector('.upload-status'),
+                            bar: row.querySelector('.upload-progress > div')
+                        };
+                        if (rowObj.status) rowObj.status.textContent = 'ノイズ除去反映中...';
+                        updateUploadRowFile(rowObj, file);
+                        if (browserFastModeEnabled && uploadId && typeof browserFastLocalFiles !== 'undefined') {
+                            browserFastLocalFiles.set(uploadId, { file, name: outName });
+                            if (rowObj.status) rowObj.status.textContent = 'ノイズ除去済み';
+                            updateFilePreview();
+                            showToast('添付画像をノイズ除去後の画像に更新しました', 'success');
+                            return;
+                        }
+                        const prevFilename = row.getAttribute('data-filename');
+                        const prevSource = getRowAttachmentSource(row);
+                        if (prevFilename && !row.dataset.originalFilename) {
+                            row.dataset.originalFilename = prevFilename;
+                            row.dataset.originalSource = prevSource;
+                            setAttachmentSourceForPath(prevFilename, prevSource);
+                        }
+                        const success = await uploadFileWithProgress(file, rowObj);
+                        if (success) {
+                            if (prevFilename) currentImageUrls = currentImageUrls.filter(x => x !== prevFilename);
+                            setRowAttachmentSource(row, 'upload');
+                            setRowMarkerState(row, true);
+                            showToast('添付画像をノイズ除去後の画像に更新しました', 'success');
+                        } else {
+                            showToast('ノイズ除去後の画像の反映に失敗しました', 'error', true);
+                        }
+                        updateFilePreview();
+                    }
+                });
+            } catch (err) {
+                showToast((err && err.message) || 'ノイズ除去を起動できませんでした', 'error', true);
+            }
+        }
+
+        function denoiseCurrentViewerImage() {
+            if (!viewerImages.length) return;
+            const item = viewerImages[viewerIndex];
+            if (!item || !isDenoisableStaticImageUrl(item.url, item.filename)) return;
+            const row = item.element && item.element.uploadRow && item.element.uploadRow.isConnected ? item.element.uploadRow : null;
+            closeImageViewer({ immediate: true });
+            if (row) {
+                openAnimeDenoiseForRow(row);
+                return;
+            }
+            const imgEl = item.element && item.element.tagName === 'IMG' ? item.element : null;
+            openAnimeDenoiseForMessageImage(imgEl, item.url, item.filename);
         }
 
         function updateViewerState(opts) {

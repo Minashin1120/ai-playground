@@ -7919,3 +7919,65 @@ body.prompt-expanded #prompt-input {
     body.prompt-expanded .composer-dock,
     body.prompt-expanded.prompt-expanded-closing .composer-dock { transform: none; }
 }
+
+/* Anime image denoise UI */
+.chat-image-denoise-wrap {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.35rem;
+    max-width: 100%;
+    vertical-align: top;
+}
+.chat-image-denoise-bar {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+.chat-image-denoise-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.25rem 0.65rem;
+    border-radius: 9999px;
+    font-size: 0.7rem;
+    line-height: 1.2;
+    font-weight: 600;
+    color: #e0f2fe;
+    background: rgba(2, 132, 199, 0.22);
+    border: 1px solid rgba(56, 189, 248, 0.42);
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.chat-image-denoise-btn:hover {
+    background: rgba(2, 132, 199, 0.38);
+    border-color: rgba(125, 211, 252, 0.72);
+    color: #ffffff;
+}
+.chat-image-denoise-btn.is-denoised {
+    color: #d1fae5;
+    background: rgba(16, 185, 129, 0.22);
+    border-color: rgba(52, 211, 153, 0.48);
+}
+.upload-denoise {
+    color: #bae6fd;
+    background: rgba(2, 132, 199, 0.16);
+    border-color: rgba(56, 189, 248, 0.42);
+}
+.upload-denoise:hover {
+    color: #ffffff;
+    background: rgba(2, 132, 199, 0.32);
+}
+.denoise-preview-stage {
+    min-height: 180px;
+}
+.denoise-tab-btn {
+    color: #94a3b8;
+    background: transparent;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+.denoise-tab-btn.active {
+    color: #ffffff;
+    background: rgba(2, 132, 199, 0.85);
+}
+

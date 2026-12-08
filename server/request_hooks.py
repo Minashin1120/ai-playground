@@ -5,7 +5,7 @@ def _clear_stale_flask_login_flash():
     Sessions created before the fix above may still carry
     "Please log in to access this page." in _flashes.  Without this, those
     users would see the misleading toast once more on their next page load."""
-    if request.endpoint == 'static':
+    if request.endpoint in _PUBLIC_STATIC_ENDPOINTS:
         return
     flashes = session.get("_flashes") or []
     if not flashes:
@@ -41,7 +41,7 @@ def _purge_stale_settings_flashes():
     every request (not just inside the settings POST handler) guarantees the
     stale message is gone before any page render can show it.  Unrelated
     flashes, e.g. the bot-unban notice, are kept."""
-    if request.endpoint == 'static':
+    if request.endpoint in _PUBLIC_STATIC_ENDPOINTS:
         return
     flashes = session.get("_flashes") or []
     if not flashes:

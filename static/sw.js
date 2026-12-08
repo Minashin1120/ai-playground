@@ -39,7 +39,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) => Promise.all(keys.map((key) => {
-      if (!key.includes(VERSION)) return caches.delete(key);
+      if (!key.includes(VERSION) && !key.startsWith('anime-denoise-model-')) return caches.delete(key);
       return null;
     }))).then(() => self.clients.claim())
   );

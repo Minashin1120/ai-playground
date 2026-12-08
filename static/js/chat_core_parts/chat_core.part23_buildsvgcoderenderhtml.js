@@ -966,6 +966,9 @@
                 restoreSvgCodeRenders(template.content, collectSvgCodeRenders(container));
                 container.replaceChildren(template.content);
                 wrapRenderedSvgBoxes(container);
+                if (typeof attachGptImageDenoiseButtons === 'function') {
+                    attachGptImageDenoiseButtons(container, (get('model-select') && get('model-select').value) || '');
+                }
                 queueHighlight(container, canvasData.renderText);
                 queueIncrementalMathTypeset(newMathSegments);
                 return;
@@ -974,6 +977,9 @@
             container.innerHTML = sanitizeMarkdownHtml(canvasData.renderText);
             restoreSvgCodeRenders(container, preservedSvgRenders);
             wrapRenderedSvgBoxes(container);
+            if (typeof attachGptImageDenoiseButtons === 'function') {
+                attachGptImageDenoiseButtons(container, (get('model-select') && get('model-select').value) || '');
+            }
             queueMessageDecorations(container, canvasData.renderText);
         }
         // Drawn SVG code blocks keep their <img> across stream re-renders so the drawing does not flicker.

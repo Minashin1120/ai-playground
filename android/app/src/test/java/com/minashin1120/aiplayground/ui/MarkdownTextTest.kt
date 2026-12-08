@@ -163,7 +163,7 @@ println("安全")
         }
         // The code chip moves with the text before it.
         fun chip(markdown: InlineMarkdown) = markdown.codeRanges.single().let { markdown.text.text.substring(it.first, it.last + 1) }
-        assertEquals(" code ", chip(parsed))
+        assertEquals("\u2060code\u2060", chip(parsed))
         assertEquals(chip(parsed), chip(tokens))
         // A formula still loading keeps its approximation as text.
         val partial = parsed.withMathTokens(setOf(second.id))

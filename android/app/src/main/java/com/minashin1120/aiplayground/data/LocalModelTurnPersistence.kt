@@ -52,12 +52,12 @@ internal object LocalModelTurnPersistence {
                 val uploadedInputs = inputImages.mapNotNull { img ->
                     val existing = img.existingRef?.takeIf { !LocalChatStore.isLocalReference(it) }
                     existing ?: img.bytes?.let { bytes ->
-                        api.upload(img.fileName, uploadBytesBody(bytes, img.mime), token).getString("filename")
+                        api.upload(img.fileName, uploadBytesBody(bytes, img.mime) {}, token).getString("filename")
                     }
                 }
                 val uploadedOutputs = outputImages.mapNotNull { img ->
                     img.bytes?.let { bytes ->
-                        api.upload(img.fileName, uploadBytesBody(bytes, img.mime), token).getString("filename")
+                        api.upload(img.fileName, uploadBytesBody(bytes, img.mime) {}, token).getString("filename")
                     }
                 }
                 val mdPrefix = uploadedOutputs.mapIndexed { idx, ref ->

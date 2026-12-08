@@ -12,7 +12,6 @@ import com.minashin1120.aiplayground.data.modelApiProvider
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
-import okio.Buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -104,7 +103,7 @@ class Waifu2xTest {
             val spec = Waifu2xCatalog.resolve(Waifu2xOptions(arch = "cunet", style = "art", scale = 2, noise = 1))
                 .copy(sha256 = sha, sizeBytes = payload.size.toLong())
 
-            server.enqueue(MockResponse.Builder().code(200).body(Buffer().write(payload)).build())
+            server.enqueue(MockResponse.Builder().code(200).body(payload.decodeToString()).build())
             val store = Waifu2xModelStore(dir, urlOverride = { server.url("/model.onnx").toString() })
             val file = store.ensureModel(spec)
             assertTrue(file.isFile)

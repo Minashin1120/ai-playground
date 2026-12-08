@@ -471,7 +471,7 @@ internal suspend fun <T> retryAttachmentRead(read: suspend () -> T): T {
 class FeedbackImage(val name: String, val mime: String, val bytes: ByteArray)
 
 /** Reports actual file bytes written, excluding multipart framing. */
-internal fun uploadBytesBody(bytes: ByteArray, mime: String, onProgress: (Long) -> Unit): RequestBody =
+internal fun uploadBytesBody(bytes: ByteArray, mime: String, onProgress: (Long) -> Unit = {}): RequestBody =
     object : RequestBody() {
         override fun contentType() = mime.toMediaType()
         override fun contentLength() = bytes.size.toLong()

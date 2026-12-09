@@ -79,6 +79,8 @@ class Waifu2xEngine(
     private var sessionDynamicBatch: Boolean = false
     private var sessionFixedBatch: Int? = null
     private var sessionFixedTile: Int? = null
+    private var sessionGraphCapture: Boolean = false
+    private var sessionGraphStats: OnnxGraphStats? = null
 
     @Synchronized
     private fun ensureSession(
@@ -90,11 +92,22 @@ class Waifu2xEngine(
         symDims: OnnxInputSymbolicDims,
         preferNchw: Boolean = false,
         optimizedModelFile: File? = null,
+        enableGraphCapture: Boolean = false,
+        dawnCacheInterfaceAddress: Long = 0L,
+        enableGeluApproximation: Boolean = false,
     ): LocalOnnxSession {
-        val wantKey = "${spec.key}|${tiers.first().name}|t=${fixedTileSize ?: 0}|b=${fixedBatchSize ?: 0}|nchw=$preferNchw"
+        val wantKey = "${spec.key}|${tiers.first().name}|t=${fixedTileSize ?: 0}|b=${fixedBatchSize ?: 0}|nchw=$preferNchw|gc=$enableGraphCapture"
         val current = session
         if (current != null && sessionKey == wantKey && sessionTier in tiers) {
-            return LocalOnnxSession(current, sessionTier, sessionDynamicBatch, sessionFixedBatch, sessionFixedTile)
+            return LocalOnnxSession(
+                session = current,
+                tier = sessionTier,
+                dynamicBatch = sessionDynamicBatch,
+                fixedBatchSize = sessionFixedBatch,
+                fixedTileSize = sessionFixedTile,
+                graphCaptureEnabled = sessionGraphCapture,
+                graphStats = sessionGraphStats,
+            )
         }
         closeOnnxSession()
         var lastErr: Throwable? = null
@@ -111,6 +124,9 @@ class Waifu2xEngine(
                         symbolicDims = symDims,
                         preferNchw = preferNchw,
                         optimizedModelFile = optimizedModelFile,
+                        enableGraphCapture = enableGraphCapture,
+                        dawnCacheInterfaceAddress = dawnCacheInterfaceAddress,
+                        enableGeluApproximation = enableGeluApproximation,
                     )
                 } catch (firstErr: Throwable) {
                     if (hadCachedOpt) {
@@ -124,6 +140,9 @@ class Waifu2xEngine(
                             symbolicDims = symDims,
                             preferNchw = preferNchw,
                             optimizedModelFile = optimizedModelFile,
+                            enableGraphCapture = enableGraphCapture,
+                            dawnCacheInterfaceAddress = dawnCacheInterfaceAddress,
+                            enableGeluApproximation = enableGeluApproximation,
                         )
                     } else {
                         throw firstErr
@@ -135,6 +154,8 @@ class Waifu2xEngine(
                 sessionDynamicBatch = active.dynamicBatch
                 sessionFixedBatch = active.fixedBatchSize
                 sessionFixedTile = active.fixedTileSize
+                sessionGraphCapture = active.graphCaptureEnabled
+                sessionGraphStats = active.graphStats
                 return active
             } catch (t: Throwable) {
                 lastErr = t
@@ -152,6 +173,8 @@ class Waifu2xEngine(
         sessionDynamicBatch = false
         sessionFixedBatch = null
         sessionFixedTile = null
+        sessionGraphCapture = false
+        sessionGraphStats = null
     }
 
     @Synchronized
@@ -174,6 +197,8 @@ class Waifu2xEngine(
         val spec = Waifu2xCatalog.resolve(norm)
         val gpuMax = norm.computeMode == Waifu2xCatalog.COMPUTE_GPU_MAX
         val vulkanHeapMb = Waifu2xNcnnNative.vulkanHeapBudgetMb()
+        val maxStorageBufMb = Waifu2xNcnnNative.vulkanMaxStorageBufMb()
+        val gpuVendor = Waifu2xNcnnNative.vulkanVendorEnum()
 
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size, bounds)
@@ -216,8 +241,24 @@ class Waifu2xEngine(
                 fullOrigPixels = pixels
             }
             val decodeMs = System.currentTimeMillis() - startMs
-            val memory = Waifu2xTilePlanner.captureMemorySnapshot(vulkanHeapMb)
-            logWaifu2xStart(op, norm, w, h, imageBytes.size, hasAlpha, regionDecoder != null, vulkanHeapMb)
+            val memory = Waifu2xTilePlanner.captureMemorySnapshot(vulkanHeapMb, maxStorageBufMb)
+            val javaAvailMb = (memory.javaAvailBytes / (1024L * 1024L)).toInt()
+            val javaMaxMb = (memory.javaMaxBytes / (1024L * 1024L)).toInt()
+            logWaifu2xStart(
+                op = op,
+                options = norm,
+                w = w,
+                h = h,
+                inputBytes = imageBytes.size,
+                hasAlpha = hasAlpha,
+                regionDecode = regionDecoder != null,
+                vulkanHeapMb = vulkanHeapMb,
+                sysAvailMb = memory.systemAvailMb,
+                javaAvailMb = javaAvailMb,
+                javaMaxMb = javaMaxMb,
+                maxStorageBufMb = maxStorageBufMb,
+                gpuVendor = gpuVendor,
+            )
 
             // Native Tencent/ncnn Vulkan FP16 fast path for CUNet (matches waifu2x-ncnn-vulkan speed)
             val ncnnSpec = if (gpuMax && fullOrigPixels != null) Waifu2xNcnnCatalog.resolve(spec.key) else null
@@ -267,6 +308,8 @@ class Waifu2xEngine(
                         cacheHit = ncnnCached, optCacheHit = ncnnOut.optCacheHit, vulkanHeapMb = vulkanHeapMb,
                         decodeMs = decodeMs, modelMs = modelMs, fp16ConvertMs = 0L,
                         initMs = ncnnOut.initMs, inferMs = ncnnOut.inferMs, encodeMs = ncnnOut.encodeMs, totalMs = totalMs,
+                        sysAvailMb = memory.systemAvailMb, javaAvailMb = javaAvailMb, javaMaxMb = javaMaxMb,
+                        maxStorageBufMb = maxStorageBufMb, gpuVendor = gpuVendor,
                     )
                     return Waifu2xResult(
                         pngBytes = ncnnOut.pngBytes,
@@ -306,6 +349,15 @@ class Waifu2xEngine(
             checkCancel()
             val symDims = readOnnxPrimaryInputSymbolicDims(modelFile, primaryInputFallback = "x")
             val preferNchw = spec.arch == "swin_unet"
+            val enableGeluApprox = spec.arch == "swin_unet"
+            val dawnCacheAddr = if (gpuMax) {
+                runCatching {
+                    modelStore.dawnCacheDir.mkdirs()
+                    Waifu2xNcnnNative.initDawnCache(modelStore.dawnCacheDir.absolutePath)
+                }.getOrDefault(0L)
+            } else {
+                0L
+            }
 
             val tierPlans: List<OnnxProviderTier> = if (gpuMax) {
                 listOf(
@@ -358,8 +410,11 @@ class Waifu2xEngine(
                 } else {
                     modelFile
                 }
+                val maxSafeTile = Waifu2xTilePlanner.maxSafeOnnxTileSize(spec, tier, memory)
                 val candidates = Waifu2xTilePlanner.buildOnnxTileBatchCandidates(spec, w, h, tier, memory)
                 val safeInitFloor = if (spec.arch == "swin_unet") 400 else 256
+                val wantGraphCapture = tier == OnnxProviderTier.WEBGPU_VULKAN_FP16 ||
+                    tier == OnnxProviderTier.WEBGPU_VULKAN_MAX
 
                 for ((tileSize, requestedBatch) in candidates) {
                     checkCancel()
@@ -374,11 +429,13 @@ class Waifu2xEngine(
 
                     val optCacheFile = if (isVulkan) {
                         val safeKey = spec.key.replace('/', '_').replace('-', 'm')
-                        File(modelStore.optimizedCacheDir, "v1_${safeKey}_${tier.name}_t${tileSize}_b${requestedBatch}.opt.onnx")
+                        File(modelStore.optimizedCacheDir, "v2_${safeKey}_${tier.name}_t${tileSize}_b${requestedBatch}.opt.onnx")
                     } else {
                         null
                     }
                     val optCacheHit = optCacheFile != null && optCacheFile.isFile && optCacheFile.length() > 0L
+                    val dawnHitsBefore = Waifu2xNcnnNative.dawnCacheHits()
+                    val dawnMissesBefore = Waifu2xNcnnNative.dawnCacheMisses()
 
                     currentStage = "session_init"
                     val initStart = System.currentTimeMillis()
@@ -392,11 +449,14 @@ class Waifu2xEngine(
                             symDims = symDims,
                             preferNchw = preferNchw,
                             optimizedModelFile = optCacheFile,
+                            enableGraphCapture = wantGraphCapture,
+                            dawnCacheInterfaceAddress = if (isVulkan) dawnCacheAddr else 0L,
+                            enableGeluApproximation = enableGeluApprox,
                         )
                     } catch (e: CancellationException) {
                         throw e
                     } catch (t: Throwable) {
-                        Log.w(TAG, "ONNX session init failed: tier=${tier.name} tile=$tileSize batch=$requestedBatch", t)
+                        Log.w(TAG, "ONNX session init failed: tier=${tier.name} tile=$tileSize batch=$requestedBatch gc=$wantGraphCapture", t)
                         logWaifu2xFallback(op, tier.toWaifu2xLogBackend(), tileSize, requestedBatch, "session_init", t)
                         closeOnnxSession()
                         lastFailure = t
@@ -408,13 +468,16 @@ class Waifu2xEngine(
                         break
                     }
                     val initMs = System.currentTimeMillis() - initStart
+                    if (optCacheFile != null && !optCacheHit) {
+                        runCatching { modelStore.pruneOptimizedCaches(keepFile = optCacheFile) }
+                    }
 
                     val effectiveBatch = if (active.dynamicBatch && active.tier.isGpu) requestedBatch else 1
                     currentStage = "infer"
                     try {
                         Log.i(
                             TAG,
-                            "Starting ONNX Waifu2x: key=${spec.key} tier=${active.tier.name} tile=$tileSize batch=$effectiveBatch nchw=$preferNchw heapMb=$vulkanHeapMb availMb=${memory.systemAvailMb} javaBudgetMb=${memory.safeOnnxJavaBytes / (1024L * 1024L)}",
+                            "Starting ONNX Waifu2x: key=${spec.key} tier=${active.tier.name} tile=$tileSize batch=$effectiveBatch nchw=$preferNchw gc=${active.graphCaptureEnabled} nodes=${active.graphStats?.totalNodes ?: -1} memcpy=${active.graphStats?.cpuMemcpyNodes ?: -1} gelu=${active.graphStats?.fusedGeluNodes ?: -1} scatter=${active.graphStats?.scatterNodes ?: -1} heapMb=$vulkanHeapMb availMb=${memory.systemAvailMb} javaBudgetMb=${memory.safeOnnxJavaBytes / (1024L * 1024L)}",
                         )
                         val stripOut = runStripInference(
                             active = active,
@@ -430,7 +493,12 @@ class Waifu2xEngine(
                             onProgress = onProgress,
                         )
                         val elapsed = System.currentTimeMillis() - startMs
-                        Log.i(TAG, "Finished ONNX Waifu2x: key=${spec.key} tier=${active.tier.name} tile=$tileSize tiles=${stripOut.totalTiles} inferMs=${stripOut.inferMs} encodeMs=${stripOut.encodeMs} elapsedMs=$elapsed")
+                        val dawnHitsDelta = (Waifu2xNcnnNative.dawnCacheHits() - dawnHitsBefore).coerceAtLeast(0L)
+                        val dawnMissesDelta = (Waifu2xNcnnNative.dawnCacheMisses() - dawnMissesBefore).coerceAtLeast(0L)
+                        Log.i(
+                            TAG,
+                            "Finished ONNX Waifu2x: key=${spec.key} tier=${active.tier.name} tile=$tileSize tiles=${stripOut.totalTiles} inferMs=${stripOut.inferMs} runMs=${stripOut.runMs} firstTileMs=${stripOut.firstTileMs} packMs=${stripOut.packMs} readbackMs=${stripOut.readbackMs} blendMs=${stripOut.blendMs} encodeMs=${stripOut.encodeMs} dawnHits=$dawnHitsDelta dawnMisses=$dawnMissesDelta elapsedMs=$elapsed",
+                        )
                         logWaifu2xDone(
                             op = op, spec = spec, backend = active.tier.toWaifu2xLogBackend(),
                             w = w, h = h, outW = w * spec.scale, outH = h * spec.scale,
@@ -441,6 +509,13 @@ class Waifu2xEngine(
                             cacheHit = onnxCached, optCacheHit = optCacheHit, vulkanHeapMb = vulkanHeapMb,
                             decodeMs = decodeMs, modelMs = modelMs, fp16ConvertMs = if (isFp16Tier) fp16ConvertMs else 0L,
                             initMs = initMs, inferMs = stripOut.inferMs, encodeMs = stripOut.encodeMs, totalMs = elapsed,
+                            sysAvailMb = memory.systemAvailMb, javaAvailMb = javaAvailMb, javaMaxMb = javaMaxMb,
+                            maxSafeTile = maxSafeTile, appliedTile = active.fixedTileSize ?: 0,
+                            graphCapture = active.graphCaptureEnabled, graphStats = active.graphStats,
+                            dawnCacheHits = dawnHitsDelta, dawnCacheMisses = dawnMissesDelta,
+                            firstTileMs = stripOut.firstTileMs, runMs = stripOut.runMs,
+                            packMs = stripOut.packMs, readbackMs = stripOut.readbackMs, blendMs = stripOut.blendMs,
+                            maxStorageBufMb = maxStorageBufMb, gpuVendor = gpuVendor,
                         )
                         return Waifu2xResult(
                             pngBytes = stripOut.pngBytes,
@@ -521,13 +596,16 @@ class Waifu2xEngine(
         val fixedBatch = active.fixedBatchSize?.takeIf { it > 0 }
         val runBatchMax = fixedBatch ?: maxBatch
         val ioSlots = if (totalTiles > runBatchMax) 2 else 1
-        val inArrays = Array(ioSlots) { FloatArray(tileFloats * runBatchMax) }
         val inBufs = Array(ioSlots) {
             ByteBuffer.allocateDirect(tileFloats * runBatchMax * 4)
                 .order(ByteOrder.nativeOrder())
                 .asFloatBuffer()
         }
-        val outArrays = Array(ioSlots) { FloatArray(0) }
+        val rowR = Array(ioSlots) { FloatArray(tileSize) }
+        val rowG = Array(ioSlots) { FloatArray(tileSize) }
+        val rowB = Array(ioSlots) { FloatArray(tileSize) }
+        val zeroRow = FloatArray(tileSize)
+        var outArr = FloatArray(0)
 
         val bpp = if (hasAlpha) 4 else 3
         val alphaX = if (hasAlpha && spec.scale > 1) buildAlphaBilinearX(w, cfg.yW, spec.scale) else null
@@ -559,8 +637,12 @@ class Waifu2xEngine(
         }
 
         fun packBatch(tiles: List<TileWork>, slot: Int, batchCount: Int): FloatBuffer {
-            val arr = inArrays[slot]
+            val buf = inBufs[slot]
+            val rRow = rowR[slot]
+            val gRow = rowG[slot]
+            val bRow = rowB[slot]
             val lut = LOCAL_BYTE_TO_FLOAT
+            buf.clear()
             for (bi in 0 until tiles.size) {
                 val tile = tiles[bi]
                 val inTop = tile.hi * cfg.inputTileStep
@@ -581,40 +663,48 @@ class Waifu2xEngine(
                     var localY = sy - bandTop
                     if (localY < 0) localY = 0 else if (localY >= bandH) localY = bandH - 1
                     val srcRow = localY * w
-                    val dstRow = ty * tileSize
                     if (interiorX) {
                         var srcIdx = srcRow + xStart
-                        var tIdx = dstRow
-                        val endIdx = dstRow + tileSize
-                        while (tIdx < endIdx) {
+                        var tx = 0
+                        while (tx < tileSize) {
                             val argb = bandPixels[srcIdx++]
-                            arr[rBase + tIdx] = lut[(argb ushr 16) and 0xFF]
-                            arr[gBase + tIdx] = lut[(argb ushr 8) and 0xFF]
-                            arr[bBase + tIdx] = lut[argb and 0xFF]
-                            tIdx++
+                            rRow[tx] = lut[(argb ushr 16) and 0xFF]
+                            gRow[tx] = lut[(argb ushr 8) and 0xFF]
+                            bRow[tx] = lut[argb and 0xFF]
+                            tx++
                         }
                     } else {
                         for (tx in 0 until tileSize) {
                             var sx = xStart + tx
                             if (sx < 0) sx = 0 else if (sx >= w) sx = w - 1
                             val argb = bandPixels[srcRow + sx]
-                            val tIdx = dstRow + tx
-                            arr[rBase + tIdx] = lut[(argb ushr 16) and 0xFF]
-                            arr[gBase + tIdx] = lut[(argb ushr 8) and 0xFF]
-                            arr[bBase + tIdx] = lut[argb and 0xFF]
+                            rRow[tx] = lut[(argb ushr 16) and 0xFF]
+                            gRow[tx] = lut[(argb ushr 8) and 0xFF]
+                            bRow[tx] = lut[argb and 0xFF]
                         }
                     }
+                    val rowOff = ty * tileSize
+                    buf.position(rBase + rowOff)
+                    buf.put(rRow, 0, tileSize)
+                    buf.position(gBase + rowOff)
+                    buf.put(gRow, 0, tileSize)
+                    buf.position(bBase + rowOff)
+                    buf.put(bRow, 0, tileSize)
                 }
             }
             val usedFloats = tiles.size * tileFloats
             val totalFloats = batchCount * tileFloats
             if (totalFloats > usedFloats) {
-                arr.fill(0f, usedFloats, totalFloats)
+                buf.position(usedFloats)
+                var rem = totalFloats - usedFloats
+                while (rem > 0) {
+                    val chunk = min(rem, tileSize)
+                    buf.put(zeroRow, 0, chunk)
+                    rem -= chunk
+                }
             }
-            val buf = inBufs[slot]
-            buf.clear()
-            buf.put(arr, 0, totalFloats)
-            buf.flip()
+            buf.position(0)
+            buf.limit(totalFloats)
             return buf
         }
 
@@ -779,6 +869,11 @@ class Waifu2xEngine(
                 var prevBlendJob: Deferred<Unit>? = null
                 var nextPackJob: Deferred<FloatBuffer>? = null
                 var nextBatchTiles: List<TileWork>? = null
+                var packWaitNs = 0L
+                var runTotalNs = 0L
+                var firstTileRunNs = 0L
+                var readbackTotalNs = 0L
+                var blendWaitNs = 0L
 
                 try {
                     var idx = 0
@@ -795,7 +890,9 @@ class Waifu2xEngine(
                         val slot = if (ioSlots == 1) 0 else (batchIndex and 1)
                         val curTiles = nextBatchTiles!!
                         val curRunBatch = fixedBatch ?: curTiles.size
+                        val packWaitStart = System.nanoTime()
                         val inputBuf = nextPackJob!!.await()
+                        packWaitNs += System.nanoTime() - packWaitStart
 
                         val nextIdx = idx + curTiles.size
                         if (nextIdx < totalTiles) {
@@ -819,24 +916,30 @@ class Waifu2xEngine(
                         val shape = longArrayOf(curRunBatch.toLong(), 3L, tileSize.toLong(), tileSize.toLong())
                         var outH = 0
                         var outW = 0
-                        var outArr: FloatArray
                         OnnxTensor.createTensor(env, inputBuf, shape).use { inputTensor ->
+                            val runStart = System.nanoTime()
                             ortSession.run(mapOf(inputName to inputTensor)).use { result ->
+                                val runDur = System.nanoTime() - runStart
+                                runTotalNs += runDur
+                                if (batchIndex == 0) firstTileRunNs = runDur
                                 val outTensor = result[0] as OnnxTensor
                                 val dims = outTensor.info.shape
                                 outH = dims[dims.size - 2].toInt()
                                 outW = dims[dims.size - 1].toInt()
                                 val outStride = outH * outW * 3
                                 val neededOut = outStride * curTiles.size
+                                val blendWaitStart = System.nanoTime()
                                 prevBlendJob?.await()
+                                blendWaitNs += System.nanoTime() - blendWaitStart
                                 prevBlendJob = null
-                                if (outArrays[slot].size < neededOut) {
-                                    outArrays[slot] = FloatArray(neededOut)
+                                val readStart = System.nanoTime()
+                                if (outArr.size < neededOut) {
+                                    outArr = FloatArray(neededOut)
                                 }
-                                outArr = outArrays[slot]
                                 val outBuf = outTensor.floatBuffer
                                 outBuf.rewind()
                                 outBuf.get(outArr, 0, neededOut)
+                                readbackTotalNs += System.nanoTime() - readStart
                             }
                         }
 
@@ -860,6 +963,7 @@ class Waifu2xEngine(
                         batchIndex += 1
                     }
 
+                    val tailBlendStart = System.nanoTime()
                     prevBlendJob?.await()
                     prevBlendJob = null
                     currentStripBand?.let { bnd ->
@@ -867,6 +971,7 @@ class Waifu2xEngine(
                     }
                     pngChannel.close()
                     pngJob.join()
+                    blendWaitNs += System.nanoTime() - tailBlendStart
                 } catch (t: Throwable) {
                     nextPackJob?.cancel()
                     prevBlendJob?.cancel()
@@ -885,6 +990,11 @@ class Waifu2xEngine(
                     totalTiles = totalTiles,
                     inferMs = inferMs,
                     encodeMs = System.currentTimeMillis() - encodeStartMs,
+                    firstTileMs = firstTileRunNs / 1_000_000L,
+                    runMs = runTotalNs / 1_000_000L,
+                    packMs = packWaitNs / 1_000_000L,
+                    readbackMs = readbackTotalNs / 1_000_000L,
+                    blendMs = blendWaitNs / 1_000_000L,
                 )
             }
         } finally {

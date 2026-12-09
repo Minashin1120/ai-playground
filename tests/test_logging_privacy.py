@@ -149,18 +149,33 @@ def test_interaction_diagnostics_keep_only_safe_state_and_random_ids():
 def test_waifu2x_diagnostics_keep_perf_metrics_and_strip_arbitrary_text():
     op = '12345678-1234-1234-1234-123456789abc'
     done = safe_entry(dict(
-        ev='waifu2x.done', op=op, arch='cunet', scale=2, backend='ncnn_vulkan_fp16',
-        w=1080, h=1920, width=2160, height=3840, input_bytes=512000, output_bytes=2048000,
-        alpha=False, region_decode=False, tile_size=640, tiles=6, batch=1,
-        parallel_gpu=True, fp16_arith=True, cache_hit=True, opt_cache_hit=False,
-        vulkan_heap_mb=2048, decode_ms=35, model_ms=4, fp16_convert_ms=0,
-        init_ms=120, infer_ms=4200, encode_ms=180, tile_avg_ms=700, ms=4540,
+        ev='waifu2x.done', op=op, arch='swin_unet', scale=2, backend='webgpu_fp16',
+        w=1254, h=1254, width=2508, height=2508, input_bytes=1878798, output_bytes=7088314,
+        alpha=False, region_decode=False, tile_size=448, tiles=9, batch=1,
+        parallel_gpu=False, fp16_arith=True, cache_hit=True, opt_cache_hit=False,
+        vulkan_heap_mb=5152, sys_avail_mb=2400, java_avail_mb=320, java_max_mb=512,
+        max_safe_tile=448, applied_tile=448, graph_capture=True,
+        graph_nodes=652, cpu_memcpy_nodes=0, fused_gelu_nodes=14, scatter_nodes=0,
+        dawn_cache_hits=42, dawn_cache_misses=3, max_storage_buf_mb=128, gpu_vendor='qualcomm',
+        decode_ms=98, model_ms=26, fp16_convert_ms=2,
+        init_ms=420, infer_ms=4200, first_tile_ms=610, run_ms=3950,
+        pack_ms=12, readback_ms=85, blend_ms=44, encode_ms=18, tile_avg_ms=466, ms=4800,
         filename=SECRET, message=SECRET, path='/' + SECRET, model=SECRET,
     ))
-    assert done['op'] == op and done['backend'] == 'ncnn_vulkan_fp16'
-    assert done['tile_size'] == 640 and done['tiles'] == 6 and done['infer_ms'] == 4200
-    assert done['parallel_gpu'] is True and done['fp16_arith'] is True
+    assert done['op'] == op and done['backend'] == 'webgpu_fp16'
+    assert done['tile_size'] == 448 and done['tiles'] == 9 and done['infer_ms'] == 4200
+    assert done['applied_tile'] == 448 and done['graph_capture'] is True
+    assert done['graph_nodes'] == 652 and done['cpu_memcpy_nodes'] == 0
+    assert done['fused_gelu_nodes'] == 14 and done['scatter_nodes'] == 0
+    assert done['first_tile_ms'] == 610 and done['run_ms'] == 3950
+    assert done['pack_ms'] == 12 and done['readback_ms'] == 85 and done['blend_ms'] == 44
+    assert done['dawn_cache_hits'] == 42 and done['dawn_cache_misses'] == 3
+    assert done['gpu_vendor'] == 'qualcomm' and done['max_storage_buf_mb'] == 128
     assert SECRET not in json.dumps(done)
+
+    # Arbitrary gpu_vendor or string values for numeric fields must be stripped
+    bad_done = safe_entry(dict(ev='waifu2x.done', gpu_vendor=SECRET, run_ms=SECRET, graph_nodes=SECRET))
+    assert bad_done == {'ev': 'waifu2x.done'}
 
     fb = safe_entry(dict(
         ev='waifu2x.fallback', op=op, backend='webgpu_fp16', tile_size=400, batch=1,

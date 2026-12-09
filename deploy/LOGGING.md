@@ -27,3 +27,5 @@ Android管理者診断の送信間隔・容量上限などは [診断ログの�
 入力見積の詳細は開いたときだけ追加計測し、既存のモーダル表示・非表示、API通信、計測処理のログで追跡します。内訳の値・ファイル名・本文・引用はログへ追加しません。
 
 AndroidのDNS補助は、操作ログがオンのときだけ `dns.fallback` に開始・成功・失敗（`phase`）、ランダムな処理ID、所要時間、取得したアドレスの件数を記録します。問い合わせたホスト名、IPアドレス、DNS応答、通知の文言、認証情報は記録しません。収集の同意・保存期限・フィードバックへの添付条件は既存の操作ログと同じで、管理者診断への自動送信は追加しません。
+
+Web版およびAndroid版のローカルWaifu2x処理は、端末の操作ログがオンのときだけ `waifu2x.start`／`waifu2x.fallback`／`waifu2x.done`／`waifu2x.cancelled`／`waifu2x.error` を記録します。モデル種別、バックエンド、画像寸法・バイト数、タイル設定（`tile_size`・`max_safe_tile`・`applied_tile`・`tiles`・`batch`）、メモリ・Vulkan上限・GPUベンダー固定分類（`gpu_vendor`）、最適化後グラフのノード数統計（`graph_nodes`・`cpu_memcpy_nodes`・`fused_gelu_nodes`・`scatter_nodes`）、Dawnキャッシュ増分（`dawn_cache_hits`・`dawn_cache_misses`）、および処理段階ごとの所要時間（`decode_ms`・`model_ms`・`fp16_convert_ms`・`init_ms`・`infer_ms`・`first_tile_ms`・`run_ms`・`pack_ms`・`readback_ms`・`blend_ms`・`encode_ms`・`tile_avg_ms`・`ms`）のみを記録し、ファイル名・画像データ・自由文は記録しません。同意・保存期限・明示添付の条件は既存の操作ログと同じです。

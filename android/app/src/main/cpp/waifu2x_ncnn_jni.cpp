@@ -4,10 +4,14 @@
 #include <android/log.h>
 
 #include <algorithm>
+#include <atomic>
+#include <cstdio>
 #include <cstdint>
 #include <cstring>
 #include <mutex>
 #include <string>
+#include <sys/stat.h>
+#include <unistd.h>
 #include <vector>
 
 #include "command.h"
@@ -187,6 +191,146 @@ struct Waifu2xNcnnSession
     }
 };
 
+// Binary-compatible with OrtDawnCacheInterface (version 1) in ONNX Runtime webgpu_provider_factory.h.
+struct DawnDiskCacheInterface
+{
+    uint32_t version;
+    size_t (*load)(const void* key, size_t key_size, void* value, size_t value_size, void* userdata);
+    void (*store)(const void* key, size_t key_size, const void* value, size_t value_size, void* userdata);
+    void* userdata;
+    const char* isolation_key;
+};
+
+static std::mutex g_dawn_cache_mu;
+static std::string g_dawn_cache_dir;
+static std::atomic<bool> g_dawn_cache_ready{false};
+static std::atomic<uint64_t> g_dawn_cache_hits{0};
+static std::atomic<uint64_t> g_dawn_cache_misses{0};
+static std::atomic<uint64_t> g_dawn_tmp_seq{0};
+
+static constexpr size_t kMaxDawnBlobBytes = 16u * 1024u * 1024u;
+
+static std::string make_dawn_cache_path(const void* key, size_t key_size)
+{
+    const auto* bytes = static_cast<const uint8_t*>(key);
+    uint64_t h1 = 14695981039346656037ULL;
+    uint64_t h2 = 1099511628211ULL ^ 0x9E3779B97F4A7C15ULL;
+    for (size_t i = 0; i < key_size; ++i)
+    {
+        h1 ^= static_cast<uint64_t>(bytes[i]);
+        h1 *= 1099511628211ULL;
+        h2 ^= static_cast<uint64_t>(bytes[i]) + 0x9E3779B9ULL + (h2 << 6) + (h2 >> 2);
+    }
+    char name[64];
+    std::snprintf(
+        name,
+        sizeof(name),
+        "%016llx%016llx_%zu.bin",
+        static_cast<unsigned long long>(h1),
+        static_cast<unsigned long long>(h2),
+        key_size);
+    return g_dawn_cache_dir + "/" + name;
+}
+
+static size_t dawn_cache_load(
+    const void* key,
+    size_t key_size,
+    void* value,
+    size_t value_size,
+    void*)
+{
+    if (!g_dawn_cache_ready.load(std::memory_order_acquire) || !key || key_size == 0u)
+    {
+        return 0u;
+    }
+    std::string path = make_dawn_cache_path(key, key_size);
+    struct stat st{};
+    if (stat(path.c_str(), &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0)
+    {
+        if (value == nullptr)
+        {
+            g_dawn_cache_misses.fetch_add(1u, std::memory_order_relaxed);
+        }
+        return 0u;
+    }
+    const size_t file_size = static_cast<size_t>(st.st_size);
+    if (file_size > kMaxDawnBlobBytes)
+    {
+        if (value == nullptr)
+        {
+            g_dawn_cache_misses.fetch_add(1u, std::memory_order_relaxed);
+        }
+        return 0u;
+    }
+    if (value == nullptr)
+    {
+        return file_size;
+    }
+    if (value_size != file_size)
+    {
+        g_dawn_cache_misses.fetch_add(1u, std::memory_order_relaxed);
+        return 0u;
+    }
+    FILE* fp = std::fopen(path.c_str(), "rb");
+    if (!fp)
+    {
+        g_dawn_cache_misses.fetch_add(1u, std::memory_order_relaxed);
+        return 0u;
+    }
+    const size_t nread = std::fread(value, 1u, file_size, fp);
+    std::fclose(fp);
+    if (nread != file_size)
+    {
+        g_dawn_cache_misses.fetch_add(1u, std::memory_order_relaxed);
+        return 0u;
+    }
+    g_dawn_cache_hits.fetch_add(1u, std::memory_order_relaxed);
+    return file_size;
+}
+
+static void dawn_cache_store(
+    const void* key,
+    size_t key_size,
+    const void* value,
+    size_t value_size,
+    void*)
+{
+    if (!g_dawn_cache_ready.load(std::memory_order_acquire) ||
+        !key || key_size == 0u || !value || value_size == 0u || value_size > kMaxDawnBlobBytes)
+    {
+        return;
+    }
+    std::string dst = make_dawn_cache_path(key, key_size);
+    const uint64_t seq = g_dawn_tmp_seq.fetch_add(1u, std::memory_order_relaxed);
+    char suffix[32];
+    std::snprintf(suffix, sizeof(suffix), ".tmp.%llu", static_cast<unsigned long long>(seq));
+    std::string tmp = dst + suffix;
+
+    FILE* fp = std::fopen(tmp.c_str(), "wb");
+    if (!fp) return;
+    const size_t written = std::fwrite(value, 1u, value_size, fp);
+    const int closed = std::fclose(fp);
+    if (written == value_size && closed == 0)
+    {
+        if (std::rename(tmp.c_str(), dst.c_str()) != 0)
+        {
+            unlink(tmp.c_str());
+        }
+    }
+    else
+    {
+        unlink(tmp.c_str());
+    }
+}
+
+static DawnDiskCacheInterface g_dawn_cache_iface = {
+    1u,
+    &dawn_cache_load,
+    &dawn_cache_store,
+    nullptr,
+    "aiplayground_waifu2x_v1",
+};
+
 } // namespace
 
 extern "C" {
@@ -206,6 +350,67 @@ Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeGetVulkanHeapBud
     ncnn::VulkanDevice* vkdev = ncnn::get_gpu_device(0);
     if (!vkdev) return 0;
     return static_cast<jint>(vkdev->get_heap_budget());
+}
+
+JNIEXPORT jint JNICALL
+Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeGetVulkanVendorId(
+    JNIEnv*, jclass)
+{
+    if (!ensure_vulkan_ready()) return 0;
+    ncnn::VulkanDevice* vkdev = ncnn::get_gpu_device(0);
+    if (!vkdev) return 0;
+    return static_cast<jint>(vkdev->info.vendor_id());
+}
+
+JNIEXPORT jint JNICALL
+Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeGetVulkanMaxStorageBufMb(
+    JNIEnv*, jclass)
+{
+    if (!ensure_vulkan_ready()) return 0;
+    ncnn::VulkanDevice* vkdev = ncnn::get_gpu_device(0);
+    if (!vkdev) return 0;
+    const uint32_t max_bytes = vkdev->info.physicalDeviceProperties().limits.maxStorageBufferRange;
+    return static_cast<jint>(max_bytes / (1024u * 1024u));
+}
+
+JNIEXPORT jlong JNICALL
+Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeInitDawnCache(
+    JNIEnv* env, jclass, jstring jCacheDir)
+{
+    if (!jCacheDir) return 0L;
+    const char* cstr = env->GetStringUTFChars(jCacheDir, nullptr);
+    if (!cstr) return 0L;
+    std::string dir(cstr);
+    env->ReleaseStringUTFChars(jCacheDir, cstr);
+    if (dir.empty()) return 0L;
+
+    std::lock_guard<std::mutex> lock(g_dawn_cache_mu);
+    if (!g_dawn_cache_ready.load(std::memory_order_acquire))
+    {
+        mkdir(dir.c_str(), 0700);
+        struct stat st{};
+        if (stat(dir.c_str(), &st) != 0 || !S_ISDIR(st.st_mode))
+        {
+            return 0L;
+        }
+        g_dawn_cache_dir = dir;
+        g_dawn_cache_ready.store(true, std::memory_order_release);
+    }
+    return reinterpret_cast<jlong>(&g_dawn_cache_iface);
+}
+
+JNIEXPORT jlong JNICALL
+Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeGetDawnCacheHits(
+    JNIEnv*, jclass)
+{
+    return static_cast<jlong>(g_dawn_cache_hits.load(std::memory_order_relaxed));
+}
+
+JNIEXPORT jlong JNICALL
+Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeGetDawnCacheMisses(
+    JNIEnv*, jclass)
+{
+    return static_cast<jlong>(g_dawn_cache_misses.load(std::memory_order_relaxed));
 }
 
 JNIEXPORT jboolean JNICALL

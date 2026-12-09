@@ -368,6 +368,9 @@ def test_android_ncnn_native_and_fp16_wiring():
     assert "support_fp16_storage" in jni_cpp
     assert "support_fp16_arithmetic" in jni_cpp
     assert "use_parallel_gpu" in jni_cpp
+    assert "Waifu2xNcnnNative_nativeInitDawnCache" in jni_cpp
+    assert "Waifu2xNcnnNative_nativeGetVulkanVendorId" in jni_cpp
+    assert "Waifu2xNcnnNative_nativeGetVulkanMaxStorageBufMb" in jni_cpp
 
     gradle = (ROOT / "android" / "app" / "build.gradle.kts").read_text(encoding="utf-8")
     assert "externalNativeBuild" in gradle
@@ -376,4 +379,89 @@ def test_android_ncnn_native_and_fp16_wiring():
     data_dir = ROOT / "android" / "app" / "src" / "main" / "java" / "com" / "minashin1120" / "aiplayground" / "data"
     for name in ("Waifu2xNcnnCatalog.kt", "Waifu2xNcnnNative.kt", "Waifu2xNcnnRunner.kt", "Waifu2xLogging.kt", "OnnxFp16Converter.kt"):
         assert (data_dir / name).is_file(), f"Missing Android acceleration file: {name}"
+
+    session_utils = (data_dir / "LocalOnnxSessionUtils.kt").read_text(encoding="utf-8")
+    for key in (
+        "ep.webgpuexecutionprovider.uniformBufferCacheMode",
+        "ep.webgpuexecutionprovider.defaultBufferCacheMode",
+        "ep.webgpuexecutionprovider.maxNumPendingDispatches",
+        "ep.webgpuexecutionprovider.enableGraphCapture",
+        "ep.webgpuexecutionprovider.dawnCacheInterface",
+        "optimization.enable_gelu_approximation",
+        "inspectOptimizedOnnxGraph",
+    ):
+        assert key in session_utils, f"Missing WebGPU optimization or inspection wiring: {key}"
+
+
+def test_web_fp16_converter_preserves_static_subgraph_for_constant_folding():
+    script = r"""
+const assert = require('assert');
+const w = require('./static/js/waifu2x_worker.js');
+
+function varint(n) {
+  const out = [];
+  let v = n >>> 0;
+  while (v >= 0x80) { out.push((v & 0x7f) | 0x80); v >>>= 7; }
+  out.push(v);
+  return Buffer.from(out);
+}
+function ld(fn, buf) {
+  return Buffer.concat([varint((fn << 3) | 2), varint(buf.length), buf]);
+}
+function vi(fn, v) {
+  return Buffer.concat([varint(fn << 3), varint(v)]);
+}
+function str(fn, s) {
+  return ld(fn, Buffer.from(s, 'utf8'));
+}
+function tensorF32(name, vals) {
+  const raw = Buffer.alloc(vals.length * 4);
+  vals.forEach((v, i) => raw.writeFloatLE(v, i * 4));
+  const parts = [vi(1, vals.length), vi(2, 1)];
+  if (name) parts.push(str(8, name));
+  parts.push(ld(9, raw));
+  return Buffer.concat(parts);
+}
+function attrTensor(name, tbuf) {
+  return Buffer.concat([str(1, name), ld(5, tbuf), vi(20, 4)]);
+}
+function attrInt(name, val) {
+  return Buffer.concat([str(1, name), vi(3, val), vi(20, 2)]);
+}
+function valueInfo(name) {
+  return Buffer.concat([str(1, name), ld(2, ld(1, vi(1, 1)))]);
+}
+
+// Graph mimicking SwinUNet:
+// Static branch: Shape(x) -> Cast(to=FLOAT) -> Pow(static_exp) => static_scale (kept FP32 + boundary Cast to FP16)
+// Dynamic branch: Mul(x, static_scale) + Add(dyn_const) => y (all FP16)
+const shapeNode = Buffer.concat([str(1, 'x'), str(2, 's0'), str(4, 'Shape')]);
+const castNode = Buffer.concat([str(1, 's0'), str(2, 's1'), str(4, 'Cast'), ld(5, attrInt('to', 1))]);
+const staticConst = Buffer.concat([str(2, 'c_exp'), str(4, 'Constant'), ld(5, attrTensor('value', tensorF32('', [-0.5])))]);
+const powNode = Buffer.concat([str(1, 's1'), str(1, 'c_exp'), str(2, 'scale'), str(4, 'Pow')]);
+const dynConst = Buffer.concat([str(2, 'c_bias'), str(4, 'Constant'), ld(5, attrTensor('value', tensorF32('', [1.0])))]);
+const mulNode = Buffer.concat([str(1, 'x'), str(1, 'scale'), str(2, 'm0'), str(4, 'Mul')]);
+const addNode = Buffer.concat([str(1, 'm0'), str(1, 'c_bias'), str(2, 'y'), str(4, 'Add')]);
+
+const graph = Buffer.concat([
+  ld(1, shapeNode), ld(1, castNode), ld(1, staticConst), ld(1, powNode),
+  ld(1, dynConst), ld(1, mulNode), ld(1, addNode),
+  ld(11, valueInfo('x')), ld(12, valueInfo('y')),
+]);
+const model = ld(7, graph);
+const fp16 = Buffer.from(w.convertOnnxToFp16(model));
+const txt = fp16.toString('latin1');
+
+assert.ok(txt.includes('__fp16_cast_in'), 'input cast missing');
+assert.ok(txt.includes('__fp16_cast_out'), 'output cast missing');
+assert.ok(txt.includes('__fp16_static_scale'), 'static boundary cast missing');
+assert.ok(!txt.includes('__fp16_static_c_bias'), 'dynamic-only constant should convert directly to FP16 without boundary cast');
+// Static Cast(to=FLOAT=1) must remain FLOAT (0x18 0x01 inside castNode), not FLOAT16 (0x18 0x0a)
+assert.ok(fp16.includes(castNode), 'static Cast(to=FLOAT) must stay untouched for CPU ConstantFolding');
+console.log('OK');
+"""
+    res = subprocess.run(["node", "-e", script], cwd=str(ROOT), capture_output=True, text=True, check=False)
+    assert res.returncode == 0, f"stderr={res.stderr}\nstdout={res.stdout}"
+    assert res.stdout.strip() == "OK"
+
 

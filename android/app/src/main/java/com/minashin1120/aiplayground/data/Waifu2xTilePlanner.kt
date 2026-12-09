@@ -12,6 +12,7 @@ internal data class Waifu2xMemorySnapshot(
     val systemAvailMb: Int,
     val javaMaxBytes: Long,
     val javaAvailBytes: Long,
+    val maxStorageBufMb: Int = 0,
 ) {
     /**
      * Conservative unified GPU/RAM headroom in MiB.
@@ -70,10 +71,11 @@ internal data class Waifu2xNcnnTilePlan(
 }
 
 internal object Waifu2xTilePlanner {
-    // All SwinUNet tile sizes satisfy (size - 16) % 48 == 0; coarse bucket spacing keeps .opt.onnx cache compact.
-    private val SWIN_VULKAN_BUCKETS = intArrayOf(784, 688, 592, 496, 400, 304, 208, 160, 112)
-    private val SWIN_FALLBACK_LADDER = intArrayOf(592, 496, 400, 304, 208, 160, 112)
-    private val SWIN_NON_VULKAN_CANDIDATES = intArrayOf(400, 304, 208, 160, 112)
+    // All SwinUNet tile sizes satisfy (size - 16) % 48 == 0; 48-step buckets avoid overshooting tile grids
+    // (e.g. 1254x1254 fits 3x3 at tile=448 instead of tile=496, cutting compute by 18.4% and staying under 128 MB QKV buffer).
+    private val SWIN_VULKAN_BUCKETS = intArrayOf(784, 688, 640, 592, 544, 496, 448, 400, 352, 304, 256, 208, 160, 112)
+    private val SWIN_FALLBACK_LADDER = intArrayOf(592, 496, 448, 400, 352, 304, 256, 208, 160, 112)
+    private val SWIN_NON_VULKAN_CANDIDATES = intArrayOf(400, 352, 304, 256, 208, 160, 112)
 
     private val CUNET_ONNX_CANDIDATES = intArrayOf(768, 640, 512, 448, 384, 320, 256, 192, 128)
     private val CUNET_FALLBACK_LADDER = intArrayOf(512, 384, 256, 192, 128)
@@ -83,7 +85,7 @@ internal object Waifu2xTilePlanner {
     private const val NNAPI_DISPATCH_PENALTY = 32_768L
     private const val CPU_DISPATCH_PENALTY = 8_192L
 
-    fun captureMemorySnapshot(vulkanHeapMb: Int): Waifu2xMemorySnapshot {
+    fun captureMemorySnapshot(vulkanHeapMb: Int, maxStorageBufMb: Int = 0): Waifu2xMemorySnapshot {
         val availMb = readSystemAvailableMemoryMb()
         val rt = Runtime.getRuntime()
         val maxBytes = rt.maxMemory().coerceAtLeast(0L)
@@ -94,6 +96,7 @@ internal object Waifu2xTilePlanner {
             systemAvailMb = availMb,
             javaMaxBytes = maxBytes,
             javaAvailBytes = availBytes,
+            maxStorageBufMb = maxStorageBufMb.coerceAtLeast(0),
         )
     }
 
@@ -142,14 +145,12 @@ internal object Waifu2xTilePlanner {
         batch: Int = 1,
     ): Long {
         val cfg = Waifu2xEngine.createSeamConfig(w, h, spec.scale, spec.offset, tileSize, spec.blendSize)
-        val totalTiles = max(1, cfg.hBlocks * cfg.wBlocks)
         val safeBatch = batch.coerceAtLeast(1)
-        val ioSlots = if (totalTiles > safeBatch) 2L else 1L
         val stripBytesPerPixel = if (spec.blendSize > 0) 16L else 12L
         val stripBytes = cfg.outTileSize.toLong() * cfg.yW.toLong() * stripBytesPerPixel
-        val inTileBytes = tileSize.toLong() * tileSize.toLong() * 12L
+        // Input tiles pack directly into native direct FloatBuffers; only one output FloatArray slot lives on the Java heap.
         val outTileBytes = cfg.outTileSize.toLong() * cfg.outTileSize.toLong() * 12L
-        return stripBytes + ioSlots * safeBatch.toLong() * (inTileBytes + outTileBytes)
+        return stripBytes + safeBatch.toLong() * outTileBytes
     }
 
     fun maxSafeOnnxTileSize(
@@ -160,21 +161,23 @@ internal object Waifu2xTilePlanner {
         val rawGpuMem = memory?.effectiveGpuMemMb ?: 0
         val effectiveMemMb = if (rawGpuMem > 0) rawGpuMem else UNKNOWN_GPU_MEM_DEFAULT_MB
         val sysAvailMb = memory?.systemAvailMb ?: 0
+        val maxStorageBufMb = memory?.maxStorageBufMb ?: 0
 
         if (spec.arch == "swin_unet") {
             return when (tier) {
                 OnnxProviderTier.WEBGPU_VULKAN_FP16,
                 OnnxProviderTier.WEBGPU_VULKAN_FP16_COMPAT -> {
-                    // Keep individual WebGPU storage buffers safely under Dawn's 128 MB binding limit.
                     val hardCap = if (spec.scale >= 4) 592 else 784
                     val memCap = swinTileCapForFp16MemMb(effectiveMemMb)
-                    min(hardCap, memCap)
+                    val bufCap = swinTileCapForStorageBufMb(maxStorageBufMb, fp16 = true)
+                    min(min(hardCap, memCap), bufCap)
                 }
                 OnnxProviderTier.WEBGPU_VULKAN_MAX,
                 OnnxProviderTier.WEBGPU_VULKAN_COMPAT -> {
                     val hardCap = if (spec.scale >= 4) 400 else 496
                     val memCap = swinTileCapForFp16MemMb(effectiveMemMb / 2)
-                    min(hardCap, memCap)
+                    val bufCap = swinTileCapForStorageBufMb(maxStorageBufMb, fp16 = false)
+                    min(min(hardCap, memCap), bufCap)
                 }
                 OnnxProviderTier.NNAPI_GPU_STRICT,
                 OnnxProviderTier.NNAPI_COMPAT -> {
@@ -228,6 +231,19 @@ internal object Waifu2xTilePlanner {
         memMb >= 400 -> 400
         memMb >= 250 -> 304
         else -> 208
+    }
+
+    private fun swinTileCapForStorageBufMb(maxStorageBufMb: Int, fp16: Boolean): Int {
+        if (maxStorageBufMb <= 0) return 784
+        // Peak single storage buffer in swin1 QKV projection is tile*tile*288*(2 or 4) bytes.
+        val bytesPerPixel = if (fp16) 576L else 1152L
+        val safeBudgetBytes = (maxStorageBufMb.toLong() * 1024L * 1024L * 9L) / 10L
+        for (bucket in SWIN_VULKAN_BUCKETS) {
+            if (bucket.toLong() * bucket.toLong() * bytesPerPixel <= safeBudgetBytes) {
+                return bucket
+            }
+        }
+        return 208
     }
 
     private fun cunetOnnxTileCapForFp16MemMb(memMb: Int, scale: Int): Int = if (scale == 1) {

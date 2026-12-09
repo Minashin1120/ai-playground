@@ -134,3 +134,11 @@ APK取得には `app_update.state` の同じランダムIDで、`reason_code` 20
 Thinking内容、回答本文、プロンプト、API応答の断片、任意のイベント名、添付、認証情報、例外の文言は記録しません。分類の最初の到着と集計だけを記録し、イベント・パケットごとのログは作りません。ログの保存処理は受信スレッドから分離します。約10秒は診断の集計間隔であり、APIから回答を取得する間隔ではありません。
 
 応答ヘッダーより前の時間、空行やコメントだけ届いている時間、本文バイトは届くが完全なイベントになっていない時間、イベントを受け取った後のアプリ処理時間を区別するための記録です。本文の最初のバイトはHTTPライブラリのバッファから取得する場合もあり、ネットワーク上の厳密な到着時刻や事業者内部の処理時間は示しません。端末やログ保存の負荷で集計の実行・保存が遅れる可能性もあります。実機での再現時には、この診断を添付して確認する必要があります。
+
+## Waifu2x ローカル処理の診断ログ
+
+操作ログのスイッチがオンのとき、端末内Waifu2x処理の開始（`waifu2x.start`）、フォールバック（`waifu2x.fallback`）、完了（`waifu2x.done`）、中断（`waifu2x.cancelled`）、失敗（`waifu2x.error`）をランダムな処理ID（`op`）で関連付けて記録します。ファイル名、画像の内容、プロンプト、自由文の例外メッセージ、端末固有のGPU型番文字列は記録しません。
+
+- `waifu2x.start`／`waifu2x.done` には、モデル種別（`arch`／`style`／`scale`／`noise`／`compute_mode`）、実行バックエンド（`backend`）、画像寸法とバイト数、メモリ状況（`vulkan_heap_mb`、`sys_avail_mb`、`java_avail_mb`、`java_max_mb`、`max_storage_buf_mb`）、GPUベンダーの固定分類（`gpu_vendor`: `qualcomm`／`arm`／`imagination`／`intel`／`amd`／`nvidia`／`apple`／`other`）、タイル決定（`tile_size`、`max_safe_tile`、`applied_tile`、`tiles`、`batch`）を記録します。
+- ONNX WebGPU 実行時の `waifu2x.done` には、Graph Capture の有効状態（`graph_capture`）、最適化後グラフのノード統計（`graph_nodes`、`cpu_memcpy_nodes`、`fused_gelu_nodes`、`scatter_nodes`）、Dawn シェーダーキャッシュの増分（`dawn_cache_hits`、`dawn_cache_misses`）、および段階別の所要時間（`decode_ms`、`model_ms`、`fp16_convert_ms`、`init_ms`、`infer_ms`、`first_tile_ms`、`run_ms`、`pack_ms`、`readback_ms`、`blend_ms`、`encode_ms`、`tile_avg_ms`、`ms`）を記録します。
+- 収集の同意・保存期限・フィードバックへの明示添付の条件は既存の操作ログと同じで、管理者診断への自動送信は追加しません。

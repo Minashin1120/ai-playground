@@ -47,6 +47,7 @@ class Waifu2xModelStore(
     private val verifiedFiles = ConcurrentHashMap<String, Pair<Long, Long>>()
     private val ncnnDir: File get() = File(modelsDir, "ncnn")
     val optimizedCacheDir: File get() = File(modelsDir, "opt")
+    val dawnCacheDir: File get() = File(modelsDir, "dawn_cache")
 
     fun modelFile(spec: Waifu2xModelSpec): File = File(modelsDir, spec.localFileName)
 
@@ -69,6 +70,9 @@ class Waifu2xModelStore(
         }
         if (optimizedCacheDir.isDirectory) {
             total += optimizedCacheDir.listFiles()?.filter { it.isFile && it.name.endsWith(".onnx") }?.sumOf { it.length() } ?: 0L
+        }
+        if (dawnCacheDir.isDirectory) {
+            total += dawnCacheDir.listFiles()?.filter { it.isFile && it.name.endsWith(".bin") }?.sumOf { it.length() } ?: 0L
         }
         return total
     }
@@ -104,7 +108,53 @@ class Waifu2xModelStore(
                 if (f.isFile && !f.delete()) ok = false
             }
         }
+        if (dawnCacheDir.isDirectory) {
+            dawnCacheDir.listFiles()?.forEach { f ->
+                if (f.isFile && !f.delete()) ok = false
+            }
+        }
         return ok
+    }
+
+    fun pruneOptimizedCaches(keepFile: File? = null, maxOptFiles: Int = 4, maxOptBytes: Long = 256L * 1024L * 1024L) {
+        if (optimizedCacheDir.isDirectory) {
+            val optFiles = optimizedCacheDir.listFiles()
+                ?.filter { it.isFile && it.name.endsWith(".opt.onnx") }
+                ?.sortedByDescending { it.lastModified() }
+                ?: emptyList()
+            var keptCount = 0
+            var keptBytes = 0L
+            for (f in optFiles) {
+                val isKeep = keepFile != null && f.name == keepFile.name
+                val isLegacy = f.name.startsWith("v1_")
+                if (isLegacy && !isKeep) {
+                    runCatching { f.delete() }
+                    continue
+                }
+                if (isKeep) {
+                    keptCount += 1
+                    keptBytes += f.length()
+                    continue
+                }
+                if (keptCount < maxOptFiles && keptBytes + f.length() <= maxOptBytes) {
+                    keptCount += 1
+                    keptBytes += f.length()
+                } else {
+                    runCatching { f.delete() }
+                }
+            }
+        }
+        if (dawnCacheDir.isDirectory) {
+            val bins = dawnCacheDir.listFiles()
+                ?.filter { it.isFile && it.name.endsWith(".bin") }
+                ?.sortedByDescending { it.lastModified() }
+                ?: emptyList()
+            if (bins.size > 512) {
+                for (i in 512 until bins.size) {
+                    runCatching { bins[i].delete() }
+                }
+            }
+        }
     }
 
     suspend fun ensureNcnnModel(

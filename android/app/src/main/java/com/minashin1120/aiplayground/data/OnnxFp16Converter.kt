@@ -10,18 +10,30 @@ import kotlin.math.min
 
 internal object OnnxFp16Converter {
     private const val ONNX_DTYPE_FLOAT = 1
+    private const val ONNX_DTYPE_INT64 = 7
+    private const val ONNX_DTYPE_BOOL = 9
     private const val ONNX_DTYPE_FLOAT16 = 10
+
+    private class ParsedNodeMeta(
+        val opType: String,
+        val inputs: List<String>,
+        val outputs: List<String>,
+        val castTo: Int?,
+        val constTensorDtype: Int?,
+    )
 
     fun ensureFp16Model(srcFile: File, cacheDir: File, cacheKey: String): File {
         val safeKey = cacheKey.replace('/', '_').replace(Regex("[^A-Za-z0-9_.-]"), "_")
-        val target = File(cacheDir, "${safeKey}_fp16.onnx")
+        val target = File(cacheDir, "${safeKey}_fp16_v2.onnx")
         if (target.isFile && target.length() > 0L) {
             return target
         }
         cacheDir.mkdirs()
+        // Remove legacy v1 FP16 cache so stale un-foldable models do not linger on disk.
+        runCatching { File(cacheDir, "${safeKey}_fp16.onnx").delete() }
         val fp32Bytes = srcFile.readBytes()
         val fp16Bytes = convertToFp16(fp32Bytes)
-        val part = File(cacheDir, "${safeKey}_fp16.onnx.part")
+        val part = File(cacheDir, "${safeKey}_fp16_v2.onnx.part")
         part.delete()
         part.writeBytes(fp16Bytes)
         target.delete()
@@ -80,9 +92,13 @@ internal object OnnxFp16Converter {
     }
 
     private fun convertGraphToFp16(buf: ByteArray, start: Int, end: Int): ByteArray {
-        // Pass 1: find primary FLOAT input and output names.
+        // Pass 1: find primary FLOAT input/output, initializer dtypes, and node metadata to separate
+        // static shape/mask/scale subgraphs (kept FP32 so CPU ConstantFolding collapses them cleanly)
+        // from runtime activation nodes (converted to FP16 for WebGPU ShaderF16 execution).
         var primaryInput: String? = null
         var primaryOutput: String? = null
+        val initDtypes = HashMap<String, Int>()
+        val nodeMetas = ArrayList<ParsedNodeMeta>()
         var scanPos = start
         while (scanPos < end) {
             val (tag, next1) = readVarint(buf, scanPos, end) ?: break
@@ -100,15 +116,23 @@ internal object OnnxFp16Converter {
                     val (lenL, next2) = readVarint(buf, scanPos, end) ?: break
                     val ps = next2
                     val pe = min(end.toLong(), ps.toLong() + lenL).toInt()
-                    if (fn == 11 && primaryInput == null) {
-                        val (nm, dt) = readValueInfoNameAndDtype(buf, ps, pe)
-                        if (nm != null && dt == ONNX_DTYPE_FLOAT && !nm.contains("denoise", ignoreCase = true)) {
-                            primaryInput = nm
+                    when (fn) {
+                        1 -> nodeMetas += parseNodeMeta(buf, ps, pe)
+                        5 -> {
+                            val (nm, dt) = readTensorNameAndDtype(buf, ps, pe)
+                            if (nm != null) initDtypes[nm] = dt
                         }
-                    } else if (fn == 12 && primaryOutput == null) {
-                        val (nm, dt) = readValueInfoNameAndDtype(buf, ps, pe)
-                        if (nm != null && dt == ONNX_DTYPE_FLOAT) {
-                            primaryOutput = nm
+                        11 -> if (primaryInput == null) {
+                            val (nm, dt) = readValueInfoNameAndDtype(buf, ps, pe)
+                            if (nm != null && dt == ONNX_DTYPE_FLOAT && !nm.contains("denoise", ignoreCase = true)) {
+                                primaryInput = nm
+                            }
+                        }
+                        12 -> if (primaryOutput == null) {
+                            val (nm, dt) = readValueInfoNameAndDtype(buf, ps, pe)
+                            if (nm != null && dt == ONNX_DTYPE_FLOAT) {
+                                primaryOutput = nm
+                            }
                         }
                     }
                     scanPos = pe
@@ -121,14 +145,110 @@ internal object OnnxFp16Converter {
         val fp16InName = "__fp16_in_$inName"
         val fp16OutName = "__fp16_out_$outName"
 
+        val staticValues = HashSet<String>(initDtypes.keys)
+        val valueDtype = HashMap<String, Int>(initDtypes)
+        valueDtype[inName] = ONNX_DTYPE_FLOAT
+        val nodeIsStatic = BooleanArray(nodeMetas.size)
+
+        for (i in nodeMetas.indices) {
+            val meta = nodeMetas[i]
+            val isStatic = meta.opType == "Constant" ||
+                meta.opType == "Shape" ||
+                meta.inputs.all { it.isEmpty() || it in staticValues }
+            nodeIsStatic[i] = isStatic
+            val outDt = when (meta.opType) {
+                "Constant" -> meta.constTensorDtype ?: 0
+                "ConstantOfShape" -> meta.constTensorDtype ?: ONNX_DTYPE_FLOAT
+                "Cast" -> meta.castTo ?: 0
+                "Shape", "Range", "Size", "NonZero", "ArgMax", "ArgMin" -> ONNX_DTYPE_INT64
+                "Equal", "Less", "Greater", "LessOrEqual", "GreaterOrEqual", "Not", "And", "Or", "Xor" -> ONNX_DTYPE_BOOL
+                "Where" -> meta.inputs.getOrNull(1)?.let { valueDtype[it] } ?: 0
+                else -> meta.inputs.firstOrNull()?.let { valueDtype[it] } ?: 0
+            }
+            for (o in meta.outputs) {
+                if (o.isNotEmpty()) {
+                    valueDtype[o] = outDt
+                    if (isStatic) staticValues.add(o)
+                }
+            }
+        }
+
+        val staticUsedValues = HashSet<String>()
+        val staticUsedFloatInits = HashSet<String>()
+        val dynamicUsedFloatInits = HashSet<String>()
+        val boundaryCandidateFloats = HashSet<String>()
+        for (i in nodeMetas.indices) {
+            val meta = nodeMetas[i]
+            if (nodeIsStatic[i]) {
+                for (inp in meta.inputs) {
+                    if (inp.isNotEmpty()) {
+                        staticUsedValues.add(inp)
+                        if (initDtypes[inp] == ONNX_DTYPE_FLOAT) {
+                            staticUsedFloatInits.add(inp)
+                        }
+                    }
+                }
+            } else {
+                for (inp in meta.inputs) {
+                    if (inp.isEmpty()) continue
+                    if (initDtypes[inp] == ONNX_DTYPE_FLOAT) {
+                        dynamicUsedFloatInits.add(inp)
+                    } else if (inp in staticValues && valueDtype[inp] == ONNX_DTYPE_FLOAT) {
+                        boundaryCandidateFloats.add(inp)
+                    }
+                }
+            }
+        }
+
+        // Scalar/tensor Constant(FLOAT) nodes used exclusively by dynamic nodes (e.g. GELU constants)
+        // are converted directly to FP16 so GeluFusion / BiasGeluFusion match without extra Cast nodes.
+        val directFp16ConstIndices = HashSet<Int>()
+        val directFp16ConstOutputs = HashSet<String>()
+        for (i in nodeMetas.indices) {
+            val meta = nodeMetas[i]
+            if (meta.opType == "Constant" && meta.constTensorDtype == ONNX_DTYPE_FLOAT && meta.outputs.size == 1) {
+                val out0 = meta.outputs[0]
+                if (out0 in boundaryCandidateFloats && out0 !in staticUsedValues) {
+                    directFp16ConstIndices.add(i)
+                    directFp16ConstOutputs.add(out0)
+                }
+            }
+        }
+
+        val sharedStaticFloatInits = HashSet<String>()
+        for (initName in staticUsedFloatInits) {
+            if (initName in dynamicUsedFloatInits) {
+                sharedStaticFloatInits.add(initName)
+            }
+        }
+
+        val boundaryStaticFloats = HashSet<String>(boundaryCandidateFloats.size + sharedStaticFloatInits.size)
+        for (v in boundaryCandidateFloats) {
+            if (v !in directFp16ConstOutputs) boundaryStaticFloats.add(v)
+        }
+        boundaryStaticFloats.addAll(sharedStaticFloatInits)
+
         val out = ByteArrayOutputStream(maxOf(1024, ((end - start) * 3) / 5))
         var emittedInCast = false
         var emittedOutCast = false
+        var boundaryCastSeq = 0
 
         fun emitInputCastIfNeeded() {
             if (!emittedInCast) {
                 emittedInCast = true
                 writeLenDelimField(out, 1, buildCastNode(inName, fp16InName, ONNX_DTYPE_FLOAT16, "__fp16_cast_in"))
+                for (initName in sharedStaticFloatInits) {
+                    writeLenDelimField(
+                        out,
+                        1,
+                        buildCastNode(
+                            initName,
+                            "__fp16_static_$initName",
+                            ONNX_DTYPE_FLOAT16,
+                            "__fp16_cast_init_${boundaryCastSeq++}",
+                        ),
+                    )
+                }
             }
         }
 
@@ -139,6 +259,7 @@ internal object OnnxFp16Converter {
             }
         }
 
+        var nodeIdx = 0
         var pos = start
         while (pos < end) {
             val fieldStart = pos
@@ -169,13 +290,51 @@ internal object OnnxFp16Converter {
                     when (fn) {
                         1 -> {
                             emitInputCastIfNeeded()
-                            val newNode = convertNodeToFp16(buf, ps, pe, inName, fp16InName, outName, fp16OutName)
-                            writeLenDelimField(out, 1, newNode)
+                            val curIdx = nodeIdx++
+                            val keepFp32Static = curIdx < nodeIsStatic.size &&
+                                nodeIsStatic[curIdx] &&
+                                curIdx !in directFp16ConstIndices
+                            if (keepFp32Static) {
+                                // Keep static shape/mask/scale subgraph in FP32 so CPU ConstantFolding folds it completely.
+                                out.write(buf, fieldStart, pe - fieldStart)
+                                val meta = nodeMetas[curIdx]
+                                for (o in meta.outputs) {
+                                    if (o in boundaryStaticFloats) {
+                                        writeLenDelimField(
+                                            out,
+                                            1,
+                                            buildCastNode(
+                                                o,
+                                                "__fp16_static_$o",
+                                                ONNX_DTYPE_FLOAT16,
+                                                "__fp16_cast_static_${boundaryCastSeq++}",
+                                            ),
+                                        )
+                                    }
+                                }
+                            } else {
+                                val newNode = convertNodeToFp16(
+                                    buf = buf,
+                                    start = ps,
+                                    end = pe,
+                                    inName = inName,
+                                    fp16InName = fp16InName,
+                                    outName = outName,
+                                    fp16OutName = fp16OutName,
+                                    boundaryStaticFloats = boundaryStaticFloats,
+                                )
+                                writeLenDelimField(out, 1, newNode)
+                            }
                         }
                         5 -> {
                             if (emittedInCast) emitOutputCastIfNeeded()
-                            val newInit = convertTensorProtoToFp16(buf, ps, pe)
-                            writeLenDelimField(out, 5, newInit)
+                            val (initName, initDt) = readTensorNameAndDtype(buf, ps, pe)
+                            if (initDt == ONNX_DTYPE_FLOAT && initName != null && initName in staticUsedFloatInits) {
+                                out.write(buf, fieldStart, pe - fieldStart)
+                            } else {
+                                val newInit = convertTensorProtoToFp16(buf, ps, pe)
+                                writeLenDelimField(out, 5, newInit)
+                            }
                         }
                         13 -> {
                             // Drop intermediate ValueInfoProto entries so ORT infers FP16 types cleanly.
@@ -198,6 +357,109 @@ internal object OnnxFp16Converter {
         return out.toByteArray()
     }
 
+    private fun parseNodeMeta(buf: ByteArray, start: Int, end: Int): ParsedNodeMeta {
+        var opType = ""
+        val inputs = ArrayList<String>(4)
+        val outputs = ArrayList<String>(2)
+        var castTo: Int? = null
+        var constTensorDtype: Int? = null
+        var pos = start
+        while (pos < end) {
+            val (tag, next1) = readVarint(buf, pos, end) ?: break
+            pos = next1
+            val fn = (tag ushr 3).toInt()
+            val wt = (tag and 7L).toInt()
+            when (wt) {
+                0 -> {
+                    val (_, next2) = readVarint(buf, pos, end) ?: break
+                    pos = next2
+                }
+                1 -> pos += 8
+                5 -> pos += 4
+                2 -> {
+                    val (lenL, next2) = readVarint(buf, pos, end) ?: break
+                    val ps = next2
+                    val pe = min(end.toLong(), ps.toLong() + lenL).toInt()
+                    when (fn) {
+                        1 -> inputs += String(buf, ps, pe - ps, StandardCharsets.UTF_8)
+                        2 -> outputs += String(buf, ps, pe - ps, StandardCharsets.UTF_8)
+                        4 -> opType = String(buf, ps, pe - ps, StandardCharsets.UTF_8)
+                        5 -> {
+                            var attrName = ""
+                            var attrInt: Int? = null
+                            var attrTensorDt: Int? = null
+                            var ap = ps
+                            while (ap < pe) {
+                                val (atag, anext1) = readVarint(buf, ap, pe) ?: break
+                                ap = anext1
+                                val afn = (atag ushr 3).toInt()
+                                val awt = (atag and 7L).toInt()
+                                when (awt) {
+                                    0 -> {
+                                        val (av, anext2) = readVarint(buf, ap, pe) ?: break
+                                        if (afn == 3) attrInt = av.toInt()
+                                        ap = anext2
+                                    }
+                                    1 -> ap += 8
+                                    5 -> ap += 4
+                                    2 -> {
+                                        val (alenL, anext2) = readVarint(buf, ap, pe) ?: break
+                                        val aps = anext2
+                                        val ape = min(pe.toLong(), aps.toLong() + alenL).toInt()
+                                        if (afn == 1) {
+                                            attrName = String(buf, aps, ape - aps, StandardCharsets.UTF_8)
+                                        } else if (afn == 5) {
+                                            attrTensorDt = readTensorNameAndDtype(buf, aps, ape).second
+                                        }
+                                        ap = ape
+                                    }
+                                    else -> break
+                                }
+                            }
+                            if (attrName == "to" && attrInt != null) castTo = attrInt
+                            if (attrName == "value" && attrTensorDt != null) constTensorDtype = attrTensorDt
+                        }
+                    }
+                    pos = pe
+                }
+                else -> break
+            }
+        }
+        return ParsedNodeMeta(opType, inputs, outputs, castTo, constTensorDtype)
+    }
+
+    private fun readTensorNameAndDtype(buf: ByteArray, start: Int, end: Int): Pair<String?, Int> {
+        var name: String? = null
+        var dtype = 0
+        var pos = start
+        while (pos < end) {
+            val (tag, next1) = readVarint(buf, pos, end) ?: break
+            pos = next1
+            val fn = (tag ushr 3).toInt()
+            val wt = (tag and 7L).toInt()
+            when (wt) {
+                0 -> {
+                    val (v, next2) = readVarint(buf, pos, end) ?: break
+                    if (fn == 2) dtype = v.toInt()
+                    pos = next2
+                }
+                1 -> pos += 8
+                5 -> pos += 4
+                2 -> {
+                    val (lenL, next2) = readVarint(buf, pos, end) ?: break
+                    val ps = next2
+                    val pe = min(end.toLong(), ps.toLong() + lenL).toInt()
+                    if (fn == 8) {
+                        name = String(buf, ps, pe - ps, StandardCharsets.UTF_8)
+                    }
+                    pos = pe
+                }
+                else -> break
+            }
+        }
+        return name to dtype
+    }
+
     private fun convertNodeToFp16(
         buf: ByteArray,
         start: Int,
@@ -206,6 +468,7 @@ internal object OnnxFp16Converter {
         fp16InName: String,
         outName: String,
         fp16OutName: String,
+        boundaryStaticFloats: Set<String>,
     ): ByteArray {
         var opType = ""
         var scanPos = start
@@ -265,10 +528,10 @@ internal object OnnxFp16Converter {
                     when (fn) {
                         1 -> {
                             val s = String(buf, ps, pe - ps, StandardCharsets.UTF_8)
-                            if (s == inName) {
-                                writeStringField(out, 1, fp16InName)
-                            } else {
-                                out.write(buf, fieldStart, pe - fieldStart)
+                            when {
+                                s == inName -> writeStringField(out, 1, fp16InName)
+                                s in boundaryStaticFloats -> writeStringField(out, 1, "__fp16_static_$s")
+                                else -> out.write(buf, fieldStart, pe - fieldStart)
                             }
                         }
                         2 -> {

@@ -10,11 +10,13 @@ import com.minashin1120.aiplayground.data.Waifu2xException
 import com.minashin1120.aiplayground.data.Waifu2xMemorySnapshot
 import com.minashin1120.aiplayground.data.Waifu2xModelStore
 import com.minashin1120.aiplayground.data.Waifu2xNcnnCatalog
+import com.minashin1120.aiplayground.data.Waifu2xNcnnNative
 import com.minashin1120.aiplayground.data.Waifu2xNcnnRunner
 import com.minashin1120.aiplayground.data.Waifu2xOptions
 import com.minashin1120.aiplayground.data.Waifu2xTilePlanner
 import com.minashin1120.aiplayground.data.composerRules
 import com.minashin1120.aiplayground.data.generationPanels
+import com.minashin1120.aiplayground.data.inspectOptimizedOnnxGraph
 import com.minashin1120.aiplayground.data.isLlmModel
 import com.minashin1120.aiplayground.data.isWaifu2xModel
 import com.minashin1120.aiplayground.data.modelApiProvider
@@ -634,5 +636,125 @@ class Waifu2xTest {
         )
         val actualStripBytes = (4096L * 2L) * (ncnn4kRgba.tileY.toLong() * 2L) * 4L
         assertTrue("Expected strip bytes ($actualStripBytes) <= $tightStripBytes", actualStripBytes <= tightStripBytes)
+
+        // 5) 48-step SwinUNet buckets pick 448 (3x3=9 tiles, 115 MB QKV < 128 MB) instead of 496 for 1254x1254
+        val buf128Ram = Waifu2xMemorySnapshot(
+            vulkanHeapMb = 5152,
+            systemAvailMb = 3000,
+            javaMaxBytes = 512L * 1024L * 1024L,
+            javaAvailBytes = 380L * 1024L * 1024L,
+            maxStorageBufMb = 128,
+        )
+        val swin1254Tile = Waifu2xTilePlanner.chooseOptimalOnnxTileSize(
+            swin2x, 1254, 1254, OnnxProviderTier.WEBGPU_VULKAN_FP16, buf128Ram,
+        )
+        assertEquals(448, swin1254Tile)
+        assertEquals("qualcomm", Waifu2xNcnnNative.mapVulkanVendorIdToEnum(0x5143))
+        assertEquals("arm", Waifu2xNcnnNative.mapVulkanVendorIdToEnum(0x13B5))
+        assertEquals("imagination", Waifu2xNcnnNative.mapVulkanVendorIdToEnum(0x1010))
+        assertEquals("other", Waifu2xNcnnNative.mapVulkanVendorIdToEnum(0))
+    }
+
+    @Test
+    fun fp16ConverterPreservesStaticSubgraphAndGraphInspectorCountsOps() {
+        fun pbLd(fn: Int, payload: ByteArray): ByteArray {
+            val out = ByteArrayOutputStream()
+            out.write((fn shl 3) or 2)
+            var v = payload.size
+            while (v >= 0x80) {
+                out.write((v and 0x7F) or 0x80)
+                v = v ushr 7
+            }
+            out.write(v)
+            out.write(payload)
+            return out.toByteArray()
+        }
+        fun pbVarint(fn: Int, v: Int): ByteArray = byteArrayOf(((fn shl 3) and 0xFF).toByte(), (v and 0x7F).toByte())
+        fun pbStr(fn: Int, s: String): ByteArray = pbLd(fn, s.toByteArray(Charsets.UTF_8))
+        fun pbValueInfo(name: String): ByteArray = ByteArrayOutputStream().apply {
+            write(pbStr(1, name))
+            write(pbLd(2, pbLd(1, pbVarint(1, 1))))
+        }.toByteArray()
+        fun pbAttrInt(name: String, v: Int): ByteArray = ByteArrayOutputStream().apply {
+            write(pbStr(1, name))
+            write(pbVarint(3, v))
+            write(pbVarint(20, 2))
+        }.toByteArray()
+        fun pbConstNode(outName: String, f32: Float): ByteArray {
+            val raw = ByteBuffer.allocate(4).order(java.nio.ByteOrder.LITTLE_ENDIAN).putFloat(f32).array()
+            val tensor = ByteArrayOutputStream().apply {
+                write(pbVarint(1, 1))
+                write(pbVarint(2, 1))
+                write(pbLd(9, raw))
+            }.toByteArray()
+            val attr = ByteArrayOutputStream().apply {
+                write(pbStr(1, "value"))
+                write(pbLd(5, tensor))
+                write(pbVarint(20, 4))
+            }.toByteArray()
+            return ByteArrayOutputStream().apply {
+                write(pbStr(2, outName))
+                write(pbStr(4, "Constant"))
+                write(pbLd(5, attr))
+            }.toByteArray()
+        }
+
+        val shapeNode = ByteArrayOutputStream().apply {
+            write(pbStr(1, "x")); write(pbStr(2, "s0")); write(pbStr(4, "Shape"))
+        }.toByteArray()
+        val staticCast = ByteArrayOutputStream().apply {
+            write(pbStr(1, "s0")); write(pbStr(2, "s1")); write(pbStr(4, "Cast"))
+            write(pbLd(5, pbAttrInt("to", 1)))
+        }.toByteArray()
+        val powExpConst = pbConstNode("c_exp", -0.5f)
+        val powNode = ByteArrayOutputStream().apply {
+            write(pbStr(1, "s1")); write(pbStr(1, "c_exp")); write(pbStr(2, "scale")); write(pbStr(4, "Pow"))
+        }.toByteArray()
+        val dynBiasConst = pbConstNode("c_bias", 1.0f)
+        val mulNode = ByteArrayOutputStream().apply {
+            write(pbStr(1, "x")); write(pbStr(1, "scale")); write(pbStr(2, "m0")); write(pbStr(4, "Mul"))
+        }.toByteArray()
+        val addNode = ByteArrayOutputStream().apply {
+            write(pbStr(1, "m0")); write(pbStr(1, "c_bias")); write(pbStr(2, "y")); write(pbStr(4, "Add"))
+        }.toByteArray()
+        val graph = ByteArrayOutputStream().apply {
+            write(pbLd(1, shapeNode))
+            write(pbLd(1, staticCast))
+            write(pbLd(1, powExpConst))
+            write(pbLd(1, powNode))
+            write(pbLd(1, dynBiasConst))
+            write(pbLd(1, mulNode))
+            write(pbLd(1, addNode))
+            write(pbLd(11, pbValueInfo("x")))
+            write(pbLd(12, pbValueInfo("y")))
+        }.toByteArray()
+        val converted = OnnxFp16Converter.convertToFp16(pbLd(7, graph))
+        val text = String(converted, Charsets.ISO_8859_1)
+        assertTrue(text.contains("__fp16_static_scale"))
+        assertFalse(text.contains("__fp16_static_c_bias"))
+        assertTrue(text.contains("__fp16_cast_in"))
+        assertTrue(text.contains("__fp16_cast_out"))
+
+        // Verify inspectOptimizedOnnxGraph counts total, Memcpy, FastGelu, and ScatterND nodes
+        fun pbOpNode(op: String): ByteArray = pbStr(4, op)
+        val optGraph = ByteArrayOutputStream().apply {
+            write(pbLd(1, pbOpNode("MatMul")))
+            write(pbLd(1, pbOpNode("FastGelu")))
+            write(pbLd(1, pbOpNode("BiasGelu")))
+            write(pbLd(1, pbOpNode("MemcpyFromHost")))
+            write(pbLd(1, pbOpNode("ScatterND")))
+        }.toByteArray()
+        val tmp = File.createTempFile("waifu2x_opt_inspect_", ".onnx")
+        try {
+            tmp.writeBytes(pbLd(7, optGraph))
+            val stats = inspectOptimizedOnnxGraph(tmp)
+            assertNotNull(stats)
+            assertEquals(5, stats!!.totalNodes)
+            assertEquals(1, stats.cpuMemcpyNodes)
+            assertEquals(2, stats.fusedGeluNodes)
+            assertEquals(1, stats.scatterNodes)
+        } finally {
+            tmp.delete()
+        }
     }
 }

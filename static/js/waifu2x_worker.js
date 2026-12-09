@@ -774,6 +774,8 @@
     const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
     const total = u8.length;
     const DTYPE_FLOAT = 1;
+    const DTYPE_INT64 = 7;
+    const DTYPE_BOOL = 9;
     const DTYPE_FLOAT16 = 10;
 
     const buildCastNode = (srcName, dstName, toType, nodeName) => {
@@ -1009,7 +1011,86 @@
       return changed ? w.toUint8Array() : null;
     };
 
-    const convertNodeProto = (s, e, inName, fp16InName, outName, fp16OutName) => {
+    const readTensorNameAndDtype = (s, e) => {
+      let name = null;
+      let dtype = 0;
+      let p = s;
+      while (p < e) {
+        const t = readProtobufVarint(u8, p, e); if (!t) break;
+        p = t.pos;
+        const fn = Math.floor(t.val / 8);
+        const wt = t.val & 7;
+        if (wt === 0) {
+          const v = readProtobufVarint(u8, p, e); if (!v) break;
+          if (fn === 2) dtype = v.val;
+          p = v.pos;
+        } else if (wt === 1) p += 8;
+        else if (wt === 5) p += 4;
+        else if (wt === 2) {
+          const l = readProtobufVarint(u8, p, e); if (!l) break;
+          const ps = l.pos; const pe = Math.min(e, ps + l.val);
+          if (fn === 8) name = decodeUtf8Slice(u8, ps, pe);
+          p = pe;
+        } else break;
+      }
+      return { name, dtype };
+    };
+
+    const parseNodeMeta = (s, e) => {
+      let opType = '';
+      const inputs = [];
+      const outputs = [];
+      let castTo = null;
+      let constTensorDtype = null;
+      let p = s;
+      while (p < e) {
+        const t = readProtobufVarint(u8, p, e); if (!t) break;
+        p = t.pos;
+        const fn = Math.floor(t.val / 8);
+        const wt = t.val & 7;
+        if (wt === 0) { const v = readProtobufVarint(u8, p, e); if (!v) break; p = v.pos; }
+        else if (wt === 1) p += 8;
+        else if (wt === 5) p += 4;
+        else if (wt === 2) {
+          const l = readProtobufVarint(u8, p, e); if (!l) break;
+          const ps = l.pos; const pe = Math.min(e, ps + l.val);
+          if (fn === 1) inputs.push(decodeUtf8Slice(u8, ps, pe));
+          else if (fn === 2) outputs.push(decodeUtf8Slice(u8, ps, pe));
+          else if (fn === 4) opType = decodeUtf8Slice(u8, ps, pe);
+          else if (fn === 5) {
+            let attrName = '';
+            let attrInt = null;
+            let attrTensorDt = null;
+            let ap = ps;
+            while (ap < pe) {
+              const at = readProtobufVarint(u8, ap, pe); if (!at) break;
+              ap = at.pos;
+              const afn = Math.floor(at.val / 8);
+              const awt = at.val & 7;
+              if (awt === 0) {
+                const av = readProtobufVarint(u8, ap, pe); if (!av) break;
+                if (afn === 3) attrInt = av.val;
+                ap = av.pos;
+              } else if (awt === 1) ap += 8;
+              else if (awt === 5) ap += 4;
+              else if (awt === 2) {
+                const al = readProtobufVarint(u8, ap, pe); if (!al) break;
+                const aps = al.pos; const ape = Math.min(pe, aps + al.val);
+                if (afn === 1) attrName = decodeUtf8Slice(u8, aps, ape);
+                else if (afn === 5) attrTensorDt = readTensorNameAndDtype(aps, ape).dtype;
+                ap = ape;
+              } else break;
+            }
+            if (attrName === 'to' && attrInt !== null) castTo = attrInt;
+            if (attrName === 'value' && attrTensorDt !== null) constTensorDtype = attrTensorDt;
+          }
+          p = pe;
+        } else break;
+      }
+      return { opType, inputs, outputs, castTo, constTensorDtype };
+    };
+
+    const convertNodeProto = (s, e, inName, fp16InName, outName, fp16OutName, boundaryStaticFloats) => {
       let opType = '';
       let p = s;
       while (p < e) {
@@ -1057,6 +1138,9 @@
             if (nm === inName) {
               w.writeStringField(1, fp16InName);
               changed = true;
+            } else if (boundaryStaticFloats && boundaryStaticFloats.has(nm)) {
+              w.writeStringField(1, '__fp16_static_' + nm);
+              changed = true;
             } else {
               w.writeSlice(u8, fs, pe);
             }
@@ -1091,6 +1175,8 @@
     const convertGraph = (gs, ge) => {
       let primaryInput = null;
       let primaryOutput = null;
+      const initDtypes = new Map();
+      const nodeMetas = [];
       let sp = gs;
       while (sp < ge) {
         const t = readProtobufVarint(u8, sp, ge); if (!t) break;
@@ -1103,7 +1189,12 @@
         else if (wt === 2) {
           const l = readProtobufVarint(u8, sp, ge); if (!l) break;
           const ps = l.pos; const pe = Math.min(ge, ps + l.val);
-          if (fn === 11 && primaryInput === null) {
+          if (fn === 1) {
+            nodeMetas.push(parseNodeMeta(ps, pe));
+          } else if (fn === 5) {
+            const ti = readTensorNameAndDtype(ps, pe);
+            if (ti.name) initDtypes.set(ti.name, ti.dtype);
+          } else if (fn === 11 && primaryInput === null) {
             const vi = readValueInfoNameAndDtype(ps, pe);
             if (vi.name && vi.dtype === DTYPE_FLOAT && !vi.name.toLowerCase().includes('denoise')) {
               primaryInput = vi.name;
@@ -1122,13 +1213,96 @@
       const fp16InName = '__fp16_in_' + inName;
       const fp16OutName = '__fp16_out_' + outName;
 
+      const staticValues = new Set(initDtypes.keys());
+      const valueDtype = new Map(initDtypes);
+      valueDtype.set(inName, DTYPE_FLOAT);
+      const nodeIsStatic = new Uint8Array(nodeMetas.length);
+
+      for (let i = 0; i < nodeMetas.length; i++) {
+        const meta = nodeMetas[i];
+        const isStatic = meta.opType === 'Constant' ||
+          meta.opType === 'Shape' ||
+          meta.inputs.every((inp) => !inp || staticValues.has(inp));
+        nodeIsStatic[i] = isStatic ? 1 : 0;
+        let outDt = 0;
+        if (meta.opType === 'Constant') outDt = meta.constTensorDtype || 0;
+        else if (meta.opType === 'ConstantOfShape') outDt = meta.constTensorDtype !== null ? meta.constTensorDtype : DTYPE_FLOAT;
+        else if (meta.opType === 'Cast') outDt = meta.castTo || 0;
+        else if (meta.opType === 'Shape' || meta.opType === 'Range' || meta.opType === 'Size' || meta.opType === 'NonZero' || meta.opType === 'ArgMax' || meta.opType === 'ArgMin') outDt = DTYPE_INT64;
+        else if (meta.opType === 'Equal' || meta.opType === 'Less' || meta.opType === 'Greater' || meta.opType === 'LessOrEqual' || meta.opType === 'GreaterOrEqual' || meta.opType === 'Not' || meta.opType === 'And' || meta.opType === 'Or' || meta.opType === 'Xor') outDt = DTYPE_BOOL;
+        else if (meta.opType === 'Where') outDt = meta.inputs.length > 1 ? (valueDtype.get(meta.inputs[1]) || 0) : 0;
+        else outDt = meta.inputs.length > 0 ? (valueDtype.get(meta.inputs[0]) || 0) : 0;
+        for (let k = 0; k < meta.outputs.length; k++) {
+          const o = meta.outputs[k];
+          if (o) {
+            valueDtype.set(o, outDt);
+            if (isStatic) staticValues.add(o);
+          }
+        }
+      }
+
+      const staticUsedValues = new Set();
+      const staticUsedFloatInits = new Set();
+      const dynamicUsedFloatInits = new Set();
+      const boundaryCandidateFloats = new Set();
+      for (let i = 0; i < nodeMetas.length; i++) {
+        const meta = nodeMetas[i];
+        if (nodeIsStatic[i]) {
+          for (let k = 0; k < meta.inputs.length; k++) {
+            const inp = meta.inputs[k];
+            if (inp) {
+              staticUsedValues.add(inp);
+              if (initDtypes.get(inp) === DTYPE_FLOAT) staticUsedFloatInits.add(inp);
+            }
+          }
+        } else {
+          for (let k = 0; k < meta.inputs.length; k++) {
+            const inp = meta.inputs[k];
+            if (!inp) continue;
+            if (initDtypes.get(inp) === DTYPE_FLOAT) {
+              dynamicUsedFloatInits.add(inp);
+            } else if (staticValues.has(inp) && valueDtype.get(inp) === DTYPE_FLOAT) {
+              boundaryCandidateFloats.add(inp);
+            }
+          }
+        }
+      }
+
+      const directFp16ConstIndices = new Set();
+      const directFp16ConstOutputs = new Set();
+      for (let i = 0; i < nodeMetas.length; i++) {
+        const meta = nodeMetas[i];
+        if (meta.opType === 'Constant' && meta.constTensorDtype === DTYPE_FLOAT && meta.outputs.length === 1) {
+          const out0 = meta.outputs[0];
+          if (boundaryCandidateFloats.has(out0) && !staticUsedValues.has(out0)) {
+            directFp16ConstIndices.add(i);
+            directFp16ConstOutputs.add(out0);
+          }
+        }
+      }
+
+      const sharedStaticFloatInits = new Set();
+      for (const initName of staticUsedFloatInits) {
+        if (dynamicUsedFloatInits.has(initName)) sharedStaticFloatInits.add(initName);
+      }
+
+      const boundaryStaticFloats = new Set();
+      for (const v of boundaryCandidateFloats) {
+        if (!directFp16ConstOutputs.has(v)) boundaryStaticFloats.add(v);
+      }
+      for (const v of sharedStaticFloatInits) boundaryStaticFloats.add(v);
+
       const w = createProtoWriter(Math.max(1024, Math.floor(((ge - gs) * 3) / 5)));
       let emittedInCast = false;
       let emittedOutCast = false;
+      let boundaryCastSeq = 0;
       const emitInCast = () => {
         if (!emittedInCast) {
           emittedInCast = true;
           w.writeLenDelimField(1, buildCastNode(inName, fp16InName, DTYPE_FLOAT16, '__fp16_cast_in'));
+          for (const initName of sharedStaticFloatInits) {
+            w.writeLenDelimField(1, buildCastNode(initName, '__fp16_static_' + initName, DTYPE_FLOAT16, '__fp16_cast_init_' + (boundaryCastSeq++)));
+          }
         }
       };
       const emitOutCast = () => {
@@ -1138,6 +1312,7 @@
         }
       };
 
+      let nodeIdx = 0;
       let gp = gs;
       while (gp < ge) {
         const fs = gp;
@@ -1162,14 +1337,34 @@
           const ps = l.pos; const pe = Math.min(ge, ps + l.val);
           if (fn === 1) {
             emitInCast();
-            const conv = convertNodeProto(ps, pe, inName, fp16InName, outName, fp16OutName);
-            if (conv) w.writeLenDelimField(1, conv);
-            else w.writeSlice(u8, fs, pe);
+            const curIdx = nodeIdx++;
+            const keepFp32Static = curIdx < nodeIsStatic.length &&
+              nodeIsStatic[curIdx] === 1 &&
+              !directFp16ConstIndices.has(curIdx);
+            if (keepFp32Static) {
+              w.writeSlice(u8, fs, pe);
+              const meta = nodeMetas[curIdx];
+              for (let k = 0; k < meta.outputs.length; k++) {
+                const o = meta.outputs[k];
+                if (boundaryStaticFloats.has(o)) {
+                  w.writeLenDelimField(1, buildCastNode(o, '__fp16_static_' + o, DTYPE_FLOAT16, '__fp16_cast_static_' + (boundaryCastSeq++)));
+                }
+              }
+            } else {
+              const conv = convertNodeProto(ps, pe, inName, fp16InName, outName, fp16OutName, boundaryStaticFloats);
+              if (conv) w.writeLenDelimField(1, conv);
+              else w.writeSlice(u8, fs, pe);
+            }
           } else if (fn === 5) {
             if (emittedInCast && !emittedOutCast) emitOutCast();
-            const conv = convertTensorProto(ps, pe);
-            if (conv) w.writeLenDelimField(5, conv);
-            else w.writeSlice(u8, fs, pe);
+            const ti = readTensorNameAndDtype(ps, pe);
+            if (ti.dtype === DTYPE_FLOAT && ti.name && staticUsedFloatInits.has(ti.name)) {
+              w.writeSlice(u8, fs, pe);
+            } else {
+              const conv = convertTensorProto(ps, pe);
+              if (conv) w.writeLenDelimField(5, conv);
+              else w.writeSlice(u8, fs, pe);
+            }
           } else if (fn === 13) {
             // Drop graph.value_info annotations so ORT infers FP16 shapes cleanly.
           } else {
@@ -2343,6 +2538,11 @@
 
     try {
       const inferStart = performance.now();
+      let firstTileMs = 0;
+      let runMsTotal = 0;
+      let packMsTotal = 0;
+      let readbackMsTotal = 0;
+      let blendMsTotal = 0;
       if (activeHelpers.length > 0) {
         const waveSize = activeHelpers.length + 1;
         let idx = 0;
@@ -2356,6 +2556,7 @@
             0.26 + (idx / totalTiles) * 0.68
           );
           // Dispatch count - 1 tiles to helper workers first, then run 1 tile locally in parallel.
+          const packStart = performance.now();
           const helperPromises = [];
           for (let k = 1; k < count; k++) {
             const coord = tileCoords[idx + k];
@@ -2383,18 +2584,25 @@
             localCoord.hi * cfg.inputTileStep, localCoord.wi * cfg.inputTileStep,
             cfg.padTop, cfg.padLeft, tileSize, tilePlane
           );
+          packMsTotal += performance.now() - packStart;
           const inputTensor = new ort.Tensor('float32', tensorBuf, [1, 3, tileSize, tileSize]);
           let outputs = null;
           let localOut = null;
           let localOh = 0;
           let localOw = 0;
           try {
+            const runStart = performance.now();
             outputs = await net.run({ [inputName]: inputTensor });
+            const runDur = performance.now() - runStart;
+            runMsTotal += runDur;
+            if (idx === 0) firstTileMs = Math.round(runDur);
+            const readStart = performance.now();
             const outTensor = outputs[outputName] || outputs[Object.keys(outputs)[0]];
             const dims = outTensor.dims;
             localOh = dims[dims.length - 2];
             localOw = dims[dims.length - 1];
             localOut = new Float32Array(outTensor.data);
+            readbackMsTotal += performance.now() - readStart;
           } finally {
             if (outputs) {
               for (const key of Object.keys(outputs)) {
@@ -2405,12 +2613,14 @@
           }
 
           const helperResults = await Promise.all(helperPromises);
+          const blendStart = performance.now();
           await blendSingleTile(localCoord.hi, localCoord.wi, localOut, 0, localOh, localOw);
           for (let k = 1; k < count; k++) {
             const coord = tileCoords[idx + k];
             const hr = helperResults[k - 1];
             await blendSingleTile(coord.hi, coord.wi, hr.outData, 0, hr.oh, hr.ow);
           }
+          blendMsTotal += performance.now() - blendStart;
           idx += count;
         }
       } else {
@@ -2425,6 +2635,7 @@
             `${backendLabel} Waifu2x 処理中 (${idx + 1}/${totalTiles} タイル)...`,
             0.26 + (idx / totalTiles) * 0.68
           );
+          const packStart = performance.now();
           for (let bi = 0; bi < curCount; bi++) {
             const coord = tileCoords[idx + bi];
             packTileIntoBuffer(
@@ -2436,23 +2647,32 @@
           if (curRunBatch > curCount) {
             tensorBuf.fill(0, curCount * tileFloats, curRunBatch * tileFloats);
           }
+          packMsTotal += performance.now() - packStart;
           const view = curRunBatch * tileFloats === tensorBuf.length
             ? tensorBuf
             : tensorBuf.subarray(0, curRunBatch * tileFloats);
           const inputTensor = new ort.Tensor('float32', view, [curRunBatch, 3, tileSize, tileSize]);
           let outputs = null;
           try {
+            const runStart = performance.now();
             outputs = await net.run({ [inputName]: inputTensor });
+            const runDur = performance.now() - runStart;
+            runMsTotal += runDur;
+            if (idx === 0) firstTileMs = Math.round(runDur);
+            const readStart = performance.now();
             const outTensor = outputs[outputName] || outputs[Object.keys(outputs)[0]];
             const outData = outTensor.data;
             const dims = outTensor.dims;
             const oh = dims[dims.length - 2];
             const ow = dims[dims.length - 1];
             const outStride = oh * ow * 3;
+            readbackMsTotal += performance.now() - readStart;
+            const blendStart = performance.now();
             for (let bi = 0; bi < curCount; bi++) {
               const coord = tileCoords[idx + bi];
               await blendSingleTile(coord.hi, coord.wi, outData, bi * outStride, oh, ow);
             }
+            blendMsTotal += performance.now() - blendStart;
           } finally {
             if (outputs) {
               for (const key of Object.keys(outputs)) {
@@ -2466,7 +2686,9 @@
       }
 
       if (totalTiles > 0) {
+        const flushStart = performance.now();
         await flushStrip(currentStripHi);
+        blendMsTotal += performance.now() - flushStart;
       }
       await pngWriteChain;
       const inferMs = Math.round(performance.now() - inferStart);
@@ -2475,7 +2697,19 @@
       const encodeStart = performance.now();
       const blob = await pngEncoder.finish();
       const encodeMs = Math.round(performance.now() - encodeStart);
-      return { blob, outW: cfg.yW, outH: cfg.yH, tiles: totalTiles, inferMs, encodeMs };
+      return {
+        blob,
+        outW: cfg.yW,
+        outH: cfg.yH,
+        tiles: totalTiles,
+        inferMs,
+        encodeMs,
+        firstTileMs,
+        runMs: Math.round(runMsTotal),
+        packMs: Math.round(packMsTotal),
+        readbackMs: Math.round(readbackMsTotal),
+        blendMs: Math.round(blendMsTotal)
+      };
     } catch (err) {
       try { await pngWriteChain; } catch (_) {}
       await pngEncoder.abort();
@@ -2640,6 +2874,7 @@
         h,
         alpha: hasAlpha,
         tile_size: usedTileSize,
+        applied_tile: (usedSession && usedSession.fixedTile) || 0,
         tiles: totalTiles,
         batch: usedBatch,
         fp16_arith: logBackend === 'webgpu_fp16',
@@ -2649,6 +2884,11 @@
         fp16_convert_ms: (usedSession && usedSession.fp16ConvertMs) || 0,
         init_ms: (usedSession && usedSession.initMs) || 0,
         infer_ms: inferMs,
+        first_tile_ms: result.firstTileMs || 0,
+        run_ms: result.runMs || 0,
+        pack_ms: result.packMs || 0,
+        readback_ms: result.readbackMs || 0,
+        blend_ms: result.blendMs || 0,
         encode_ms: result.encodeMs || 0,
         tile_avg_ms: totalTiles > 0 ? Math.round(inferMs / totalTiles) : 0,
         output_bytes: result.blob ? result.blob.size : 0,

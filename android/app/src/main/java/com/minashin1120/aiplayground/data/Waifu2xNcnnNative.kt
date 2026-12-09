@@ -32,6 +32,63 @@ internal object Waifu2xNcnnNative {
         }
     }
 
+    fun vulkanVendorEnum(): String {
+        if (!libraryLoaded) return "other"
+        val vendorId = try {
+            nativeGetVulkanVendorId()
+        } catch (_: Throwable) {
+            0
+        }
+        return mapVulkanVendorIdToEnum(vendorId)
+    }
+
+    fun mapVulkanVendorIdToEnum(vendorId: Int): String = when (vendorId and 0xFFFF) {
+        0x5143 -> "qualcomm"
+        0x13B5 -> "arm"
+        0x1010 -> "imagination"
+        0x8086 -> "intel"
+        0x1002 -> "amd"
+        0x10DE -> "nvidia"
+        0x106B -> "apple"
+        else -> "other"
+    }
+
+    fun vulkanMaxStorageBufMb(): Int {
+        if (!libraryLoaded) return 0
+        return try {
+            nativeGetVulkanMaxStorageBufMb().coerceAtLeast(0)
+        } catch (_: Throwable) {
+            0
+        }
+    }
+
+    fun initDawnCache(cacheDirPath: String): Long {
+        if (!libraryLoaded || cacheDirPath.isBlank()) return 0L
+        return try {
+            nativeInitDawnCache(cacheDirPath)
+        } catch (_: Throwable) {
+            0L
+        }
+    }
+
+    fun dawnCacheHits(): Long {
+        if (!libraryLoaded) return 0L
+        return try {
+            nativeGetDawnCacheHits().coerceAtLeast(0L)
+        } catch (_: Throwable) {
+            0L
+        }
+    }
+
+    fun dawnCacheMisses(): Long {
+        if (!libraryLoaded) return 0L
+        return try {
+            nativeGetDawnCacheMisses().coerceAtLeast(0L)
+        } catch (_: Throwable) {
+            0L
+        }
+    }
+
     fun supportsFp16Arithmetic(): Boolean {
         if (!libraryLoaded) return false
         return try {
@@ -55,6 +112,21 @@ internal object Waifu2xNcnnNative {
 
     @JvmStatic
     external fun nativeGetVulkanHeapBudgetMb(): Int
+
+    @JvmStatic
+    external fun nativeGetVulkanVendorId(): Int
+
+    @JvmStatic
+    external fun nativeGetVulkanMaxStorageBufMb(): Int
+
+    @JvmStatic
+    external fun nativeInitDawnCache(cacheDirPath: String): Long
+
+    @JvmStatic
+    external fun nativeGetDawnCacheHits(): Long
+
+    @JvmStatic
+    external fun nativeGetDawnCacheMisses(): Long
 
     @JvmStatic
     external fun nativeSupportsFp16Arithmetic(): Boolean

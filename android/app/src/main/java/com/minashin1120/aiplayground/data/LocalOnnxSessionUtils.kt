@@ -32,13 +32,140 @@ internal data class OnnxInputSymbolicDims(
     val widthDim: String? = null,
 )
 
+internal data class OnnxGraphStats(
+    val totalNodes: Int = 0,
+    val cpuMemcpyNodes: Int = 0,
+    val fusedGeluNodes: Int = 0,
+    val scatterNodes: Int = 0,
+)
+
 internal data class LocalOnnxSession(
     val session: OrtSession,
     val tier: OnnxProviderTier,
     val dynamicBatch: Boolean,
     val fixedBatchSize: Int? = null,
     val fixedTileSize: Int? = null,
+    val graphCaptureEnabled: Boolean = false,
+    val graphStats: OnnxGraphStats? = null,
 )
+
+/**
+ * Lightweight protobuf scanner that counts node op types in a saved optimized ONNX graph
+ * while skipping multi-megabyte weight initializers via file seeks.
+ */
+internal fun inspectOptimizedOnnxGraph(modelFile: File?): OnnxGraphStats? {
+    if (modelFile == null || !modelFile.isFile || modelFile.length() <= 0L) return null
+    return runCatching {
+        RandomAccessFile(modelFile, "r").use { raf ->
+            val fileLen = raf.length()
+            var pos = 0L
+            while (pos < fileLen) {
+                raf.seek(pos)
+                val tag = readProtobufVarintRaf(raf, fileLen) ?: break
+                val fieldNum = (tag ushr 3).toInt()
+                val wireType = (tag and 7L).toInt()
+                when (wireType) {
+                    0 -> {
+                        readProtobufVarintRaf(raf, fileLen) ?: break
+                        pos = raf.filePointer
+                    }
+                    1 -> pos = raf.filePointer + 8L
+                    5 -> pos = raf.filePointer + 4L
+                    2 -> {
+                        val len = readProtobufVarintRaf(raf, fileLen) ?: break
+                        val start = raf.filePointer
+                        val end = min(fileLen, start + len)
+                        if (fieldNum == 7) {
+                            return@runCatching scanGraphNodeStatsRaf(raf, start, end)
+                        }
+                        pos = end
+                    }
+                    else -> break
+                }
+            }
+            null
+        }
+    }.getOrNull()
+}
+
+private fun scanGraphNodeStatsRaf(
+    raf: RandomAccessFile,
+    graphStart: Long,
+    graphEnd: Long,
+): OnnxGraphStats {
+    var totalNodes = 0
+    var cpuMemcpyNodes = 0
+    var fusedGeluNodes = 0
+    var scatterNodes = 0
+    var pos = graphStart
+    while (pos < graphEnd) {
+        raf.seek(pos)
+        val tag = readProtobufVarintRaf(raf, graphEnd) ?: break
+        val fieldNum = (tag ushr 3).toInt()
+        val wireType = (tag and 7L).toInt()
+        when (wireType) {
+            0 -> {
+                readProtobufVarintRaf(raf, graphEnd) ?: break
+                pos = raf.filePointer
+            }
+            1 -> pos = raf.filePointer + 8L
+            5 -> pos = raf.filePointer + 4L
+            2 -> {
+                val len = readProtobufVarintRaf(raf, graphEnd) ?: break
+                val start = raf.filePointer
+                val end = min(graphEnd, start + len)
+                if (fieldNum == 1) {
+                    totalNodes += 1
+                    val opType = readNodeOpTypeRaf(raf, start, end)
+                    when (opType) {
+                        "MemcpyFromHost", "MemcpyToHost" -> cpuMemcpyNodes += 1
+                        "Gelu", "BiasGelu", "FastGelu", "QuickGelu" -> fusedGeluNodes += 1
+                        "ScatterND", "ConstantOfShape" -> scatterNodes += 1
+                    }
+                }
+                pos = end
+            }
+            else -> break
+        }
+    }
+    return OnnxGraphStats(
+        totalNodes = totalNodes,
+        cpuMemcpyNodes = cpuMemcpyNodes,
+        fusedGeluNodes = fusedGeluNodes,
+        scatterNodes = scatterNodes,
+    )
+}
+
+private fun readNodeOpTypeRaf(raf: RandomAccessFile, nodeStart: Long, nodeEnd: Long): String {
+    var pos = nodeStart
+    while (pos < nodeEnd) {
+        raf.seek(pos)
+        val tag = readProtobufVarintRaf(raf, nodeEnd) ?: break
+        val fieldNum = (tag ushr 3).toInt()
+        val wireType = (tag and 7L).toInt()
+        when (wireType) {
+            0 -> {
+                readProtobufVarintRaf(raf, nodeEnd) ?: break
+                pos = raf.filePointer
+            }
+            1 -> pos = raf.filePointer + 8L
+            5 -> pos = raf.filePointer + 4L
+            2 -> {
+                val len = readProtobufVarintRaf(raf, nodeEnd) ?: break
+                val start = raf.filePointer
+                val end = min(nodeEnd, start + len)
+                if (fieldNum == 4 && len in 1L..128L) {
+                    val bytes = ByteArray(len.toInt())
+                    raf.readFully(bytes)
+                    return String(bytes, StandardCharsets.UTF_8)
+                }
+                pos = end
+            }
+            else -> break
+        }
+    }
+    return ""
+}
 
 /**
  * Reads only the 4D primary input's symbolic dimension names (e.g. batch_size / input_height / input_width)
@@ -387,6 +514,9 @@ internal fun createLocalOnnxSession(
     symbolicDims: OnnxInputSymbolicDims? = null,
     preferNchw: Boolean = false,
     optimizedModelFile: File? = null,
+    enableGraphCapture: Boolean = false,
+    dawnCacheInterfaceAddress: Long = 0L,
+    enableGeluApproximation: Boolean = false,
 ): LocalOnnxSession {
     val env = OrtEnvironment.getEnvironment()
     val allCores = max(1, Runtime.getRuntime().availableProcessors())
@@ -395,6 +525,7 @@ internal fun createLocalOnnxSession(
     val options = OrtSession.SessionOptions()
     var appliedBatch: Int? = null
     var appliedTile: Int? = null
+    var graphCaptureActive = false
     val useCachedOptimized = optimizedModelFile != null && optimizedModelFile.isFile && optimizedModelFile.length() > 0L
     val loadFile = if (useCachedOptimized) optimizedModelFile!! else modelFile
     var optPartFile: File? = null
@@ -418,6 +549,10 @@ internal fun createLocalOnnxSession(
         options.setExecutionMode(OrtSession.SessionOptions.ExecutionMode.SEQUENTIAL)
         runCatching { options.addConfigEntry("session.set_denormal_as_zero", "1") }
         runCatching { options.addConfigEntry("mlas.enable_gemm_fastmath_arm64_bfloat16", "1") }
+        runCatching { options.addConfigEntry("optimization.enable_cast_chain_elimination", "1") }
+        if (enableGeluApproximation) {
+            runCatching { options.addConfigEntry("optimization.enable_gelu_approximation", "1") }
+        }
 
         val dims = if (fixedBatchSize != null || fixedTileSize != null) {
             symbolicDims ?: readOnnxPrimaryInputSymbolicDims(loadFile, primaryInputFallback)
@@ -449,10 +584,20 @@ internal fun createLocalOnnxSession(
                 options.addConfigEntry("ep.webgpuexecutionprovider.preferredLayout", if (preferNchw) "NCHW" else "NHWC")
                 options.addConfigEntry("ep.webgpuexecutionprovider.enableInt64", "1")
                 options.addConfigEntry("ep.webgpuexecutionprovider.storageBufferCacheMode", "bucket")
+                options.addConfigEntry("ep.webgpuexecutionprovider.uniformBufferCacheMode", "bucket")
+                options.addConfigEntry("ep.webgpuexecutionprovider.defaultBufferCacheMode", "bucket")
+                options.addConfigEntry("ep.webgpuexecutionprovider.maxNumPendingDispatches", "128")
                 options.addConfigEntry("ep.webgpuexecutionprovider.validationMode", "disabled")
                 options.addConfigEntry("ep.webgpuexecutionprovider.enableRobustness", "0")
                 options.addConfigEntry("ep.webgpuexecutionprovider.weightLoadAcceleration", "preferred")
                 options.addConfigEntry("ep.webgpuexecutionprovider.preserveDevice", "1")
+                if (enableGraphCapture && appliedBatch != null && appliedTile != null) {
+                    options.addConfigEntry("ep.webgpuexecutionprovider.enableGraphCapture", "1")
+                    graphCaptureActive = true
+                }
+                if (dawnCacheInterfaceAddress != 0L) {
+                    options.addConfigEntry("ep.webgpuexecutionprovider.dawnCacheInterface", dawnCacheInterfaceAddress.toString())
+                }
                 options.addWebGPU(emptyMap())
             }
             OnnxProviderTier.WEBGPU_VULKAN_FP16_COMPAT,
@@ -463,7 +608,13 @@ internal fun createLocalOnnxSession(
                 options.addConfigEntry("ep.webgpuexecutionprovider.dawnBackendType", "Vulkan")
                 options.addConfigEntry("ep.webgpuexecutionprovider.powerPreference", "high-performance")
                 options.addConfigEntry("ep.webgpuexecutionprovider.storageBufferCacheMode", "bucket")
+                options.addConfigEntry("ep.webgpuexecutionprovider.uniformBufferCacheMode", "bucket")
+                options.addConfigEntry("ep.webgpuexecutionprovider.defaultBufferCacheMode", "bucket")
+                options.addConfigEntry("ep.webgpuexecutionprovider.maxNumPendingDispatches", "64")
                 options.addConfigEntry("ep.webgpuexecutionprovider.preserveDevice", "1")
+                if (dawnCacheInterfaceAddress != 0L) {
+                    options.addConfigEntry("ep.webgpuexecutionprovider.dawnCacheInterface", dawnCacheInterfaceAddress.toString())
+                }
                 options.addWebGPU(emptyMap())
             }
             OnnxProviderTier.NNAPI_GPU_STRICT -> {
@@ -506,12 +657,21 @@ internal fun createLocalOnnxSession(
                 optPartFile.delete()
             }
         }
+        val graphStats = inspectOptimizedOnnxGraph(optimizedModelFile)
         val inputName = created.inputNames.firstOrNull { !it.contains("denoise", ignoreCase = true) }
             ?: created.inputNames.firstOrNull()
             ?: primaryInputFallback
         val info = runCatching { created.inputInfo[inputName]?.info as? TensorInfo }.getOrNull()
         val dynamicBatch = appliedBatch != null || (info != null && info.shape.size == 4 && info.shape[0] <= 0L)
-        return LocalOnnxSession(created, tier, dynamicBatch, appliedBatch, appliedTile)
+        return LocalOnnxSession(
+            session = created,
+            tier = tier,
+            dynamicBatch = dynamicBatch,
+            fixedBatchSize = appliedBatch,
+            fixedTileSize = appliedTile,
+            graphCaptureEnabled = graphCaptureActive,
+            graphStats = graphStats,
+        )
     } catch (t: Throwable) {
         optPartFile?.delete()
         if (useCachedOptimized) {

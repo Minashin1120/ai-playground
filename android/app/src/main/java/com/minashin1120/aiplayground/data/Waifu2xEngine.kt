@@ -72,7 +72,7 @@ class Waifu2xEngine(
         val band: DecodedBand,
     )
 
-    private val ncnnRunner = Waifu2xNcnnRunner(modelStore.optimizedCacheDir)
+    private val ncnnRunner = Waifu2xNcnnRunner()
     private var session: OrtSession? = null
     private var sessionKey: String? = null
     private var sessionTier: OnnxProviderTier = OnnxProviderTier.CPU_STANDARD

@@ -12,6 +12,7 @@ import android.graphics.BitmapFactory
 import android.graphics.BitmapRegionDecoder
 import android.net.Uri
 import android.os.Process
+import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -70,6 +71,7 @@ class Waifu2xEngine(
         val band: DecodedBand,
     )
 
+    private val ncnnRunner = Waifu2xNcnnRunner()
     private var session: OrtSession? = null
     private var sessionKey: String? = null
     private var sessionTier: OnnxProviderTier = OnnxProviderTier.CPU_STANDARD
@@ -85,24 +87,47 @@ class Waifu2xEngine(
         fixedBatchSize: Int?,
         fixedTileSize: Int?,
         symDims: OnnxInputSymbolicDims,
+        preferNchw: Boolean = false,
+        optimizedModelFile: File? = null,
     ): LocalOnnxSession {
-        val wantKey = "${spec.key}|${tiers.first().name}|t=${fixedTileSize ?: 0}|b=${fixedBatchSize ?: 0}"
+        val wantKey = "${spec.key}|${tiers.first().name}|t=${fixedTileSize ?: 0}|b=${fixedBatchSize ?: 0}|nchw=$preferNchw"
         val current = session
         if (current != null && sessionKey == wantKey && sessionTier in tiers) {
             return LocalOnnxSession(current, sessionTier, sessionDynamicBatch, sessionFixedBatch, sessionFixedTile)
         }
-        close()
+        closeOnnxSession()
         var lastErr: Throwable? = null
         for (tier in tiers) {
+            val hadCachedOpt = optimizedModelFile != null && optimizedModelFile.isFile && optimizedModelFile.length() > 0L
             try {
-                val active = createLocalOnnxSession(
-                    modelFile = modelFile,
-                    tier = tier,
-                    primaryInputFallback = "x",
-                    fixedBatchSize = fixedBatchSize,
-                    fixedTileSize = fixedTileSize,
-                    symbolicDims = symDims,
-                )
+                val active = try {
+                    createLocalOnnxSession(
+                        modelFile = modelFile,
+                        tier = tier,
+                        primaryInputFallback = "x",
+                        fixedBatchSize = fixedBatchSize,
+                        fixedTileSize = fixedTileSize,
+                        symbolicDims = symDims,
+                        preferNchw = preferNchw,
+                        optimizedModelFile = optimizedModelFile,
+                    )
+                } catch (firstErr: Throwable) {
+                    if (hadCachedOpt) {
+                        Log.w(TAG, "Cached optimized ONNX failed to load; regenerating: ${optimizedModelFile?.name}", firstErr)
+                        createLocalOnnxSession(
+                            modelFile = modelFile,
+                            tier = tier,
+                            primaryInputFallback = "x",
+                            fixedBatchSize = fixedBatchSize,
+                            fixedTileSize = fixedTileSize,
+                            symbolicDims = symDims,
+                            preferNchw = preferNchw,
+                            optimizedModelFile = optimizedModelFile,
+                        )
+                    } else {
+                        throw firstErr
+                    }
+                }
                 session = active.session
                 sessionKey = wantKey
                 sessionTier = active.tier
@@ -118,7 +143,7 @@ class Waifu2xEngine(
     }
 
     @Synchronized
-    fun close() {
+    private fun closeOnnxSession() {
         runCatching { session?.close() }
         session = null
         sessionKey = null
@@ -126,6 +151,12 @@ class Waifu2xEngine(
         sessionDynamicBatch = false
         sessionFixedBatch = null
         sessionFixedTile = null
+    }
+
+    @Synchronized
+    fun close() {
+        closeOnnxSession()
+        ncnnRunner.close()
     }
 
     suspend fun upscale(
@@ -152,19 +183,6 @@ class Waifu2xEngine(
             probeBmp.recycle()
         }
         validateDimensions(w, h, spec.scale)
-
-        onProgress("モデルを確認中...", 0.03f)
-        val modelFile = modelStore.ensureModel(spec) { prog ->
-            checkCancel()
-            val mb = String.format(Locale.US, "%.1f", prog.downloadedBytes / (1024.0 * 1024.0))
-            val totalMb = String.format(Locale.US, "%.1f", (prog.totalBytes ?: spec.sizeBytes) / (1024.0 * 1024.0))
-            val frac = (prog.totalBytes ?: spec.sizeBytes).takeIf { it > 0L }?.let {
-                (prog.downloadedBytes.toFloat() / it.toFloat()).coerceIn(0f, 1f)
-            } ?: 0.5f
-            onProgress("初回モデルを取得中 ($mb / $totalMb MB)...", 0.04f + frac * 0.18f)
-        }
-        checkCancel()
-        val symDims = readOnnxPrimaryInputSymbolicDims(modelFile, primaryInputFallback = "x")
 
         val useRegion = w.toLong() * h.toLong() > LOCAL_REGION_DECODE_THRESHOLD_PIXELS
         val regionDecoder: BitmapRegionDecoder? = if (useRegion) createLocalRegionDecoder(imageBytes) else null
@@ -194,8 +212,66 @@ class Waifu2xEngine(
                 fullOrigPixels = pixels
             }
 
+            // Native Tencent/ncnn Vulkan FP16 fast path for CUNet (matches waifu2x-ncnn-vulkan speed)
+            val ncnnSpec = if (gpuMax && fullOrigPixels != null) Waifu2xNcnnCatalog.resolve(spec.key) else null
+            if (ncnnSpec != null && Waifu2xNcnnNative.isVulkanAvailable()) {
+                try {
+                    onProgress("モデルを確認中...", 0.03f)
+                    val (paramFile, binFile) = modelStore.ensureNcnnModel(ncnnSpec) { prog ->
+                        checkCancel()
+                        val mb = String.format(Locale.US, "%.1f", prog.downloadedBytes / (1024.0 * 1024.0))
+                        val totalMb = String.format(Locale.US, "%.1f", (prog.totalBytes ?: ncnnSpec.totalSizeBytes) / (1024.0 * 1024.0))
+                        val frac = (prog.totalBytes ?: ncnnSpec.totalSizeBytes).takeIf { it > 0L }?.let {
+                            (prog.downloadedBytes.toFloat() / it.toFloat()).coerceIn(0f, 1f)
+                        } ?: 0.5f
+                        onProgress("初回モデルを取得中 ($mb / $totalMb MB)...", 0.04f + frac * 0.16f)
+                    }
+                    checkCancel()
+                    val pngBytes = ncnnRunner.runUpscale(
+                        spec = ncnnSpec,
+                        paramFile = paramFile,
+                        binFile = binFile,
+                        w = w,
+                        h = h,
+                        hasAlpha = hasAlpha,
+                        argbPixels = fullOrigPixels!!,
+                        checkCancel = checkCancel,
+                        onProgress = onProgress,
+                    )
+                    return Waifu2xResult(
+                        pngBytes = pngBytes,
+                        inputWidth = w,
+                        inputHeight = h,
+                        width = w * spec.scale,
+                        height = h * spec.scale,
+                        elapsedMs = System.currentTimeMillis() - startMs,
+                        spec = spec,
+                        backendLabel = Waifu2xNcnnRunner.BACKEND_LABEL,
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (t: Throwable) {
+                    Log.w(TAG, "ncnn Vulkan path failed for ${spec.key}; falling back to ONNX Runtime", t)
+                }
+            }
+
+            onProgress("モデルを確認中...", 0.03f)
+            val modelFile = modelStore.ensureModel(spec) { prog ->
+                checkCancel()
+                val mb = String.format(Locale.US, "%.1f", prog.downloadedBytes / (1024.0 * 1024.0))
+                val totalMb = String.format(Locale.US, "%.1f", (prog.totalBytes ?: spec.sizeBytes) / (1024.0 * 1024.0))
+                val frac = (prog.totalBytes ?: spec.sizeBytes).takeIf { it > 0L }?.let {
+                    (prog.downloadedBytes.toFloat() / it.toFloat()).coerceIn(0f, 1f)
+                } ?: 0.5f
+                onProgress("初回モデルを取得中 ($mb / $totalMb MB)...", 0.04f + frac * 0.18f)
+            }
+            checkCancel()
+            val symDims = readOnnxPrimaryInputSymbolicDims(modelFile, primaryInputFallback = "x")
+            val preferNchw = spec.arch == "swin_unet"
+
             val tierPlans: List<OnnxProviderTier> = if (gpuMax) {
                 listOf(
+                    OnnxProviderTier.WEBGPU_VULKAN_FP16,
                     OnnxProviderTier.WEBGPU_VULKAN_MAX,
                     OnnxProviderTier.WEBGPU_VULKAN_COMPAT,
                     OnnxProviderTier.NNAPI_GPU_STRICT,
@@ -209,12 +285,33 @@ class Waifu2xEngine(
             var lastFailure: Throwable? = null
             for (tier in tierPlans) {
                 checkCancel()
-                val isVulkan = tier == OnnxProviderTier.WEBGPU_VULKAN_MAX || tier == OnnxProviderTier.WEBGPU_VULKAN_COMPAT
+                val isVulkan = tier == OnnxProviderTier.WEBGPU_VULKAN_FP16 ||
+                    tier == OnnxProviderTier.WEBGPU_VULKAN_MAX ||
+                    tier == OnnxProviderTier.WEBGPU_VULKAN_COMPAT
+                val tierModelFile = if (tier == OnnxProviderTier.WEBGPU_VULKAN_FP16) {
+                    try {
+                        onProgress("FP16 高速化モデルを準備中...", 0.22f)
+                        OnnxFp16Converter.ensureFp16Model(
+                            srcFile = modelFile,
+                            cacheDir = modelStore.optimizedCacheDir,
+                            cacheKey = spec.key,
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (t: Throwable) {
+                        Log.w(TAG, "FP16 ONNX conversion failed for ${spec.key}; skipping FP16 tier", t)
+                        lastFailure = t
+                        continue
+                    }
+                } else {
+                    modelFile
+                }
                 val candidates = buildTileBatchCandidates(spec, w, h, tier, isVulkan)
 
                 for ((tileSize, requestedBatch) in candidates) {
                     checkCancel()
                     val initLabel = when {
+                        tier == OnnxProviderTier.WEBGPU_VULKAN_FP16 -> "GPU最大 (Vulkan FP16) 推論エンジンを初期化中..."
                         isVulkan -> "GPU (Vulkan) 推論エンジンを初期化中..."
                         tier.isGpu -> "GPU (NNAPI) 推論エンジンを初期化中..."
                         tier == OnnxProviderTier.CPU_MAX -> "CPU最大 (XNNPACK) 推論エンジンを初期化中..."
@@ -222,24 +319,35 @@ class Waifu2xEngine(
                     }
                     onProgress(initLabel, 0.24f)
 
+                    val optCacheFile = if (isVulkan) {
+                        val safeKey = spec.key.replace('/', '_').replace('-', 'm')
+                        File(modelStore.optimizedCacheDir, "v1_${safeKey}_${tier.name}_t${tileSize}_b${requestedBatch}.opt.onnx")
+                    } else {
+                        null
+                    }
+
                     val active = try {
                         ensureSession(
                             spec = spec,
-                            modelFile = modelFile,
+                            modelFile = tierModelFile,
                             tiers = listOf(tier),
                             fixedBatchSize = requestedBatch,
                             fixedTileSize = tileSize,
                             symDims = symDims,
+                            preferNchw = preferNchw,
+                            optimizedModelFile = optCacheFile,
                         )
                     } catch (e: CancellationException) {
                         throw e
                     } catch (t: Throwable) {
+                        Log.w(TAG, "ONNX session init failed: tier=${tier.name} tile=$tileSize batch=$requestedBatch", t)
                         lastFailure = t
                         break
                     }
 
                     val effectiveBatch = if (active.dynamicBatch && active.tier.isGpu) requestedBatch else 1
                     try {
+                        Log.i(TAG, "Starting ONNX Waifu2x: key=${spec.key} tier=${active.tier.name} tile=$tileSize batch=$effectiveBatch nchw=$preferNchw")
                         val pngBytes = runStripInference(
                             active = active,
                             spec = spec,
@@ -253,19 +361,22 @@ class Waifu2xEngine(
                             checkCancel = checkCancel,
                             onProgress = onProgress,
                         )
+                        val elapsed = System.currentTimeMillis() - startMs
+                        Log.i(TAG, "Finished ONNX Waifu2x: key=${spec.key} tier=${active.tier.name} elapsedMs=$elapsed")
                         return Waifu2xResult(
                             pngBytes = pngBytes,
                             inputWidth = w,
                             inputHeight = h,
                             width = w * spec.scale,
                             height = h * spec.scale,
-                            elapsedMs = System.currentTimeMillis() - startMs,
+                            elapsedMs = elapsed,
                             spec = spec,
                             backendLabel = active.tier.label,
                         )
                     } catch (e: CancellationException) {
                         throw e
                     } catch (t: Throwable) {
+                        Log.w(TAG, "ONNX inference failed: tier=${active.tier.name} tile=$tileSize batch=$effectiveBatch", t)
                         lastFailure = t
                     }
                 }
@@ -291,13 +402,21 @@ class Waifu2xEngine(
             val cpuTile = chooseOptimalTileSize(spec, w, h, gpuMax = false, isVulkanGpu = false)
             return listOf(cpuTile to 1)
         }
+        if (spec.arch == "swin_unet" && isVulkan) {
+            // Fixed cache-friendly tile size keeps FP16 attention tensors inside mobile GPU L2/SLC cache
+            // and guarantees 100% reuse of the pre-folded disk-cached model & Dawn Vulkan shaders across images.
+            val primaryTile = chooseOptimalTileSize(spec, w, h, gpuMax = true, isVulkanGpu = true)
+            return listOf(
+                primaryTile to 1,
+                112 to 1,
+            ).distinct()
+        }
         val optTile = chooseOptimalTileSize(spec, w, h, gpuMax = true, isVulkanGpu = isVulkan)
         val optCfg = createSeamConfig(w, h, spec.scale, spec.offset, optTile, spec.blendSize)
         val totalTiles = max(1, optCfg.hBlocks * optCfg.wBlocks)
         val maxBatch = when {
             spec.arch == "cunet" && optTile <= 256 -> 4
             spec.arch == "cunet" -> 2
-            optTile <= 208 -> 2
             else -> 1
         }
         val optBatch = min(maxBatch, totalTiles).coerceAtLeast(1)
@@ -449,8 +568,13 @@ class Waifu2xEngine(
             return buf
         }
 
-        val prevPriority = runCatching { Process.getThreadPriority(Process.myTid()) }.getOrNull()
-        runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_DISPLAY) }
+        val prevPriority = if (!active.tier.isGpu) {
+            runCatching { Process.getThreadPriority(Process.myTid()) }.getOrNull().also {
+                runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_DISPLAY) }
+            }
+        } else {
+            null
+        }
 
         try {
             StreamingPngEncoder(cfg.yW, cfg.yH, hasAlpha, compressionLevel = Deflater.BEST_SPEED).use { pngEncoder ->
@@ -713,6 +837,8 @@ class Waifu2xEngine(
     }
 
     companion object {
+        private const val TAG = "Waifu2xEngine"
+
         fun chooseTileSize(arch: String, gpuMax: Boolean = false): Int = when {
             arch == "cunet" -> if (gpuMax) 256 else 128
             gpuMax -> 208
@@ -726,12 +852,14 @@ class Waifu2xEngine(
             gpuMax: Boolean = true,
             isVulkanGpu: Boolean = true,
         ): Int {
+            if (spec.arch == "swin_unet" && isVulkanGpu) {
+                return if (max(w, h) <= 112) 112 else 160
+            }
             val candidates = when {
                 spec.arch == "cunet" && isVulkanGpu -> intArrayOf(384, 320, 256, 192, 128)
                 spec.arch == "cunet" && gpuMax -> intArrayOf(256, 192, 128)
                 spec.arch == "cunet" -> intArrayOf(128, 160)
-                isVulkanGpu -> intArrayOf(304, 256, 208, 160, 112)
-                gpuMax -> intArrayOf(208, 160, 112)
+                gpuMax -> intArrayOf(160, 112)
                 else -> intArrayOf(112, 160)
             }
             var bestTile = candidates.first()

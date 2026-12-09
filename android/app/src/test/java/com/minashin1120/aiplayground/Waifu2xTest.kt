@@ -1,11 +1,14 @@
 package com.minashin1120.aiplayground
 
 import com.minashin1120.aiplayground.data.AnimeDenoiser
+import com.minashin1120.aiplayground.data.OnnxFp16Converter
 import com.minashin1120.aiplayground.data.StreamingPngEncoder
 import com.minashin1120.aiplayground.data.Waifu2xCatalog
 import com.minashin1120.aiplayground.data.Waifu2xEngine
 import com.minashin1120.aiplayground.data.Waifu2xException
 import com.minashin1120.aiplayground.data.Waifu2xModelStore
+import com.minashin1120.aiplayground.data.Waifu2xNcnnCatalog
+import com.minashin1120.aiplayground.data.Waifu2xNcnnRunner
 import com.minashin1120.aiplayground.data.Waifu2xOptions
 import com.minashin1120.aiplayground.data.composerRules
 import com.minashin1120.aiplayground.data.generationPanels
@@ -130,7 +133,8 @@ class Waifu2xTest {
         val swinSpec = Waifu2xCatalog.resolve(Waifu2xOptions(arch = "swin_unet", style = "art", scale = 2, noise = 1))
         val optSwin512 = Waifu2xEngine.chooseOptimalTileSize(swinSpec, 512, 512, gpuMax = true, isVulkanGpu = true)
         assertEquals(0, (optSwin512 - 16) % 48)
-        assertTrue("Expected larger adaptive SwinUNet tile for 512x512, got $optSwin512", optSwin512 >= 208)
+        assertEquals(160, optSwin512)
+        assertEquals(112, Waifu2xEngine.chooseOptimalTileSize(swinSpec, 96, 96, gpuMax = true, isVulkanGpu = true))
 
         val cunetSpec = Waifu2xCatalog.resolve(Waifu2xOptions(arch = "cunet", style = "art", scale = 2, noise = 1))
         val optCunet1024 = Waifu2xEngine.chooseOptimalTileSize(cunetSpec, 1024, 1024, gpuMax = true, isVulkanGpu = true)
@@ -416,5 +420,94 @@ class Waifu2xTest {
             server.close()
             dir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun ncnnCatalogHasAll9CunetModelsAndOnnxFp16ConverterPreservesIo() {
+        val cunetKeys = Waifu2xCatalog.MODELS.keys.filter { it.startsWith("cunet/") }.toSet()
+        assertEquals(9, cunetKeys.size)
+        assertEquals(cunetKeys, Waifu2xNcnnCatalog.MODELS.keys)
+        for ((key, spec) in Waifu2xNcnnCatalog.MODELS) {
+            assertEquals(key, spec.key)
+            assertTrue("param sha256 invalid for $key", spec.paramSha256.matches(Regex("^[0-9a-f]{64}$")))
+            assertTrue("bin sha256 invalid for $key", spec.binSha256.matches(Regex("^[0-9a-f]{64}$")))
+            assertTrue(spec.paramSizeBytes > 0L && spec.binSizeBytes > 0L)
+            assertEquals(if (spec.scale == 1) 28 else 18, spec.prepadding)
+        }
+
+        // Verify RGB and RGBA byte packing for ncnn JNI input
+        val argb = intArrayOf((0x80 shl 24) or (10 shl 16) or (20 shl 8) or 30)
+        assertEquals(listOf(10, 20, 30), Waifu2xNcnnRunner.packArgbToBytes(argb, 1, 1, hasAlpha = false).map { it.toInt() and 0xFF })
+        assertEquals(listOf(10, 20, 30, 128), Waifu2xNcnnRunner.packArgbToBytes(argb, 1, 1, hasAlpha = true).map { it.toInt() and 0xFF })
+
+        // Verify IEEE 754 FP32 -> FP16 conversion & overflow clamping
+        assertEquals(0x0000, OnnxFp16Converter.floatToHalfBits(0f))
+        assertEquals(0x3C00, OnnxFp16Converter.floatToHalfBits(1f))
+        assertEquals(0xC000, OnnxFp16Converter.floatToHalfBits(-2f))
+        assertEquals(0x7BFF, OnnxFp16Converter.floatToHalfBits(100_000f))
+        assertEquals(0xFBFF, OnnxFp16Converter.floatToHalfBits(-100_000f))
+
+        // Synthetic FP32 ONNX ModelProto with input x, output y, Conv node, and FLOAT initializer [1.0, -2.0]
+        fun pbLd(fn: Int, payload: ByteArray): ByteArray {
+            val out = ByteArrayOutputStream()
+            out.write((fn shl 3) or 2)
+            var v = payload.size
+            while (v >= 0x80) {
+                out.write((v and 0x7F) or 0x80)
+                v = v ushr 7
+            }
+            out.write(v)
+            out.write(payload)
+            return out.toByteArray()
+        }
+        fun pbVarint(fn: Int, v: Int): ByteArray = byteArrayOf(((fn shl 3) and 0xFF).toByte(), (v and 0x7F).toByte())
+        fun pbValueInfo(name: String): ByteArray {
+            val tensorType = pbVarint(1, 1) // FLOAT
+            return ByteArrayOutputStream().apply {
+                write(pbLd(1, name.toByteArray(Charsets.UTF_8)))
+                write(pbLd(2, pbLd(1, tensorType)))
+            }.toByteArray()
+        }
+        val rawF32 = ByteBuffer.allocate(8).order(java.nio.ByteOrder.LITTLE_ENDIAN).putFloat(1.0f).putFloat(-2.0f).array()
+        val initTensor = ByteArrayOutputStream().apply {
+            write(pbVarint(1, 2)) // dims = [2]
+            write(pbVarint(2, 1)) // data_type = FLOAT
+            write(pbLd(8, "w".toByteArray(Charsets.UTF_8)))
+            write(pbLd(9, rawF32))
+        }.toByteArray()
+        val convNode = ByteArrayOutputStream().apply {
+            write(pbLd(1, "x".toByteArray(Charsets.UTF_8)))
+            write(pbLd(1, "w".toByteArray(Charsets.UTF_8)))
+            write(pbLd(2, "y".toByteArray(Charsets.UTF_8)))
+            write(pbLd(4, "Conv".toByteArray(Charsets.UTF_8)))
+        }.toByteArray()
+        val graph = ByteArrayOutputStream().apply {
+            write(pbLd(1, convNode))
+            write(pbLd(5, initTensor))
+            write(pbLd(11, pbValueInfo("x")))
+            write(pbLd(12, pbValueInfo("y")))
+        }.toByteArray()
+        val model = pbLd(7, graph)
+
+        val fp16Model = OnnxFp16Converter.convertToFp16(model)
+        val fp16Text = String(fp16Model, Charsets.ISO_8859_1)
+        assertTrue(fp16Text.contains("__fp16_cast_in"))
+        assertTrue(fp16Text.contains("__fp16_cast_out"))
+        assertTrue(fp16Text.contains("__fp16_in_x"))
+        assertTrue(fp16Text.contains("__fp16_out_y"))
+        // FP16 raw bytes for [1.0, -2.0] = [0x00, 0x3C, 0x00, 0xC0]
+        val expectedRaw = byteArrayOf(0x00, 0x3C, 0x00, 0xC0.toByte())
+        var foundFp16Raw = false
+        for (i in 0..(fp16Model.size - expectedRaw.size)) {
+            if (fp16Model[i] == expectedRaw[0] &&
+                fp16Model[i + 1] == expectedRaw[1] &&
+                fp16Model[i + 2] == expectedRaw[2] &&
+                fp16Model[i + 3] == expectedRaw[3]
+            ) {
+                foundFp16Raw = true
+                break
+            }
+        }
+        assertTrue("Expected FP16 raw initializer bytes [1.0, -2.0] in converted ModelProto", foundFp16Raw)
     }
 }

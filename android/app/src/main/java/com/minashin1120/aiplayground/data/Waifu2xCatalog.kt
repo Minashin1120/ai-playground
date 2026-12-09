@@ -41,7 +41,11 @@ object Waifu2xCatalog {
         "The above copyright notice and this permission notice shall be included in all " +
         "copies or substantial portions of the Software.\n\n" +
         "ONNX Runtime Android — MIT License\n" +
-        "Copyright (c) Microsoft Corporation (https://github.com/microsoft/onnxruntime)"
+        "Copyright (c) Microsoft Corporation (https://github.com/microsoft/onnxruntime)\n\n" +
+        "ncnn — BSD-3-Clause License\n" +
+        "Copyright (C) 2017 THL A29 Limited, a Tencent company (https://github.com/Tencent/ncnn)\n\n" +
+        "waifu2x-ncnn-vulkan — MIT License\n" +
+        "Copyright (c) 2019 nihui (https://github.com/nihui/waifu2x-ncnn-vulkan)"
 
     val MODELS: Map<String, Waifu2xModelSpec> = linkedMapOf(
         "cunet/art/1x/0" to Waifu2xModelSpec(key = "cunet/art/1x/0", arch = "cunet", style = "art", scale = 1, noise = 0, relPath = "cunet/art/noise0.onnx", sizeBytes = 5173170L, sha256 = "ae24d1c22a5b8a35fe25e3998fbb1078c317872b6a2eadc58663b7685272896d", offset = 28, blendSize = 0),

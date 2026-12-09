@@ -45,8 +45,14 @@ class Waifu2xModelStore(
         .build(),
 ) {
     private val verifiedFiles = ConcurrentHashMap<String, Pair<Long, Long>>()
+    private val ncnnDir: File get() = File(modelsDir, "ncnn")
+    val optimizedCacheDir: File get() = File(modelsDir, "opt")
 
     fun modelFile(spec: Waifu2xModelSpec): File = File(modelsDir, spec.localFileName)
+
+    fun ncnnParamFile(spec: Waifu2xNcnnModelSpec): File = File(ncnnDir, spec.localParamName)
+
+    fun ncnnBinFile(spec: Waifu2xNcnnModelSpec): File = File(ncnnDir, spec.localBinName)
 
     fun isCached(spec: Waifu2xModelSpec): Boolean {
         val f = modelFile(spec)
@@ -54,25 +60,150 @@ class Waifu2xModelStore(
     }
 
     fun cachedBytes(): Long {
-        if (!modelsDir.isDirectory) return 0L
-        return modelsDir.listFiles()?.filter { it.isFile && it.name.endsWith(".onnx") }?.sumOf { it.length() } ?: 0L
+        var total = 0L
+        if (modelsDir.isDirectory) {
+            total += modelsDir.listFiles()?.filter { it.isFile && it.name.endsWith(".onnx") }?.sumOf { it.length() } ?: 0L
+        }
+        if (ncnnDir.isDirectory) {
+            total += ncnnDir.listFiles()?.filter { it.isFile && (it.name.endsWith(".param") || it.name.endsWith(".bin")) }?.sumOf { it.length() } ?: 0L
+        }
+        if (optimizedCacheDir.isDirectory) {
+            total += optimizedCacheDir.listFiles()?.filter { it.isFile && it.name.endsWith(".onnx") }?.sumOf { it.length() } ?: 0L
+        }
+        return total
     }
 
     fun cachedCount(): Int {
-        if (!modelsDir.isDirectory) return 0
-        return modelsDir.listFiles()?.count { it.isFile && it.name.endsWith(".onnx") } ?: 0
+        var count = 0
+        if (modelsDir.isDirectory) {
+            count += modelsDir.listFiles()?.count { it.isFile && it.name.endsWith(".onnx") } ?: 0
+        }
+        if (ncnnDir.isDirectory) {
+            count += ncnnDir.listFiles()?.count { it.isFile && it.name.endsWith(".bin") } ?: 0
+        }
+        return count
     }
 
     fun clearAll(): Boolean {
         verifiedFiles.clear()
-        if (!modelsDir.exists()) return true
         var ok = true
-        modelsDir.listFiles()?.forEach { f ->
-            if (f.isFile && (f.name.endsWith(".onnx") || f.name.endsWith(".onnx.part"))) {
-                if (!f.delete()) ok = false
+        if (modelsDir.exists()) {
+            modelsDir.listFiles()?.forEach { f ->
+                if (f.isFile && (f.name.endsWith(".onnx") || f.name.endsWith(".onnx.part"))) {
+                    if (!f.delete()) ok = false
+                }
+            }
+        }
+        if (ncnnDir.isDirectory) {
+            ncnnDir.listFiles()?.forEach { f ->
+                if (f.isFile && !f.delete()) ok = false
+            }
+        }
+        if (optimizedCacheDir.isDirectory) {
+            optimizedCacheDir.listFiles()?.forEach { f ->
+                if (f.isFile && !f.delete()) ok = false
             }
         }
         return ok
+    }
+
+    suspend fun ensureNcnnModel(
+        spec: Waifu2xNcnnModelSpec,
+        onProgress: suspend (Waifu2xModelProgress) -> Unit = {},
+    ): Pair<File, File> = withContext(Dispatchers.IO) {
+        val paramFile = ensureVerifiedFile(
+            dir = ncnnDir,
+            target = ncnnParamFile(spec),
+            url = spec.paramUrl,
+            expectedHash = spec.paramSha256.lowercase(Locale.US),
+            expectedSize = spec.paramSizeBytes,
+            onProgress = { dl, _ -> onProgress(Waifu2xModelProgress(dl, spec.totalSizeBytes)) },
+        )
+        val binFile = ensureVerifiedFile(
+            dir = ncnnDir,
+            target = ncnnBinFile(spec),
+            url = spec.binUrl,
+            expectedHash = spec.binSha256.lowercase(Locale.US),
+            expectedSize = spec.binSizeBytes,
+            onProgress = { dl, _ -> onProgress(Waifu2xModelProgress(spec.paramSizeBytes + dl, spec.totalSizeBytes)) },
+        )
+        paramFile to binFile
+    }
+
+    private suspend fun ensureVerifiedFile(
+        dir: File,
+        target: File,
+        url: String,
+        expectedHash: String,
+        expectedSize: Long,
+        onProgress: suspend (downloaded: Long, total: Long) -> Unit,
+    ): File {
+        if (target.isFile) {
+            val stamp = target.length() to target.lastModified()
+            if (verifiedFiles[target.absolutePath] == stamp && stamp.first > 0L) {
+                return target
+            }
+            if (sha256(target) == expectedHash) {
+                verifiedFiles[target.absolutePath] = target.length() to target.lastModified()
+                return target
+            }
+        }
+        verifiedFiles.remove(target.absolutePath)
+        if (target.exists()) target.delete()
+        dir.mkdirs()
+
+        val part = File(dir, "${target.name}.part")
+        part.delete()
+        try {
+            val request = Request.Builder()
+                .url(url)
+                .header("Accept", "application/octet-stream")
+                .header("User-Agent", "AIPlayground-Android/waifu2x")
+                .get()
+                .build()
+            val digest = MessageDigest.getInstance("SHA-256")
+            var downloaded = 0L
+            execute(request) { response ->
+                if (!response.isSuccessful) {
+                    throw IOException("Waifu2x モデルのダウンロードに失敗しました（HTTP ${response.code}）。")
+                }
+                val body = response.body ?: throw IOException("モデル応答が空です。")
+                val total = body.contentLength().takeIf { it > 0L } ?: expectedSize
+                if (total > MAX_MODEL_BYTES) {
+                    throw IOException("モデルサイズが上限を超えています。")
+                }
+                body.byteStream().use { input ->
+                    part.outputStream().buffered().use { output ->
+                        val buffer = ByteArray(BUFFER_SIZE)
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            downloaded += count
+                            if (downloaded > MAX_MODEL_BYTES) {
+                                throw IOException("モデルサイズが上限を超えています。")
+                            }
+                            output.write(buffer, 0, count)
+                            digest.update(buffer, 0, count)
+                            onProgress(downloaded, total)
+                        }
+                    }
+                }
+            }
+            val actualHash = digest.digest().joinToString("") { b -> "%02x".format(Locale.US, b) }
+            if (actualHash != expectedHash) {
+                throw IOException("Waifu2x モデルのSHA-256検証に失敗しました。")
+            }
+            target.delete()
+            if (!part.renameTo(target)) {
+                throw IOException("モデルファイルを保存できませんでした。")
+            }
+            verifiedFiles[target.absolutePath] = target.length() to target.lastModified()
+            return target
+        } catch (e: Throwable) {
+            part.delete()
+            if (e is CancellationException) throw e
+            throw dnsFailureMessage(e)?.let { IOException(it, e) } ?: e
+        }
     }
 
     suspend fun ensureModel(

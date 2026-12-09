@@ -592,11 +592,15 @@
   let activeSession = null;
   let activeSessionKey = null;
   let activeSessionBackend = null;
+  let activeSessionPrecision = null;
   let activeSessionFixedBatch = null;
   let activeSessionFixedTile = null;
   let cachedModelKey = null;
   let cachedModelBytes = null;
   let cachedModelSymDims = null;
+  let cachedFp16Key = null;
+  let cachedFp16Bytes = null;
+  let webGpuProbeCache = null;
   const cancelledIds = new Set();
   const helperPorts = [];
 
@@ -643,9 +647,12 @@
   }
 
   function chooseOptimalTileSize(entry, backend, w, h) {
+    if (entry.arch === 'swin_unet' && backend === 'webgpu') {
+      return Math.max(w || 0, h || 0) <= 112 ? 112 : 160;
+    }
     const candidates = entry.arch === 'cunet'
       ? (backend === 'webgpu' ? [384, 320, 256, 192, 128] : [128, 160])
-      : (backend === 'webgpu' ? [304, 256, 208, 160, 112] : [112, 160]);
+      : [112, 160];
     const dispatchPenalty = backend === 'webgpu' ? 16384 : 4096;
     let bestTile = candidates[0];
     let bestCost = Infinity;
@@ -659,6 +666,557 @@
       }
     }
     return bestTile;
+  }
+
+  const _f32Scratch = new Float32Array(1);
+  const _u32Scratch = new Uint32Array(_f32Scratch.buffer);
+
+  function floatBitsToHalfBits(bits) {
+    const sign = (bits >>> 16) & 0x8000;
+    const exp = (bits >>> 23) & 0xff;
+    const mant = bits & 0x007fffff;
+    if (exp === 0xff) {
+      return mant !== 0 ? (sign | 0x7e00) : (sign | 0x7c00);
+    }
+    const newExp = exp - 127 + 15;
+    if (newExp >= 31) {
+      return sign | 0x7bff;
+    }
+    if (newExp <= 0) {
+      if (newExp < -10) return sign;
+      const shifted = (mant | 0x00800000) >>> (1 - newExp);
+      const rounded = (shifted + 0x00001000 + ((shifted >>> 13) & 1)) >>> 13;
+      return sign | rounded;
+    }
+    const roundedMant = mant + 0x00001000 - 1 + ((mant >>> 13) & 1);
+    if ((roundedMant & 0x00800000) !== 0) {
+      const incExp = newExp + 1;
+      return incExp >= 31 ? (sign | 0x7bff) : (sign | (incExp << 10));
+    }
+    return sign | (newExp << 10) | (roundedMant >>> 13);
+  }
+
+  function floatToHalfBits(val) {
+    _f32Scratch[0] = val;
+    return floatBitsToHalfBits(_u32Scratch[0]);
+  }
+
+  function encodeUtf8String(str) {
+    if (typeof TextEncoder === 'function') {
+      return new TextEncoder().encode(str);
+    }
+    const out = new Uint8Array(str.length);
+    for (let i = 0; i < str.length; i++) out[i] = str.charCodeAt(i) & 0x7f;
+    return out;
+  }
+
+  function createProtoWriter(initialCap) {
+    let buf = new Uint8Array(Math.max(256, initialCap || 256));
+    let len = 0;
+    const ensure = (extra) => {
+      if (len + extra <= buf.length) return;
+      let nextCap = buf.length * 2;
+      while (nextCap < len + extra) nextCap *= 2;
+      const next = new Uint8Array(nextCap);
+      next.set(buf.subarray(0, len), 0);
+      buf = next;
+    };
+    const writeVarint = (v) => {
+      ensure(10);
+      let n = v;
+      while (n >= 0x80) {
+        buf[len++] = (n & 0x7f) | 0x80;
+        n = Math.floor(n / 128);
+      }
+      buf[len++] = n & 0x7f;
+    };
+    const writeSlice = (src, start, end) => {
+      const n = end - start;
+      if (n <= 0) return;
+      ensure(n);
+      buf.set(src.subarray(start, end), len);
+      len += n;
+    };
+    const writeBytes = (bytes) => {
+      if (!bytes.length) return;
+      ensure(bytes.length);
+      buf.set(bytes, len);
+      len += bytes.length;
+    };
+    const writeVarintField = (fn, v) => {
+      writeVarint(fn * 8);
+      writeVarint(v);
+    };
+    const writeLenDelimField = (fn, bytes) => {
+      writeVarint(fn * 8 + 2);
+      writeVarint(bytes.length);
+      writeBytes(bytes);
+    };
+    const writeStringField = (fn, str) => {
+      writeLenDelimField(fn, encodeUtf8String(str));
+    };
+    return {
+      writeVarint,
+      writeSlice,
+      writeBytes,
+      writeVarintField,
+      writeLenDelimField,
+      writeStringField,
+      toUint8Array: () => buf.slice(0, len)
+    };
+  }
+
+  function convertOnnxToFp16(bytes) {
+    const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    const total = u8.length;
+    const DTYPE_FLOAT = 1;
+    const DTYPE_FLOAT16 = 10;
+
+    const buildCastNode = (srcName, dstName, toType, nodeName) => {
+      const attr = createProtoWriter(32);
+      attr.writeStringField(1, 'to');
+      attr.writeVarintField(3, toType);
+      attr.writeVarintField(20, 2); // INT
+      const node = createProtoWriter(64);
+      node.writeStringField(1, srcName);
+      node.writeStringField(2, dstName);
+      node.writeStringField(3, nodeName);
+      node.writeStringField(4, 'Cast');
+      node.writeLenDelimField(5, attr.toUint8Array());
+      return node.toUint8Array();
+    };
+
+    const readValueInfoNameAndDtype = (s, e) => {
+      let p = s;
+      let name = null;
+      let dtype = 0;
+      const parseType = (ts, te) => {
+        let tp = ts;
+        while (tp < te) {
+          const t = readProtobufVarint(u8, tp, te);
+          if (!t) break;
+          tp = t.pos;
+          const fn = Math.floor(t.val / 8);
+          const wt = t.val & 7;
+          if (wt === 0) { const v = readProtobufVarint(u8, tp, te); if (!v) break; tp = v.pos; }
+          else if (wt === 1) tp += 8;
+          else if (wt === 5) tp += 4;
+          else if (wt === 2) {
+            const l = readProtobufVarint(u8, tp, te); if (!l) break;
+            const ns = l.pos; const ne = Math.min(te, ns + l.val);
+            if (fn === 1) {
+              let cp = ns;
+              while (cp < ne) {
+                const ct = readProtobufVarint(u8, cp, ne); if (!ct) break;
+                cp = ct.pos;
+                const cfn = Math.floor(ct.val / 8);
+                const cwt = ct.val & 7;
+                if (cwt === 0) {
+                  const cv = readProtobufVarint(u8, cp, ne); if (!cv) break;
+                  if (cfn === 1) dtype = cv.val;
+                  cp = cv.pos;
+                } else if (cwt === 1) cp += 8;
+                else if (cwt === 5) cp += 4;
+                else if (cwt === 2) { const cl = readProtobufVarint(u8, cp, ne); if (!cl) break; cp = Math.min(ne, cl.pos + cl.val); }
+                else break;
+              }
+            }
+            tp = ne;
+          } else break;
+        }
+      };
+      while (p < e) {
+        const t = readProtobufVarint(u8, p, e); if (!t) break;
+        p = t.pos;
+        const fn = Math.floor(t.val / 8);
+        const wt = t.val & 7;
+        if (wt === 0) { const v = readProtobufVarint(u8, p, e); if (!v) break; p = v.pos; }
+        else if (wt === 1) p += 8;
+        else if (wt === 5) p += 4;
+        else if (wt === 2) {
+          const l = readProtobufVarint(u8, p, e); if (!l) break;
+          const ns = l.pos; const ne = Math.min(e, ns + l.val);
+          if (fn === 1) name = decodeUtf8Slice(u8, ns, ne);
+          else if (fn === 2) parseType(ns, ne);
+          p = ne;
+        } else break;
+      }
+      return { name, dtype };
+    };
+
+    const convertTensorProto = (s, e) => {
+      let dataType = 0;
+      let p = s;
+      while (p < e) {
+        const t = readProtobufVarint(u8, p, e); if (!t) break;
+        p = t.pos;
+        const fn = Math.floor(t.val / 8);
+        const wt = t.val & 7;
+        if (wt === 0) {
+          const v = readProtobufVarint(u8, p, e); if (!v) break;
+          if (fn === 2) dataType = v.val;
+          p = v.pos;
+        } else if (wt === 1) p += 8;
+        else if (wt === 5) p += 4;
+        else if (wt === 2) { const l = readProtobufVarint(u8, p, e); if (!l) break; p = Math.min(e, l.pos + l.val); }
+        else break;
+      }
+      if (dataType !== DTYPE_FLOAT) return null;
+
+      const w = createProtoWriter(Math.max(64, Math.floor((e - s) / 2) + 32));
+      const floatValues = [];
+      let hasRawData = false;
+      p = s;
+      while (p < e) {
+        const fs = p;
+        const t = readProtobufVarint(u8, p, e); if (!t) break;
+        p = t.pos;
+        const fn = Math.floor(t.val / 8);
+        const wt = t.val & 7;
+        if (wt === 0) {
+          const v = readProtobufVarint(u8, p, e); if (!v) break;
+          if (fn === 2) w.writeVarintField(2, DTYPE_FLOAT16);
+          else w.writeSlice(u8, fs, v.pos);
+          p = v.pos;
+        } else if (wt === 1) {
+          const ne = Math.min(e, p + 8);
+          w.writeSlice(u8, fs, ne);
+          p = ne;
+        } else if (wt === 5) {
+          const ne = Math.min(e, p + 4);
+          if (fn === 4 && ne - p === 4) {
+            const bits = (u8[p] | (u8[p + 1] << 8) | (u8[p + 2] << 16) | (u8[p + 3] << 24)) >>> 0;
+            floatValues.push(bits);
+          } else {
+            w.writeSlice(u8, fs, ne);
+          }
+          p = ne;
+        } else if (wt === 2) {
+          const l = readProtobufVarint(u8, p, e); if (!l) break;
+          const ps = l.pos; const pe = Math.min(e, ps + l.val);
+          if (fn === 4) {
+            for (let k = ps; k + 4 <= pe; k += 4) {
+              floatValues.push((u8[k] | (u8[k + 1] << 8) | (u8[k + 2] << 16) | (u8[k + 3] << 24)) >>> 0);
+            }
+          } else if (fn === 9) {
+            hasRawData = true;
+            const cnt = (pe - ps) >>> 2;
+            const fp16Raw = new Uint8Array(cnt * 2);
+            for (let i = 0; i < cnt; i++) {
+              const k = ps + (i << 2);
+              const bits = (u8[k] | (u8[k + 1] << 8) | (u8[k + 2] << 16) | (u8[k + 3] << 24)) >>> 0;
+              const h = floatBitsToHalfBits(bits);
+              fp16Raw[i * 2] = h & 0xff;
+              fp16Raw[i * 2 + 1] = (h >>> 8) & 0xff;
+            }
+            w.writeLenDelimField(9, fp16Raw);
+          } else {
+            w.writeSlice(u8, fs, pe);
+          }
+          p = pe;
+        } else {
+          w.writeSlice(u8, fs, e);
+          break;
+        }
+      }
+      if (!hasRawData && floatValues.length > 0) {
+        const fp16Raw = new Uint8Array(floatValues.length * 2);
+        for (let i = 0; i < floatValues.length; i++) {
+          const h = floatBitsToHalfBits(floatValues[i]);
+          fp16Raw[i * 2] = h & 0xff;
+          fp16Raw[i * 2 + 1] = (h >>> 8) & 0xff;
+        }
+        w.writeLenDelimField(9, fp16Raw);
+      }
+      return w.toUint8Array();
+    };
+
+    const convertAttributeProto = (s, e, isCastOp) => {
+      let attrName = '';
+      let p = s;
+      let needsRewrite = false;
+      while (p < e) {
+        const t = readProtobufVarint(u8, p, e); if (!t) break;
+        p = t.pos;
+        const fn = Math.floor(t.val / 8);
+        const wt = t.val & 7;
+        if (wt === 0) {
+          const v = readProtobufVarint(u8, p, e); if (!v) break;
+          if (isCastOp && fn === 3 && v.val === DTYPE_FLOAT) needsRewrite = true;
+          p = v.pos;
+        } else if (wt === 1) p += 8;
+        else if (wt === 5) p += 4;
+        else if (wt === 2) {
+          const l = readProtobufVarint(u8, p, e); if (!l) break;
+          const ps = l.pos; const pe = Math.min(e, ps + l.val);
+          if (fn === 1) attrName = decodeUtf8Slice(u8, ps, pe);
+          else if (fn === 5 || fn === 10) needsRewrite = true;
+          p = pe;
+        } else break;
+      }
+      if (!needsRewrite) return null;
+      const rewriteCastTo = isCastOp && attrName === 'to';
+      const w = createProtoWriter(e - s);
+      let changed = false;
+      p = s;
+      while (p < e) {
+        const fs = p;
+        const t = readProtobufVarint(u8, p, e); if (!t) break;
+        p = t.pos;
+        const fn = Math.floor(t.val / 8);
+        const wt = t.val & 7;
+        if (wt === 0) {
+          const v = readProtobufVarint(u8, p, e); if (!v) break;
+          if (rewriteCastTo && fn === 3 && v.val === DTYPE_FLOAT) {
+            w.writeVarintField(3, DTYPE_FLOAT16);
+            changed = true;
+          } else {
+            w.writeSlice(u8, fs, v.pos);
+          }
+          p = v.pos;
+        } else if (wt === 1) {
+          const ne = Math.min(e, p + 8);
+          w.writeSlice(u8, fs, ne);
+          p = ne;
+        } else if (wt === 5) {
+          const ne = Math.min(e, p + 4);
+          w.writeSlice(u8, fs, ne);
+          p = ne;
+        } else if (wt === 2) {
+          const l = readProtobufVarint(u8, p, e); if (!l) break;
+          const ps = l.pos; const pe = Math.min(e, ps + l.val);
+          if (fn === 5 || fn === 10) {
+            const conv = convertTensorProto(ps, pe);
+            if (conv) {
+              w.writeLenDelimField(fn, conv);
+              changed = true;
+            } else {
+              w.writeSlice(u8, fs, pe);
+            }
+          } else {
+            w.writeSlice(u8, fs, pe);
+          }
+          p = pe;
+        } else {
+          w.writeSlice(u8, fs, e);
+          break;
+        }
+      }
+      return changed ? w.toUint8Array() : null;
+    };
+
+    const convertNodeProto = (s, e, inName, fp16InName, outName, fp16OutName) => {
+      let opType = '';
+      let p = s;
+      while (p < e) {
+        const t = readProtobufVarint(u8, p, e); if (!t) break;
+        p = t.pos;
+        const fn = Math.floor(t.val / 8);
+        const wt = t.val & 7;
+        if (wt === 0) { const v = readProtobufVarint(u8, p, e); if (!v) break; p = v.pos; }
+        else if (wt === 1) p += 8;
+        else if (wt === 5) p += 4;
+        else if (wt === 2) {
+          const l = readProtobufVarint(u8, p, e); if (!l) break;
+          const ps = l.pos; const pe = Math.min(e, ps + l.val);
+          if (fn === 4) opType = decodeUtf8Slice(u8, ps, pe);
+          p = pe;
+        } else break;
+      }
+      const isCastOp = opType === 'Cast';
+      const w = createProtoWriter(e - s + 32);
+      let changed = false;
+      p = s;
+      while (p < e) {
+        const fs = p;
+        const t = readProtobufVarint(u8, p, e); if (!t) break;
+        p = t.pos;
+        const fn = Math.floor(t.val / 8);
+        const wt = t.val & 7;
+        if (wt === 0) {
+          const v = readProtobufVarint(u8, p, e); if (!v) break;
+          w.writeSlice(u8, fs, v.pos);
+          p = v.pos;
+        } else if (wt === 1) {
+          const ne = Math.min(e, p + 8);
+          w.writeSlice(u8, fs, ne);
+          p = ne;
+        } else if (wt === 5) {
+          const ne = Math.min(e, p + 4);
+          w.writeSlice(u8, fs, ne);
+          p = ne;
+        } else if (wt === 2) {
+          const l = readProtobufVarint(u8, p, e); if (!l) break;
+          const ps = l.pos; const pe = Math.min(e, ps + l.val);
+          if (fn === 1) {
+            const nm = decodeUtf8Slice(u8, ps, pe);
+            if (nm === inName) {
+              w.writeStringField(1, fp16InName);
+              changed = true;
+            } else {
+              w.writeSlice(u8, fs, pe);
+            }
+          } else if (fn === 2) {
+            const nm = decodeUtf8Slice(u8, ps, pe);
+            if (nm === outName) {
+              w.writeStringField(2, fp16OutName);
+              changed = true;
+            } else {
+              w.writeSlice(u8, fs, pe);
+            }
+          } else if (fn === 5) {
+            const conv = convertAttributeProto(ps, pe, isCastOp);
+            if (conv) {
+              w.writeLenDelimField(5, conv);
+              changed = true;
+            } else {
+              w.writeSlice(u8, fs, pe);
+            }
+          } else {
+            w.writeSlice(u8, fs, pe);
+          }
+          p = pe;
+        } else {
+          w.writeSlice(u8, fs, e);
+          break;
+        }
+      }
+      return changed ? w.toUint8Array() : null;
+    };
+
+    const convertGraph = (gs, ge) => {
+      let primaryInput = null;
+      let primaryOutput = null;
+      let sp = gs;
+      while (sp < ge) {
+        const t = readProtobufVarint(u8, sp, ge); if (!t) break;
+        sp = t.pos;
+        const fn = Math.floor(t.val / 8);
+        const wt = t.val & 7;
+        if (wt === 0) { const v = readProtobufVarint(u8, sp, ge); if (!v) break; sp = v.pos; }
+        else if (wt === 1) sp += 8;
+        else if (wt === 5) sp += 4;
+        else if (wt === 2) {
+          const l = readProtobufVarint(u8, sp, ge); if (!l) break;
+          const ps = l.pos; const pe = Math.min(ge, ps + l.val);
+          if (fn === 11 && primaryInput === null) {
+            const vi = readValueInfoNameAndDtype(ps, pe);
+            if (vi.name && vi.dtype === DTYPE_FLOAT && !vi.name.toLowerCase().includes('denoise')) {
+              primaryInput = vi.name;
+            }
+          } else if (fn === 12 && primaryOutput === null) {
+            const vi = readValueInfoNameAndDtype(ps, pe);
+            if (vi.name && vi.dtype === DTYPE_FLOAT) {
+              primaryOutput = vi.name;
+            }
+          }
+          sp = pe;
+        } else break;
+      }
+      const inName = primaryInput || 'x';
+      const outName = primaryOutput || 'y';
+      const fp16InName = '__fp16_in_' + inName;
+      const fp16OutName = '__fp16_out_' + outName;
+
+      const w = createProtoWriter(Math.max(1024, Math.floor(((ge - gs) * 3) / 5)));
+      let emittedInCast = false;
+      let emittedOutCast = false;
+      const emitInCast = () => {
+        if (!emittedInCast) {
+          emittedInCast = true;
+          w.writeLenDelimField(1, buildCastNode(inName, fp16InName, DTYPE_FLOAT16, '__fp16_cast_in'));
+        }
+      };
+      const emitOutCast = () => {
+        if (!emittedOutCast) {
+          emittedOutCast = true;
+          w.writeLenDelimField(1, buildCastNode(fp16OutName, outName, DTYPE_FLOAT, '__fp16_cast_out'));
+        }
+      };
+
+      let gp = gs;
+      while (gp < ge) {
+        const fs = gp;
+        const t = readProtobufVarint(u8, gp, ge); if (!t) break;
+        gp = t.pos;
+        const fn = Math.floor(t.val / 8);
+        const wt = t.val & 7;
+        if (wt === 0) {
+          const v = readProtobufVarint(u8, gp, ge); if (!v) break;
+          w.writeSlice(u8, fs, v.pos);
+          gp = v.pos;
+        } else if (wt === 1) {
+          const ne = Math.min(ge, gp + 8);
+          w.writeSlice(u8, fs, ne);
+          gp = ne;
+        } else if (wt === 5) {
+          const ne = Math.min(ge, gp + 4);
+          w.writeSlice(u8, fs, ne);
+          gp = ne;
+        } else if (wt === 2) {
+          const l = readProtobufVarint(u8, gp, ge); if (!l) break;
+          const ps = l.pos; const pe = Math.min(ge, ps + l.val);
+          if (fn === 1) {
+            emitInCast();
+            const conv = convertNodeProto(ps, pe, inName, fp16InName, outName, fp16OutName);
+            if (conv) w.writeLenDelimField(1, conv);
+            else w.writeSlice(u8, fs, pe);
+          } else if (fn === 5) {
+            if (emittedInCast && !emittedOutCast) emitOutCast();
+            const conv = convertTensorProto(ps, pe);
+            if (conv) w.writeLenDelimField(5, conv);
+            else w.writeSlice(u8, fs, pe);
+          } else if (fn === 13) {
+            // Drop graph.value_info annotations so ORT infers FP16 shapes cleanly.
+          } else {
+            if (emittedInCast && !emittedOutCast) emitOutCast();
+            w.writeSlice(u8, fs, pe);
+          }
+          gp = pe;
+        } else {
+          w.writeSlice(u8, fs, ge);
+          break;
+        }
+      }
+      if (emittedInCast && !emittedOutCast) emitOutCast();
+      return w.toUint8Array();
+    };
+
+    const out = createProtoWriter(Math.max(1024, Math.floor((total * 3) / 5)));
+    let pos = 0;
+    while (pos < total) {
+      const fs = pos;
+      const t = readProtobufVarint(u8, pos, total); if (!t) break;
+      pos = t.pos;
+      const fn = Math.floor(t.val / 8);
+      const wt = t.val & 7;
+      if (wt === 0) {
+        const v = readProtobufVarint(u8, pos, total); if (!v) break;
+        out.writeSlice(u8, fs, v.pos);
+        pos = v.pos;
+      } else if (wt === 1) {
+        const ne = Math.min(total, pos + 8);
+        out.writeSlice(u8, fs, ne);
+        pos = ne;
+      } else if (wt === 5) {
+        const ne = Math.min(total, pos + 4);
+        out.writeSlice(u8, fs, ne);
+        pos = ne;
+      } else if (wt === 2) {
+        const l = readProtobufVarint(u8, pos, total); if (!l) break;
+        const ps = l.pos; const pe = Math.min(total, ps + l.val);
+        if (fn === 7) {
+          out.writeLenDelimField(7, convertGraph(ps, pe));
+        } else {
+          out.writeSlice(u8, fs, pe);
+        }
+        pos = pe;
+      } else {
+        out.writeSlice(u8, fs, total);
+        break;
+      }
+    }
+    return out.toUint8Array();
   }
 
   function readProtobufVarint(u8, pos, end) {
@@ -1236,7 +1794,11 @@
   }
 
   async function probeWebGpu() {
-    if (typeof navigator === 'undefined' || !navigator.gpu) return false;
+    if (webGpuProbeCache) return webGpuProbeCache;
+    if (typeof navigator === 'undefined' || !navigator.gpu) {
+      webGpuProbeCache = { supported: false, fp16: false };
+      return webGpuProbeCache;
+    }
     try {
       let adapter = null;
       try {
@@ -1244,9 +1806,13 @@
       } catch (_) {
         adapter = await navigator.gpu.requestAdapter();
       }
-      return Boolean(adapter);
+      const supported = Boolean(adapter);
+      const fp16 = Boolean(adapter && adapter.features && typeof adapter.features.has === 'function' && adapter.features.has('shader-f16'));
+      webGpuProbeCache = { supported, fp16 };
+      return webGpuProbeCache;
     } catch (_) {
-      return false;
+      webGpuProbeCache = { supported: false, fp16: false };
+      return webGpuProbeCache;
     }
   }
 
@@ -1371,6 +1937,7 @@
       return {
         net: activeSession,
         backend: activeSessionBackend,
+        precision: activeSessionPrecision || 'fp32',
         fixedBatch: activeSessionFixedBatch,
         fixedTile: activeSessionFixedTile,
         fromCache: true
@@ -1381,6 +1948,7 @@
       activeSession = null;
       activeSessionKey = null;
       activeSessionBackend = null;
+      activeSessionPrecision = null;
       activeSessionFixedBatch = null;
       activeSessionFixedTile = null;
     }
@@ -1403,12 +1971,46 @@
     const freeDimensionOverrides = buildFreeDimOverrides(symDims, reqBatch, reqTile);
     const hasBatchOverride = Boolean(freeDimensionOverrides && symDims && symDims.batchDim);
     const hasTileOverride = Boolean(freeDimensionOverrides && symDims && symDims.heightDim && symDims.widthDim);
+    const preferredLayout = entry.arch === 'swin_unet' ? 'NCHW' : 'NHWC';
 
-    const tryWebGpu = preferredBackend !== 'wasm' && (await probeWebGpu());
-    if (tryWebGpu) {
+    const gpuProbe = preferredBackend !== 'wasm' ? await probeWebGpu() : { supported: false, fp16: false };
+    if (gpuProbe.supported) {
+      if (gpuProbe.fp16) {
+        try {
+          if (cachedFp16Key !== entry.key || !cachedFp16Bytes) {
+            if (postStage) postStage('model_init', 'FP16 高速化モデルを準備中...', 0.22);
+            cachedFp16Bytes = convertOnnxToFp16(bytes);
+            cachedFp16Key = entry.key;
+          }
+          if (checkCancel) checkCancel();
+          if (postStage) postStage('model_init', 'WebGPU (FP16) で Waifu2x モデルを初期化中...', 0.24);
+          const fp16Cfg = {
+            executionProviders: [{ name: 'webgpu', preferredLayout }],
+            graphOptimizationLevel: 'all',
+            ...(freeDimensionOverrides ? { freeDimensionOverrides } : {})
+          };
+          activeSession = await ort.InferenceSession.create(cachedFp16Bytes, fp16Cfg);
+          activeSessionKey = wantKey;
+          activeSessionBackend = 'webgpu';
+          activeSessionPrecision = 'fp16';
+          activeSessionFixedBatch = hasBatchOverride ? reqBatch : null;
+          activeSessionFixedTile = hasTileOverride ? reqTile : null;
+          return {
+            net: activeSession,
+            backend: 'webgpu',
+            precision: 'fp16',
+            fixedBatch: activeSessionFixedBatch,
+            fixedTile: activeSessionFixedTile,
+            fromCache
+          };
+        } catch (_) {
+          activeSession = null;
+        }
+      }
+
       const gpuConfigs = [
         {
-          executionProviders: [{ name: 'webgpu', preferredLayout: 'NHWC' }],
+          executionProviders: [{ name: 'webgpu', preferredLayout }],
           graphOptimizationLevel: 'all',
           ...(freeDimensionOverrides ? { freeDimensionOverrides } : {})
         },
@@ -1424,11 +2026,13 @@
           activeSession = await ort.InferenceSession.create(bytes, cfg);
           activeSessionKey = wantKey;
           activeSessionBackend = 'webgpu';
+          activeSessionPrecision = 'fp32';
           activeSessionFixedBatch = hasBatchOverride ? reqBatch : null;
           activeSessionFixedTile = hasTileOverride ? reqTile : null;
           return {
             net: activeSession,
             backend: 'webgpu',
+            precision: 'fp32',
             fixedBatch: activeSessionFixedBatch,
             fixedTile: activeSessionFixedTile,
             fromCache
@@ -1449,11 +2053,13 @@
     activeSession = await ort.InferenceSession.create(bytes, wasmOpts);
     activeSessionKey = wantKey;
     activeSessionBackend = 'wasm';
+    activeSessionPrecision = 'fp32';
     activeSessionFixedBatch = hasBatchOverride ? reqBatch : null;
     activeSessionFixedTile = hasTileOverride ? reqTile : null;
     return {
       net: activeSession,
       backend: 'wasm',
+      precision: 'fp32',
       fixedBatch: activeSessionFixedBatch,
       fixedTile: activeSessionFixedTile,
       fromCache
@@ -1578,7 +2184,7 @@
     }
 
     const backendLabel = backend === 'webgpu'
-      ? 'WebGPU'
+      ? (activeSessionPrecision === 'fp16' ? 'WebGPU (FP16)' : 'WebGPU')
       : (activeHelpers.length > 0 ? `CPU (WASM ×${activeHelpers.length + 1})` : 'CPU (WASM)');
     const MAX_CHUNK_BYTES = 1024 * 1024;
     const rowsPerWrite = Math.max(1, Math.floor(MAX_CHUNK_BYTES / stride));
@@ -1842,20 +2448,22 @@
   }
 
   function buildWebGpuPlans(entry, w, h) {
+    if (entry.arch === 'swin_unet') {
+      const optTile = chooseOptimalTileSize(entry, 'webgpu', w, h);
+      return optTile === 112
+        ? [{ tileSize: 112, batch: 1 }]
+        : [{ tileSize: optTile, batch: 1 }, { tileSize: 112, batch: 1 }];
+    }
     const optTile = chooseOptimalTileSize(entry, 'webgpu', w, h);
     const optCfg = createSeamConfig(w, h, entry.scale, entry.offset, optTile, entry.blendSize);
     const totalTiles = Math.max(1, optCfg.hBlocks * optCfg.wBlocks);
-    const maxBatch = entry.arch === 'cunet'
-      ? (optTile <= 256 ? 4 : 2)
-      : (optTile <= 208 ? 2 : 1);
+    const maxBatch = optTile <= 256 ? 4 : 2;
     const optBatch = Math.max(1, Math.min(maxBatch, totalTiles));
-    const midTile = entry.arch === 'cunet' ? 192 : 160;
-    const stdTile = entry.arch === 'cunet' ? 128 : 112;
     const raw = [
       { tileSize: optTile, batch: optBatch },
       { tileSize: optTile, batch: 1 },
-      { tileSize: midTile, batch: 1 },
-      { tileSize: stdTile, batch: 1 }
+      { tileSize: 192, batch: 1 },
+      { tileSize: 128, batch: 1 }
     ];
     const seen = new Set();
     const out = [];
@@ -1897,7 +2505,8 @@
     origCanvas.height = 1;
     const { rgb: srcRgb, hasAlpha } = bleedTransparentRgb(origData, w, h);
 
-    const wantGpu = msg.backend !== 'wasm' && (await probeWebGpu());
+    const gpuProbe = msg.backend !== 'wasm' ? await probeWebGpu() : { supported: false, fp16: false };
+    const wantGpu = gpuProbe.supported;
     let backend = wantGpu ? 'webgpu' : 'wasm';
     let result = null;
     let lastErr = null;
@@ -2046,6 +2655,8 @@
       resolveModelEntry,
       chooseTileSize,
       chooseOptimalTileSize,
+      floatToHalfBits,
+      convertOnnxToFp16,
       readOnnxPrimaryInputSymbolicDims,
       isValidTileSize,
       createSeamConfig,

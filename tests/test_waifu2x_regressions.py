@@ -101,13 +101,22 @@ if (!bf || bf.length !== 192 * 192) throw new Error('Bad blend filter length');
 if (Math.abs(bf[0] - 1 / 9) > 1e-5) throw new Error('Bad corner blend weight: ' + bf[0]);
 if (Math.abs(bf[96 * 192 + 96] - 1.0) > 1e-5) throw new Error('Bad center blend weight');
 
-// Adaptive optimal tile sizing and symbolic dim parser
+// Cache-friendly optimal tile sizing, FP16 converter, and symbolic dim parser
 const swinEntry = w.resolveModelEntry({{ arch: 'swin_unet', style: 'art', scale: 2, noise: 1 }});
 const optSwin = w.chooseOptimalTileSize(swinEntry, 'webgpu', 512, 512);
-if ((optSwin - 16) % 48 !== 0 || optSwin < 208) throw new Error('Bad adaptive swin tile: ' + optSwin);
+if ((optSwin - 16) % 48 !== 0 || optSwin !== 160) throw new Error('Bad adaptive swin tile: ' + optSwin);
+const optSwinSmall = w.chooseOptimalTileSize(swinEntry, 'webgpu', 96, 96);
+if (optSwinSmall !== 112) throw new Error('Bad small swin tile: ' + optSwinSmall);
 const cunetEntry = w.resolveModelEntry({{ arch: 'cunet', style: 'art', scale: 2, noise: 1 }});
 const optCunet = w.chooseOptimalTileSize(cunetEntry, 'webgpu', 1024, 1024);
 if (optCunet % 4 !== 0 || optCunet < 256) throw new Error('Bad adaptive cunet tile: ' + optCunet);
+
+// FP16 scalar conversion & ONNX ModelProto FP32->FP16 conversion
+if (w.floatToHalfBits(0) !== 0x0000) throw new Error('Bad half 0');
+if (w.floatToHalfBits(1.0) !== 0x3c00) throw new Error('Bad half 1.0');
+if (w.floatToHalfBits(-2.0) !== 0xc000) throw new Error('Bad half -2.0');
+if (w.floatToHalfBits(100000.0) !== 0x7bff) throw new Error('Bad half +clamp');
+if (w.floatToHalfBits(-100000.0) !== 0xfbff) throw new Error('Bad half -clamp');
 const pbLd = (fn, payload) => {{
   const out = [(fn << 3) | 2];
   let v = payload.length;
@@ -115,6 +124,22 @@ const pbLd = (fn, payload) => {{
   out.push(v);
   return Buffer.concat([Buffer.from(out), payload]);
 }};
+const pbVar = (fn, v) => Buffer.from([(fn << 3) & 0xff, v & 0x7f]);
+const pbVi = (nm) => Buffer.concat([pbLd(1, Buffer.from(nm)), pbLd(2, pbLd(1, pbVar(1, 1)))]);
+const f32Raw = Buffer.alloc(8);
+f32Raw.writeFloatLE(1.0, 0);
+f32Raw.writeFloatLE(-2.0, 4);
+const initProto = Buffer.concat([pbVar(1, 2), pbVar(2, 1), pbLd(8, Buffer.from('w')), pbLd(9, f32Raw)]);
+const nodeProto = Buffer.concat([pbLd(1, Buffer.from('x')), pbLd(1, Buffer.from('w')), pbLd(2, Buffer.from('y')), pbLd(4, Buffer.from('Conv'))]);
+const fp32Model = pbLd(7, Buffer.concat([pbLd(1, nodeProto), pbLd(5, initProto), pbLd(11, pbVi('x')), pbLd(12, pbVi('y'))]));
+const fp16Model = Buffer.from(w.convertOnnxToFp16(fp32Model));
+const fp16Str = fp16Model.toString('latin1');
+if (!fp16Str.includes('__fp16_cast_in') || !fp16Str.includes('__fp16_cast_out')) {{
+  throw new Error('Missing FP16 cast wrapper nodes');
+}}
+if (!fp16Model.includes(Buffer.from([0x00, 0x3c, 0x00, 0xc0]))) {{
+  throw new Error('Missing FP16 converted raw initializer bytes');
+}}
 const pbDimP = (s) => pbLd(1, pbLd(2, Buffer.from(s)));
 const pbDimV = (n) => pbLd(1, Buffer.from([0x08, n]));
 const shapeBuf = Buffer.concat([pbDimP('batch_size'), pbDimV(3), pbDimP('input_height'), pbDimP('input_width')]);
@@ -326,3 +351,23 @@ def test_android_manifest_and_serverless_defaults_include_waifu2x_and_bg_service
     assert "Waifu2xのGPU最大活用モードと大容量画像処理" in android_only
     assert "画像のローカル処理のバックグラウンド継続" in android_only
     assert 'android:largeHeap="true"' in manifest
+
+
+def test_android_ncnn_native_and_fp16_wiring():
+    cmake = (ROOT / "android" / "app" / "src" / "main" / "cpp" / "CMakeLists.txt").read_text(encoding="utf-8")
+    assert 'set(NCNN_TAG "20261020")' in cmake
+    assert 'EXPECTED_HASH "SHA256=${NCNN_SHA256}"' in cmake
+    assert "waifu2x_ncnn" in cmake
+
+    jni_cpp = (ROOT / "android" / "app" / "src" / "main" / "cpp" / "waifu2x_ncnn_jni.cpp").read_text(encoding="utf-8")
+    assert "Waifu2xNcnnNative_nativeProcessImage" in jni_cpp
+    assert "support_fp16_storage" in jni_cpp
+
+    gradle = (ROOT / "android" / "app" / "build.gradle.kts").read_text(encoding="utf-8")
+    assert "externalNativeBuild" in gradle
+    assert "src/main/cpp/CMakeLists.txt" in gradle
+
+    data_dir = ROOT / "android" / "app" / "src" / "main" / "java" / "com" / "minashin1120" / "aiplayground" / "data"
+    for name in ("Waifu2xNcnnCatalog.kt", "Waifu2xNcnnNative.kt", "Waifu2xNcnnRunner.kt", "OnnxFp16Converter.kt"):
+        assert (data_dir / name).is_file(), f"Missing Android acceleration file: {name}"
+

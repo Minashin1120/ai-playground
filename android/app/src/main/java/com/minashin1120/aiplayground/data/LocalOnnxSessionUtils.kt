@@ -15,6 +15,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 internal enum class OnnxProviderTier(val label: String, val isGpu: Boolean) {
+    WEBGPU_VULKAN_FP16("GPU最大 (Vulkan FP16)", true),
     WEBGPU_VULKAN_MAX("GPU最大 (Vulkan)", true),
     WEBGPU_VULKAN_COMPAT("GPU (Vulkan)", true),
     NNAPI_GPU_STRICT("GPU (NNAPI)", true),
@@ -383,15 +384,34 @@ internal fun createLocalOnnxSession(
     fixedBatchSize: Int? = null,
     fixedTileSize: Int? = null,
     symbolicDims: OnnxInputSymbolicDims? = null,
+    preferNchw: Boolean = false,
+    optimizedModelFile: File? = null,
 ): LocalOnnxSession {
     val env = OrtEnvironment.getEnvironment()
     val allCores = max(1, Runtime.getRuntime().availableProcessors())
     val stdThreads = min(4, max(1, allCores / 2))
+    val gpuHelperThreads = min(2, allCores)
     val options = OrtSession.SessionOptions()
     var appliedBatch: Int? = null
     var appliedTile: Int? = null
+    val useCachedOptimized = optimizedModelFile != null && optimizedModelFile.isFile && optimizedModelFile.length() > 0L
+    val loadFile = if (useCachedOptimized) optimizedModelFile!! else modelFile
+    var optPartFile: File? = null
     try {
-        options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+        options.setOptimizationLevel(
+            if (useCachedOptimized) {
+                OrtSession.SessionOptions.OptLevel.BASIC_OPT
+            } else {
+                OrtSession.SessionOptions.OptLevel.ALL_OPT
+            },
+        )
+        if (!useCachedOptimized && optimizedModelFile != null) {
+            optimizedModelFile.parentFile?.mkdirs()
+            val part = File(optimizedModelFile.parentFile, "${optimizedModelFile.name}.part")
+            part.delete()
+            optPartFile = part
+            runCatching { options.setOptimizedModelFilePath(part.absolutePath) }
+        }
         options.setMemoryPatternOptimization(true)
         options.setCPUArenaAllocator(true)
         options.setExecutionMode(OrtSession.SessionOptions.ExecutionMode.SEQUENTIAL)
@@ -399,7 +419,7 @@ internal fun createLocalOnnxSession(
         runCatching { options.addConfigEntry("mlas.enable_gemm_fastmath_arm64_bfloat16", "1") }
 
         val dims = if (fixedBatchSize != null || fixedTileSize != null) {
-            symbolicDims ?: readOnnxPrimaryInputSymbolicDims(modelFile, primaryInputFallback)
+            symbolicDims ?: readOnnxPrimaryInputSymbolicDims(loadFile, primaryInputFallback)
         } else {
             null
         }
@@ -417,58 +437,49 @@ internal fun createLocalOnnxSession(
         }
 
         when (tier) {
+            OnnxProviderTier.WEBGPU_VULKAN_FP16,
             OnnxProviderTier.WEBGPU_VULKAN_MAX -> {
-                options.setIntraOpNumThreads(allCores)
+                // Keep CPU helper threads quiet (no spin-wait, no competing XNNPACK) so the GPU gets the full SoC thermal/power budget.
+                options.setIntraOpNumThreads(gpuHelperThreads)
                 options.setInterOpNumThreads(1)
-                runCatching { options.addConfigEntry("session.intra_op.allow_spinning", "1") }
+                runCatching { options.addConfigEntry("session.intra_op.allow_spinning", "0") }
                 options.addConfigEntry("ep.webgpuexecutionprovider.dawnBackendType", "Vulkan")
                 options.addConfigEntry("ep.webgpuexecutionprovider.powerPreference", "high-performance")
-                options.addConfigEntry("ep.webgpuexecutionprovider.preferredLayout", "NHWC")
+                options.addConfigEntry("ep.webgpuexecutionprovider.preferredLayout", if (preferNchw) "NCHW" else "NHWC")
+                options.addConfigEntry("ep.webgpuexecutionprovider.enableInt64", "1")
                 options.addConfigEntry("ep.webgpuexecutionprovider.storageBufferCacheMode", "bucket")
                 options.addConfigEntry("ep.webgpuexecutionprovider.validationMode", "disabled")
                 options.addConfigEntry("ep.webgpuexecutionprovider.enableRobustness", "0")
                 options.addConfigEntry("ep.webgpuexecutionprovider.weightLoadAcceleration", "preferred")
                 options.addConfigEntry("ep.webgpuexecutionprovider.preserveDevice", "1")
                 options.addWebGPU(emptyMap())
-                runCatching {
-                    options.addXnnpack(mapOf("intra_op_num_threads" to allCores.toString()))
-                }
             }
             OnnxProviderTier.WEBGPU_VULKAN_COMPAT -> {
-                options.setIntraOpNumThreads(allCores)
+                options.setIntraOpNumThreads(gpuHelperThreads)
                 options.setInterOpNumThreads(1)
-                runCatching { options.addConfigEntry("session.intra_op.allow_spinning", "1") }
+                runCatching { options.addConfigEntry("session.intra_op.allow_spinning", "0") }
                 options.addConfigEntry("ep.webgpuexecutionprovider.dawnBackendType", "Vulkan")
                 options.addConfigEntry("ep.webgpuexecutionprovider.powerPreference", "high-performance")
                 options.addConfigEntry("ep.webgpuexecutionprovider.storageBufferCacheMode", "bucket")
                 options.addConfigEntry("ep.webgpuexecutionprovider.preserveDevice", "1")
                 options.addWebGPU(emptyMap())
-                runCatching {
-                    options.addXnnpack(mapOf("intra_op_num_threads" to allCores.toString()))
-                }
             }
             OnnxProviderTier.NNAPI_GPU_STRICT -> {
-                options.setIntraOpNumThreads(allCores)
+                options.setIntraOpNumThreads(gpuHelperThreads)
                 options.setInterOpNumThreads(1)
-                runCatching { options.addConfigEntry("session.intra_op.allow_spinning", "1") }
+                runCatching { options.addConfigEntry("session.intra_op.allow_spinning", "0") }
                 val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     EnumSet.of(NNAPIFlags.USE_FP16, NNAPIFlags.CPU_DISABLED)
                 } else {
                     EnumSet.of(NNAPIFlags.USE_FP16)
                 }
                 options.addNnapi(flags)
-                runCatching {
-                    options.addXnnpack(mapOf("intra_op_num_threads" to allCores.toString()))
-                }
             }
             OnnxProviderTier.NNAPI_COMPAT -> {
-                options.setIntraOpNumThreads(allCores)
+                options.setIntraOpNumThreads(gpuHelperThreads)
                 options.setInterOpNumThreads(1)
-                runCatching { options.addConfigEntry("session.intra_op.allow_spinning", "1") }
+                runCatching { options.addConfigEntry("session.intra_op.allow_spinning", "0") }
                 options.addNnapi(EnumSet.of(NNAPIFlags.USE_FP16))
-                runCatching {
-                    options.addXnnpack(mapOf("intra_op_num_threads" to allCores.toString()))
-                }
             }
             OnnxProviderTier.CPU_MAX -> {
                 options.setIntraOpNumThreads(allCores)
@@ -486,13 +497,25 @@ internal fun createLocalOnnxSession(
                 }
             }
         }
-        val created = env.createSession(modelFile.absolutePath, options)
+        val created = env.createSession(loadFile.absolutePath, options)
+        if (optPartFile != null && optimizedModelFile != null && optPartFile.isFile && optPartFile.length() > 0L) {
+            optimizedModelFile.delete()
+            if (!optPartFile.renameTo(optimizedModelFile)) {
+                optPartFile.delete()
+            }
+        }
         val inputName = created.inputNames.firstOrNull { !it.contains("denoise", ignoreCase = true) }
             ?: created.inputNames.firstOrNull()
             ?: primaryInputFallback
         val info = runCatching { created.inputInfo[inputName]?.info as? TensorInfo }.getOrNull()
         val dynamicBatch = appliedBatch != null || (info != null && info.shape.size == 4 && info.shape[0] <= 0L)
         return LocalOnnxSession(created, tier, dynamicBatch, appliedBatch, appliedTile)
+    } catch (t: Throwable) {
+        optPartFile?.delete()
+        if (useCachedOptimized) {
+            optimizedModelFile?.delete()
+        }
+        throw t
     } finally {
         runCatching { options.close() }
     }

@@ -190,8 +190,11 @@
 
   async function saveOrQueueLocalTurn(turn) {
     ensureAutoFlushBound();
+    const reqPrefix = turn && turn.model === 'anime-denoise'
+      ? 'denoise'
+      : (turn && turn.model === 'realesrgan' ? 'realesrgan' : 'waifu2x');
     const record = Object.assign({
-      client_request_id: makeRequestId(turn && turn.model === 'anime-denoise' ? 'denoise' : 'waifu2x'),
+      client_request_id: makeRequestId(reqPrefix),
       created_at: Date.now()
     }, turn || {});
 

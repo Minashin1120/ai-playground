@@ -63,6 +63,10 @@ fun isIdeogramModelKey(model: String): Boolean = model.lowercase(Locale.ROOT).st
 
 fun isWaifu2xModelKey(model: String): Boolean = model.lowercase(Locale.ROOT).trim() == "waifu2x"
 
+fun isRealEsrganModelKey(model: String): Boolean = model.lowercase(Locale.ROOT).trim() == "realesrgan"
+
+fun isLocalUpscalerModelKey(model: String): Boolean = isWaifu2xModelKey(model) || isRealEsrganModelKey(model)
+
 fun isSarashinaModelKey(model: String): Boolean = model.lowercase(Locale.ROOT).startsWith("sarashina")
 
 fun isSarashinaThinkingModelKey(model: String): Boolean =
@@ -94,7 +98,7 @@ fun isGeminiEmbeddingModelKey(model: String): Boolean = model.lowercase(Locale.R
 /** Web `isLlmModel`. */
 fun isLlmModel(model: String): Boolean {
     val m = model.lowercase(Locale.ROOT)
-    if (isMistralOcrModel(m) || isIdeogramModelKey(m) || isWaifu2xModelKey(m) || isSarashinaNonChatModelKey(m)) return false
+    if (isMistralOcrModel(m) || isIdeogramModelKey(m) || isLocalUpscalerModelKey(m) || isSarashinaNonChatModelKey(m)) return false
     if (listOf("tts", "transcribe", "realtime", "voice-agent", "native-audio", "live", "image", "video").any { m.contains(it) } ||
         isGeminiVideoModelKey(m) || isGeminiMusicModelKey(m) || isGeminiEmbeddingModelKey(m)) return false
     if (m.contains("gemini") && (m.contains("image") || m.contains("nano"))) return false
@@ -143,7 +147,7 @@ fun modelApiProvider(model: String): String? {
     if (m.contains("grok") && !m.contains("gpt")) return "xai"
     if (m.contains("google-tts")) return "google"
     if (m.contains("gemini") || m.startsWith("veo-") || m.startsWith("lyria-") || m.startsWith("deep-research-") || m.startsWith("antigravity-")) return "gemini"
-    if (m == "waifu2x" || m == "anime-denoise") return "local"
+    if (m == "waifu2x" || m == "realesrgan" || m == "anime-denoise") return "local"
     return "openai"
 }
 
@@ -176,7 +180,7 @@ fun composerRules(model: String, mcpEnabledServer: Boolean, geminiBackend: Strin
     val isGrokImage = ml.contains("grok") && (ml.contains("imagine") || ml.contains("image")) && !ml.contains("video")
     val isGrokVideo = ml.contains("grok") && ml.contains("video")
     val isIdeogram = isIdeogramModelKey(model)
-    val isWaifu2x = isWaifu2xModelKey(model)
+    val isLocalUpscaler = isLocalUpscalerModelKey(model)
 
     val search = MutableRule()
     val urls = MutableRule(visible = false)
@@ -192,7 +196,7 @@ fun composerRules(model: String, mcpEnabledServer: Boolean, geminiBackend: Strin
     val promptCache = if (promptCacheSupported) MutableRule() else MutableRule(dimmed = true, disabled = true, forced = false)
 
     when {
-        isTts || isOcr || isWaifu2x -> {
+        isTts || isOcr || isLocalUpscaler -> {
             search.dimmed = true; search.off(); search.disabled = true
             urls.dimmed = true; urls.off(); urls.disabled = true
             maps.dimmed = true; maps.off(); maps.disabled = true
@@ -252,7 +256,7 @@ fun composerRules(model: String, mcpEnabledServer: Boolean, geminiBackend: Strin
             urls.off(); urls.dimmed = true
             maps.off(); maps.dimmed = true
         }
-        !isOcr && !isWaifu2x -> { search.dimmed = false; maps.off(); maps.visible = false; maps.dimmed = true }
+        !isOcr && !isLocalUpscaler -> { search.dimmed = false; maps.off(); maps.visible = false; maps.dimmed = true }
     }
 
     if (isTts) python.dimmed = true
@@ -260,14 +264,14 @@ fun composerRules(model: String, mcpEnabledServer: Boolean, geminiBackend: Strin
         python.dimmed = false
         if ((!isGeminiImage || isNb2) && !model.contains("gpt-image")) { sys.disabled = false; sys.dimmed = false }
     }
-    if ((isGeminiImage && !isNb2) || model.contains("gpt-image") || isGrokImage || isIdeogram || isWaifu2x || isGrokVideo || isOcr) {
+    if ((isGeminiImage && !isNb2) || model.contains("gpt-image") || isGrokImage || isIdeogram || isLocalUpscaler || isGrokVideo || isOcr) {
         sys.off(); sys.disabled = true; sys.dimmed = true
     }
     if (llm) { python.visible = true; python.disabled = false } else { python.off(); python.disabled = true; python.visible = false }
     if (isSearchModel) {
         search.forced = true; search.disabled = true; search.dimmed = true
         python.off(); python.disabled = true; python.dimmed = true
-    } else if (!model.contains("tts") && !isOcr && !isNb2Lite && !isWaifu2x) {
+    } else if (!model.contains("tts") && !isOcr && !isNb2Lite && !isLocalUpscaler) {
         search.disabled = false
     }
     if (isCyber) {
@@ -275,7 +279,7 @@ fun composerRules(model: String, mcpEnabledServer: Boolean, geminiBackend: Strin
         urls.off(); urls.disabled = true
         listOf(search, urls, maps, python).forEach { it.dimmed = true }
     }
-    if (isWaifu2x) {
+    if (isLocalUpscaler) {
         listOf(search, urls, maps, python).forEach { it.off(); it.disabled = true; it.dimmed = true }
         sys.off(); sys.disabled = true; sys.dimmed = true
     }

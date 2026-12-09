@@ -866,6 +866,12 @@
                 updateFilePreview();
                 return;
             }
+            if (window.RealEsrgan && typeof window.RealEsrgan.isRunning === 'function' && window.RealEsrgan.isRunning()) {
+                window.RealEsrgan.cancel();
+                setSendBtnToSendMode();
+                updateFilePreview();
+                return;
+            }
             const stopThreadId = (currentThreadId !== null && currentThreadId !== undefined && currentThreadId !== '') ? String(currentThreadId) : null;
             const stopJobId = normalizeJobIdForUi(currentJobId);
             const stopSeq = ++manualStopSeq;

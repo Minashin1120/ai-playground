@@ -293,8 +293,8 @@
                     }
                 }
 
-                if(((isGeminiImage && !isNanoBanana2) || model.includes('gpt-image') || isGrokImageModel() || isIdeogramModel(model) || isWaifu2xModel(model) || isGrokVideoModel() || isOcr)) { if (sysChk && sysLbl) { sysChk.checked = false; sysChk.disabled = true; sysLbl.classList.add('opacity-50'); } }
-                if (isWaifu2xModel(model)) {
+                if(((isGeminiImage && !isNanoBanana2) || model.includes('gpt-image') || isGrokImageModel() || isIdeogramModel(model) || isLocalUpscalerModel(model) || isGrokVideoModel() || isOcr)) { if (sysChk && sysLbl) { sysChk.checked = false; sysChk.disabled = true; sysLbl.classList.add('opacity-50'); } }
+                if (isLocalUpscalerModel(model)) {
                     [searchChk, mapsChk, pyChk].forEach(chk => { if (chk) { chk.checked = false; chk.disabled = true; } });
                     const wUrlChk = get('enable-url-context');
                     if (wUrlChk) { wUrlChk.checked = false; wUrlChk.disabled = true; }
@@ -321,7 +321,7 @@
                         pyChk.disabled = true;
                         pyCont.classList.add('opacity-50', 'pointer-events-none');
                     }
-                } else if (searchChk && !model.includes('tts') && !isOcr && !isNanoBanana2Lite) {
+                } else if (searchChk && !model.includes('tts') && !isOcr && !isNanoBanana2Lite && !isLocalUpscalerModel(model)) {
                     searchChk.disabled = false;
                 }
                 if (isGeminiCyber) {
@@ -355,6 +355,7 @@
                 updateGrokImageUi();
                 updateIdeogramImageUi();
                 updateWaifu2xUi();
+                updateRealEsrganUi();
                 updateGrokVideoUi();
                 updateGeminiVideoUi();
                 updateGeminiMusicUi();

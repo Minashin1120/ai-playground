@@ -115,7 +115,8 @@ function get() { return {checked: false, value: 'test-model'}; }
 function openUploadModal() {} function syncUploadRowsFromCurrent() {}
 function updateFilePreview() {} function showToast() {}
 function isAudioFile() { return false; } function isVideoFile() { return false; }
-function isWaifu2xModel() { return false; }
+function isWaifu2xModel() { return false; } function isRealEsrganModel() { return false; }
+function isLocalUpscalerModel() { return false; }
 function getModelMediaSupport() { return {audio: true, video: true}; }
 function readComposerCompression() { return {}; }
 async function applyImageCompression(file) { compressionCount++; return {...file, compressed: true}; }

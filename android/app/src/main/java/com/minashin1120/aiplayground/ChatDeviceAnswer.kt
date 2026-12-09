@@ -25,7 +25,7 @@ internal class ChatDeviceAnswer(
 
     /** True when the running answer is generated on this device (no server job id). */
     fun shouldStopOnDevice(jobId: String?): Boolean =
-        isDeviceAnswer(state.value.streaming, uploadsLocal() || com.minashin1120.aiplayground.data.isWaifu2xModel(state.value.model), jobId)
+        isDeviceAnswer(state.value.streaming, uploadsLocal() || com.minashin1120.aiplayground.data.isLocalUpscalerModel(state.value.model), jobId)
 
     /** A chat kept on the device: any chat of the no-account profile, or a device chat in serverless mode. */
     fun isDeviceChat(id: String?, chatLocal: Boolean, serverless: Boolean): Boolean =
@@ -40,7 +40,7 @@ internal class ChatDeviceAnswer(
         syncRunner.schedule()
     }
 
-    fun canSendWhileOffline(): Boolean = uploadsLocal() || com.minashin1120.aiplayground.data.isWaifu2xModel(state.value.model)
+    fun canSendWhileOffline(): Boolean = uploadsLocal() || com.minashin1120.aiplayground.data.isLocalUpscalerModel(state.value.model)
 
     /** Notice shown when the user cannot send because the device is offline (serverless/local chats can send offline). */
     fun offlineSendNotice(offline: Boolean): String? =

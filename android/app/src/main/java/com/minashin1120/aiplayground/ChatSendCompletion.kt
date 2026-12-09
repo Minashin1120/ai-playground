@@ -3,6 +3,7 @@ package com.minashin1120.aiplayground
 import com.minashin1120.aiplayground.data.Attachment
 import com.minashin1120.aiplayground.data.ApiException
 import com.minashin1120.aiplayground.data.Diagnostics
+import com.minashin1120.aiplayground.data.RealEsrganException
 import com.minashin1120.aiplayground.data.Waifu2xException
 import com.minashin1120.aiplayground.data.backend.ChatBackend
 import com.minashin1120.aiplayground.data.nullableString
@@ -160,6 +161,7 @@ internal class ChatSendCompletion(
             error is ApiException && (error.code == "banned" || error.status == 401) -> report(error)
             error is ApiException -> notify("Connection Error: " + error.payload.optString("error").ifBlank { "HTTP ${error.status}" })
             error is Waifu2xException -> notify(error.message ?: "Waifu2x 処理に失敗しました。")
+            error is RealEsrganException -> notify(error.message ?: "Real-ESRGAN 処理に失敗しました。")
             else -> notify("Connection Error: " + (error.message ?: "通信に失敗しました"))
         }
         if (threadId.isNotBlank() && matchesScreen(answer) && canReloadHistory()) {

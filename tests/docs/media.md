@@ -45,5 +45,6 @@
 | [test_xai_stt_models.py](../test_xai_stt_models.py) | xai / stt / models |
 | [test_anime_denoise_regressions.py](../test_anime_denoise_regressions.py) | anime denoise / WebGPU / ONNX model route / licenses |
 | [test_waifu2x_regressions.py](../test_waifu2x_regressions.py) | waifu2x / WebGPU / WASM / SHA-256 parity / background & local sync |
+| [test_realesrgan_regressions.py](../test_realesrgan_regressions.py) | realesrgan / WebGPU / WASM / SHA-256 parity / streaming resampler & PNG / local sync |
 
 実行・失敗時の手順は [workflow.md](workflow.md) を参照してください。

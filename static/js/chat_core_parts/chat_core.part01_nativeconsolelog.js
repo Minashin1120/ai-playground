@@ -196,6 +196,28 @@
             });
             return waifu2xLoadPromise;
         }
+        let realEsrganLoadPromise = null;
+        function ensureRealEsrganLoaded() {
+            if (window.RealEsrgan) return Promise.resolve(window.RealEsrgan);
+            if (realEsrganLoadPromise) return realEsrganLoadPromise;
+            const cfg = window.CHAT_CONFIG && window.CHAT_CONFIG.urls ? window.CHAT_CONFIG.urls : {};
+            const scriptUrl = cfg.realesrganScript || '/static/js/realesrgan.min.js';
+            realEsrganLoadPromise = new Promise((resolve, reject) => {
+                const script = document.createElement('script');
+                script.src = scriptUrl;
+                script.async = true;
+                script.onload = () => {
+                    if (window.RealEsrgan) resolve(window.RealEsrgan);
+                    else { realEsrganLoadPromise = null; reject(new Error('Real-ESRGAN スクリプトの初期化に失敗しました')); }
+                };
+                script.onerror = () => {
+                    realEsrganLoadPromise = null;
+                    reject(new Error('Real-ESRGAN スクリプトを読み込めませんでした'));
+                };
+                document.head.appendChild(script);
+            });
+            return realEsrganLoadPromise;
+        }
         let localImageSyncLoadPromise = null;
         function ensureLocalImageSyncLoaded() {
             if (window.LocalImageSync) return Promise.resolve(window.LocalImageSync);

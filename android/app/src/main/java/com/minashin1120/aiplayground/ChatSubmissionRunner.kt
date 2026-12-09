@@ -37,6 +37,7 @@ internal class ChatSubmissionRunner(
     private val sendCompletion: ChatSendCompletion,
     private val deviceAnswer: ChatDeviceAnswer,
     private val waifu2xEngine: Waifu2xEngine? = null,
+    private val realEsrganEngine: RealEsrganEngine? = null,
     private val loadAttachmentBytes: (suspend (String) -> ByteArray?)? = null,
     private val outboxStore: () -> com.minashin1120.aiplayground.data.local.LocalChatStore? = { null },
     private val scheduleSync: () -> Unit = {},
@@ -64,6 +65,7 @@ internal class ChatSubmissionRunner(
         val removeBackground = isIdeogramBackgroundRemoval(current.model, current.generationValues)
         val removeObject = isIdeogramObjectRemoval(current.model, current.generationValues)
         val waifu2xSelected = isWaifu2xModel(current.model)
+        val realEsrganSelected = isRealEsrganModel(current.model)
         if (removeBackground || removeObject) {
             current = current.copy(draft = ideogramPromptForSend(current.model, current.generationValues, current.draft), quote = "")
         } else if (waifu2xSelected) {
@@ -87,10 +89,30 @@ internal class ChatSubmissionRunner(
             if (current.draft.isBlank()) {
                 current = current.copy(draft = "Waifu2x (${Waifu2xCatalog.formatSummary(wOpts)})")
             }
+        } else if (realEsrganSelected) {
+            val rOpts = RealEsrganCatalog.normalizeOptions(
+                RealEsrganOptions(
+                    model = current.generationValues["realesrgan_model"] ?: RealEsrganCatalog.DEFAULT_MODEL,
+                    outscale = current.generationValues["realesrgan_outscale"] ?: RealEsrganCatalog.OUTSCALE_AUTO,
+                    denoise = current.generationValues["realesrgan_denoise"]?.toFloatOrNull() ?: 1.0f,
+                    computeMode = current.generationValues["realesrgan_compute"] ?: RealEsrganCatalog.COMPUTE_STANDARD,
+                ),
+            )
+            if (current.attachments.isEmpty()) {
+                notify("Real-ESRGAN で高画質化する画像を添付してください（PNG / JPEG / WebP）。")
+                return
+            }
+            if (current.attachments.size > 4) {
+                notify("Real-ESRGAN は一度に4枚まで処理できます。")
+                return
+            }
+            if (current.draft.isBlank()) {
+                current = current.copy(draft = "Real-ESRGAN (${RealEsrganCatalog.formatSummary(rOpts)})")
+            }
         }
         if (current.banned) return
-        // Serverless/local mode and local Waifu2x answer on the device, so they can send while offline.
-        if (!waifu2xSelected && notifySendOffline(current.offline)) return
+        // Serverless/local mode and local upscalers answer on the device, so they can send while offline.
+        if (!waifu2xSelected && !realEsrganSelected && notifySendOffline(current.offline)) return
         if (current.busy || (current.draft.isBlank() && current.attachments.isEmpty())) return
         if (current.model.isBlank()) { mutable.update { it.copy(notice = "モデルを選択してください。") }; return }
         current.account?.models?.firstOrNull { it.id == current.model && it.selectable } ?: return
@@ -195,6 +217,10 @@ internal class ChatSubmissionRunner(
                     promptOptions = com.minashin1120.aiplayground.data.promptOptionsRecord(body))) }
                 if (isWaifu2xModel(modelId) && answerBackend !is com.minashin1120.aiplayground.data.local.LocalChatBackend) {
                     runWaifu2xLocalInServerMode(answer, submission, body, answerToken, id, sendStarted)
+                    return@launch
+                }
+                if (isRealEsrganModel(modelId) && answerBackend !is com.minashin1120.aiplayground.data.local.LocalChatBackend) {
+                    runRealEsrganLocalInServerMode(answer, submission, body, answerToken, id, sendStarted)
                     return@launch
                 }
                 if (id.isBlank()) {
@@ -359,6 +385,135 @@ internal class ChatSubmissionRunner(
             if (!finalThreadId.isNullOrBlank()) notifyFinishedIfAway(finalThreadId, false)
         }
         Diagnostics.log("send.done", "op" to answer.operationId, "model" to "waifu2x", "ms" to (System.currentTimeMillis() - sendStarted))
+    }
+
+    /**
+     * Runs Real-ESRGAN 100% locally in normal (server-connected) mode inside `generations.launch`
+     * (protected by GenerationService foreground service + wake lock), never calling `/chat_stream`.
+     */
+    private suspend fun runRealEsrganLocalInServerMode(
+        answer: ChatGenerations.Answer,
+        submission: ChatSubmission,
+        body: JSONObject,
+        answerToken: String,
+        initialThreadId: String,
+        sendStarted: Long,
+    ) {
+        val engine = realEsrganEngine ?: throw java.io.IOException("Real-ESRGAN エンジンが初期化されていません。")
+        val loader = loadAttachmentBytes ?: throw java.io.IOException("添付画像を読み込めません。")
+        val rawOpts = RealEsrganOptions(
+            model = body.optString("realesrgan_model").ifBlank { RealEsrganCatalog.DEFAULT_MODEL },
+            outscale = body.optString("realesrgan_outscale").ifBlank { RealEsrganCatalog.OUTSCALE_AUTO },
+            denoise = body.optString("realesrgan_denoise").toFloatOrNull() ?: 1.0f,
+            computeMode = body.optString("realesrgan_compute").ifBlank { RealEsrganCatalog.COMPUTE_STANDARD },
+        )
+        val opts = RealEsrganCatalog.normalizeOptions(rawOpts)
+        val scale = RealEsrganCatalog.effectiveScale(opts)
+        val summaryLabel = RealEsrganCatalog.formatSummary(opts)
+        ActivityLog.log("realesrgan.start", "scale" to scale)
+
+        val inputItems = mutableListOf<LocalTurnImage>()
+        val outputItems = mutableListOf<LocalTurnImage>()
+        val metaLines = mutableListOf<String>()
+
+        updateAnswer(answer) { it.copy(live = it.live.copy(pendingStatus = "画像を読み込み中...")) }
+        for (att in submission.files) {
+            val bytes = loader(att.reference) ?: throw java.io.IOException("添付画像 ${att.name} を読み込めませんでした。")
+            inputItems += LocalTurnImage(att.name, att.mime.ifBlank { "image/png" }, bytes, att.reference)
+        }
+        if (inputItems.isEmpty()) throw java.io.IOException("Real-ESRGAN で高画質化する画像を添付してください。")
+
+        try {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                val ctx = coroutineContext
+                inputItems.forEachIndexed { idx, img ->
+                    ctx.ensureActive()
+                    val prefix = if (inputItems.size > 1) "[${idx + 1}/${inputItems.size}] " else ""
+                    val res = engine.upscale(
+                        imageBytes = img.bytes!!,
+                        options = opts,
+                        checkCancel = { ctx.ensureActive() },
+                        onProgress = { label, _ ->
+                            updateAnswer(answer) { it.copy(live = it.live.copy(pendingStatus = "$prefix$label")) }
+                        },
+                    )
+                    val outName = RealEsrganCatalog.buildOutputFileName(img.fileName, opts)
+                    outputItems += LocalTurnImage(outName, "image/png", res.pngBytes)
+                    val secs = String.format(java.util.Locale.US, "%.1f", res.elapsedMs / 1000.0)
+                    metaLines += "- $outName: ${res.inputWidth}×${res.inputHeight} → ${res.width}×${res.height} (${secs}秒 • ${res.backendLabel} • 端末内処理)"
+                    ActivityLog.log("realesrgan.done", "ms" to res.elapsedMs, "width" to res.width, "height" to res.height)
+                }
+            }
+        } catch (e: CancellationException) {
+            ActivityLog.log("realesrgan.cancelled")
+            throw e
+        } catch (e: OutOfMemoryError) {
+            ActivityLog.log("realesrgan.error")
+            throw RealEsrganException("端末のメモリが不足したため処理できませんでした。", e)
+        } catch (e: Exception) {
+            ActivityLog.log("realesrgan.error")
+            throw e
+        }
+
+        val summaryMd = "**Real-ESRGAN ローカル処理完了**（$summaryLabel）\n${metaLines.joinToString("\n")}"
+        updateAnswer(answer) { it.copy(live = it.live.copy(pendingStatus = "結果を保存・同期中...")) }
+
+        val projectId = body.optString("project_id").takeIf { !body.isNull("project_id") && it.isNotBlank() && it != "null" }
+            ?: answer.snapshot.value.activeProjectId?.takeIf { it.isNotBlank() }
+        val saved = LocalModelTurnPersistence.saveOrQueue(
+            api = api,
+            token = answerToken,
+            offline = state.value.offline,
+            localProfile = state.value.localProfile,
+            serverless = state.value.serverless,
+            outboxStore = outboxStore(),
+            model = "realesrgan",
+            threadId = initialThreadId.ifBlank { null },
+            projectId = projectId,
+            temporaryChat = answer.snapshot.value.newThreadTemporary,
+            userText = body.optString("message"),
+            assistantSummary = summaryMd,
+            inputImages = inputItems,
+            outputImages = outputItems,
+            promptOptions = promptOptionsRecord(body),
+        )
+        val finalThreadId = saved.threadId
+        if (saved.syncedOnline && !finalThreadId.isNullOrBlank()) {
+            answer.bind(finalThreadId)
+            updateAnswer(answer) {
+                it.copy(
+                    selected = it.selected ?: ThreadItem(finalThreadId, body.optString("message").take(40).ifBlank { "Real-ESRGAN" }, "realesrgan"),
+                    newThreadTemporary = false,
+                )
+            }
+            reloadAfterResume(finalThreadId)
+            runCatching { refreshThreads() }
+            notifyFinishedIfAway(finalThreadId, false)
+        } else {
+            val mdImages = saved.outputRefs.mapIndexed { idx, ref ->
+                val name = outputItems.getOrNull(idx)?.fileName ?: "result_${idx + 1}.png"
+                "![$name]($ref)"
+            }.joinToString("\n\n")
+            val content = if (mdImages.isNotBlank()) "$mdImages\n\n$summaryMd" else summaryMd
+            val assistId = "local-realesrgan-${System.currentTimeMillis()}"
+            updateAnswer(answer) {
+                it.copy(
+                    messages = it.messages + ChatMessage(
+                        id = assistId,
+                        role = "assistant",
+                        content = content,
+                        model = "realesrgan",
+                        files = saved.outputRefs,
+                    ),
+                )
+            }
+            if (saved.queuedOffline) {
+                scheduleSync()
+                notify("オフラインのため端末に保存しました。オンライン復帰時に自動同期します。")
+            }
+            if (!finalThreadId.isNullOrBlank()) notifyFinishedIfAway(finalThreadId, false)
+        }
+        Diagnostics.log("send.done", "op" to answer.operationId, "model" to "realesrgan", "ms" to (System.currentTimeMillis() - sendStarted))
     }
 
     /** Web `resumePendingStream`: rejoin an answer still running on the server when the thread is opened. */

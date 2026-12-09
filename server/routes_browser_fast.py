@@ -217,7 +217,8 @@ _PROMPT_OPTION_KEYS = (
     'music_instrumental',
     'ocr_table_format', 'ocr_extract_header', 'ocr_extract_footer',
     'ocr_include_blocks', 'ocr_include_image_base64', 'ocr_pages',
-    'waifu2x_arch', 'waifu2x_style', 'waifu2x_scale', 'waifu2x_noise',
+    'waifu2x_arch', 'waifu2x_style', 'waifu2x_scale', 'waifu2x_noise', 'waifu2x_compute',
+    'realesrgan_model', 'realesrgan_outscale', 'realesrgan_denoise', 'realesrgan_compute',
 )
 
 
@@ -551,7 +552,10 @@ def save_local_model_turn():
                 local_project = resolve_project_for_user(data.get('project_id'), current_user.id)
                 if not local_project:
                     return jsonify({'error': 'Invalid project'}), 404
-            default_title = 'Waifu2x' if model_key == 'waifu2x' else 'ノイズ除去'
+            default_title = {
+                'waifu2x': 'Waifu2x',
+                'realesrgan': 'Real-ESRGAN',
+            }.get(model_key, 'ノイズ除去')
             thread = Thread(
                 user_id=current_user.id,
                 public_id=generate_thread_public_id(),

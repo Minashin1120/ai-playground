@@ -61,8 +61,16 @@ data class GenPanel(
     val limits: List<String> = emptyList(),
 )
 
-private fun select(key: String, label: String, default: String, vararg options: Pair<String, String>, disabled: Set<String> = emptySet(), hidden: Boolean = false) =
-    GenField(key, label, GenField.Kind.Select, default, options.toList(), disabled, hidden = hidden)
+private fun select(
+    key: String,
+    label: String,
+    default: String,
+    vararg options: Pair<String, String>,
+    disabled: Set<String> = emptySet(),
+    hidden: Boolean = false,
+    enabled: Boolean = true,
+    sent: Boolean = true,
+) = GenField(key, label, GenField.Kind.Select, default, options.toList(), disabled, hidden = hidden, enabled = enabled, sent = sent)
 private fun plain(vararg values: String) = values.map { it to it }.toTypedArray()
 private fun number(key: String, label: String, default: String = "", min: Double? = null, max: Double? = null, step: Double = 1.0,
                    placeholder: String = "", width: Int = 64, suffix: String = "", hidden: Boolean = false, enabled: Boolean = true) =
@@ -87,6 +95,8 @@ fun isGrokImageModel(m: String) = m.contains("grok") && (m.contains("imagine") |
 fun isGrokVideoModel(m: String) = m.contains("grok") && m.contains("video")
 fun isIdeogramModel(m: String) = m.startsWith("ideogram-")
 fun isWaifu2xModel(m: String) = m.lowercase(Locale.ROOT).trim() == "waifu2x"
+fun isRealEsrganModel(m: String) = m.lowercase(Locale.ROOT).trim() == "realesrgan"
+fun isLocalUpscalerModel(m: String) = isWaifu2xModel(m) || isRealEsrganModel(m)
 fun isIdeogramBackgroundRemoval(model: String, values: Map<String, String>) =
     isIdeogramModel(model) && values["ideogram_operation"] == "remove_background"
 fun isIdeogramObjectRemoval(model: String, values: Map<String, String>) =
@@ -243,6 +253,43 @@ fun generationPanels(modelId: String, values: Map<String, String> = emptyMap()):
                 Waifu2xCatalog.COMPUTE_GPU_MAX to "GPU最大 (NNAPI)",
             ),
         ), "※ 端末内ローカル処理（推論はサーバーへ送信されません・初回モデル取得 約5〜18MB。GPU最大はNNAPI・大タイル・バッチ推論でGPU/NPUを優先活用）"))
+    }
+    if (isRealEsrganModel(m)) {
+        val selectedModel = values["realesrgan_model"]?.takeIf { it in RealEsrganCatalog.BY_KEY } ?: RealEsrganCatalog.DEFAULT_MODEL
+        val supportsDenoise = RealEsrganCatalog.BY_KEY[selectedModel]?.supportsDenoise == true
+        add(GenPanel("realesrgan", listOf(
+            select(
+                "realesrgan_model", "Model", RealEsrganCatalog.DEFAULT_MODEL,
+                "realesr-general-x4v3" to "General v3 (軽量・汎用 4x / ~9.7MB)",
+                "RealESRGAN_x4plus" to "x4plus (高精細・写真/汎用 4x / ~67MB)",
+                "RealESRGAN_x2plus" to "x2plus (高精細・写真/汎用 2x / ~67MB)",
+                "RealESRGAN_x4plus_anime_6B" to "x4plus Anime 6B (アニメ・イラスト 4x / ~18MB)",
+                "realesr-animevideov3" to "AnimeVideo v3 (超軽量・アニメ 4x / ~2.5MB)",
+            ),
+            select(
+                "realesrgan_outscale", "Outscale", RealEsrganCatalog.OUTSCALE_AUTO,
+                "auto" to "自動 (モデル標準)",
+                "4" to "4x",
+                "3" to "3x",
+                "2" to "2x",
+                "1" to "1x",
+            ),
+            select(
+                "realesrgan_denoise", "Denoise", "1.0",
+                "1.0" to "1.0 (ディテール優先)",
+                "0.75" to "0.75 (弱)",
+                "0.5" to "0.5 (バランス)",
+                "0.25" to "0.25 (強)",
+                "0.0" to "0.0 (ノイズ除去優先)",
+                enabled = supportsDenoise,
+                sent = supportsDenoise,
+            ),
+            select(
+                "realesrgan_compute", "Mode", RealEsrganCatalog.COMPUTE_STANDARD,
+                RealEsrganCatalog.COMPUTE_STANDARD to "標準 (CPU)",
+                RealEsrganCatalog.COMPUTE_GPU_MAX to "GPU最大 (NNAPI)",
+            ),
+        ), "※ 端末内ローカル処理（推論はサーバーへ送信されません・初回モデル取得 約2.5〜67MB。GPU最大はNNAPI・大タイル・バッチ推論でGPU/NPUを優先活用）"))
     }
     if (m.startsWith("grok-") && !isGrokImageModel(m) && !isGrokVideoModel(m) && !m.contains("voice")) {
         val noLogprobs = m.contains("grok-4.20")

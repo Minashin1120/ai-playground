@@ -141,6 +141,23 @@
                 <data android:mimeType="image/*" />
             </intent-filter>
         </activity>
+        <!-- 「Real-ESRGANで高画質化」 in the system share sheet: translucent local upscaling overlay. -->
+        <activity android:name=".RealEsrganOverlayActivity" android:exported="true"
+            android:label="Real-ESRGANで高画質化"
+            android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"
+            android:theme="@style/ImageSplitOverlayTheme" android:taskAffinity=""
+            android:excludeFromRecents="true" android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity>
         <service android:name=".ImageSplitTileService" android:exported="true"
             android:label="画像を分割" android:icon="@drawable/fa_solid_image"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">

@@ -35,7 +35,7 @@ def _mobile_model_mode(model_id):
         return 'music'
     if 'video' in model_id or model_id.startswith('veo-') or model_id.startswith('gemini-omni'):
         return 'video'
-    if 'image' in model_id or model_id == 'gemini-nano-banana-2.1' or model_id.startswith('ideogram-') or model_id == 'waifu2x':
+    if 'image' in model_id or model_id == 'gemini-nano-banana-2.1' or model_id.startswith('ideogram-') or model_id in ('waifu2x', 'realesrgan'):
         return 'image'
     if any(marker in model_id for marker in ('deep-research', 'antigravity', 'computer-use', 'robotics')):
         return 'agent'
@@ -43,8 +43,11 @@ def _mobile_model_mode(model_id):
 
 
 def _mobile_model_name(model_id):
-    if str(model_id).lower().strip() == 'waifu2x':
+    mk = str(model_id).lower().strip()
+    if mk == 'waifu2x':
         return 'Waifu2x (Local)'
+    if mk == 'realesrgan':
+        return 'Real-ESRGAN (Local)'
     words = str(model_id).replace('_', '-').split('-')
     labels = {'gpt': 'GPT', 'tts': 'TTS', 'asr': 'ASR', 'ocr': 'OCR', 'ai': 'AI', 'xai': 'xAI',
               'gemini': 'Gemini', 'grok': 'Grok', 'claude': 'Claude',

@@ -486,6 +486,7 @@ internal class ChatGraph(
         syncApi = { syncApi },
         directHttp = { directHttp },
         waifu2xEngine = (application as? PlaygroundApplication)?.localImageJobs?.waifu2xEngine,
+        realEsrganEngine = (application as? PlaygroundApplication)?.localImageJobs?.realEsrganEngine,
         generations = generations,
         deviceAnswer = deviceAnswer,
         pendingSend = pendingSend,
@@ -685,6 +686,7 @@ internal class ChatGraph(
         sendCompletion = sendCompletion,
         deviceAnswer = deviceAnswer,
         waifu2xEngine = (application as? PlaygroundApplication)?.localImageJobs?.waifu2xEngine,
+        realEsrganEngine = (application as? PlaygroundApplication)?.localImageJobs?.realEsrganEngine,
         loadAttachmentBytes = { ref -> attachmentFiles.loadBytes(ref, thumbnail = false, limit = 256L * 1024L * 1024L) },
         outboxStore = { profiles.accountOutbox() },
         scheduleSync = {

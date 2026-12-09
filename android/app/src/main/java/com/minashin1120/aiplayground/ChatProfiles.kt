@@ -55,6 +55,7 @@ internal class ChatProfiles(
     private val syncApi: () -> PlaygroundApi,
     private val directHttp: () -> DirectHttp,
     private val waifu2xEngine: com.minashin1120.aiplayground.data.Waifu2xEngine? = null,
+    private val realEsrganEngine: com.minashin1120.aiplayground.data.RealEsrganEngine? = null,
     private val generations: ChatGenerations,
     private val deviceAnswer: ChatDeviceAnswer,
     private val pendingSend: ChatPendingState,
@@ -148,7 +149,7 @@ internal class ChatProfiles(
             cachedFile = { reference, limit -> attachmentFiles.cachedFileBytes(reference, limit) },
             isOffline = { state.value.offline },
             afterAnswer = { syncRunner.afterAnswer() })
-        localBackend = LocalChatBackend(profile.chats, profile.settings, defaults, DirectRouter(directHttp(), waifu2xEngine = waifu2xEngine), accountName, fallback,
+        localBackend = LocalChatBackend(profile.chats, profile.settings, defaults, DirectRouter(directHttp(), waifu2xEngine = waifu2xEngine, realEsrganEngine = realEsrganEngine), accountName, fallback,
             modeOf = { id -> state.value.account?.models?.firstOrNull { it.id == id }?.mode
                 ?: defaults.json.optJSONArray("models")?.let { rows -> (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
                     .firstOrNull { it.optString("id") == id }?.optString("mode") } ?: "chat" },

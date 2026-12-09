@@ -49,6 +49,7 @@
 | `chat_core.part35_imageviewer.js` | 画像ビューア（共有原点開閉、前後切替、ピンチズーム・パン、上下スワイプ解除、ダウンロード・URLコピー・再利用・編集導線） | 画像ビューアの操作・表示・アニメーションを変更するとき |
 | `chat_core.part36_prompt_presets.js` | 設定プリセット管理モーダル（作成・適用・名前編集・現在設定での上書き・並び替え・削除確認） | 設定プリセットの管理UIや適用挙動を変更するとき |
 | `chat_core.part37_waifu2x.js` | Waifu2x ローカル送信処理（`sendWaifu2xLocalMessage`：画像取得・進捗ピル更新・`Waifu2x` 推論実行・チャット描画・同期キュー保存） | Waifu2x のチャット送信・結果描画・ローカル同期保存を変更するとき |
+| `chat_core.part38_realesrgan.js` | Real-ESRGAN ローカル送信処理（`sendRealEsrganLocalMessage`：画像取得・進捗ピル更新・`RealEsrgan` 推論実行・チャット描画・同期キュー保存） | Real-ESRGAN のチャット送信・結果描画・ローカル同期保存を変更するとき |
 | `../../../scripts/build_frontend.sh` | 部品を番号順に連結し、トップレベルの `//! @chat-core-bundle-split` で配信用JSを分割・圧縮する | JS部品の編集後にビルドするとき。結合ソース・圧縮ファイルは手で編集しない |
 
 ## 再分割が必要になったら

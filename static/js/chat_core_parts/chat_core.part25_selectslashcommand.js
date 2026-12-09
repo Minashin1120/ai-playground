@@ -900,6 +900,11 @@
                 await sendWaifu2xLocalMessage(pendingStartedAt);
                 return;
             }
+            // Real-ESRGAN: 100% client-side local super-resolution (never calls /chat_stream).
+            if (isRealEsrganModel()) {
+                await sendRealEsrganLocalMessage(pendingStartedAt);
+                return;
+            }
             // Lyria RealTime: start or update live music generation directly from chat input.
             if (isLyriaRealtimeModel()) {
                 const promptText = get('prompt-input') ? get('prompt-input').value : '';

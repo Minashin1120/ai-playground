@@ -2429,6 +2429,19 @@
   },
   {
    "capabilities": [
+    "image",
+    "local"
+   ],
+   "deprecated": false,
+   "id": "realesrgan",
+   "mode": "image",
+   "name": "Real-ESRGAN (Local)",
+   "provider": "local",
+   "provider_label": "Local (On-Device)",
+   "selectable": true
+  },
+  {
+   "capabilities": [
     "embedding"
    ],
    "deprecated": false,

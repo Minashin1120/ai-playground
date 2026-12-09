@@ -98,7 +98,13 @@ internal object LocalModelTurnPersistence {
         val targetThreadId = when {
             threadId.isNullOrBlank() -> store.createThread(
                 temporary = temporaryChat,
-                title = userText.take(60).ifBlank { if (model == "waifu2x") "Waifu2x" else "ノイズ除去" },
+                title = userText.take(60).ifBlank {
+                    when (model) {
+                        "waifu2x" -> "Waifu2x"
+                        "realesrgan" -> "Real-ESRGAN"
+                        else -> "ノイズ除去"
+                    }
+                },
                 projectId = projectId,
             ).getString("id")
             LocalChatStore.isDeviceThreadId(threadId) -> threadId

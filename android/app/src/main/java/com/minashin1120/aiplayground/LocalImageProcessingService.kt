@@ -28,6 +28,7 @@ import kotlin.math.roundToInt
 const val LOCAL_IMAGE_CHANNEL_ID = "local_image_processing"
 const val EXTRA_SHOW_ANIME_DENOISE = "com.minashin1120.aiplayground.SHOW_ANIME_DENOISE"
 const val EXTRA_RESUME_WAIFU2X_OVERLAY = "com.minashin1120.aiplayground.RESUME_WAIFU2X_OVERLAY"
+const val EXTRA_RESUME_REALESRGAN_OVERLAY = "com.minashin1120.aiplayground.RESUME_REALESRGAN_OVERLAY"
 private const val LOCAL_IMAGE_PROGRESS_NOTIFICATION_ID = 0x5556
 private const val LOCAL_IMAGE_RESULT_NOTIFICATION_ID = 0x5557
 private const val ACTION_START_LOCAL_IMAGE = "com.minashin1120.aiplayground.action.START_LOCAL_IMAGE"
@@ -43,7 +44,7 @@ fun createLocalImageNotificationChannel(context: Context) {
                 "画像のローカル処理",
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
-                description = "Waifu2x やノイズ除去をバックグラウンドで続行している間の進捗と完了を通知します"
+                description = "Waifu2x・Real-ESRGAN・ノイズ除去をバックグラウンドで続行している間の進捗と完了を通知します"
             },
         )
     }
@@ -129,7 +130,7 @@ class LocalImageProcessingService : Service() {
             } else {
                 leaveForeground()
                 val inForeground = (application as PlaygroundApplication).isInForeground
-                if (!inForeground || state.kind == LocalImageJobKind.WAIFU2X_OVERLAY) {
+                if (!inForeground || state.kind == LocalImageJobKind.WAIFU2X_OVERLAY || state.kind == LocalImageJobKind.REALESRGAN_OVERLAY) {
                     postNotification(LOCAL_IMAGE_RESULT_NOTIFICATION_ID, resultNotification(state))
                 }
                 stopSelf(latestStartId)
@@ -143,6 +144,9 @@ class LocalImageProcessingService : Service() {
             LocalImageJobKind.WAIFU2X_OVERLAY -> Intent(this, Waifu2xOverlayActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 .putExtra(EXTRA_RESUME_WAIFU2X_OVERLAY, true)
+            LocalImageJobKind.REALESRGAN_OVERLAY -> Intent(this, RealEsrganOverlayActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(EXTRA_RESUME_REALESRGAN_OVERLAY, true)
             LocalImageJobKind.ANIME_DENOISE -> Intent(this, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 .putExtra(EXTRA_SHOW_ANIME_DENOISE, true)

@@ -27,7 +27,10 @@ def is_mistral_ocr_model_key(model_key):
 def is_waifu2x_model_key(model_key):
     return str(model_key or "").lower().strip() == "waifu2x"
 
-_LOCAL_TOOL_MODEL_IDS = frozenset({"waifu2x", "anime-denoise"})
+def is_realesrgan_model_key(model_key):
+    return str(model_key or "").lower().strip() == "realesrgan"
+
+_LOCAL_TOOL_MODEL_IDS = frozenset({"waifu2x", "realesrgan", "anime-denoise"})
 
 def is_local_tool_model_key(model_key):
     return str(model_key or "").lower().strip() in _LOCAL_TOOL_MODEL_IDS

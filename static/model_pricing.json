@@ -2397,6 +2397,13 @@
       "image_rates": {
         "generate": 0
       }
+    },
+    "realesrgan": {
+      "provider": "local",
+      "unit": "image",
+      "image_rates": {
+        "generate": 0
+      }
     }
   },
   "image_checked_at": "2026-11-28"

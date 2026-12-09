@@ -178,6 +178,26 @@ if [[ -f static/js/waifu2x_worker.js ]]; then
     --line-limit=100 \
     --outfile=static/js/waifu2x_worker.min.js
 fi
+if [[ -f static/js/realesrgan.js ]]; then
+  "${ESBUILD[@]}" static/js/realesrgan.js \
+    --minify \
+    --legal-comments=inline \
+    --keep-names \
+    --format=iife \
+    --target=es2020 \
+    --line-limit=100 \
+    --outfile=static/js/realesrgan.min.js
+fi
+if [[ -f static/js/realesrgan_worker.js ]]; then
+  "${ESBUILD[@]}" static/js/realesrgan_worker.js \
+    --minify \
+    --legal-comments=inline \
+    --keep-names \
+    --format=iife \
+    --target=es2020 \
+    --line-limit=100 \
+    --outfile=static/js/realesrgan_worker.min.js
+fi
 if [[ -f static/js/local_image_sync.js ]]; then
   "${ESBUILD[@]}" static/js/local_image_sync.js \
     --minify \

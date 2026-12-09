@@ -4,6 +4,10 @@ import android.app.Application
 import com.minashin1120.aiplayground.data.ActivityLog
 import com.minashin1120.aiplayground.data.AnimeDenoiseModelStore
 import com.minashin1120.aiplayground.data.AnimeDenoiser
+import com.minashin1120.aiplayground.data.RealEsrganCatalog
+import com.minashin1120.aiplayground.data.RealEsrganEngine
+import com.minashin1120.aiplayground.data.RealEsrganModelStore
+import com.minashin1120.aiplayground.data.RealEsrganOptions
 import com.minashin1120.aiplayground.data.Waifu2xCatalog
 import com.minashin1120.aiplayground.data.Waifu2xEngine
 import com.minashin1120.aiplayground.data.Waifu2xModelStore
@@ -45,8 +49,20 @@ internal data class Waifu2xOverlayJobState(
     val hasResults: Boolean get() = items.isNotEmpty() && items.all { it.resultBytes != null } && !running
 }
 
+internal data class RealEsrganOverlayJobState(
+    val items: List<Waifu2xOverlayItem> = emptyList(),
+    val options: RealEsrganOptions = RealEsrganOptions(),
+    val running: Boolean = false,
+    val progressLabel: String = "",
+    val progress: Float = 0f,
+    val error: String? = null,
+) {
+    val hasResults: Boolean get() = items.isNotEmpty() && items.all { it.resultBytes != null } && !running
+}
+
 internal enum class LocalImageJobKind {
     WAIFU2X_OVERLAY,
+    REALESRGAN_OVERLAY,
     ANIME_DENOISE,
 }
 
@@ -70,11 +86,17 @@ class LocalImageJobManager(private val app: Application) {
     val waifu2xModelStore = Waifu2xModelStore(File(app.filesDir, "models/waifu2x"))
     val waifu2xEngine = Waifu2xEngine(waifu2xModelStore)
 
+    val realEsrganModelStore = RealEsrganModelStore(File(app.filesDir, "models/realesrgan"))
+    val realEsrganEngine = RealEsrganEngine(realEsrganModelStore)
+
     internal val animeDenoiseModelStore = AnimeDenoiseModelStore(File(app.filesDir, "models"))
     internal val animeDenoiser = AnimeDenoiser(animeDenoiseModelStore)
 
     private val waifu2xOverlayMutable = MutableStateFlow<Waifu2xOverlayJobState?>(null)
     internal val waifu2xOverlayState: StateFlow<Waifu2xOverlayJobState?> = waifu2xOverlayMutable.asStateFlow()
+
+    private val realEsrganOverlayMutable = MutableStateFlow<RealEsrganOverlayJobState?>(null)
+    internal val realEsrganOverlayState: StateFlow<RealEsrganOverlayJobState?> = realEsrganOverlayMutable.asStateFlow()
 
     private val animeDenoiseMutable = MutableStateFlow<AnimeDenoiseUiState?>(null)
     internal val animeDenoiseState: StateFlow<AnimeDenoiseUiState?> = animeDenoiseMutable.asStateFlow()
@@ -86,6 +108,7 @@ class LocalImageJobManager(private val app: Application) {
     internal val bgNotification: StateFlow<LocalImageBgNotification?> = bgNotificationMutable.asStateFlow()
 
     private var waifu2xJob: Job? = null
+    private var realEsrganJob: Job? = null
     private var animeDenoiseJob: Job? = null
 
     internal fun setWaifu2xOverlayItems(items: List<Waifu2xOverlayItem>, options: Waifu2xOptions = Waifu2xOptions()) {
@@ -194,6 +217,118 @@ class LocalImageJobManager(private val app: Application) {
     fun clearWaifu2xOverlay() {
         cancelWaifu2xOverlay()
         waifu2xOverlayMutable.value = null
+        refreshBgNotification()
+    }
+
+    // ---- Background-capable Real-ESRGAN Overlay ----
+
+    internal fun setRealEsrganOverlayItems(items: List<Waifu2xOverlayItem>, options: RealEsrganOptions = RealEsrganOptions()) {
+        realEsrganJob?.cancel()
+        realEsrganJob = null
+        realEsrganOverlayMutable.value = RealEsrganOverlayJobState(
+            items = items,
+            options = RealEsrganCatalog.normalizeOptions(options),
+            running = false,
+        )
+        refreshBgNotification()
+    }
+
+    internal fun updateRealEsrganOverlayOptions(options: RealEsrganOptions) {
+        val norm = RealEsrganCatalog.normalizeOptions(options)
+        realEsrganOverlayMutable.update { it?.copy(options = norm) }
+    }
+
+    internal fun startRealEsrganOverlay(options: RealEsrganOptions) {
+        val current = realEsrganOverlayMutable.value ?: return
+        if (current.items.isEmpty()) return
+        val norm = RealEsrganCatalog.normalizeOptions(options)
+        val scale = RealEsrganCatalog.effectiveScale(norm)
+        realEsrganJob?.cancel()
+        realEsrganOverlayMutable.value = current.copy(
+            options = norm,
+            items = current.items.map { it.copy(resultBytes = null, elapsedMs = null, backendLabel = null) },
+            running = true,
+            progressLabel = "Real-ESRGAN を準備中...",
+            progress = 0.02f,
+            error = null,
+        )
+        refreshBgNotification()
+        LocalImageProcessingService.start(app)
+
+        realEsrganJob = scope.launch {
+            ActivityLog.log("realesrgan.start", "scale" to scale)
+            try {
+                val updatedItems = current.items.toMutableList()
+                val total = updatedItems.size
+                withContext(Dispatchers.Default) {
+                    val ctx = coroutineContext
+                    for (idx in updatedItems.indices) {
+                        ctx.ensureActive()
+                        val item = updatedItems[idx]
+                        val prefix = if (total > 1) "[${idx + 1}/$total] " else ""
+                        val res = realEsrganEngine.upscale(
+                            imageBytes = item.originalBytes,
+                            options = norm,
+                            checkCancel = { ctx.ensureActive() },
+                            onProgress = { label, prog ->
+                                val overall = (idx + prog).coerceIn(0f, total.toFloat()) / total.toFloat()
+                                realEsrganOverlayMutable.update { st ->
+                                    st?.copy(progressLabel = "$prefix$label", progress = overall)
+                                }
+                                refreshBgNotification()
+                            },
+                        )
+                        updatedItems[idx] = item.copy(
+                            resultBytes = res.pngBytes,
+                            inputWidth = res.inputWidth,
+                            inputHeight = res.inputHeight,
+                            width = res.width,
+                            height = res.height,
+                            elapsedMs = res.elapsedMs,
+                            backendLabel = res.backendLabel,
+                        )
+                        ActivityLog.log("realesrgan.done", "ms" to res.elapsedMs, "width" to res.width, "height" to res.height)
+                    }
+                }
+                realEsrganOverlayMutable.update {
+                    it?.copy(
+                        items = updatedItems,
+                        running = false,
+                        progressLabel = "",
+                        progress = 1f,
+                        error = null,
+                    )
+                }
+                emitFinishedNotification(LocalImageJobKind.REALESRGAN_OVERLAY, "Real-ESRGAN の高画質化が完了しました", null)
+            } catch (e: CancellationException) {
+                ActivityLog.log("realesrgan.cancelled")
+                realEsrganOverlayMutable.update { it?.copy(running = false, progressLabel = "") }
+                refreshBgNotification()
+                throw e
+            } catch (e: OutOfMemoryError) {
+                ActivityLog.log("realesrgan.error")
+                val msg = "画像が大きすぎるため処理できませんでした。"
+                realEsrganOverlayMutable.update { it?.copy(running = false, error = msg) }
+                emitFinishedNotification(LocalImageJobKind.REALESRGAN_OVERLAY, "Real-ESRGAN の処理に失敗しました", msg)
+            } catch (e: Exception) {
+                ActivityLog.log("realesrgan.error")
+                val msg = e.message ?: "Real-ESRGAN 処理に失敗しました。"
+                realEsrganOverlayMutable.update { it?.copy(running = false, error = msg) }
+                emitFinishedNotification(LocalImageJobKind.REALESRGAN_OVERLAY, "Real-ESRGAN の処理に失敗しました", msg)
+            }
+        }
+    }
+
+    fun cancelRealEsrganOverlay() {
+        realEsrganJob?.cancel()
+        realEsrganJob = null
+        realEsrganOverlayMutable.update { it?.copy(running = false, progressLabel = "") }
+        refreshBgNotification()
+    }
+
+    fun clearRealEsrganOverlay() {
+        cancelRealEsrganOverlay()
+        realEsrganOverlayMutable.value = null
         refreshBgNotification()
     }
 
@@ -350,12 +485,18 @@ class LocalImageJobManager(private val app: Application) {
 
     fun cancelAllActive() {
         if (waifu2xOverlayMutable.value?.running == true) cancelWaifu2xOverlay()
+        if (realEsrganOverlayMutable.value?.running == true) cancelRealEsrganOverlay()
         if (animeDenoiseMutable.value?.running == true) cancelAnimeDenoise()
     }
 
     fun clearWaifu2xCache(): Boolean {
         waifu2xEngine.close()
         return waifu2xModelStore.clearAll()
+    }
+
+    fun clearRealEsrganCache(): Boolean {
+        realEsrganEngine.close()
+        return realEsrganModelStore.clearAll()
     }
 
     fun clearAnimeDenoiseCache(): Boolean {
@@ -365,6 +506,7 @@ class LocalImageJobManager(private val app: Application) {
 
     private fun refreshBgNotification() {
         val w = waifu2xOverlayMutable.value
+        val r = realEsrganOverlayMutable.value
         val d = animeDenoiseMutable.value
         bgNotificationMutable.value = when {
             w != null && w.running -> LocalImageBgNotification(
@@ -372,6 +514,13 @@ class LocalImageJobManager(private val app: Application) {
                 title = "Waifu2x で高画質化中",
                 label = w.progressLabel.ifBlank { "処理中..." },
                 progress = w.progress,
+                running = true,
+            )
+            r != null && r.running -> LocalImageBgNotification(
+                kind = LocalImageJobKind.REALESRGAN_OVERLAY,
+                title = "Real-ESRGAN で高画質化中",
+                label = r.progressLabel.ifBlank { "処理中..." },
+                progress = r.progress,
                 running = true,
             )
             d != null && d.running -> LocalImageBgNotification(
@@ -387,8 +536,12 @@ class LocalImageJobManager(private val app: Application) {
 
     private fun emitFinishedNotification(kind: LocalImageJobKind, title: String, error: String?) {
         val anotherRunning = when (kind) {
-            LocalImageJobKind.WAIFU2X_OVERLAY -> animeDenoiseMutable.value?.running == true
-            LocalImageJobKind.ANIME_DENOISE -> waifu2xOverlayMutable.value?.running == true
+            LocalImageJobKind.WAIFU2X_OVERLAY ->
+                realEsrganOverlayMutable.value?.running == true || animeDenoiseMutable.value?.running == true
+            LocalImageJobKind.REALESRGAN_OVERLAY ->
+                waifu2xOverlayMutable.value?.running == true || animeDenoiseMutable.value?.running == true
+            LocalImageJobKind.ANIME_DENOISE ->
+                waifu2xOverlayMutable.value?.running == true || realEsrganOverlayMutable.value?.running == true
         }
         if (anotherRunning) {
             refreshBgNotification()

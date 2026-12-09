@@ -1,5 +1,6 @@
 package com.minashin1120.aiplayground.data.direct
 
+import com.minashin1120.aiplayground.data.RealEsrganEngine
 import com.minashin1120.aiplayground.data.Waifu2xEngine
 
 /**
@@ -11,6 +12,7 @@ class DirectRouter(
     private val http: DirectHttp,
     private val bases: Map<String, String> = emptyMap(),
     private val waifu2xEngine: Waifu2xEngine? = null,
+    private val realEsrganEngine: RealEsrganEngine? = null,
 ) {
     val tokenCounter = ProviderTokenCounter(http, bases)
 
@@ -27,6 +29,7 @@ class DirectRouter(
         val id = modelId.lowercase()
         return when {
             id == "waifu2x" && waifu2xEngine != null -> Route("local", Waifu2xDirect(waifu2xEngine))
+            id == "realesrgan" && realEsrganEngine != null -> Route("local", RealEsrganDirect(realEsrganEngine))
             id.startsWith("claude") -> Route("anthropic", AnthropicDirect(http, base("anthropic", "https://api.anthropic.com")))
             // Media models (server image / TTS / transcription / video branches).
             mode == "image" && id.startsWith("gpt-image") -> Route("openai", OpenAiImageDirect(http, base("openai", "https://api.openai.com")))

@@ -1193,7 +1193,8 @@ internal fun promptOptionsRecord(body: JSONObject): JSONObject = JSONObject().ap
         "xai_parallel_tool_calls", "xai_logprobs", "xai_top_logprobs", "grok_video_duration", "grok_video_aspect",
         "grok_video_resolution", "gemini_video_duration", "gemini_video_aspect", "gemini_video_resolution", "music_instrumental",
         "ocr_table_format", "ocr_extract_header", "ocr_extract_footer", "ocr_include_blocks", "ocr_include_image_base64",
-        "ocr_pages", "waifu2x_arch", "waifu2x_style", "waifu2x_scale", "waifu2x_noise", "waifu2x_compute"
+        "ocr_pages", "waifu2x_arch", "waifu2x_style", "waifu2x_scale", "waifu2x_noise", "waifu2x_compute",
+        "realesrgan_model", "realesrgan_outscale", "realesrgan_denoise", "realesrgan_compute"
     ).forEach { key -> if (body.has(key) && !body.isNull(key)) put(key, body.get(key)) }
 }
 

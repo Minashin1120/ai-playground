@@ -70,6 +70,7 @@
 
             if (model.includes('claude')) add('thinking', '思考', 'thinking budget', 'budget');
             if (model === 'waifu2x') add('waifu2x', 'upscale', 'super resolution', 'denoise', '高画質化', '超解像', '拡大', 'ノイズ除去', 'local', 'ローカル', 'swin_unet', 'cunet', 'webgpu', 'onnx');
+            if (model === 'realesrgan') add('realesrgan', 'real-esrgan', 'esrgan', 'upscale', 'super resolution', 'denoise', '高画質化', '超解像', '拡大', '写真', 'アニメ', 'local', 'ローカル', 'x4plus', 'x2plus', 'anime_6b', 'general-x4v3', 'animevideov3', 'webgpu', 'onnx');
             if (m.agenticView) add('agentic view');
             return [...new Set(terms)];
         }
@@ -916,8 +917,9 @@
             const compressChk = get('enable-compress');
             const compressLbl = compressChk ? compressChk.closest('label') : null;
             if (compressChk && compressLbl) {
-                compressLbl.classList.toggle('opacity-50', active);
-                compressLbl.classList.toggle('pointer-events-none', active);
+                const anyLocalUpscaler = isLocalUpscalerModel();
+                compressLbl.classList.toggle('opacity-50', anyLocalUpscaler);
+                compressLbl.classList.toggle('pointer-events-none', anyLocalUpscaler);
             }
             const input = get('prompt-input');
             if (input && active && !input.disabled) {
@@ -962,6 +964,51 @@
                         const w = await ensureWaifu2xLoaded();
                         await w.clearModelCache();
                         showToast('Waifu2x モデルキャッシュを削除しました', 'success');
+                    } catch (err) {
+                        showToast((err && err.message) || 'キャッシュ削除に失敗しました', 'error', true);
+                    }
+                });
+            }
+        }
+        function updateRealEsrganUi() {
+            const wrap = get('realesrgan-options');
+            const active = isRealEsrganModel();
+            if (wrap) wrap.classList.toggle('hidden', !active);
+            const compressChk = get('enable-compress');
+            const compressLbl = compressChk ? compressChk.closest('label') : null;
+            if (compressChk && compressLbl) {
+                const anyLocalUpscaler = isLocalUpscalerModel();
+                compressLbl.classList.toggle('opacity-50', anyLocalUpscaler);
+                compressLbl.classList.toggle('pointer-events-none', anyLocalUpscaler);
+            }
+            const input = get('prompt-input');
+            if (input && active && !input.disabled) {
+                input.placeholder = '画像を添付して送信（メモは任意・端末内でローカル処理）';
+            }
+            if (!active) return;
+            const modelEl = get('realesrgan-model');
+            const outscaleEl = get('realesrgan-outscale');
+            const denoiseEl = get('realesrgan-denoise');
+            const supportsDenoise = !modelEl || modelEl.value === 'realesr-general-x4v3';
+            if (denoiseEl) {
+                denoiseEl.disabled = !supportsDenoise;
+                const dWrap = denoiseEl.parentElement;
+                if (dWrap) dWrap.classList.toggle('opacity-50', !supportsDenoise);
+            }
+            [modelEl, outscaleEl, denoiseEl].forEach((sel) => {
+                if (sel && sel.dataset.realesrganBound !== '1') {
+                    sel.dataset.realesrganBound = '1';
+                    sel.addEventListener('change', updateRealEsrganUi);
+                }
+            });
+            const clearBtn = get('realesrgan-clear-cache-btn');
+            if (clearBtn && clearBtn.dataset.realesrganBound !== '1') {
+                clearBtn.dataset.realesrganBound = '1';
+                clearBtn.addEventListener('click', async () => {
+                    try {
+                        const r = await ensureRealEsrganLoaded();
+                        await r.clearModelCache();
+                        showToast('Real-ESRGAN モデルキャッシュを削除しました', 'success');
                     } catch (err) {
                         showToast((err && err.message) || 'キャッシュ削除に失敗しました', 'error', true);
                     }

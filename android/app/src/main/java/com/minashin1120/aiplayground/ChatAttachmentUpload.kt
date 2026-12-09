@@ -108,9 +108,9 @@ internal class ChatAttachmentUploader(
 
     fun cancelJobs() { uploadJob?.cancel() }
 
-    /** 端末モードまたはローカルモデル（Waifu2x）選択時は添付を端末内ストアへ保存し、サーバーへは送らない。 */
+    /** 端末モードまたはローカルモデル（Waifu2x / Real-ESRGAN）選択時は添付を端末内ストアへ保存し、サーバーへは送らない。 */
     private fun storeLocal(name: String, mime: String, size: Long, opener: () -> InputStream): String? {
-        val preferLocal = localChats() ?: if (com.minashin1120.aiplayground.data.isWaifu2xModel(state.value.model)) outboxChats() else null
+        val preferLocal = localChats() ?: if (com.minashin1120.aiplayground.data.isLocalUpscalerModel(state.value.model)) outboxChats() else null
         val store = preferLocal ?: return null
         val started = System.currentTimeMillis()
         return opener().use { input -> store.saveFile(name, mime, input, size) }.also {
@@ -152,7 +152,7 @@ internal class ChatAttachmentUploader(
             return
         }
         if (state.value.banned) return
-        val allowOfflineLocal = uploadsLocal() || com.minashin1120.aiplayground.data.isWaifu2xModel(state.value.model)
+        val allowOfflineLocal = uploadsLocal() || com.minashin1120.aiplayground.data.isLocalUpscalerModel(state.value.model)
         if (state.value.offline && !allowOfflineLocal) {
             mutable.update { it.copy(notice = "オフライン中はファイルをアップロードできません。") }
             return
@@ -184,7 +184,7 @@ internal class ChatAttachmentUploader(
                                         uploadTotal = if (local.size > 0) local.size else 0,
                                     )
                                 }
-                                val skipCompress = queuedSkipCompression || com.minashin1120.aiplayground.data.isWaifu2xModel(state.value.model)
+                                val skipCompress = queuedSkipCompression || com.minashin1120.aiplayground.data.isLocalUpscalerModel(state.value.model)
                                 val source = withContext(Dispatchers.IO) {
                                     if (skipCompress) LocalUpload(local.name, local.size, local.mime) {
                                         resolver.openInputStream(uri) ?: throw IOException("添付を開けません。")

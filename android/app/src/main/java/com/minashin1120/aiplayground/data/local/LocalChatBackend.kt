@@ -1,6 +1,7 @@
 package com.minashin1120.aiplayground.data.local
 
 import com.minashin1120.aiplayground.data.ApiException
+import com.minashin1120.aiplayground.data.RealEsrganException
 import com.minashin1120.aiplayground.data.Waifu2xException
 import com.minashin1120.aiplayground.data.apiKeyInfoFor
 import com.minashin1120.aiplayground.data.Diagnostics
@@ -716,6 +717,7 @@ class LocalChatBackend(
                 is DirectApiException -> "API Error${if (e.status > 0) " (${e.status})" else ""}: ${e.message}"
                 is ApiException -> e.payload.optString("error").ifBlank { e.message }
                 is Waifu2xException -> e.message ?: "Waifu2x 処理に失敗しました。"
+                is RealEsrganException -> e.message ?: "Real-ESRGAN 処理に失敗しました。"
                 else -> if (route.provider == "local") {
                     e.message ?: e.javaClass.simpleName
                 } else {

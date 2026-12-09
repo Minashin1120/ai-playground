@@ -298,7 +298,8 @@ internal class ChatAnimeDenoiseManager(
     fun clearModelCache(): Boolean {
         val a = jobs.clearAnimeDenoiseCache()
         val w = jobs.clearWaifu2xCache()
-        return a && w
+        val r = jobs.clearRealEsrganCache()
+        return a && w && r
     }
 
     fun release() {

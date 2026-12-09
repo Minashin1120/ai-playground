@@ -804,8 +804,9 @@
                         if (uploadProgressState.active > 0) uploadProgressState.active--;
                         return false;
                     }
-                    if (isWaifu2xModel() && (!f.type || !f.type.startsWith('image/'))) {
-                        showToast('Waifu2x は画像ファイル（PNG / JPEG / WebP）のみ対応しています', 'error', true);
+                    if (isLocalUpscalerModel() && (!f.type || !f.type.startsWith('image/'))) {
+                        const modelLabel = isRealEsrganModel() ? 'Real-ESRGAN' : 'Waifu2x';
+                        showToast(`${modelLabel} は画像ファイル（PNG / JPEG / WebP）のみ対応しています`, 'error', true);
                         if (uploadProgressState.total > 0) uploadProgressState.total--;
                         if (uploadProgressState.active > 0) uploadProgressState.active--;
                         return false;
@@ -828,18 +829,19 @@
                             showToast("音声抽出に失敗しました。動画のまま送信します。", "error", true);
                         }
                     }
-                    if (!opts.skipCompression && !isWaifu2xModel() && f.type.startsWith('image/')) {
+                    if (!opts.skipCompression && !isLocalUpscalerModel() && f.type.startsWith('image/')) {
                         try {
                             t = await applyImageCompression(f, readComposerCompression());
                             if (t !== f) updateUploadRowFile(rowObj, t);
                         } catch(e){}
                     }
                     if (isUploadCancelled(rowObj)) return false;
-                    if (isWaifu2xModel()) {
+                    if (isLocalUpscalerModel()) {
+                        const modelLabel = isRealEsrganModel() ? 'Real-ESRGAN' : 'Waifu2x';
                         if (waifu2xLocalFiles.size >= 4) {
                             if (rowObj && rowObj.status) rowObj.status.textContent = '上限超過';
                             if (rowObj && rowObj.row) rowObj.row.remove();
-                            showToast('Waifu2x は一度に4枚まで添付できます', 'error', true);
+                            showToast(`${modelLabel} は一度に4枚まで添付できます`, 'error', true);
                             return false;
                         }
                         waifu2xLocalFiles.set(rowObj.uploadId, { file: t, rowObj });

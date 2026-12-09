@@ -251,3 +251,42 @@ ONNX Runtime Web — MIT License, Copyright (c) Microsoft Corporation</pre>
                     </details>
                     <span id="waifu2x-options-note" class="text-gray-400">※ 端末内ローカル処理（推論はサーバーへ送信されません・初回モデル取得 約5〜18MB）</span>
                 </div>
+                <div id="realesrgan-options" class="hidden mt-2 px-3 py-2 bg-gray-800/70 border border-gray-700 rounded-lg text-[10px] text-gray-300 flex flex-wrap items-center gap-3">
+                    <div class="flex items-center gap-1.5">
+                        <label for="realesrgan-model" class="text-gray-400">Model</label>
+                        <select id="realesrgan-model" class="bg-gray-700 border border-gray-600 rounded px-2 py-1 text-[10px] text-white outline-none">
+                            <option value="realesr-general-x4v3" selected>General v3 (軽量・汎用 4x / ~9.7MB)</option>
+                            <option value="RealESRGAN_x4plus">x4plus (高精細・写真/汎用 4x / ~67MB)</option>
+                            <option value="RealESRGAN_x2plus">x2plus (高精細・写真/汎用 2x / ~67MB)</option>
+                            <option value="RealESRGAN_x4plus_anime_6B">x4plus Anime 6B (アニメ・イラスト 4x / ~18MB)</option>
+                            <option value="realesr-animevideov3">AnimeVideo v3 (超軽量・アニメ 4x / ~2.5MB)</option>
+                        </select>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <label for="realesrgan-outscale" class="text-gray-400">Outscale</label>
+                        <select id="realesrgan-outscale" class="bg-gray-700 border border-gray-600 rounded px-2 py-1 text-[10px] text-white outline-none">
+                            <option value="auto" selected>自動 (モデル標準)</option>
+                            <option value="4">4x</option>
+                            <option value="3">3x</option>
+                            <option value="2">2x</option>
+                            <option value="1">1x</option>
+                        </select>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <label for="realesrgan-denoise" class="text-gray-400">Denoise</label>
+                        <select id="realesrgan-denoise" class="bg-gray-700 border border-gray-600 rounded px-2 py-1 text-[10px] text-white outline-none">
+                            <option value="1.0" selected>1.0 (ディテール優先)</option>
+                            <option value="0.75">0.75 (弱)</option>
+                            <option value="0.5">0.5 (バランス)</option>
+                            <option value="0.25">0.25 (強)</option>
+                            <option value="0.0">0.0 (ノイズ除去優先)</option>
+                        </select>
+                    </div>
+                    <button id="realesrgan-clear-cache-btn" type="button" data-progress-no-spinner="true" class="px-2 py-1 rounded border border-gray-600 hover:border-gray-400 text-gray-300 hover:text-white transition" title="キャッシュ済みのReal-ESRGAN ONNXモデルを削除">キャッシュ削除</button>
+                    <details class="inline-block text-[10px] text-gray-400">
+                        <summary class="cursor-pointer select-none hover:text-gray-200">ライセンス</summary>
+                        <pre class="mt-1 p-2 rounded bg-gray-950/90 border border-gray-700 text-[9px] text-gray-300 whitespace-pre-wrap max-w-md">Real-ESRGAN — BSD 3-Clause License, Copyright (c) 2021, Xintao Wang (https://github.com/xinntao/Real-ESRGAN)
+ONNX Runtime Web — MIT License, Copyright (c) Microsoft Corporation</pre>
+                    </details>
+                    <span id="realesrgan-options-note" class="text-gray-400">※ 端末内ローカル処理（推論はサーバーへ送信されません・初回モデル取得 約2.5〜67MB）</span>
+                </div>

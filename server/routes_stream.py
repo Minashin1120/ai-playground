@@ -148,6 +148,8 @@ def chat_stream():
         return jsonify({'error': 'Invalid model'}), 400
     if is_waifu2x_model_key(model_key):
         return jsonify({'error': 'Waifu2x は端末内ローカル処理専用モデルです。サーバーでは実行されません。'}), 400
+    if is_realesrgan_model_key(model_key):
+        return jsonify({'error': 'Real-ESRGAN は端末内ローカル処理専用モデルです。サーバーでは実行されません。'}), 400
     if model_key in STS_MODELS:
         return jsonify({'error': 'この音声モデルはリアルタイム音声セッションまたは録音機能から利用してください'}), 400
     batch_mode = bool(data.get('batch_mode'))

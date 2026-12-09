@@ -56,12 +56,13 @@ def test_local_model_save_route_registered_for_web_and_mobile():
 
     # Logging schema parity across server, Web, Android.
     schema = json.loads((ROOT / "server" / "logging_schema.json").read_text(encoding="utf-8"))
-    for ev in ("waifu2x.start", "waifu2x.done", "waifu2x.cancelled", "waifu2x.error"):
+    for ev in ("waifu2x.start", "waifu2x.fallback", "waifu2x.done", "waifu2x.cancelled", "waifu2x.error"):
         assert ev in schema["events"]
     assert "/api/local_model/save" in schema["routes"]
 
     act_js = (ROOT / "static" / "js" / "activity_log.js").read_text(encoding="utf-8")
     assert '"waifu2x.start"' in act_js
+    assert '"waifu2x.fallback"' in act_js
     assert '"/api/local_model/save"' in act_js
 
     log_kt = (
@@ -69,6 +70,7 @@ def test_local_model_save_route_registered_for_web_and_mobile():
         / "aiplayground" / "data" / "LogPolicy.kt"
     ).read_text(encoding="utf-8")
     assert '"waifu2x.start"' in log_kt
+    assert '"waifu2x.fallback"' in log_kt
     assert '"/api/local_model/save"' in log_kt
 
 
@@ -372,6 +374,6 @@ def test_android_ncnn_native_and_fp16_wiring():
     assert "src/main/cpp/CMakeLists.txt" in gradle
 
     data_dir = ROOT / "android" / "app" / "src" / "main" / "java" / "com" / "minashin1120" / "aiplayground" / "data"
-    for name in ("Waifu2xNcnnCatalog.kt", "Waifu2xNcnnNative.kt", "Waifu2xNcnnRunner.kt", "OnnxFp16Converter.kt"):
+    for name in ("Waifu2xNcnnCatalog.kt", "Waifu2xNcnnNative.kt", "Waifu2xNcnnRunner.kt", "Waifu2xLogging.kt", "OnnxFp16Converter.kt"):
         assert (data_dir / name).is_file(), f"Missing Android acceleration file: {name}"
 

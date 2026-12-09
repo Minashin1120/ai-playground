@@ -51,6 +51,7 @@ internal class Waifu2xNcnnRunner {
     }
 
     suspend fun runUpscale(
+        op: String,
         spec: Waifu2xNcnnModelSpec,
         paramFile: File,
         binFile: File,
@@ -60,7 +61,7 @@ internal class Waifu2xNcnnRunner {
         argbPixels: IntArray,
         checkCancel: () -> Unit,
         onProgress: suspend (label: String, progress: Float) -> Unit,
-    ): ByteArray = coroutineScope {
+    ): Waifu2xNcnnRunOutput = coroutineScope {
         checkCancel()
         val channels = if (hasAlpha) 4 else 3
         val outW = w * spec.scale
@@ -68,25 +69,33 @@ internal class Waifu2xNcnnRunner {
         val rowBytes = outW * channels
 
         onProgress("GPU最大 (ncnn Vulkan FP16) エンジンを初期化中...", 0.22f)
+        val initStart = System.currentTimeMillis()
         val handle = withContext(Dispatchers.IO) {
             ensureHandle(spec, paramFile, binFile)
         }
+        val initMs = System.currentTimeMillis() - initStart
         checkCancel()
 
         val packedIn = withContext(Dispatchers.Default) {
             packArgbToBytes(argbPixels, w, h, hasAlpha)
         }
+        val heapMb = Waifu2xNcnnNative.vulkanHeapBudgetMb()
         val recommended = Waifu2xNcnnNative.recommendedTileSize().coerceIn(256, 768)
         val tileCandidates = buildTileCandidates(recommended, w, h)
         var lastError: Throwable? = null
 
         for (tileSize in tileCandidates) {
             checkCancel()
-            Log.i(TAG, "Starting ncnn Vulkan FP16 upscale: key=${spec.key} ${w}x${h} -> ${outW}x${outH} ch=$channels tile=$tileSize")
+            val xtiles = (w + tileSize - 1) / tileSize
+            val ytiles = (h + tileSize - 1) / tileSize
+            val totalTiles = xtiles * ytiles
+            val parallelGpu = xtiles >= 2 && heapMb >= 1200 && tileSize <= 512
+            Log.i(TAG, "Starting ncnn Vulkan FP16 upscale: key=${spec.key} ${w}x${h} -> ${outW}x${outH} ch=$channels tile=$tileSize tiles=$totalTiles heapMb=$heapMb parallel=$parallelGpu")
 
             val progressChannel = Channel<Pair<Int, Int>>(capacity = Channel.CONFLATED)
             val stripChannel = Channel<Pair<ByteArray, Int>>(capacity = 4)
             val cancelRef = AtomicReference<Throwable?>(null)
+            var nativeStatus = 0
 
             val progressJob = launch {
                 for ((done, total) in progressChannel) {
@@ -99,6 +108,7 @@ internal class Waifu2xNcnnRunner {
                 }
             }
 
+            val inferStart = System.currentTimeMillis()
             val attemptResult = runCatching {
                 StreamingPngEncoder(outW, outH, hasAlpha, compressionLevel = Deflater.BEST_SPEED).use { pngEncoder ->
                     val pngJob = launch(Dispatchers.Default) {
@@ -146,6 +156,7 @@ internal class Waifu2xNcnnRunner {
                                 callback = callback,
                             )
                         }
+                        nativeStatus = status
 
                         progressChannel.close()
                         stripChannel.close()
@@ -170,11 +181,22 @@ internal class Waifu2xNcnnRunner {
                         throw t
                     }
 
+                    val inferMs = System.currentTimeMillis() - inferStart
                     checkCancel()
                     onProgress("PNG画像を生成中...", 0.96f)
+                    val encodeStart = System.currentTimeMillis()
                     val png = pngEncoder.finish()
-                    Log.i(TAG, "Finished ncnn Vulkan FP16 upscale: key=${spec.key} tile=$tileSize pngBytes=${png.size}")
-                    png
+                    val encodeMs = System.currentTimeMillis() - encodeStart
+                    Log.i(TAG, "Finished ncnn Vulkan FP16 upscale: key=${spec.key} tile=$tileSize inferMs=$inferMs encodeMs=$encodeMs pngBytes=${png.size}")
+                    Waifu2xNcnnRunOutput(
+                        pngBytes = png,
+                        tileSize = tileSize,
+                        totalTiles = totalTiles,
+                        parallelGpu = parallelGpu,
+                        initMs = initMs,
+                        inferMs = inferMs,
+                        encodeMs = encodeMs,
+                    )
                 }
             }
 
@@ -183,6 +205,15 @@ internal class Waifu2xNcnnRunner {
             }
             val err = attemptResult.exceptionOrNull()!!
             if (err is CancellationException) throw err
+            logWaifu2xFallback(
+                op = op,
+                backend = "ncnn_vulkan_fp16",
+                tileSize = tileSize,
+                batch = 1,
+                stage = "ncnn_infer",
+                error = err,
+                reasonCode = nativeStatus,
+            )
             lastError = err
         }
         throw lastError ?: Waifu2xException("ncnn Vulkan 推論に失敗しました。")

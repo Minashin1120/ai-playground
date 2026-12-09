@@ -144,7 +144,6 @@ class LocalImageJobManager(private val app: Application) {
         LocalImageProcessingService.start(app)
 
         waifu2xJob = scope.launch {
-            ActivityLog.log("waifu2x.start", "scale" to norm.scale)
             try {
                 val updatedItems = current.items.toMutableList()
                 val total = updatedItems.size
@@ -175,7 +174,6 @@ class LocalImageJobManager(private val app: Application) {
                             elapsedMs = res.elapsedMs,
                             backendLabel = res.backendLabel,
                         )
-                        ActivityLog.log("waifu2x.done", "ms" to res.elapsedMs, "width" to res.width, "height" to res.height)
                     }
                 }
                 waifu2xOverlayMutable.update {
@@ -189,17 +187,14 @@ class LocalImageJobManager(private val app: Application) {
                 }
                 emitFinishedNotification(LocalImageJobKind.WAIFU2X_OVERLAY, "Waifu2x の高画質化が完了しました", null)
             } catch (e: CancellationException) {
-                ActivityLog.log("waifu2x.cancelled")
                 waifu2xOverlayMutable.update { it?.copy(running = false, progressLabel = "") }
                 refreshBgNotification()
                 throw e
             } catch (e: OutOfMemoryError) {
-                ActivityLog.log("waifu2x.error")
                 val msg = "画像が大きすぎるため処理できませんでした。"
                 waifu2xOverlayMutable.update { it?.copy(running = false, error = msg) }
                 emitFinishedNotification(LocalImageJobKind.WAIFU2X_OVERLAY, "Waifu2x の処理に失敗しました", msg)
             } catch (e: Exception) {
-                ActivityLog.log("waifu2x.error")
                 val msg = e.message ?: "Waifu2x 処理に失敗しました。"
                 waifu2xOverlayMutable.update { it?.copy(running = false, error = msg) }
                 emitFinishedNotification(LocalImageJobKind.WAIFU2X_OVERLAY, "Waifu2x の処理に失敗しました", msg)

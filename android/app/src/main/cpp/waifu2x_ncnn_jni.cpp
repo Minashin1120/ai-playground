@@ -201,6 +201,26 @@ Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeIsVulkanAvailabl
 }
 
 JNIEXPORT jint JNICALL
+Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeGetVulkanHeapBudgetMb(
+    JNIEnv*, jclass)
+{
+    if (!ensure_vulkan_ready()) return 0;
+    ncnn::VulkanDevice* vkdev = ncnn::get_gpu_device(0);
+    if (!vkdev) return 0;
+    return static_cast<jint>(vkdev->get_heap_budget());
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeSupportsFp16Arithmetic(
+    JNIEnv*, jclass)
+{
+    if (!ensure_vulkan_ready()) return JNI_FALSE;
+    ncnn::VulkanDevice* vkdev = ncnn::get_gpu_device(0);
+    if (!vkdev) return JNI_FALSE;
+    return vkdev->info.support_fp16_arithmetic() ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jint JNICALL
 Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeRecommendedTileSize(
     JNIEnv*, jclass)
 {

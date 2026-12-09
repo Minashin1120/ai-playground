@@ -23,17 +23,41 @@ internal object Waifu2xNcnnNative {
         }
     }
 
+    fun vulkanHeapBudgetMb(): Int {
+        if (!libraryLoaded) return 0
+        return try {
+            nativeGetVulkanHeapBudgetMb().coerceAtLeast(0)
+        } catch (_: Throwable) {
+            0
+        }
+    }
+
+    fun supportsFp16Arithmetic(): Boolean {
+        if (!libraryLoaded) return false
+        return try {
+            nativeSupportsFp16Arithmetic()
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     fun recommendedTileSize(): Int {
-        if (!libraryLoaded) return 128
+        if (!libraryLoaded) return 256
         return try {
             nativeRecommendedTileSize()
         } catch (_: Throwable) {
-            128
+            256
         }
     }
 
     @JvmStatic
     external fun nativeIsVulkanAvailable(): Boolean
+
+    @JvmStatic
+    external fun nativeGetVulkanHeapBudgetMb(): Int
+
+    @JvmStatic
+    external fun nativeSupportsFp16Arithmetic(): Boolean
 
     @JvmStatic
     external fun nativeRecommendedTileSize(): Int

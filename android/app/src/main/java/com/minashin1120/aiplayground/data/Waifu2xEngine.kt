@@ -26,6 +26,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import java.util.Locale
+import java.util.UUID
 import java.util.zip.Deflater
 import kotlin.math.ceil
 import kotlin.math.max
@@ -166,10 +167,13 @@ class Waifu2xEngine(
         onProgress: suspend (label: String, progress: Float) -> Unit = { _, _ -> },
     ): Waifu2xResult {
         val startMs = System.currentTimeMillis()
+        val op = UUID.randomUUID().toString()
+        var currentStage = "decode"
         checkCancel()
         val norm = Waifu2xCatalog.normalizeOptions(options)
         val spec = Waifu2xCatalog.resolve(norm)
         val gpuMax = norm.computeMode == Waifu2xCatalog.COMPUTE_GPU_MAX
+        val vulkanHeapMb = Waifu2xNcnnNative.vulkanHeapBudgetMb()
 
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size, bounds)
@@ -211,11 +215,17 @@ class Waifu2xEngine(
                 hasAlpha = bleedTransparentRgbInPlace(pixels, w, h)
                 fullOrigPixels = pixels
             }
+            val decodeMs = System.currentTimeMillis() - startMs
+            logWaifu2xStart(op, norm, w, h, imageBytes.size, hasAlpha, regionDecoder != null, vulkanHeapMb)
 
             // Native Tencent/ncnn Vulkan FP16 fast path for CUNet (matches waifu2x-ncnn-vulkan speed)
             val ncnnSpec = if (gpuMax && fullOrigPixels != null) Waifu2xNcnnCatalog.resolve(spec.key) else null
             if (ncnnSpec != null && Waifu2xNcnnNative.isVulkanAvailable()) {
+                var ncnnSubStage = "ncnn_model"
                 try {
+                    currentStage = "ncnn_model"
+                    val ncnnCached = modelStore.ncnnParamFile(ncnnSpec).isFile && modelStore.ncnnBinFile(ncnnSpec).isFile
+                    val modelStart = System.currentTimeMillis()
                     onProgress("モデルを確認中...", 0.03f)
                     val (paramFile, binFile) = modelStore.ensureNcnnModel(ncnnSpec) { prog ->
                         checkCancel()
@@ -226,8 +236,12 @@ class Waifu2xEngine(
                         } ?: 0.5f
                         onProgress("初回モデルを取得中 ($mb / $totalMb MB)...", 0.04f + frac * 0.16f)
                     }
+                    val modelMs = System.currentTimeMillis() - modelStart
                     checkCancel()
-                    val pngBytes = ncnnRunner.runUpscale(
+                    ncnnSubStage = "ncnn_infer"
+                    currentStage = "ncnn_infer"
+                    val ncnnOut = ncnnRunner.runUpscale(
+                        op = op,
                         spec = ncnnSpec,
                         paramFile = paramFile,
                         binFile = binFile,
@@ -238,13 +252,25 @@ class Waifu2xEngine(
                         checkCancel = checkCancel,
                         onProgress = onProgress,
                     )
+                    val totalMs = System.currentTimeMillis() - startMs
+                    logWaifu2xDone(
+                        op = op, spec = spec, backend = "ncnn_vulkan_fp16",
+                        w = w, h = h, outW = w * spec.scale, outH = h * spec.scale,
+                        inputBytes = imageBytes.size, outputBytes = ncnnOut.pngBytes.size,
+                        hasAlpha = hasAlpha, regionDecode = false,
+                        tileSize = ncnnOut.tileSize, tiles = ncnnOut.totalTiles, batch = 1,
+                        parallelGpu = ncnnOut.parallelGpu, fp16Arith = Waifu2xNcnnNative.supportsFp16Arithmetic(),
+                        cacheHit = ncnnCached, optCacheHit = false, vulkanHeapMb = vulkanHeapMb,
+                        decodeMs = decodeMs, modelMs = modelMs, fp16ConvertMs = 0L,
+                        initMs = ncnnOut.initMs, inferMs = ncnnOut.inferMs, encodeMs = ncnnOut.encodeMs, totalMs = totalMs,
+                    )
                     return Waifu2xResult(
-                        pngBytes = pngBytes,
+                        pngBytes = ncnnOut.pngBytes,
                         inputWidth = w,
                         inputHeight = h,
                         width = w * spec.scale,
                         height = h * spec.scale,
-                        elapsedMs = System.currentTimeMillis() - startMs,
+                        elapsedMs = totalMs,
                         spec = spec,
                         backendLabel = Waifu2xNcnnRunner.BACKEND_LABEL,
                     )
@@ -252,9 +278,13 @@ class Waifu2xEngine(
                     throw e
                 } catch (t: Throwable) {
                     Log.w(TAG, "ncnn Vulkan path failed for ${spec.key}; falling back to ONNX Runtime", t)
+                    logWaifu2xFallback(op, "ncnn_vulkan_fp16", 0, 1, ncnnSubStage, t)
                 }
             }
 
+            currentStage = "model"
+            val onnxCached = modelStore.isCached(spec)
+            val modelStart = System.currentTimeMillis()
             onProgress("モデルを確認中...", 0.03f)
             val modelFile = modelStore.ensureModel(spec) { prog ->
                 checkCancel()
@@ -265,6 +295,7 @@ class Waifu2xEngine(
                 } ?: 0.5f
                 onProgress("初回モデルを取得中 ($mb / $totalMb MB)...", 0.04f + frac * 0.18f)
             }
+            val modelMs = System.currentTimeMillis() - modelStart
             checkCancel()
             val symDims = readOnnxPrimaryInputSymbolicDims(modelFile, primaryInputFallback = "x")
             val preferNchw = spec.arch == "swin_unet"
@@ -284,6 +315,7 @@ class Waifu2xEngine(
             }
 
             var cachedFp16Model: File? = null
+            var fp16ConvertMs = 0L
             var fp16ConversionFailed = false
             var lastFailure: Throwable? = null
             for (tier in tierPlans) {
@@ -296,16 +328,22 @@ class Waifu2xEngine(
                 val tierModelFile = if (isFp16Tier) {
                     if (fp16ConversionFailed) continue
                     cachedFp16Model ?: try {
+                        currentStage = "fp16_convert"
+                        val convStart = System.currentTimeMillis()
                         onProgress("FP16 高速化モデルを準備中...", 0.22f)
                         OnnxFp16Converter.ensureFp16Model(
                             srcFile = modelFile,
                             cacheDir = modelStore.optimizedCacheDir,
                             cacheKey = spec.key,
-                        ).also { cachedFp16Model = it }
+                        ).also {
+                            fp16ConvertMs = System.currentTimeMillis() - convStart
+                            cachedFp16Model = it
+                        }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (t: Throwable) {
                         Log.w(TAG, "FP16 ONNX conversion failed for ${spec.key}; skipping FP16 tiers", t)
+                        logWaifu2xFallback(op, tier.toWaifu2xLogBackend(), 0, 1, "fp16_convert", t)
                         fp16ConversionFailed = true
                         lastFailure = t
                         continue
@@ -332,7 +370,10 @@ class Waifu2xEngine(
                     } else {
                         null
                     }
+                    val optCacheHit = optCacheFile != null && optCacheFile.isFile && optCacheFile.length() > 0L
 
+                    currentStage = "session_init"
+                    val initStart = System.currentTimeMillis()
                     val active = try {
                         ensureSession(
                             spec = spec,
@@ -348,14 +389,17 @@ class Waifu2xEngine(
                         throw e
                     } catch (t: Throwable) {
                         Log.w(TAG, "ONNX session init failed: tier=${tier.name} tile=$tileSize batch=$requestedBatch", t)
+                        logWaifu2xFallback(op, tier.toWaifu2xLogBackend(), tileSize, requestedBatch, "session_init", t)
                         lastFailure = t
                         break
                     }
+                    val initMs = System.currentTimeMillis() - initStart
 
                     val effectiveBatch = if (active.dynamicBatch && active.tier.isGpu) requestedBatch else 1
+                    currentStage = "infer"
                     try {
                         Log.i(TAG, "Starting ONNX Waifu2x: key=${spec.key} tier=${active.tier.name} tile=$tileSize batch=$effectiveBatch nchw=$preferNchw")
-                        val pngBytes = runStripInference(
+                        val stripOut = runStripInference(
                             active = active,
                             spec = spec,
                             w = w,
@@ -369,9 +413,20 @@ class Waifu2xEngine(
                             onProgress = onProgress,
                         )
                         val elapsed = System.currentTimeMillis() - startMs
-                        Log.i(TAG, "Finished ONNX Waifu2x: key=${spec.key} tier=${active.tier.name} elapsedMs=$elapsed")
+                        Log.i(TAG, "Finished ONNX Waifu2x: key=${spec.key} tier=${active.tier.name} tile=$tileSize tiles=${stripOut.totalTiles} inferMs=${stripOut.inferMs} encodeMs=${stripOut.encodeMs} elapsedMs=$elapsed")
+                        logWaifu2xDone(
+                            op = op, spec = spec, backend = active.tier.toWaifu2xLogBackend(),
+                            w = w, h = h, outW = w * spec.scale, outH = h * spec.scale,
+                            inputBytes = imageBytes.size, outputBytes = stripOut.pngBytes.size,
+                            hasAlpha = hasAlpha, regionDecode = regionDecoder != null,
+                            tileSize = tileSize, tiles = stripOut.totalTiles, batch = effectiveBatch,
+                            parallelGpu = false, fp16Arith = isFp16Tier,
+                            cacheHit = onnxCached, optCacheHit = optCacheHit, vulkanHeapMb = vulkanHeapMb,
+                            decodeMs = decodeMs, modelMs = modelMs, fp16ConvertMs = if (isFp16Tier) fp16ConvertMs else 0L,
+                            initMs = initMs, inferMs = stripOut.inferMs, encodeMs = stripOut.encodeMs, totalMs = elapsed,
+                        )
                         return Waifu2xResult(
-                            pngBytes = pngBytes,
+                            pngBytes = stripOut.pngBytes,
                             inputWidth = w,
                             inputHeight = h,
                             width = w * spec.scale,
@@ -384,6 +439,7 @@ class Waifu2xEngine(
                         throw e
                     } catch (t: Throwable) {
                         Log.w(TAG, "ONNX inference failed: tier=${active.tier.name} tile=$tileSize batch=$effectiveBatch", t)
+                        logWaifu2xFallback(op, active.tier.toWaifu2xLogBackend(), tileSize, effectiveBatch, "infer", t)
                         lastFailure = t
                     }
                 }
@@ -393,6 +449,12 @@ class Waifu2xEngine(
                 lastFailure?.message ?: "Waifu2x 推論に失敗しました。",
                 lastFailure,
             )
+        } catch (e: CancellationException) {
+            logWaifu2xCancelled(op, currentStage, System.currentTimeMillis() - startMs)
+            throw e
+        } catch (t: Throwable) {
+            logWaifu2xError(op, currentStage, t, System.currentTimeMillis() - startMs)
+            throw t
         } finally {
             runCatching { regionDecoder?.recycle() }
         }
@@ -449,7 +511,8 @@ class Waifu2xEngine(
         maxBatch: Int,
         checkCancel: () -> Unit,
         onProgress: suspend (label: String, progress: Float) -> Unit,
-    ): ByteArray = coroutineScope {
+    ): Waifu2xStripRunOutput = coroutineScope {
+        val inferStartMs = System.currentTimeMillis()
         val ortSession = active.session
         val inputName = ortSession.inputNames.firstOrNull() ?: "x"
         val env = OrtEnvironment.getEnvironment()
@@ -832,9 +895,17 @@ class Waifu2xEngine(
                     throw t
                 }
 
+                val inferMs = System.currentTimeMillis() - inferStartMs
                 checkCancel()
                 onProgress("PNG画像を生成中...", 0.96f)
-                pngEncoder.finish()
+                val encodeStartMs = System.currentTimeMillis()
+                val pngBytes = pngEncoder.finish()
+                Waifu2xStripRunOutput(
+                    pngBytes = pngBytes,
+                    totalTiles = totalTiles,
+                    inferMs = inferMs,
+                    encodeMs = System.currentTimeMillis() - encodeStartMs,
+                )
             }
         } finally {
             if (prevPriority != null) {

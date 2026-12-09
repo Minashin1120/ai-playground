@@ -65,6 +65,29 @@
     return Math.max(0, Math.min(cores, maxWorkers) - 1);
   }
 
+  function makeOpId() {
+    try {
+      if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        return crypto.randomUUID();
+      }
+    } catch (_) {}
+    let hex = '';
+    for (let i = 0; i < 32; i++) hex += Math.floor(Math.random() * 16).toString(16);
+    return hex;
+  }
+
+  function safeErrorEnum(name) {
+    const allowed = {
+      TypeError: 'TypeError',
+      ReferenceError: 'ReferenceError',
+      SyntaxError: 'SyntaxError',
+      AbortError: 'AbortError',
+      NetworkError: 'NetworkError',
+      Error: 'Error'
+    };
+    return allowed[name] || 'Error';
+  }
+
   function logEvent(action, detail) {
     try {
       if (window.ActivityLog && typeof window.ActivityLog.log === 'function') {
@@ -123,25 +146,63 @@
         }
         return;
       }
+      if (data.type === 'fallback') {
+        logEvent('fallback', {
+          op: activeJob.op,
+          backend: data.backend || 'webgpu_fp32',
+          tile_size: Number(data.tileSize) || 0,
+          batch: Number(data.batch) || 1,
+          stage: data.stage || 'infer',
+          error: safeErrorEnum(data.errorName)
+        });
+        return;
+      }
       const job = activeJob;
       activeJob = null;
       if (data.type === 'done') {
+        const m = data.metrics || {};
         logEvent('done', {
-          ms: Math.round((data.elapsed || 0) * 1000),
+          op: job.op,
+          arch: m.arch || job.opts.arch,
+          scale: m.scale || job.opts.scale,
+          backend: m.backend || (data.backend === 'wasm' ? 'wasm' : 'webgpu_fp32'),
+          w: m.w || data.inputWidth || 0,
+          h: m.h || data.inputHeight || 0,
           width: data.width || 0,
-          height: data.height || 0
+          height: data.height || 0,
+          input_bytes: job.inputBytes || 0,
+          output_bytes: m.output_bytes || (data.blob ? data.blob.size : 0),
+          alpha: Boolean(m.alpha),
+          tile_size: m.tile_size || 0,
+          tiles: m.tiles || 0,
+          batch: m.batch || 1,
+          fp16_arith: Boolean(m.fp16_arith),
+          cache_hit: Boolean(m.cache_hit),
+          decode_ms: m.decode_ms || 0,
+          model_ms: m.model_ms || 0,
+          fp16_convert_ms: m.fp16_convert_ms || 0,
+          init_ms: m.init_ms || 0,
+          infer_ms: m.infer_ms || 0,
+          encode_ms: m.encode_ms || 0,
+          tile_avg_ms: m.tile_avg_ms || 0,
+          ms: m.ms || Math.round((data.elapsed || 0) * 1000)
         });
         job.resolve(data);
         return;
       }
       if (data.type === 'cancelled') {
-        logEvent('cancelled');
+        logEvent('cancelled', { op: job.op, ms: Math.round(performance.now() - job.startedAt) });
         const err = new Error('処理がキャンセルされました');
         err.cancelled = true;
         job.reject(err);
         return;
       }
-      logEvent('error');
+      logEvent('error', {
+        op: job.op,
+        stage: 'infer',
+        error: safeErrorEnum(data.errorName),
+        ms: Math.round(performance.now() - job.startedAt)
+      });
       job.reject(new Error(data.error || 'Waifu2x 処理に失敗しました。'));
     };
     worker.onerror = (err) => {
@@ -149,7 +210,12 @@
       if (activeJob) {
         const job = activeJob;
         activeJob = null;
-        logEvent('error');
+        logEvent('error', {
+          op: job.op,
+          stage: 'infer',
+          error: 'Error',
+          ms: Math.round(performance.now() - job.startedAt)
+        });
         job.reject(new Error(msg));
       }
       terminateWorker();
@@ -201,7 +267,7 @@
       try { worker.postMessage({ type: 'cancel', id: job.id }); } catch (_) {}
     }
     terminateWorker();
-    logEvent('cancelled');
+    logEvent('cancelled', { op: job.op, ms: Math.round(performance.now() - job.startedAt) });
     const err = new Error('処理がキャンセルされました');
     err.cancelled = true;
     job.reject(err);
@@ -213,10 +279,20 @@
     const opts = normalizeOptions(rawOptions);
     const cb = callbacks || {};
     const jobId = ++jobCounter;
-    logEvent('start', { scale: opts.scale });
+    const op = makeOpId();
+    const startedAt = performance.now();
+    const inputBytes = Number(blob.size) || 0;
+    logEvent('start', {
+      op,
+      arch: opts.arch,
+      style: opts.style,
+      scale: opts.scale,
+      noise: opts.noise,
+      input_bytes: inputBytes
+    });
 
     return new Promise((resolve, reject) => {
-      activeJob = { id: jobId, resolve, reject, onProgress: cb.onProgress || null };
+      activeJob = { id: jobId, op, opts, inputBytes, startedAt, resolve, reject, onProgress: cb.onProgress || null };
       Promise.resolve(cb.backend === 'wasm' ? false : detectWebGpuAvailable()).then((hasGpu) => {
         if (!activeJob || activeJob.id !== jobId) return;
         try {
@@ -234,14 +310,24 @@
         } catch (err) {
           if (activeJob && activeJob.id === jobId) {
             activeJob = null;
-            logEvent('error');
+            logEvent('error', {
+              op,
+              stage: 'load',
+              error: safeErrorEnum(err && err.name),
+              ms: Math.round(performance.now() - startedAt)
+            });
             reject(err);
           }
         }
       }).catch((err) => {
         if (activeJob && activeJob.id === jobId) {
           activeJob = null;
-          logEvent('error');
+          logEvent('error', {
+            op,
+            stage: 'load',
+            error: safeErrorEnum(err && err.name),
+            ms: Math.round(performance.now() - startedAt)
+          });
           reject(err);
         }
       });

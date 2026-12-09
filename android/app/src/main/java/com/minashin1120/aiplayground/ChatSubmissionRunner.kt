@@ -281,7 +281,6 @@ internal class ChatSubmissionRunner(
         )
         val opts = Waifu2xCatalog.normalizeOptions(rawOpts)
         val summaryLabel = Waifu2xCatalog.formatSummary(opts)
-        ActivityLog.log("waifu2x.start", "scale" to opts.scale)
 
         val inputItems = mutableListOf<LocalTurnImage>()
         val outputItems = mutableListOf<LocalTurnImage>()
@@ -312,17 +311,13 @@ internal class ChatSubmissionRunner(
                     outputItems += LocalTurnImage(outName, "image/png", res.pngBytes)
                     val secs = String.format(java.util.Locale.US, "%.1f", res.elapsedMs / 1000.0)
                     metaLines += "- $outName: ${res.inputWidth}×${res.inputHeight} → ${res.width}×${res.height} (${secs}秒 • ${res.backendLabel} • 端末内処理)"
-                    ActivityLog.log("waifu2x.done", "ms" to res.elapsedMs, "width" to res.width, "height" to res.height)
                 }
             }
         } catch (e: CancellationException) {
-            ActivityLog.log("waifu2x.cancelled")
             throw e
         } catch (e: OutOfMemoryError) {
-            ActivityLog.log("waifu2x.error")
             throw Waifu2xException("端末のメモリが不足したため処理できませんでした。", e)
         } catch (e: Exception) {
-            ActivityLog.log("waifu2x.error")
             throw e
         }
 

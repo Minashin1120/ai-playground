@@ -1929,7 +1929,7 @@
     return count > 0 ? overrides : null;
   }
 
-  async function ensureSession(entry, preferredBackend, fixedBatch, fixedTile, postStage, checkCancel) {
+  async function ensureSession(entry, preferredBackend, fixedBatch, fixedTile, postStage, checkCancel, postFallback) {
     const reqBatch = fixedBatch || 1;
     const reqTile = fixedTile || 0;
     const wantKey = `${entry.key}|${preferredBackend || 'auto'}|t=${reqTile}|b=${reqBatch}`;
@@ -1944,7 +1944,10 @@
         precision: activeSessionPrecision || 'fp32',
         fixedBatch: activeSessionFixedBatch,
         fixedTile: activeSessionFixedTile,
-        fromCache: true
+        fromCache: true,
+        modelMs: 0,
+        fp16ConvertMs: 0,
+        initMs: 0
       };
     }
     if (activeSession) {
@@ -1958,6 +1961,7 @@
     }
 
     const ort = ensureOrtLoaded();
+    const modelStart = performance.now();
     if (postStage) postStage('model_download', `モデルを確認中 (${entry.arch} / ${entry.style})...`, 0.04);
     const { bytes, symDims, fromCache } = await loadModelBytes(
       entry,
@@ -1970,30 +1974,38 @@
       },
       checkCancel
     );
+    const modelMs = Math.round(performance.now() - modelStart);
     if (checkCancel) checkCancel();
 
     const freeDimensionOverrides = buildFreeDimOverrides(symDims, reqBatch, reqTile);
     const hasBatchOverride = Boolean(freeDimensionOverrides && symDims && symDims.batchDim);
     const hasTileOverride = Boolean(freeDimensionOverrides && symDims && symDims.heightDim && symDims.widthDim);
     const preferredLayout = entry.arch === 'swin_unet' ? 'NCHW' : 'NHWC';
+    let fp16ConvertMs = 0;
 
     const gpuProbe = preferredBackend !== 'wasm' ? await probeWebGpu() : { supported: false, fp16: false };
     if (gpuProbe.supported) {
       if (gpuProbe.fp16) {
+        let fp16Stage = 'fp16_convert';
         try {
           if (cachedFp16Key !== entry.key || !cachedFp16Bytes) {
             if (postStage) postStage('model_init', 'FP16 高速化モデルを準備中...', 0.22);
+            const convStart = performance.now();
             cachedFp16Bytes = convertOnnxToFp16(bytes);
+            fp16ConvertMs = Math.round(performance.now() - convStart);
             cachedFp16Key = entry.key;
           }
           if (checkCancel) checkCancel();
+          fp16Stage = 'session_init';
           if (postStage) postStage('model_init', 'WebGPU (FP16) で Waifu2x モデルを初期化中...', 0.24);
+          const initStart = performance.now();
           const fp16Cfg = {
             executionProviders: [{ name: 'webgpu', preferredLayout }],
             graphOptimizationLevel: 'all',
             ...(freeDimensionOverrides ? { freeDimensionOverrides } : {})
           };
           activeSession = await ort.InferenceSession.create(cachedFp16Bytes, fp16Cfg);
+          const initMs = Math.round(performance.now() - initStart);
           activeSessionKey = wantKey;
           activeSessionBackend = 'webgpu';
           activeSessionPrecision = 'fp16';
@@ -2005,10 +2017,14 @@
             precision: 'fp16',
             fixedBatch: activeSessionFixedBatch,
             fixedTile: activeSessionFixedTile,
-            fromCache
+            fromCache,
+            modelMs,
+            fp16ConvertMs,
+            initMs
           };
-        } catch (_) {
+        } catch (err) {
           activeSession = null;
+          if (postFallback) postFallback('webgpu_fp16', reqTile, reqBatch, fp16Stage, err);
         }
       }
 
@@ -2024,10 +2040,13 @@
           ...(freeDimensionOverrides ? { freeDimensionOverrides } : {})
         }
       ];
-      for (const cfg of gpuConfigs) {
+      for (let gi = 0; gi < gpuConfigs.length; gi++) {
+        const cfg = gpuConfigs[gi];
         try {
           if (postStage) postStage('model_init', 'WebGPU で Waifu2x モデルを初期化中...', 0.24);
+          const initStart = performance.now();
           activeSession = await ort.InferenceSession.create(bytes, cfg);
+          const initMs = Math.round(performance.now() - initStart);
           activeSessionKey = wantKey;
           activeSessionBackend = 'webgpu';
           activeSessionPrecision = 'fp32';
@@ -2039,22 +2058,28 @@
             precision: 'fp32',
             fixedBatch: activeSessionFixedBatch,
             fixedTile: activeSessionFixedTile,
-            fromCache
+            fromCache,
+            modelMs,
+            fp16ConvertMs: 0,
+            initMs
           };
-        } catch (_) {
+        } catch (err) {
           activeSession = null;
+          if (postFallback) postFallback(gi === 0 ? 'webgpu_fp32' : 'webgpu_compat', reqTile, reqBatch, 'session_init', err);
         }
       }
     }
 
     if (checkCancel) checkCancel();
     if (postStage) postStage('model_init', 'CPU (WASM) で Waifu2x モデルを初期化中...', 0.24);
+    const initStart = performance.now();
     const wasmOpts = {
       executionProviders: ['wasm'],
       graphOptimizationLevel: 'all',
       ...(freeDimensionOverrides ? { freeDimensionOverrides } : {})
     };
     activeSession = await ort.InferenceSession.create(bytes, wasmOpts);
+    const initMs = Math.round(performance.now() - initStart);
     activeSessionKey = wantKey;
     activeSessionBackend = 'wasm';
     activeSessionPrecision = 'fp32';
@@ -2066,7 +2091,10 @@
       precision: 'fp32',
       fixedBatch: activeSessionFixedBatch,
       fixedTile: activeSessionFixedTile,
-      fromCache
+      fromCache,
+      modelMs,
+      fp16ConvertMs: 0,
+      initMs
     };
   }
 
@@ -2314,6 +2342,7 @@
     };
 
     try {
+      const inferStart = performance.now();
       if (activeHelpers.length > 0) {
         const waveSize = activeHelpers.length + 1;
         let idx = 0;
@@ -2440,10 +2469,13 @@
         await flushStrip(currentStripHi);
       }
       await pngWriteChain;
+      const inferMs = Math.round(performance.now() - inferStart);
       guard();
       postStage('encode', 'PNG画像を生成中...', 0.96);
+      const encodeStart = performance.now();
       const blob = await pngEncoder.finish();
-      return { blob, outW: cfg.yW, outH: cfg.yH };
+      const encodeMs = Math.round(performance.now() - encodeStart);
+      return { blob, outW: cfg.yW, outH: cfg.yH, tiles: totalTiles, inferMs, encodeMs };
     } catch (err) {
       try { await pngWriteChain; } catch (_) {}
       await pngEncoder.abort();
@@ -2497,6 +2529,19 @@
       rootScope.postMessage({ id: jobId, type: 'progress', phase, label, progress });
     };
 
+    const postFallback = (fbBackend, tileSize, batch, stage, err) => {
+      const errName = (err && typeof err.name === 'string') ? err.name : 'Error';
+      rootScope.postMessage({
+        id: jobId,
+        type: 'fallback',
+        backend: fbBackend,
+        tileSize: tileSize || 0,
+        batch: batch || 1,
+        stage: stage || 'infer',
+        errorName: errName
+      });
+    };
+
     const bitmap = await createImageBitmap(msg.blob);
     const w = bitmap.width;
     const h = bitmap.height;
@@ -2515,10 +2560,15 @@
     origCanvas.width = 1;
     origCanvas.height = 1;
     const { rgb: srcRgb, hasAlpha } = bleedTransparentRgb(origData, w, h);
+    const decodeMs = Math.round(performance.now() - startedAt);
 
     const gpuProbe = msg.backend !== 'wasm' ? await probeWebGpu() : { supported: false, fp16: false };
     const wantGpu = gpuProbe.supported;
     let backend = wantGpu ? 'webgpu' : 'wasm';
+    let logBackend = wantGpu ? (gpuProbe.fp16 ? 'webgpu_fp16' : 'webgpu_fp32') : 'wasm';
+    let usedTileSize = 0;
+    let usedBatch = 1;
+    let usedSession = null;
     let result = null;
     let lastErr = null;
 
@@ -2527,7 +2577,7 @@
       for (const plan of plans) {
         guard();
         try {
-          const sess = await ensureSession(entry, 'webgpu', plan.batch, plan.tileSize, postStage, guard);
+          const sess = await ensureSession(entry, 'webgpu', plan.batch, plan.tileSize, postStage, guard, postFallback);
           if (sess.backend !== 'webgpu') {
             backend = sess.backend;
             break;
@@ -2537,9 +2587,14 @@
             srcRgb, origData, hasAlpha, w, h, postStage, guard
           );
           backend = 'webgpu';
+          logBackend = sess.precision === 'fp16' ? 'webgpu_fp16' : 'webgpu_fp32';
+          usedTileSize = plan.tileSize;
+          usedBatch = plan.batch;
+          usedSession = sess;
           break;
         } catch (err) {
           if (err && err.cancelled) throw err;
+          postFallback(activeSessionPrecision === 'fp16' ? 'webgpu_fp16' : 'webgpu_fp32', plan.tileSize, plan.batch, 'infer', err);
           lastErr = err;
         }
       }
@@ -2550,15 +2605,22 @@
         postStage('model_init', 'WebGPU推論に失敗したため CPU (WASM) へ切替中...', 0.25);
       }
       const wasmTile = chooseOptimalTileSize(entry, 'wasm', w, h);
-      const fb = await ensureSession(entry, 'wasm', 1, wasmTile, postStage, guard);
+      const fb = await ensureSession(entry, 'wasm', 1, wasmTile, postStage, guard, postFallback);
       backend = fb.backend;
+      logBackend = 'wasm';
+      usedTileSize = wasmTile;
+      usedBatch = 1;
+      usedSession = fb;
       result = await runTilesToPng(
         fb.net, entry, fb.backend, fb.fixedBatch, wasmTile, 1,
         srcRgb, origData, hasAlpha, w, h, postStage, guard
       );
     }
 
-    const elapsed = (performance.now() - startedAt) / 1000;
+    const elapsedMs = Math.round(performance.now() - startedAt);
+    const elapsed = elapsedMs / 1000;
+    const totalTiles = result.tiles || 0;
+    const inferMs = result.inferMs || 0;
     rootScope.postMessage({
       id: jobId,
       type: 'done',
@@ -2569,7 +2631,29 @@
       height: result.outH,
       elapsed,
       backend,
-      modelKey: entry.key
+      modelKey: entry.key,
+      metrics: {
+        arch: entry.arch,
+        scale: entry.scale,
+        backend: logBackend,
+        w,
+        h,
+        alpha: hasAlpha,
+        tile_size: usedTileSize,
+        tiles: totalTiles,
+        batch: usedBatch,
+        fp16_arith: logBackend === 'webgpu_fp16',
+        cache_hit: Boolean(usedSession && usedSession.fromCache),
+        decode_ms: decodeMs,
+        model_ms: (usedSession && usedSession.modelMs) || 0,
+        fp16_convert_ms: (usedSession && usedSession.fp16ConvertMs) || 0,
+        init_ms: (usedSession && usedSession.initMs) || 0,
+        infer_ms: inferMs,
+        encode_ms: result.encodeMs || 0,
+        tile_avg_ms: totalTiles > 0 ? Math.round(inferMs / totalTiles) : 0,
+        output_bytes: result.blob ? result.blob.size : 0,
+        ms: elapsedMs
+      }
     });
   }
 

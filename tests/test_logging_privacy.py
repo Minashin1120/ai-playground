@@ -146,6 +146,34 @@ def test_interaction_diagnostics_keep_only_safe_state_and_random_ids():
     assert invalid == {'ev': 'ui.interaction'}
 
 
+def test_waifu2x_diagnostics_keep_perf_metrics_and_strip_arbitrary_text():
+    op = '12345678-1234-1234-1234-123456789abc'
+    done = safe_entry(dict(
+        ev='waifu2x.done', op=op, arch='cunet', scale=2, backend='ncnn_vulkan_fp16',
+        w=1080, h=1920, width=2160, height=3840, input_bytes=512000, output_bytes=2048000,
+        alpha=False, region_decode=False, tile_size=640, tiles=6, batch=1,
+        parallel_gpu=True, fp16_arith=True, cache_hit=True, opt_cache_hit=False,
+        vulkan_heap_mb=2048, decode_ms=35, model_ms=4, fp16_convert_ms=0,
+        init_ms=120, infer_ms=4200, encode_ms=180, tile_avg_ms=700, ms=4540,
+        filename=SECRET, message=SECRET, path='/' + SECRET, model=SECRET,
+    ))
+    assert done['op'] == op and done['backend'] == 'ncnn_vulkan_fp16'
+    assert done['tile_size'] == 640 and done['tiles'] == 6 and done['infer_ms'] == 4200
+    assert done['parallel_gpu'] is True and done['fp16_arith'] is True
+    assert SECRET not in json.dumps(done)
+
+    fb = safe_entry(dict(
+        ev='waifu2x.fallback', op=op, backend='webgpu_fp16', tile_size=400, batch=1,
+        stage='session_init', error='Waifu2xException', reason_code=-8,
+        detail=SECRET, message=SECRET,
+    ))
+    assert fb == dict(
+        ev='waifu2x.fallback', op=op, backend='webgpu_fp16', tile_size=400, batch=1,
+        stage='session_init', error='Waifu2xException', reason_code=-8,
+    )
+    assert safe_entry(dict(ev='waifu2x.fallback', backend=SECRET, stage=SECRET, error=SECRET)) == {'ev': 'waifu2x.fallback'}
+
+
 def test_web_configurable_retention_expires_and_persists_without_resurrecting():
     _run_node(r"""
 load();

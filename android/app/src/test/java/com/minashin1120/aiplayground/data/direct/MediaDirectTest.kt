@@ -129,12 +129,72 @@ class MediaDirectTest {
         assertTrue(grok.getString("prompt").endsWith("色を青に"))
         val gemini = GeminiDirect(http).imageRequest(followUp("gemini-3-pro-image"))
         assertEquals(listOf(second, first), gemini.turns.single().attachments)
-        // Nano Banana 2.1 takes at most 14 images: the attached ones come first.
+        // Nano Banana 2.1 and 3 take at most 14 images: the attached ones come first.
         assertEquals(14, GeminiDirect(http).imageRequest(followUp("gemini-nano-banana-2.1").let { request ->
             request.copy(turns = request.turns.dropLast(1) + DirectTurn("user", "色を青に",
                 List(14) { DirectAttachment("a$it.png", "image/png", bytes = byteArrayOf(3)) }))
         }).turns.single().attachments.size)
+        assertEquals(14, GeminiDirect(http).imageRequest(followUp("gemini-nano-banana-3").let { request ->
+            request.copy(turns = request.turns.dropLast(1) + DirectTurn("user", "色を青に",
+                List(14) { DirectAttachment("a$it.png", "image/png", bytes = byteArrayOf(3)) }))
+        }).turns.single().attachments.size)
+        // Nano Banana 3 SVG layering is single-turn only (does not pull earlier history images).
+        val nb3SvgReq = GeminiDirect(http).imageRequest(followUp("gemini-nano-banana-3").copy(
+            options = JSONObject().put("gemini_image_task", "svg_layering"),
+        ))
+        assertEquals(1, nb3SvgReq.turns.size)
+        assertTrue(nb3SvgReq.turns.single().attachments.isEmpty())
         assertEquals(5, GeminiDirect(http).imageRequest(followUp("gemini-3-flash")).turns.size)
+    }
+
+    @Test fun nanoBanana3PayloadFeatures() {
+        val base = DirectAttachment("photo.png", "image/png", bytes = byteArrayOf(1, 2))
+        val mask = DirectAttachment("mask.png", "image/png", bytes = byteArrayOf(3, 4))
+        // 8K + transparent background forces PNG (even if JPEG was requested) + hard mask metadata
+        val maskedPayload = GeminiDirect(http).buildPayload(DirectRequest(
+            "gemini-nano-banana-3", "key-1", "SYSTEM",
+            listOf(DirectTurn("user", "replace mug", listOf(base))),
+            JSONObject()
+                .put("gemini_image_aspect", "16:9")
+                .put("gemini_image_size", "8K")
+                .put("gemini_image_background", "transparent")
+                .put("gemini_image_format", "image/jpeg")
+                .put("thinking_level", "high")
+                .put("enable_search", true),
+            maskImage = mask,
+        ))
+        val genCfg = maskedPayload.getJSONObject("generationConfig")
+        val imgCfg = genCfg.getJSONObject("imageConfig")
+        assertEquals("16:9", imgCfg.getString("aspectRatio"))
+        assertEquals("8K", imgCfg.getString("imageSize"))
+        assertEquals("TRANSPARENT", imgCfg.getString("background"))
+        assertEquals("IMAGE_PNG", genCfg.getJSONObject("responseFormat").getJSONObject("image").getString("mimeType"))
+        assertEquals("HIGH", genCfg.getJSONObject("thinkingConfig").getString("thinkingLevel"))
+        assertEquals(1, maskedPayload.getJSONArray("tools").length())
+        val parts = maskedPayload.getJSONArray("contents").getJSONObject(0).getJSONArray("parts")
+        assertEquals("BASE_IMAGE", parts.getJSONObject(0).getJSONObject("imageMetadata").getString("referenceType"))
+        assertEquals("MASK", parts.getJSONObject(1).getJSONObject("imageMetadata").getString("referenceType"))
+        assertEquals("replace mug", parts.getJSONObject(2).getString("text"))
+
+        // Direct upsampling omits text, aspectRatio, tools, and defaults 1K -> 2K
+        val upscalePayload = GeminiDirect(http).buildPayload(request(
+            "gemini-nano-banana-3", "should be omitted",
+            JSONObject()
+                .put("gemini_image_task", "upscale")
+                .put("gemini_image_aspect", "16:9")
+                .put("gemini_image_size", "1K")
+                .put("enable_search", true),
+            listOf(base),
+        ))
+        val upImgCfg = upscalePayload.getJSONObject("generationConfig").getJSONObject("imageConfig")
+        assertEquals("UPSCALE", upImgCfg.getString("task"))
+        assertEquals("2K", upImgCfg.getString("imageSize"))
+        assertFalse(upImgCfg.has("aspectRatio"))
+        assertFalse(upscalePayload.has("tools"))
+        val upParts = upscalePayload.getJSONArray("contents").getJSONObject(0).getJSONArray("parts")
+        assertEquals(1, upParts.length())
+        assertTrue(upParts.getJSONObject(0).has("inlineData"))
+        assertEquals("svg", extensionFor("image/svg+xml"))
     }
 
     @Test fun gptImageReturnsTheGeneratedFile() {

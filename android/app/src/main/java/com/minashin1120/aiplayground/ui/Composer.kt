@@ -87,6 +87,8 @@ import com.minashin1120.aiplayground.data.OptionRule
 import com.minashin1120.aiplayground.data.isGptImageModel
 import com.minashin1120.aiplayground.data.isIdeogramBackgroundRemoval
 import com.minashin1120.aiplayground.data.isIdeogramObjectRemoval
+import com.minashin1120.aiplayground.data.isNanoBanana3MaskEnabled
+import com.minashin1120.aiplayground.data.isNanoBanana3Upscale
 import com.minashin1120.aiplayground.data.SlashCommand
 import com.minashin1120.aiplayground.data.SLASH_COMMANDS
 import com.minashin1120.aiplayground.data.slashPaletteFilter
@@ -894,7 +896,7 @@ private fun InputRow(
                 if (!hideAttachTools) {
                     ToolButton(R.drawable.fa_solid_paste, "リッチ貼り付け → PDF化", toolSize, toolShape, onClick = onRichPaste,
                         tint = Color(0xFFFBBF24), plain = true)
-                    if (rules.mask && (isGptImageModel(state.model) || isIdeogramObjectRemoval(state.model, state.generationValues))) ToolButton(R.drawable.fa_solid_mask, "Mask", toolSize, toolShape, onClick = onMask,
+                    if (rules.mask && (isGptImageModel(state.model) || isIdeogramObjectRemoval(state.model, state.generationValues) || isNanoBanana3MaskEnabled(state.model, state.generationValues))) ToolButton(R.drawable.fa_solid_mask, "Mask", toolSize, toolShape, onClick = onMask,
                         enabled = !uploadActive, tint = Color(0xFFA9B5C7))
                 }
                 ToolButton(R.drawable.fa_solid_microphone,
@@ -991,9 +993,11 @@ private fun PromptField(
     val pendingCommand = state.pendingSlashCommand?.let { id -> SLASH_COMMANDS.firstOrNull { it.id == id } }
     val removeBackground = isIdeogramBackgroundRemoval(state.model, state.generationValues)
     val removeObject = isIdeogramObjectRemoval(state.model, state.generationValues)
+    val nb3Upscale = isNanoBanana3Upscale(state.model, state.generationValues)
     val placeholder = when {
         removeBackground -> "背景削除は指示文不要です。送信ボタンで実行"
         removeObject -> "Object Remover は画像とマスクが必要です。送信ボタンで実行"
+        nb3Upscale -> "Direct Upsampling は指示文不要です（1〜14枚の画像を添付して送信）"
         pendingCommand != null -> pendingCommand.argumentHint.ifBlank { "設定変更の指示を入力（例: デフォルトモデルをgemini-2.5-flashに変更）..." }
         state.editingMessageId != null -> "編集中... (Enter送信は設定に従います)"
         state.model == "lyria-realtime-exp" -> "音楽プロンプトを入力して送信（再生中もリアルタイム変更）..."
@@ -1015,7 +1019,7 @@ private fun PromptField(
         snapshotFlow { field.text.toString() }.collect { if (it != model.state.value.draft) model.draft(it) }
     }
     val backgroundField = remember { TextFieldState() }
-    val removeAction = removeBackground || removeObject
+    val removeAction = removeBackground || removeObject || nb3Upscale
     val displayedField = if (removeAction) backgroundField else field
     BasicTextField(
         state = displayedField,

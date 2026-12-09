@@ -50,7 +50,15 @@
                     <span class="text-gray-500">※ GPT-Image のみ有効</span>
                 </div>
                 <div id="gemini-image-options" class="hidden mt-2 px-3 py-2 bg-gray-800/70 border border-gray-700 rounded-lg text-[10px] text-gray-300 flex flex-wrap items-center gap-3">
-                    <div class="flex items-center gap-2">
+                    <div id="gemini-image-task-wrap" class="hidden flex items-center gap-2">
+                        <span class="text-gray-400">Task</span>
+                        <select id="gemini-image-task" class="bg-gray-700 border border-gray-600 rounded px-2 py-1 text-[10px] text-white outline-none">
+                            <option value="auto" selected>生成・編集 (Auto)</option>
+                            <option value="upscale">Upscale (2K/4K/8K)</option>
+                            <option value="svg_layering">Layered SVG</option>
+                        </select>
+                    </div>
+                    <div id="gemini-image-aspect-wrap" class="flex items-center gap-2">
                         <span class="text-gray-400">Aspect</span>
                         <select id="gemini-image-aspect" class="bg-gray-700 border border-gray-600 rounded px-2 py-1 text-[10px] text-white outline-none">
                             <option value="1:1" selected>1:1</option>
@@ -76,9 +84,26 @@
                             <option value="1K" selected>1K</option>
                             <option value="2K">2K</option>
                             <option value="4K">4K</option>
+                            <option value="8K" data-nb3-only="1">8K</option>
                         </select>
                     </div>
-                    <span class="text-gray-500">※ Nano Banana 系のみ有効</span>
+                    <div id="gemini-image-background-wrap" class="hidden flex items-center gap-2">
+                        <span class="text-gray-400">Background</span>
+                        <select id="gemini-image-background" class="bg-gray-700 border border-gray-600 rounded px-2 py-1 text-[10px] text-white outline-none">
+                            <option value="auto" selected>Auto</option>
+                            <option value="transparent">Transparent (PNG)</option>
+                            <option value="opaque">Opaque</option>
+                        </select>
+                    </div>
+                    <div id="gemini-image-format-wrap" class="hidden flex items-center gap-2">
+                        <span class="text-gray-400">Format</span>
+                        <select id="gemini-image-format" class="bg-gray-700 border border-gray-600 rounded px-2 py-1 text-[10px] text-white outline-none">
+                            <option value="auto" selected>Auto</option>
+                            <option value="image/png">PNG</option>
+                            <option value="image/jpeg">JPEG</option>
+                        </select>
+                    </div>
+                    <span id="gemini-image-note" class="text-gray-500">※ Nano Banana 系のみ有効</span>
                 </div>
                 <div id="grok-image-options" class="hidden mt-2 px-3 py-2 bg-gray-800/70 border border-gray-700 rounded-lg text-[10px] text-gray-300 flex flex-wrap items-center gap-3">
                     <div class="flex items-center gap-2">

@@ -72,10 +72,46 @@ internal fun CompressionDialog(state: ChatState, model: ChatViewModel, onDismiss
                 }
             }
             isGeminiImageModelKey(modelId) -> RuledSection("Gemini (Nano Banana) 生成設定", web.theme300, web.theme.t500) {
+                val nb3 = modelId == "gemini-nano-banana-3"
+                val task = if (nb3) v("gemini_image_task", "auto") else "auto"
+                val isUpscale = nb3 && task == "upscale"
+                val isSvg = nb3 && task == "svg_layering"
+                val sizeOptions = if (nb3) {
+                    if (isUpscale) webOptions("2K" to "2K", "4K" to "4K", "8K" to "8K")
+                    else webOptions("1K" to "1K", "2K" to "2K", "4K" to "4K", "8K" to "8K")
+                } else webOptions("1K" to "1K", "2K" to "2K", "4K" to "4K")
+                if (nb3) {
+                    ModalField("Task") {
+                        ModalSelect(task, webOptions("auto" to "生成・編集 (Auto)", "upscale" to "Upscale (2K/4K/8K)", "svg_layering" to "Layered SVG")) {
+                            values["gemini_image_task"] = it
+                            if (it == "upscale" && v("gemini_image_size", "1K") == "1K") values["gemini_image_size"] = "2K"
+                        }
+                    }
+                }
                 TwoColumns(
-                    { ModalField("Aspect") { ModalSelect(v("gemini_image_aspect", "1:1"), listOf("1:1", "auto", "1:4", "1:8", "2:3", "3:2", "3:4", "4:1", "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9").map { WebOption(it, if (it == "auto") "Auto" else it) }) { values["gemini_image_aspect"] = it } } },
-                    { ModalField("Size") { ModalSelect(v("gemini_image_size", "1K"), webOptions("1K" to "1K", "2K" to "2K", "4K" to "4K")) { values["gemini_image_size"] = it } } },
+                    { if (!isUpscale) ModalField("Aspect") { ModalSelect(v("gemini_image_aspect", "1:1"), listOf("1:1", "auto", "1:4", "1:8", "2:3", "3:2", "3:4", "4:1", "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9").map { WebOption(it, if (it == "auto") "Auto" else it) }) { values["gemini_image_aspect"] = it } } },
+                    { ModalField("Size") { ModalSelect(v("gemini_image_size", if (isUpscale) "2K" else "1K"), sizeOptions) { values["gemini_image_size"] = it } } },
                 )
+                if (nb3 && !isSvg) {
+                    TwoColumns(
+                        {
+                            if (!isUpscale) ModalField("Background") {
+                                ModalSelect(v("gemini_image_background", "auto"), webOptions("auto" to "Auto", "transparent" to "Transparent (PNG)", "opaque" to "Opaque")) {
+                                    values["gemini_image_background"] = it
+                                    if (it == "transparent" && v("gemini_image_format", "auto") == "image/jpeg") values["gemini_image_format"] = "image/png"
+                                }
+                            }
+                        },
+                        {
+                            val fmtOpts = if (v("gemini_image_background", "auto") == "transparent") {
+                                webOptions("auto" to "Auto", "image/png" to "PNG")
+                            } else {
+                                webOptions("auto" to "Auto", "image/png" to "PNG", "image/jpeg" to "JPEG")
+                            }
+                            ModalField("Format") { ModalSelect(v("gemini_image_format", "auto"), fmtOpts) { values["gemini_image_format"] = it } }
+                        },
+                    )
+                }
             }
             modelId.contains("grok") && (modelId.contains("imagine") || modelId.contains("image")) && !modelId.contains("video") ->
                 RuledSection("Grok (Imagine) 生成設定", Tw.orange400, Tw.orange500) {

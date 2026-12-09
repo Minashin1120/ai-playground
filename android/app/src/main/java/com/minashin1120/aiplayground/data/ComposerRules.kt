@@ -171,8 +171,9 @@ fun composerRules(model: String, mcpEnabledServer: Boolean, geminiBackend: Strin
     val isTts = model.contains("tts")
     val isOcr = isMistralOcrModel(model)
     val isNb2Lite = ml.contains("gemini-3.1-flash-lite-image")
+    val isNb3 = ml == "gemini-nano-banana-3"
     val isNb21 = ml == "gemini-nano-banana-2.1"
-    val isNb2 = (ml.contains("gemini-3.1-flash-image") && !isNb2Lite) || isNb21
+    val isNb2 = (ml.contains("gemini-3.1-flash-image") && !isNb2Lite) || isNb21 || isNb3
     val isClaude = ml.contains("claude")
     val isCyber = ml == "gemini-3.8-flash-cyber"
     val llm = isLlmModel(model)
@@ -206,8 +207,8 @@ fun composerRules(model: String, mcpEnabledServer: Boolean, geminiBackend: Strin
         isNb2 || isNb2Lite -> {
             maps.off(); maps.visible = false; maps.dimmed = true
             thinking.visible = true
-            levels = if (isNb21) mutableSetOf("minimal", "medium", "high") else mutableSetOf("minimal", "high")
-            fallback = if (isNb21) "medium" else if (isNb2Lite) "minimal" else "high"
+            levels = if (isNb21 || isNb3) mutableSetOf("minimal", "medium", "high") else mutableSetOf("minimal", "high")
+            fallback = if (isNb21 || isNb3) "medium" else if (isNb2Lite) "minimal" else "high"
             thinking.disabled = false
             if (isNb2Lite) { search.off(); search.disabled = true; search.dimmed = true }
         }
@@ -348,7 +349,7 @@ fun composerRules(model: String, mcpEnabledServer: Boolean, geminiBackend: Strin
         batch = OptionRule(visible = isBatchModelKey(model), disabled = !isBatchModelKey(model)),
         geminiFree = OptionRule(visible = modelApiProvider(model) == "gemini" && geminiBackend != "vertex_ai"),
         geminiFlex = OptionRule(visible = isGeminiFlexModel(model)),
-        mask = model.contains("gpt-image") || isIdeogramModelKey(model),
+        mask = model.contains("gpt-image") || isIdeogramModelKey(model) || isNb3,
         effortAsThinking = effortAsThinking,
     )
 }

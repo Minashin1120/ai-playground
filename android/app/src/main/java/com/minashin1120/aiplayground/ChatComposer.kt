@@ -141,7 +141,7 @@ internal class ChatComposer(
             codingMode = it.codingMode && !ocr,
             mathStepsMode = it.mathStepsMode && !ocr,
             codingTarget = if (ocr) null else it.codingTarget,
-            imageMask = if (info.id.contains("gpt-image") || isIdeogramObjectRemoval(info.id, it.generationValues)) it.imageMask else null).let { next -> applyModelRules(next) } }
+            imageMask = if (info.id.contains("gpt-image") || isIdeogramObjectRemoval(info.id, it.generationValues) || isNanoBanana3MaskEnabled(info.id, it.generationValues)) it.imageMask else null).let { next -> applyModelRules(next) } }
         state.value.account?.let { prefs.edit().putString("model_${it.id}", model).apply() }
     }
 
@@ -273,7 +273,24 @@ internal class ChatComposer(
             return
         }
         if (state.value.streaming) return
-        mutable.update { current -> current.copy(generationValues = current.generationValues + (key to value)) }
+        mutable.update { current ->
+            var nextValues = current.generationValues + (key to value)
+            if (isNanoBanana3Model(current.model)) {
+                if (key == "gemini_image_task" && value == "upscale" && (nextValues["gemini_image_size"] ?: "1K") == "1K") {
+                    nextValues = nextValues + ("gemini_image_size" to "2K")
+                }
+                if (key == "gemini_image_background" && value == "transparent" && nextValues["gemini_image_format"] == "image/jpeg") {
+                    nextValues = nextValues + ("gemini_image_format" to "image/png")
+                }
+            }
+            val keepMask = current.model.contains("gpt-image") || isIdeogramObjectRemoval(current.model, nextValues) || isNanoBanana3MaskEnabled(current.model, nextValues)
+            val nb3NoSearch = isNanoBanana3Upscale(current.model, nextValues) || isNanoBanana3SvgLayering(current.model, nextValues)
+            current.copy(
+                generationValues = nextValues,
+                imageMask = if (keepMask) current.imageMask else null,
+                enableSearch = if (nb3NoSearch) false else current.enableSearch,
+            )
+        }
     }
     /** Web `schedulePromptTokenEstimate` request (`POST /api/token_estimate`). */
     suspend fun estimatePromptTokens(model: String, message: String, quote: String, imageUrls: List<String>): JSONObject =

@@ -141,6 +141,10 @@ class ModelCostEstimatorTest {
         fun callEst(callJson: String, date: String = "2026-11-28") = estimator.estimate(listOf(
             ChatMessage("2", "assistant", "ok", model = "test", createdAt = "${date}T00:00:00Z", thought = """{"pricing_calls":[$callJson]}""")
         ))
+        assertEquals((1000 * 1.5 + 100 * 7.5 + 11340 * 30.0) / 1e6,
+            callEst("""{"model":"gemini-nano-banana-3","input_tokens":1000,"output_tokens":11440,"image_output_tokens":11340,"images":1,"resolution":"8k","complete":true}""").low, 1e-12)
+        assertEquals(0.3402,
+            callEst("""{"model":"gemini-nano-banana-3","images":1,"resolution":"8k","complete":true}""").low, 1e-12)
         assertEquals((1000 * 1.5 + 100 * 7.5 + 1120 * 30.0) / 1e6,
             callEst("""{"model":"gemini-nano-banana-2.1","input_tokens":1000,"output_tokens":1220,"image_output_tokens":1120,"images":1,"complete":true}""").low, 1e-12)
         assertEquals(1000 * 0.3 / 1e6 + 0.039,

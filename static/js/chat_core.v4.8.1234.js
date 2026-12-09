@@ -904,8 +904,11 @@
             sync('gpt-image-compression', 'modal-gpt-image-compression');
             sync('gpt-image-frame-count', 'modal-gpt-image-frame-count');
             sync('gpt-image-frame-duration', 'modal-gpt-image-frame-duration');
+            sync('gemini-image-task', 'modal-gemini-image-task');
             sync('gemini-image-aspect', 'modal-gemini-image-aspect');
             sync('gemini-image-size', 'modal-gemini-image-size');
+            sync('gemini-image-background', 'modal-gemini-image-background');
+            sync('gemini-image-format', 'modal-gemini-image-format');
             sync('grok-image-aspect', 'modal-grok-image-aspect');
             sync('grok-image-resolution', 'modal-grok-image-resolution');
             sync('grok-image-quality', 'modal-grok-image-quality');
@@ -934,6 +937,7 @@
             if(get('modal-gpt-image-gif-wrap')) get('modal-gpt-image-gif-wrap').classList.toggle('hidden', !(isGpt26 && get('modal-gpt-image-format') && get('modal-gpt-image-format').value === 'gif'));
             if(get('modal-gpt-image-frame-duration-wrap')) get('modal-gpt-image-frame-duration-wrap').classList.toggle('hidden', !(isGpt26 && get('modal-gpt-image-format') && get('modal-gpt-image-format').value === 'gif'));
             if(get('modal-gemini-image-options')) get('modal-gemini-image-options').classList.toggle('hidden', !isGemini);
+            if (typeof updateGeminiImageUi === 'function') updateGeminiImageUi();
             if(get('modal-grok-image-options')) get('modal-grok-image-options').classList.toggle('hidden', !isGrok);
             if(get('modal-ideogram-image-options')) get('modal-ideogram-image-options').classList.toggle('hidden', !isIdeogramModel(model));
             if (typeof updateIdeogramImageUi === 'function') updateIdeogramImageUi();
@@ -5744,6 +5748,7 @@
             image_format: 'gpt-image-format', image_compression: 'gpt-image-compression',
             image_frame_count: 'gpt-image-frame-count', image_frame_duration_ms: 'gpt-image-frame-duration',
             gemini_image_aspect: 'gemini-image-aspect', gemini_image_size: 'gemini-image-size',
+            gemini_image_background: 'gemini-image-background', gemini_image_format: 'gemini-image-format', gemini_image_task: 'gemini-image-task',
             grok_image_aspect: 'grok-image-aspect', grok_image_resolution: 'grok-image-resolution',
             grok_image_quality: 'grok-image-quality', grok_image_format: 'grok-image-format',
             grok_image_count: 'grok-image-count', ideogram_operation: 'ideogram-image-operation', ideogram_aspect: 'ideogram-image-aspect',
@@ -7772,6 +7777,7 @@
                 icon: "fas fa-image text-pink-400",
                 description: "Gemini image generation models",
                 items: [
+                    { id: "gemini-nano-banana-3", implementedAt: "2026-12-10", implementedRank: 12010, quickEmoji: "🍌", name: "Nano Banana 3", desc: "Image generation & editing with 1K/2K/4K/8K output, native alpha transparency, layer decomposition, object segmentation, direct upsampling, layered SVG, hard mask editing, and video input.", price: "In $1.50/1M; Text/Thinking Out $7.50/1M; Image Out $30/1M ($0.0336/1K, $0.0504/2K, $0.113/4K, $0.3402/8K)" },
                     { id: "gemini-2.5-flash-image", implementedAt: "2026-01-20", implementedRank: 120, quickEmoji: "🍌", name: "Nano Banana", desc: "Fast image generation.", price: "In $0.30/1M, Out $0.039/image" },
                     { id: "gemini-nano-banana-2.1", implementedAt: "2026-10-06", implementedRank: 9810, quickEmoji: "🍌", name: "Nano Banana 2.1", desc: "High-efficiency image generation and editing with 1K/2K/4K output, video input, and up to 14 reference images.", price: "In $1.50/1M; Text/Thinking Out $7.50/1M; Image Out $30/1M ($0.0336/1K, $0.0504/2K, $0.113/4K image)" },
                     { id: "gemini-3.1-flash-image", implementedAt: "2026-08-25", implementedRank: 8526, quickEmoji: "🍌", name: "Nano Banana 2", desc: "High-efficiency image generation and editing (stable).", price: "In $0.50/1M; Text/Thinking Out $3.00/1M; Image Out $60.00/1M ($0.067/1K image)" },
@@ -8583,7 +8589,7 @@
         const getModelMediaSupport = (model) => {
             const m = (model || '').toLowerCase();
             if (!m.includes('gemini')) return { audio: false, video: false };
-            if (m === 'gemini-nano-banana-2.1') return { audio: false, video: true };
+            if (m === 'gemini-nano-banana-3' || m === 'gemini-nano-banana-2.1') return { audio: false, video: true };
             if (m.includes('image') || m.includes('nano') || m.includes('tts') || m.includes('native-audio') || m.includes('live')) {
                 return { audio: false, video: false };
             }
@@ -8729,30 +8735,40 @@
             if (scale === 1 && noise < 0) noise = 1;
             return { arch, style, scale, noise };
         }
+        const isNanoBanana3Model = (model) => String(model || (get('model-select') && get('model-select').value) || '').toLowerCase() === 'gemini-nano-banana-3';
+        const isNanoBanana3Upscale = (model) => isNanoBanana3Model(model)
+            && get('gemini-image-task')?.value === 'upscale';
+        const isNanoBanana3SvgLayering = (model) => isNanoBanana3Model(model)
+            && get('gemini-image-task')?.value === 'svg_layering';
+        const isNanoBanana3MaskEnabled = (model) => isNanoBanana3Model(model)
+            && (!get('gemini-image-task') || get('gemini-image-task').value === 'auto');
         const isIdeogramBackgroundRemoval = (model) => isIdeogramModel(model)
             && get('ideogram-image-operation')?.value === 'remove_background';
         const isIdeogramObjectRemoval = (model) => isIdeogramModel(model)
             && get('ideogram-image-operation')?.value === 'remove_object';
         const ideogramPromptForSend = (draft) => isIdeogramBackgroundRemoval() ? '背景を削除'
-            : isIdeogramObjectRemoval() ? 'オブジェクトを削除' : draft;
+            : isIdeogramObjectRemoval() ? 'オブジェクトを削除'
+            : isNanoBanana3Upscale() ? '画像をアップスケール' : draft;
         let ideogramDisabledDraft = null;
         function updateIdeogramPromptInputUi() {
             const input = get('prompt-input');
             if (!input) return;
-            const removeAction = isIdeogramBackgroundRemoval() || isIdeogramObjectRemoval();
-            if (removeAction && ideogramDisabledDraft === null) {
+            const noPromptAction = isIdeogramBackgroundRemoval() || isIdeogramObjectRemoval() || isNanoBanana3Upscale();
+            if (noPromptAction && ideogramDisabledDraft === null) {
                 ideogramDisabledDraft = { value: input.value, placeholder: input.placeholder };
                 input.value = '';
-            } else if (!removeAction && ideogramDisabledDraft !== null) {
+            } else if (!noPromptAction && ideogramDisabledDraft !== null) {
                 input.value = ideogramDisabledDraft.value;
                 input.placeholder = ideogramDisabledDraft.placeholder;
                 ideogramDisabledDraft = null;
             }
-            input.disabled = removeAction;
-            input.classList.toggle('opacity-50', removeAction);
-            if (removeAction) input.placeholder = isIdeogramObjectRemoval()
+            input.disabled = noPromptAction;
+            input.classList.toggle('opacity-50', noPromptAction);
+            if (noPromptAction) input.placeholder = isIdeogramObjectRemoval()
                 ? 'Object Remover は画像とマスクが必要です。送信ボタンで実行'
-                : '背景削除は指示文不要です。送信ボタンで実行';
+                : isNanoBanana3Upscale()
+                    ? 'Direct Upsampling は指示文不要です（1〜14枚の画像を添付して送信）'
+                    : '背景削除は指示文不要です。送信ボタンで実行';
         }
         const IDEOGRAM_IMAGE_FIELDS = ['operation', 'count', 'aspect', 'resolution', 'quality', 'speed', 'magic', 'style', 'negative', 'seed'];
         const ideogramModelTraits = (model) => {
@@ -9995,10 +10011,12 @@
             );
             const add = (...values) => values.forEach(value => terms.push(value, value.replace(/-/g, ' ')));
 
-            if (model === 'gemini-nano-banana-2.1' || model.includes('gemini-3.1-flash-image') || model.includes('gemini-3-pro-image') || model.includes('gemini-2.5-flash-image')) {
+            if (model === 'gemini-nano-banana-3' || model === 'gemini-nano-banana-2.1' || model.includes('gemini-3.1-flash-image') || model.includes('gemini-3-pro-image') || model.includes('gemini-2.5-flash-image')) {
                 add('image generation', 'image editing');
             }
-            if (model === 'gemini-nano-banana-2.1') {
+            if (model === 'gemini-nano-banana-3') {
+                add('thinking', '思考', 'minimal', 'medium', 'high', 'thinking level', 'video input', '8k', 'alpha', 'transparent', '透過', '透明', 'layer decomposition', 'レイヤー分解', 'segmentation', 'セグメンテーション', 'upscale', 'アップスケール', 'svg', 'layered svg', 'mask', 'マスク編集');
+            } else if (model === 'gemini-nano-banana-2.1') {
                 add('thinking', '思考', 'minimal', 'medium', 'high', 'thinking level', 'video input');
             } else if (model === 'gemini-3.1-flash-lite-image') {
                 add('thinking', '思考', 'minimal', 'high', 'thinking level');
@@ -10842,20 +10860,61 @@
             function updateGeminiImageUi() {
                 const wrap = get('gemini-image-options');
                 if (!wrap) return;
-                if (isGeminiImageModel()) {
-                    wrap.classList.remove('hidden');
-                } else {
-                    wrap.classList.add('hidden');
+                wrap.classList.toggle('hidden', !isGeminiImageModel());
+                const model = (get('model-select')?.value || '').toLowerCase();
+                const isLite = model.includes('gemini-3.1-flash-lite-image');
+                const isNb3 = model === 'gemini-nano-banana-3';
+                const syncPair = (p) => {
+                    const g = (s) => get(`${p}gemini-image-${s}`);
+                    const task = isNb3 && g('task') ? g('task').value : 'auto';
+                    const up = isNb3 && task === 'upscale', svg = isNb3 && task === 'svg_layering';
+                    const bg = isNb3 && !up && !svg && g('background') ? g('background').value : 'auto';
+                    g('task-wrap')?.classList.toggle('hidden', !isNb3);
+                    g('aspect-wrap')?.classList.toggle('hidden', up);
+                    g('background-wrap')?.classList.toggle('hidden', !isNb3 || up || svg);
+                    g('format-wrap')?.classList.toggle('hidden', !isNb3 || svg);
+                    const sz = g('size');
+                    if (sz) {
+                        Array.from(sz.options).forEach(o => {
+                            o.disabled = isLite ? o.value !== '1K' : up ? o.value === '1K' : !isNb3 && o.value === '8K';
+                            if (o.hasAttribute('data-nb3-only')) o.hidden = !isNb3;
+                        });
+                        if (isLite && sz.value !== '1K') sz.value = '1K';
+                        else if (up && sz.value === '1K') sz.value = '2K';
+                        else if (!isNb3 && sz.value === '8K') sz.value = '4K';
+                    }
+                    const fm = g('format');
+                    if (fm) {
+                        const forcePng = isNb3 && bg === 'transparent';
+                        Array.from(fm.options).forEach(o => { if (o.value === 'image/jpeg') o.disabled = forcePng; });
+                        if (forcePng && fm.value === 'image/jpeg') fm.value = 'image/png';
+                    }
+                    return { up, svg };
+                };
+                const st = syncPair('');
+                syncPair('modal-');
+                const note = get('gemini-image-note');
+                if (note) {
+                    note.textContent = st.up
+                        ? '※ Direct Upsampling: 1〜14枚の画像のみ入力（指示文不要 / 8Kは2K以上の入力が必要 / アスペクト比維持）'
+                        : st.svg
+                            ? '※ Layered SVG: 編集可能なSVGとPNGプレビューを同時生成（単一ターン・検索無効）'
+                            : isNb3
+                                ? '※ Nano Banana 3: 1K〜8K・透過PNG・レイヤー分解・マスク編集・動画入力対応'
+                                : '※ Nano Banana 系のみ有効';
                 }
-                const model = (get('model-select').value || '').toLowerCase();
-                const isLiteImage = model.includes('gemini-3.1-flash-lite-image');
-                [get('gemini-image-size'), get('modal-gemini-image-size')].forEach(sizeEl => {
-                    if (!sizeEl) return;
-                    Array.from(sizeEl.options).forEach(opt => {
-                        if (opt.value !== '1K') opt.disabled = isLiteImage;
-                    });
-                    if (isLiteImage && sizeEl.value !== '1K') sizeEl.value = '1K';
-                });
+                if (isNb3) {
+                    const noSearch = st.up || st.svg, sChk = get('enable-search'), sCont = get('search-container');
+                    if (sChk) { if (noSearch) sChk.checked = false; sChk.disabled = noSearch; }
+                    if (sCont) { sCont.classList.toggle('opacity-50', noSearch); sCont.classList.toggle('pointer-events-none', noSearch); }
+                    const mBtn = get('mask-btn');
+                    if (mBtn) {
+                        const allow = isNanoBanana3MaskEnabled();
+                        mBtn.classList.toggle('hidden', !allow);
+                        if (!allow && currentMaskImage) { currentMaskImage = null; updateMaskPreview(); }
+                    }
+                }
+                if (typeof updateIdeogramPromptInputUi === 'function') updateIdeogramPromptInputUi();
             }
         function updateGrokImageUi() {
             const wrap = get('grok-image-options');
@@ -11172,6 +11231,12 @@
                         '<div>画像生成・編集 / 1K出力 / 最大14枚の参照画像に対応</div>',
                         '<div>複数参照や連続編集より、低遅延・大量生成向けです</div>'
                     ].join('');
+                } else if (model === 'gemini-nano-banana-3') {
+                    html = [
+                        '<div class="font-bold text-gray-300 mb-1">Nano Banana 3 入力目安</div>',
+                        '<div>画像生成・編集 / 1K・2K・4K・8K出力 / 最大14枚の参照画像・動画入力に対応</div>',
+                        '<div>透過PNG・レイヤー分解・オブジェクト切り抜き・Direct Upsampling・Layered SVG・マスク編集に対応します</div>'
+                    ].join('');
                 } else if (model === 'gemini-nano-banana-2.1') {
                     html = [
                         '<div class="font-bold text-gray-300 mb-1">Nano Banana 2.1 入力目安</div>',
@@ -11308,8 +11373,9 @@
                 const isTts = model.includes('tts');
                 const isOcr = isMistralOcrModel(model);
                 const isNanoBanana2Lite = modelLower.includes('gemini-3.1-flash-lite-image');
+                const isNanoBanana3 = modelLower === 'gemini-nano-banana-3';
                 const isNanoBanana21 = modelLower === 'gemini-nano-banana-2.1';
-                const isNanoBanana2 = (modelLower.includes('gemini-3.1-flash-image') && !isNanoBanana2Lite) || isNanoBanana21;
+                const isNanoBanana2 = (modelLower.includes('gemini-3.1-flash-image') && !isNanoBanana2Lite) || isNanoBanana21 || isNanoBanana3;
                 const isClaude = isClaudeModelKey(model);
                 const isGeminiCyber = modelLower === 'gemini-3.8-flash-cyber';
                 // DeepSeek KV cache and Z.AI context caching are automatic; neither uses an app-supplied prompt_cache_key.
@@ -11383,7 +11449,7 @@
                         mapsCont.classList.add('hidden', 'opacity-50', 'pointer-events-none');
                     }
                     thinkOpts.classList.remove('hidden');
-                    if (isNanoBanana21) {
+                    if (isNanoBanana21 || isNanoBanana3) {
                         Array.from(thinkLvl.options).forEach(opt => {
                             opt.disabled = opt.value === 'low';
                         });
@@ -11575,7 +11641,7 @@
                 updateSarashinaTaskUi(model);
                 const maskBtn = get('mask-btn');
                 if (maskBtn) {
-                    if (isGptImageModel() || isIdeogramObjectRemoval()) {
+                    if (isGptImageModel() || isIdeogramObjectRemoval() || isNanoBanana3MaskEnabled()) {
                         maskBtn.classList.remove('hidden');
                     } else {
                         maskBtn.classList.add('hidden');
@@ -11698,7 +11764,9 @@
                 });
             }
             if (get('gpt-image-format')) get('gpt-image-format').addEventListener('change', () => updateGptImageUi());
-            if (get('gemini-image-size')) get('gemini-image-size').addEventListener('change', () => updateGeminiImageUi());
+            ['gemini-image-size', 'gemini-image-task', 'gemini-image-background', 'gemini-image-format', 'modal-gemini-image-size', 'modal-gemini-image-task', 'modal-gemini-image-background', 'modal-gemini-image-format'].forEach(id => {
+                if (get(id)) get(id).addEventListener('change', () => updateGeminiImageUi());
+            });
             if (get('tts-speed') && get('tts-speed-label')) {
                 get('tts-speed').addEventListener('input', () => {
                     get('tts-speed-label').textContent = `${Number(get('tts-speed').value || 1).toFixed(2)}x`;
@@ -20853,7 +20921,7 @@
         }
         if (get('mask-btn') && get('mask-input')) {
             get('mask-btn').onclick = () => {
-                if (isIdeogramObjectRemoval()) {
+                if (isIdeogramObjectRemoval() || isNanoBanana3MaskEnabled()) {
                     const row = Array.from(document.querySelectorAll('#upload-list .upload-row'))
                         .find((candidate) => getRowImageSource(candidate));
                     if (!row) {
@@ -24407,7 +24475,8 @@
             const t = rawText;
             const markerSysPrompt = hasMarkerHint() ? MARKER_HINT_TEXT : null;
             const ideogramObjectRemoval = isIdeogramObjectRemoval();
-            if (isGptImageModel() && currentMaskImage && imageUrlsToSend.length === 0) {
+            const nb3MaskEnabled = isNanoBanana3MaskEnabled();
+            if ((isGptImageModel() || nb3MaskEnabled) && currentMaskImage && imageUrlsToSend.length === 0) {
                 showToast("Mask は画像入力が必要です", "error", true);
                 return;
             }
@@ -24456,7 +24525,7 @@
 
             // Render UI immediately to reduce perceived latency.
             const optimisticUserId = Date.now();
-            const maskImageToSend = (isGptImageModel() || ideogramObjectRemoval) ? currentMaskImage : null;
+            const maskImageToSend = (isGptImageModel() || ideogramObjectRemoval || nb3MaskEnabled) ? currentMaskImage : null;
             const optimisticUserMessageEl = renderMessage(optimisticUserId, 'user', t, JSON.stringify(imageUrlsToSend), null, null, null, false, currentQuote, null, null, null, null, null, null, null, followSend, capturedParentId, activeSkill ? activeSkill.name : null, null, maskImageToSend);
 
             let disableAutoSearch = false;
@@ -24553,6 +24622,9 @@
                 image_mask: maskImageToSend,
                 gemini_image_aspect: isGeminiImageModel() && get('gemini-image-aspect') ? get('gemini-image-aspect').value : null,
                 gemini_image_size: isGeminiImageModel() && get('gemini-image-size') ? get('gemini-image-size').value : null,
+                gemini_image_background: isNanoBanana3Model() && get('gemini-image-background') ? get('gemini-image-background').value : null,
+                gemini_image_format: isNanoBanana3Model() && get('gemini-image-format') ? get('gemini-image-format').value : null,
+                gemini_image_task: isNanoBanana3Model() && get('gemini-image-task') ? get('gemini-image-task').value : null,
                 grok_image_aspect: isGrokImageModel() && get('grok-image-aspect') ? get('grok-image-aspect').value : null,
                 grok_image_resolution: isGrokImageModel() && get('grok-image-resolution') ? get('grok-image-resolution').value : null,
                 grok_image_quality: isGrokImageModel() && get('grok-image-quality') ? get('grok-image-quality').value : null,
@@ -26859,8 +26931,11 @@
             syncBack('modal-gpt-image-compression', 'gpt-image-compression');
             syncBack('modal-gpt-image-frame-count', 'gpt-image-frame-count');
             syncBack('modal-gpt-image-frame-duration', 'gpt-image-frame-duration');
+            syncBack('modal-gemini-image-task', 'gemini-image-task');
             syncBack('modal-gemini-image-aspect', 'gemini-image-aspect');
             syncBack('modal-gemini-image-size', 'gemini-image-size');
+            syncBack('modal-gemini-image-background', 'gemini-image-background');
+            syncBack('modal-gemini-image-format', 'gemini-image-format');
             syncBack('modal-grok-image-aspect', 'grok-image-aspect');
             syncBack('modal-grok-image-resolution', 'grok-image-resolution');
             syncBack('modal-grok-image-quality', 'grok-image-quality');
@@ -26875,6 +26950,7 @@
             syncBackChk('modal-ocr-include-blocks', 'ocr-include-blocks');
             syncBackChk('modal-ocr-include-images', 'ocr-include-images');
 
+            if (typeof updateGeminiImageUi === 'function') updateGeminiImageUi();
             window.closeCompressionModal();
             showToast('設定を保存しました', 'success');
         };

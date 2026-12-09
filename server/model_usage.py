@@ -203,7 +203,7 @@ def _sanitize_pricing_calls(value):
         for key, allowed in {'operation': ('generate', 'edit', 'remove_object', 'remove_background'),
                              'speed': ('turbo', 'default', 'quality'),
                              'quality': ('very_low', 'low', 'medium', 'high', 'auto'),
-                             'resolution': ('360p', '480p', '512px', '0.5k', '720p', '1080p', '1k', '2k', '4k'),
+                             'resolution': ('360p', '480p', '512px', '0.5k', '720p', '1080p', '1k', '2k', '4k', '8k'),
                              'size': ('1024x1024', '1024x1536', '1536x1024', 'auto')}.items():
             if entry.get(key) in allowed:
                 row[key] = entry[key]

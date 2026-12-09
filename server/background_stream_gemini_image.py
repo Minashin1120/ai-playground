@@ -71,7 +71,8 @@ def background_stream_gemini_image(local):
             ext_map = {
                 "image/png": "png",
                 "image/jpeg": "jpg",
-                "image/webp": "webp"
+                "image/webp": "webp",
+                "image/svg+xml": "svg",
             }
             ext = ext_map.get(mime, "png")
             fn2 = f"gen_{int(time.time())}_{len(generated_images)}.{ext}"
@@ -82,15 +83,42 @@ def background_stream_gemini_image(local):
                 user_id, img_data, fn2, user_config.get('enable_e2ee')
             )
             generated_images.append(f"{user_id}/{fn2}")
-            return fn2
+            return fn2, mime
+
+        def _load_nb3_mask_bytes(mask_name, base_bytes):
+            norm = os.path.normpath(str(mask_name))
+            if norm.startswith("..") or os.path.isabs(norm) or not norm.startswith(f"{user_id}/"):
+                raise RuntimeError("Invalid mask path.")
+            mask_path = os.path.join(app.config['UPLOAD_FOLDER'], norm)
+            encrypted_mask_path = mask_path + '.enc'
+            mask_bytes = None
+            if os.path.exists(mask_path):
+                with open(mask_path, 'rb') as f:
+                    mask_bytes = f.read()
+            elif os.path.exists(encrypted_mask_path):
+                with open(encrypted_mask_path, 'rb') as f:
+                    mask_bytes = decrypt_bytes(f.read())
+            if not mask_bytes:
+                raise RuntimeError("Mask file not found.")
+            source_info = _probe_image(base_bytes)
+            mask_info = _probe_image(mask_bytes)
+            if not source_info or not mask_info:
+                raise RuntimeError("Unreadable mask or input image.")
+            if (source_info['width'], source_info['height']) != (mask_info['width'], mask_info['height']):
+                raise RuntimeError("マスク画像は入力画像と同じサイズにしてください。")
+            mask_mime = mimetypes.guess_type(str(mask_name))[0]
+            if mask_mime != 'image/png':
+                converted = _convert_image_to_png(mask_bytes)
+                if not converted:
+                    raise RuntimeError("マスク画像をPNGへ変換できませんでした。")
+                mask_bytes = converted
+            return mask_bytes
 
         # [FIX] Apply System Prompt to Image Prompts if available
-        img_prompt, history_image_parts = _build_non_llm_image_context(final_message_text)
-        if options.get('system_prompt'):
-            img_prompt = f"{options.get('system_prompt')}\n\n{img_prompt}"
-
         mk_lower = str(model_key or "").lower()
-        if mk_lower == "gemini-nano-banana-2.1":
+        if mk_lower == "gemini-nano-banana-3":
+            img_model = "gemini-nano-banana-3"
+        elif mk_lower == "gemini-nano-banana-2.1":
             img_model = "gemini-nano-banana-2.1"
         elif "gemini-3.1-flash-lite-image" in mk_lower:
             img_model = "gemini-3.1-flash-lite-image"
@@ -100,22 +128,59 @@ def background_stream_gemini_image(local):
             img_model = "gemini-2.5-flash-image"
         else:
             img_model = "gemini-3-pro-image"
+
+        is_nb3 = img_model == "gemini-nano-banana-3"
+        nb3_task_raw = str(options.get('gemini_image_task') or '').strip().lower() if is_nb3 else ''
+        nb3_task = (
+            "UPSCALE" if nb3_task_raw == "upscale"
+            else "SVG_LAYERING" if nb3_task_raw == "svg_layering"
+            else None
+        )
+        nb3_bg_raw = str(options.get('gemini_image_background') or '').strip().lower() if (is_nb3 and not nb3_task) else ''
+        nb3_background = (
+            "TRANSPARENT" if nb3_bg_raw == "transparent"
+            else "OPAQUE" if nb3_bg_raw == "opaque"
+            else "AUTO" if nb3_bg_raw == "auto"
+            else None
+        )
+        nb3_fmt_raw = str(options.get('gemini_image_format') or '').strip().lower() if (is_nb3 and nb3_task != "SVG_LAYERING") else ''
+        nb3_format = (
+            "IMAGE_PNG" if nb3_fmt_raw in ("image/png", "png")
+            else "IMAGE_JPEG" if nb3_fmt_raw in ("image/jpeg", "jpeg", "jpg")
+            else None
+        )
+        if nb3_background == "TRANSPARENT" and nb3_format == "IMAGE_JPEG":
+            nb3_format = "IMAGE_PNG"
+
+        if nb3_task == "SVG_LAYERING":
+            # Layered SVG is single-turn only per Gemini API specification.
+            img_prompt, history_image_parts = final_message_text, []
+        else:
+            img_prompt, history_image_parts = _build_non_llm_image_context(final_message_text)
+        if options.get('system_prompt') and nb3_task != "UPSCALE":
+            img_prompt = f"{options.get('system_prompt')}\n\n{img_prompt}"
+
         aspect_allowed = {
             "1:1", "1:4", "1:8", "2:3", "3:2", "3:4", "4:1",
             "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9",
             "auto"
         }
-        size_allowed = {"1K", "2K", "4K"}
+        size_allowed = {"1K", "2K", "4K", "8K"} if is_nb3 else {"1K", "2K", "4K"}
         aspect_val = options.get('gemini_image_aspect')
         if aspect_val:
             aspect_val = str(aspect_val).strip()
             if aspect_val not in aspect_allowed or aspect_val == "auto":
                 aspect_val = None
+        if nb3_task == "UPSCALE":
+            # Direct upsampling preserves input aspect ratio; setting aspect_ratio returns 400.
+            aspect_val = None
         size_val = options.get('gemini_image_size')
         if size_val:
             size_val = str(size_val).strip().upper()
             if size_val not in size_allowed:
-                size_val = None
+                size_val = "4K" if (size_val == "8K" and not is_nb3) else None
+        if nb3_task == "UPSCALE" and size_val not in ("2K", "4K", "8K"):
+            size_val = "2K"
         image_cfg_kwargs = {}
         if aspect_val:
             image_cfg_kwargs["aspect_ratio"] = aspect_val
@@ -124,11 +189,10 @@ def background_stream_gemini_image(local):
             image_cfg_kwargs["image_size"] = "1K"
         elif size_val and (
             "gemini-3-pro-image" in img_model
-            or img_model in ("gemini-3.1-flash-image", "gemini-nano-banana-2.1")
+            or img_model in ("gemini-3.1-flash-image", "gemini-nano-banana-2.1", "gemini-nano-banana-3")
         ):
             image_cfg_kwargs["image_size"] = size_val
         config_kwargs = {
-            "temperature": 0.7,
             "candidate_count": 1,
             "response_modalities": ["TEXT", "IMAGE"],
             "safety_settings": [
@@ -138,6 +202,8 @@ def background_stream_gemini_image(local):
                 types.SafetySetting(category="HARM_CATEGORY_HARASSMENT", threshold="BLOCK_NONE")
             ]
         }
+        if not is_nb3:
+            config_kwargs["temperature"] = 0.7
         # Flex is offered for Gemini 3 Pro Image and 2.5 Flash Image. It is a
         # synchronous, paid-only tier and is meaningless with Batch.
         flex_image_active = bool(
@@ -177,14 +243,14 @@ def background_stream_gemini_image(local):
                         f"in {delay}s for {job_id}: {text[:200]}"
                     )
                     time.sleep(delay)
-        if img_model in ("gemini-nano-banana-2.1", "gemini-3.1-flash-image", "gemini-3.1-flash-image-preview", "gemini-3.1-flash-lite-image"):
+        if img_model in ("gemini-nano-banana-3", "gemini-nano-banana-2.1", "gemini-3.1-flash-image", "gemini-3.1-flash-image-preview", "gemini-3.1-flash-lite-image"):
             default_level = (
-                "medium" if img_model == "gemini-nano-banana-2.1"
+                "medium" if img_model in ("gemini-nano-banana-3", "gemini-nano-banana-2.1")
                 else "minimal" if img_model == "gemini-3.1-flash-lite-image"
                 else "high"
             )
             raw_lvl = str(options.get('thinking_level') or default_level).lower()
-            if img_model == "gemini-nano-banana-2.1":
+            if img_model in ("gemini-nano-banana-3", "gemini-nano-banana-2.1"):
                 nano_banana2_lvl = raw_lvl if raw_lvl in ("minimal", "medium", "high") else default_level
             elif raw_lvl in ("low", "minimal"):
                 nano_banana2_lvl = "minimal"
@@ -192,21 +258,23 @@ def background_stream_gemini_image(local):
                 nano_banana2_lvl = "high"
             else:
                 nano_banana2_lvl = default_level
-            # Gemini 3.1 Flash image models support minimal/high; Nano Banana 2.1 also supports medium.
+            # Gemini 3.1 Flash image models support minimal/high; Nano Banana 2.1 / 3 also support medium.
             # The UI checkbox controls thought output visibility; internal thinking remains model-driven.
-            config_kwargs["thinking_config"] = types.ThinkingConfig(
-                include_thoughts=bool(options.get('enable_thinking')),
-                thinking_level=nano_banana2_lvl
-            )
-            # Google Search grounding is supported by Nano Banana 2,
-            # but explicitly unsupported by Nano Banana 2 Lite.
-            if img_model != "gemini-3.1-flash-lite-image" and options.get('enable_search'):
+            if nb3_task != "UPSCALE":
+                config_kwargs["thinking_config"] = types.ThinkingConfig(
+                    include_thoughts=bool(options.get('enable_thinking')),
+                    thinking_level=nano_banana2_lvl
+                )
+            # Google Search grounding is supported by Nano Banana 2/2.1/3,
+            # but unsupported by Nano Banana 2 Lite and NB3 upscale/svg_layering tasks.
+            if img_model != "gemini-3.1-flash-lite-image" and options.get('enable_search') and nb3_task not in ("UPSCALE", "SVG_LAYERING"):
                 config_kwargs["tools"] = [types.Tool(google_search=types.GoogleSearch())]
         if image_cfg_kwargs:
             config_kwargs["image_config"] = types.ImageConfig(**image_cfg_kwargs)
 
         _mark_provider_request_started()
         gemini_image_parts = []
+        nb3_part_records = []
         history_image_refs_included = set()
         def _upload_nano_banana_input_file(fi, mime, label):
             data = fi.get('bytes')
@@ -235,51 +303,133 @@ def background_stream_gemini_image(local):
             uri = getattr(uploaded, 'uri', None) or uploaded_name
             if not uri:
                 raise RuntimeError(f"Gemini {label} upload returned no URI")
-            return types.Part.from_uri(uri, mime_type=mime)
+            return types.Part.from_uri(uri, mime_type=mime), uri
 
         image_reference_count = 0
         for fi in loaded_files:
             mime = str(fi.get('mime') or '')
             if fi.get('bytes') and mime.startswith('image/'):
-                if img_model in ("gemini-3.1-flash-lite-image", "gemini-nano-banana-2.1") and image_reference_count >= 14:
+                if img_model in ("gemini-3.1-flash-lite-image", "gemini-nano-banana-2.1", "gemini-nano-banana-3") and image_reference_count >= 14:
                     continue
                 gemini_image_parts.append(types.Part.from_bytes(data=fi['bytes'], mime_type=mime))
+                nb3_part_records.append({"kind": "image", "bytes": fi['bytes'], "mime": mime})
                 image_reference_count += 1
-            elif img_model == "gemini-nano-banana-2.1" and fi.get('bytes') and mime.startswith('video/'):
+            elif img_model in ("gemini-nano-banana-2.1", "gemini-nano-banana-3") and nb3_task != "UPSCALE" and fi.get('bytes') and mime.startswith('video/'):
                 if gemini_backend_mode != "gemini_api":
                     raise RuntimeError("動画を使った画像生成にはGemini APIバックエンドが必要です。")
                 pub("status", "動画をGeminiへアップロード中...")
-                video_part = _upload_nano_banana_input_file(fi, mime, "video")
-                if video_part:
+                video_res = _upload_nano_banana_input_file(fi, mime, "video")
+                if video_res:
+                    video_part, video_uri = video_res
                     gemini_image_parts.append(video_part)
-            elif img_model == "gemini-nano-banana-2.1" and fi.get('bytes') and (mime == 'application/pdf' or fi.get('is_pdf')):
+                    nb3_part_records.append({"kind": "uri", "uri": video_uri, "mime": mime})
+            elif img_model in ("gemini-nano-banana-2.1", "gemini-nano-banana-3") and nb3_task != "UPSCALE" and fi.get('bytes') and (mime == 'application/pdf' or fi.get('is_pdf')):
+                pdf_mime = mime or 'application/pdf'
                 if len(fi['bytes']) <= 20 * 1024 * 1024:
-                    gemini_image_parts.append(types.Part.from_bytes(data=fi['bytes'], mime_type=mime or 'application/pdf'))
+                    gemini_image_parts.append(types.Part.from_bytes(data=fi['bytes'], mime_type=pdf_mime))
+                    nb3_part_records.append({"kind": "inline", "bytes": fi['bytes'], "mime": pdf_mime})
                 else:
                     if gemini_backend_mode != "gemini_api":
                         raise RuntimeError("大容量PDFを使うにはGemini APIバックエンドが必要です。")
                     pub("status", "PDFをGeminiへアップロード中...")
-                    pdf_part = _upload_nano_banana_input_file(fi, mime or 'application/pdf', "PDF")
-                    if pdf_part:
+                    pdf_res = _upload_nano_banana_input_file(fi, pdf_mime, "PDF")
+                    if pdf_res:
+                        pdf_part, pdf_uri = pdf_res
                         gemini_image_parts.append(pdf_part)
+                        nb3_part_records.append({"kind": "uri", "uri": pdf_uri, "mime": pdf_mime})
         for hp in history_image_parts:
-            if img_model in ("gemini-3.1-flash-lite-image", "gemini-nano-banana-2.1") and image_reference_count >= 14:
+            if img_model in ("gemini-3.1-flash-lite-image", "gemini-nano-banana-2.1", "gemini-nano-banana-3") and image_reference_count >= 14:
                 break
             ref = hp.get("ref")
             if ref and ref in history_image_refs_included:
                 continue
             gemini_image_parts.append(types.Part.from_bytes(data=hp['bytes'], mime_type=hp['mime']))
+            nb3_part_records.append({"kind": "image", "bytes": hp['bytes'], "mime": hp['mime']})
             image_reference_count += 1
             if ref:
                 history_image_refs_included.add(ref)
 
+        if nb3_task == "UPSCALE" and not gemini_image_parts:
+            raise RuntimeError("Direct Upsampling には入力画像が必要です（1〜14枚）。")
+
+        nb3_extra_body = {}
+        if is_nb3:
+            nb3_extra_image_cfg = {}
+            if nb3_background:
+                nb3_extra_image_cfg["background"] = nb3_background
+            if nb3_task:
+                nb3_extra_image_cfg["task"] = nb3_task
+            nb3_extra_gen_cfg = {}
+            if nb3_extra_image_cfg:
+                nb3_extra_gen_cfg["imageConfig"] = nb3_extra_image_cfg
+            if nb3_format:
+                nb3_extra_gen_cfg["responseFormat"] = {"image": {"mimeType": nb3_format}}
+            if nb3_extra_gen_cfg:
+                nb3_extra_body["generationConfig"] = nb3_extra_gen_cfg
+
+            mask_name = options.get('image_mask') if not nb3_task else None
+            if mask_name:
+                base_rec = next((r for r in nb3_part_records if r["kind"] == "image"), None)
+                if not base_rec:
+                    raise RuntimeError("マスク編集には入力画像が必要です。")
+                mask_bytes = _load_nb3_mask_bytes(mask_name, base_rec["bytes"])
+                masked_parts = []
+                base_tagged = False
+                for rec in nb3_part_records:
+                    if rec["kind"] == "image" and not base_tagged:
+                        masked_parts.append({
+                            "inlineData": {
+                                "mimeType": rec["mime"],
+                                "data": base64.b64encode(rec["bytes"]).decode("ascii"),
+                            },
+                            "imageMetadata": {"referenceType": "BASE_IMAGE"},
+                        })
+                        masked_parts.append({
+                            "inlineData": {
+                                "mimeType": "image/png",
+                                "data": base64.b64encode(mask_bytes).decode("ascii"),
+                            },
+                            "imageMetadata": {"referenceType": "MASK"},
+                        })
+                        base_tagged = True
+                    elif rec["kind"] in ("image", "inline"):
+                        masked_parts.append({
+                            "inlineData": {
+                                "mimeType": rec["mime"],
+                                "data": base64.b64encode(rec["bytes"]).decode("ascii"),
+                            },
+                        })
+                    elif rec["kind"] == "uri":
+                        masked_parts.append({
+                            "fileData": {"mimeType": rec["mime"], "fileUri": rec["uri"]},
+                        })
+                masked_parts.append({"text": img_prompt})
+                nb3_extra_body["contents"] = [{"role": "user", "parts": masked_parts}]
+
+            nb3_http_kwargs = {"timeout": 360000}
+            if nb3_extra_body:
+                nb3_http_kwargs["extra_body"] = nb3_extra_body
+            config_kwargs["http_options"] = types.HttpOptions(**nb3_http_kwargs)
+            log_force(
+                f"Nano Banana 3 request job={job_id} task={nb3_task or 'auto'} "
+                f"size={image_cfg_kwargs.get('image_size') or '1K'} bg={nb3_background or 'auto'} "
+                f"fmt={nb3_format or 'auto'} mask={bool(mask_name)} inputs={len(gemini_image_parts)}"
+            )
+
+        request_contents = (
+            list(gemini_image_parts)
+            if nb3_task == "UPSCALE"
+            else [*gemini_image_parts, types.Part(text=img_prompt)]
+        )
+
         if batch_mode:
             _mark_provider_request_started()
             try:
+                batch_cfg_kwargs = {k: v for k, v in config_kwargs.items() if k != "http_options"}
                 _submit_gemini_batch(
                     img_model,
-                    [*gemini_image_parts, types.Part(text=img_prompt)],
-                    config_kwargs,
+                    request_contents,
+                    batch_cfg_kwargs,
                 )
             except Exception as batch_error:
                 logger.exception('Gemini Image Batch submission failed')
@@ -287,10 +437,7 @@ def background_stream_gemini_image(local):
             return BACKGROUND_STREAM_EARLY_RETURN
 
         resp = _gemini_image_generate(
-            [
-                *gemini_image_parts,
-                types.Part(text=img_prompt)
-            ],
+            request_contents,
             config_kwargs
         )
 
@@ -299,7 +446,7 @@ def background_stream_gemini_image(local):
             keep_only_last_image=(img_model in ("gemini-nano-banana-2.1", "gemini-3.1-flash-image", "gemini-3.1-flash-image-preview", "gemini-3.1-flash-lite-image"))
         )
 
-        if not image_outputs and img_model in ("gemini-nano-banana-2.1", "gemini-3.1-flash-image", "gemini-3.1-flash-image-preview", "gemini-3.1-flash-lite-image"):
+        if not image_outputs and nb3_task != "UPSCALE" and img_model in ("gemini-nano-banana-3", "gemini-nano-banana-2.1", "gemini-3.1-flash-image", "gemini-3.1-flash-image-preview", "gemini-3.1-flash-lite-image"):
             log_force(
                 f"Nano Banana returned text-only output; retrying with image-only mode. "
                 f"thread={thread_id} job={job_id}"
@@ -311,6 +458,10 @@ def background_stream_gemini_image(local):
                 f"{img_prompt}\n\n"
                 "Return an image for this request. Do not answer with text only."
             )
+            if is_nb3 and nb3_extra_body.get("contents"):
+                retry_extra = json.loads(json.dumps(nb3_extra_body))
+                retry_extra["contents"][0]["parts"][-1]["text"] = retry_prompt
+                retry_cfg_kwargs["http_options"] = types.HttpOptions(timeout=360000, extra_body=retry_extra)
             retry_resp = _gemini_image_generate(
                 [
                     *gemini_image_parts,
@@ -320,9 +471,10 @@ def background_stream_gemini_image(local):
             )
             retry_text_outputs, retry_image_outputs = _collect_gemini_image_output_parts(
                 retry_resp,
-                keep_only_last_image=True
+                keep_only_last_image=(not is_nb3)
             )
             if retry_image_outputs:
+                resp = retry_resp
                 text_outputs, image_outputs = retry_text_outputs, retry_image_outputs
 
         for txt in text_outputs:
@@ -330,8 +482,11 @@ def background_stream_gemini_image(local):
             full_res += txt + ("\n" if not txt.endswith("\n") else "")
 
         for part in image_outputs:
-            fn2 = _save_gemini_image_part(part)
-            pub("content", f"\n![Image](/files/{user_id}/{fn2})\n")
+            fn2, saved_mime = _save_gemini_image_part(part)
+            if saved_mime == "image/svg+xml":
+                pub("content", f"\n[SVG をダウンロード ({fn2})](/files/{user_id}/{fn2})\n")
+            else:
+                pub("content", f"\n![Image](/files/{user_id}/{fn2})\n")
             full_res += f"Generated Image for: {final_message_text}\n"
 
         if not image_outputs and not text_outputs:
@@ -345,7 +500,7 @@ def background_stream_gemini_image(local):
                 usage=getattr(resp, 'usage_metadata', None),
                 images=len(image_outputs),
                 operation=('edit' if gemini_image_parts else 'generate'),
-                resolution=(img_res if img_res in ('1k', '2k', '4k') else '1k'),
+                resolution=(img_res if img_res in ('1k', '2k', '4k', '8k') else '1k'),
             )
     except Exception as e:
         logger.exception("Gemini Image Gen Error")

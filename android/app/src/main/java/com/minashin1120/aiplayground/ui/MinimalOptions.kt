@@ -61,6 +61,7 @@ import com.minashin1120.aiplayground.data.ComposerRules
 import com.minashin1120.aiplayground.data.OptionRule
 import com.minashin1120.aiplayground.data.isGptImageModel
 import com.minashin1120.aiplayground.data.isIdeogramObjectRemoval
+import com.minashin1120.aiplayground.data.isNanoBanana3MaskEnabled
 import com.minashin1120.aiplayground.data.THINKING_LEVELS
 import com.minashin1120.aiplayground.data.EFFORT_LEVELS
 import kotlinx.coroutines.delay
@@ -132,7 +133,7 @@ internal fun MinimalOptionsPopup(
     val temporary = state.selected?.isTemporary ?: state.newThreadTemporary
     val items = buildList {
         add(MinimalItem("attach", R.drawable.fa_solid_paperclip, "ファイルを添付", MinimalAction.Run(onAttach, upload = true)))
-        if (rules.mask && (isGptImageModel(state.model) || isIdeogramObjectRemoval(state.model, state.generationValues))) {
+        if (rules.mask && (isGptImageModel(state.model) || isIdeogramObjectRemoval(state.model, state.generationValues) || isNanoBanana3MaskEnabled(state.model, state.generationValues))) {
             add(MinimalItem("mask", R.drawable.fa_solid_mask, "マスクを作成", MinimalAction.Run(onMask)))
         }
         add(MinimalItem("voice-input", R.drawable.fa_solid_microphone, "Voice Input", MinimalAction.Run(onVoice)))

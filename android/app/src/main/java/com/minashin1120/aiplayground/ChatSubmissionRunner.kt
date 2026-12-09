@@ -64,9 +64,11 @@ internal class ChatSubmissionRunner(
         var current = state.value
         val removeBackground = isIdeogramBackgroundRemoval(current.model, current.generationValues)
         val removeObject = isIdeogramObjectRemoval(current.model, current.generationValues)
+        val nb3Upscale = isNanoBanana3Upscale(current.model, current.generationValues)
+        val nb3MaskEnabled = isNanoBanana3MaskEnabled(current.model, current.generationValues)
         val waifu2xSelected = isWaifu2xModel(current.model)
         val realEsrganSelected = isRealEsrganModel(current.model)
-        if (removeBackground || removeObject) {
+        if (removeBackground || removeObject || nb3Upscale) {
             current = current.copy(draft = ideogramPromptForSend(current.model, current.generationValues, current.draft), quote = "")
         } else if (waifu2xSelected) {
             val wOpts = Waifu2xCatalog.normalizeOptions(
@@ -153,7 +155,7 @@ internal class ChatSubmissionRunner(
             return
         }
         val items = attachmentItemsForSend(current.attachments)
-        if (current.imageMask != null && isGptImageModel(current.model) && items.isEmpty()) {
+        if (current.imageMask != null && (isGptImageModel(current.model) || nb3MaskEnabled) && items.isEmpty()) {
             notify("Mask は画像入力が必要です")
             return
         }
@@ -169,7 +171,7 @@ internal class ChatSubmissionRunner(
         pending.clearEdit()
         pending.setFailed(submission)
         // Web `resetUploadState` + `clearQuote`: the mask goes with the attachments.
-        mutable.update { it.copy(promptSendMotionId = "local-${body.getString("client_request_id")}", draft = if (removeBackground || removeObject) it.draft else "", attachments = emptyList(), editingMessageId = null, quote = "", quoteSourceId = null, quoteMessageId = null, imageMask = null) }
+        mutable.update { it.copy(promptSendMotionId = "local-${body.getString("client_request_id")}", draft = if (removeBackground || removeObject || nb3Upscale) it.draft else "", attachments = emptyList(), editingMessageId = null, quote = "", quoteSourceId = null, quoteMessageId = null, imageMask = null) }
         submit(submission)
     }
 

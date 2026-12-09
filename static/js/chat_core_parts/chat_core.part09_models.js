@@ -42,6 +42,7 @@
                 icon: "fas fa-image text-pink-400",
                 description: "Gemini image generation models",
                 items: [
+                    { id: "gemini-nano-banana-3", implementedAt: "2026-12-10", implementedRank: 12010, quickEmoji: "🍌", name: "Nano Banana 3", desc: "Image generation & editing with 1K/2K/4K/8K output, native alpha transparency, layer decomposition, object segmentation, direct upsampling, layered SVG, hard mask editing, and video input.", price: "In $1.50/1M; Text/Thinking Out $7.50/1M; Image Out $30/1M ($0.0336/1K, $0.0504/2K, $0.113/4K, $0.3402/8K)" },
                     { id: "gemini-2.5-flash-image", implementedAt: "2026-01-20", implementedRank: 120, quickEmoji: "🍌", name: "Nano Banana", desc: "Fast image generation.", price: "In $0.30/1M, Out $0.039/image" },
                     { id: "gemini-nano-banana-2.1", implementedAt: "2026-10-06", implementedRank: 9810, quickEmoji: "🍌", name: "Nano Banana 2.1", desc: "High-efficiency image generation and editing with 1K/2K/4K output, video input, and up to 14 reference images.", price: "In $1.50/1M; Text/Thinking Out $7.50/1M; Image Out $30/1M ($0.0336/1K, $0.0504/2K, $0.113/4K image)" },
                     { id: "gemini-3.1-flash-image", implementedAt: "2026-08-25", implementedRank: 8526, quickEmoji: "🍌", name: "Nano Banana 2", desc: "High-efficiency image generation and editing (stable).", price: "In $0.50/1M; Text/Thinking Out $3.00/1M; Image Out $60.00/1M ($0.067/1K image)" },
@@ -853,7 +854,7 @@
         const getModelMediaSupport = (model) => {
             const m = (model || '').toLowerCase();
             if (!m.includes('gemini')) return { audio: false, video: false };
-            if (m === 'gemini-nano-banana-2.1') return { audio: false, video: true };
+            if (m === 'gemini-nano-banana-3' || m === 'gemini-nano-banana-2.1') return { audio: false, video: true };
             if (m.includes('image') || m.includes('nano') || m.includes('tts') || m.includes('native-audio') || m.includes('live')) {
                 return { audio: false, video: false };
             }
@@ -999,30 +1000,40 @@
             if (scale === 1 && noise < 0) noise = 1;
             return { arch, style, scale, noise };
         }
+        const isNanoBanana3Model = (model) => String(model || (get('model-select') && get('model-select').value) || '').toLowerCase() === 'gemini-nano-banana-3';
+        const isNanoBanana3Upscale = (model) => isNanoBanana3Model(model)
+            && get('gemini-image-task')?.value === 'upscale';
+        const isNanoBanana3SvgLayering = (model) => isNanoBanana3Model(model)
+            && get('gemini-image-task')?.value === 'svg_layering';
+        const isNanoBanana3MaskEnabled = (model) => isNanoBanana3Model(model)
+            && (!get('gemini-image-task') || get('gemini-image-task').value === 'auto');
         const isIdeogramBackgroundRemoval = (model) => isIdeogramModel(model)
             && get('ideogram-image-operation')?.value === 'remove_background';
         const isIdeogramObjectRemoval = (model) => isIdeogramModel(model)
             && get('ideogram-image-operation')?.value === 'remove_object';
         const ideogramPromptForSend = (draft) => isIdeogramBackgroundRemoval() ? '背景を削除'
-            : isIdeogramObjectRemoval() ? 'オブジェクトを削除' : draft;
+            : isIdeogramObjectRemoval() ? 'オブジェクトを削除'
+            : isNanoBanana3Upscale() ? '画像をアップスケール' : draft;
         let ideogramDisabledDraft = null;
         function updateIdeogramPromptInputUi() {
             const input = get('prompt-input');
             if (!input) return;
-            const removeAction = isIdeogramBackgroundRemoval() || isIdeogramObjectRemoval();
-            if (removeAction && ideogramDisabledDraft === null) {
+            const noPromptAction = isIdeogramBackgroundRemoval() || isIdeogramObjectRemoval() || isNanoBanana3Upscale();
+            if (noPromptAction && ideogramDisabledDraft === null) {
                 ideogramDisabledDraft = { value: input.value, placeholder: input.placeholder };
                 input.value = '';
-            } else if (!removeAction && ideogramDisabledDraft !== null) {
+            } else if (!noPromptAction && ideogramDisabledDraft !== null) {
                 input.value = ideogramDisabledDraft.value;
                 input.placeholder = ideogramDisabledDraft.placeholder;
                 ideogramDisabledDraft = null;
             }
-            input.disabled = removeAction;
-            input.classList.toggle('opacity-50', removeAction);
-            if (removeAction) input.placeholder = isIdeogramObjectRemoval()
+            input.disabled = noPromptAction;
+            input.classList.toggle('opacity-50', noPromptAction);
+            if (noPromptAction) input.placeholder = isIdeogramObjectRemoval()
                 ? 'Object Remover は画像とマスクが必要です。送信ボタンで実行'
-                : '背景削除は指示文不要です。送信ボタンで実行';
+                : isNanoBanana3Upscale()
+                    ? 'Direct Upsampling は指示文不要です（1〜14枚の画像を添付して送信）'
+                    : '背景削除は指示文不要です。送信ボタンで実行';
         }
         const IDEOGRAM_IMAGE_FIELDS = ['operation', 'count', 'aspect', 'resolution', 'quality', 'speed', 'magic', 'style', 'negative', 'seed'];
         const ideogramModelTraits = (model) => {

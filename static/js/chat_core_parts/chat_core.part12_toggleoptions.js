@@ -72,8 +72,9 @@
                 const isTts = model.includes('tts');
                 const isOcr = isMistralOcrModel(model);
                 const isNanoBanana2Lite = modelLower.includes('gemini-3.1-flash-lite-image');
+                const isNanoBanana3 = modelLower === 'gemini-nano-banana-3';
                 const isNanoBanana21 = modelLower === 'gemini-nano-banana-2.1';
-                const isNanoBanana2 = (modelLower.includes('gemini-3.1-flash-image') && !isNanoBanana2Lite) || isNanoBanana21;
+                const isNanoBanana2 = (modelLower.includes('gemini-3.1-flash-image') && !isNanoBanana2Lite) || isNanoBanana21 || isNanoBanana3;
                 const isClaude = isClaudeModelKey(model);
                 const isGeminiCyber = modelLower === 'gemini-3.8-flash-cyber';
                 // DeepSeek KV cache and Z.AI context caching are automatic; neither uses an app-supplied prompt_cache_key.
@@ -147,7 +148,7 @@
                         mapsCont.classList.add('hidden', 'opacity-50', 'pointer-events-none');
                     }
                     thinkOpts.classList.remove('hidden');
-                    if (isNanoBanana21) {
+                    if (isNanoBanana21 || isNanoBanana3) {
                         Array.from(thinkLvl.options).forEach(opt => {
                             opt.disabled = opt.value === 'low';
                         });
@@ -339,7 +340,7 @@
                 updateSarashinaTaskUi(model);
                 const maskBtn = get('mask-btn');
                 if (maskBtn) {
-                    if (isGptImageModel() || isIdeogramObjectRemoval()) {
+                    if (isGptImageModel() || isIdeogramObjectRemoval() || isNanoBanana3MaskEnabled()) {
                         maskBtn.classList.remove('hidden');
                     } else {
                         maskBtn.classList.add('hidden');
@@ -462,7 +463,9 @@
                 });
             }
             if (get('gpt-image-format')) get('gpt-image-format').addEventListener('change', () => updateGptImageUi());
-            if (get('gemini-image-size')) get('gemini-image-size').addEventListener('change', () => updateGeminiImageUi());
+            ['gemini-image-size', 'gemini-image-task', 'gemini-image-background', 'gemini-image-format', 'modal-gemini-image-size', 'modal-gemini-image-task', 'modal-gemini-image-background', 'modal-gemini-image-format'].forEach(id => {
+                if (get(id)) get(id).addEventListener('change', () => updateGeminiImageUi());
+            });
             if (get('tts-speed') && get('tts-speed-label')) {
                 get('tts-speed').addEventListener('input', () => {
                     get('tts-speed-label').textContent = `${Number(get('tts-speed').value || 1).toFixed(2)}x`;

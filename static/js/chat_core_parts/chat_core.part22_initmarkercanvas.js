@@ -923,7 +923,7 @@
         }
         if (get('mask-btn') && get('mask-input')) {
             get('mask-btn').onclick = () => {
-                if (isIdeogramObjectRemoval()) {
+                if (isIdeogramObjectRemoval() || isNanoBanana3MaskEnabled()) {
                     const row = Array.from(document.querySelectorAll('#upload-list .upload-row'))
                         .find((candidate) => getRowImageSource(candidate));
                     if (!row) {

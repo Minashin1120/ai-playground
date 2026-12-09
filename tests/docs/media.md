@@ -34,6 +34,7 @@
 | [test_mcp_url_security.py](../test_mcp_url_security.py) | mcp / url / security |
 | [test_mistral_ocr.py](../test_mistral_ocr.py) | mistral / ocr |
 | [test_nano_banana_2_lite.py](../test_nano_banana_2_lite.py) | nano / banana / 2 / lite |
+| [test_nano_banana_3.py](../test_nano_banana_3.py) | nano / banana / 3 |
 | [test_new_voice_model_options.py](../test_new_voice_model_options.py) | new / voice / model / options |
 | [test_openai_code_interpreter_images.py](../test_openai_code_interpreter_images.py) | openai / code / interpreter / images |
 | [test_openai_transcription_models.py](../test_openai_transcription_models.py) | openai / transcription / models |

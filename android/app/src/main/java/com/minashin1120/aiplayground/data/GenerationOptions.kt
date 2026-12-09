@@ -97,6 +97,13 @@ fun isIdeogramModel(m: String) = m.startsWith("ideogram-")
 fun isWaifu2xModel(m: String) = m.lowercase(Locale.ROOT).trim() == "waifu2x"
 fun isRealEsrganModel(m: String) = m.lowercase(Locale.ROOT).trim() == "realesrgan"
 fun isLocalUpscalerModel(m: String) = isWaifu2xModel(m) || isRealEsrganModel(m)
+fun isNanoBanana3Model(m: String) = m.lowercase(Locale.ROOT).trim() == "gemini-nano-banana-3"
+fun isNanoBanana3Upscale(model: String, values: Map<String, String>) =
+    isNanoBanana3Model(model) && values["gemini_image_task"] == "upscale"
+fun isNanoBanana3SvgLayering(model: String, values: Map<String, String>) =
+    isNanoBanana3Model(model) && values["gemini_image_task"] == "svg_layering"
+fun isNanoBanana3MaskEnabled(model: String, values: Map<String, String>) =
+    isNanoBanana3Model(model) && (values["gemini_image_task"].isNullOrBlank() || values["gemini_image_task"] == "auto")
 fun isIdeogramBackgroundRemoval(model: String, values: Map<String, String>) =
     isIdeogramModel(model) && values["ideogram_operation"] == "remove_background"
 fun isIdeogramObjectRemoval(model: String, values: Map<String, String>) =
@@ -105,6 +112,7 @@ fun ideogramPromptForSend(model: String, values: Map<String, String>, draft: Str
     when {
         isIdeogramBackgroundRemoval(model, values) -> "背景を削除"
         isIdeogramObjectRemoval(model, values) -> "オブジェクトを削除"
+        isNanoBanana3Upscale(model, values) -> "画像をアップスケール"
         else -> draft
     }
 
@@ -184,10 +192,31 @@ fun generationPanels(modelId: String, values: Map<String, String> = emptyMap()):
     }
     if (isGeminiImageModel(m)) {
         val lite = m.contains("gemini-3.1-flash-lite-image")
-        add(GenPanel("gemini-image", listOf(
-            select("gemini_image_aspect", "Aspect", "1:1", "1:1" to "1:1", "auto" to "Auto", *plain("1:4", "1:8", "2:3", "3:2", "3:4", "4:1", "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9")),
-            select("gemini_image_size", "Size", "1K", *plain("1K", "2K", "4K"), disabled = if (lite) setOf("2K", "4K") else emptySet()),
-        ), "※ Nano Banana 系のみ有効"))
+        val nb3 = m == "gemini-nano-banana-3"
+        val task = if (nb3) values["gemini_image_task"]?.takeIf { it in setOf("auto", "upscale", "svg_layering") } ?: "auto" else "auto"
+        val isUpscale = nb3 && task == "upscale"
+        val isSvg = nb3 && task == "svg_layering"
+        val bg = if (nb3 && !isUpscale && !isSvg) values["gemini_image_background"]?.takeIf { it in setOf("auto", "transparent", "opaque") } ?: "auto" else "auto"
+        val sizeDisabled = when {
+            lite -> setOf("2K", "4K", "8K")
+            isUpscale -> setOf("1K")
+            !nb3 -> setOf("8K")
+            else -> emptySet()
+        }
+        val sizeOptions = if (nb3) plain("1K", "2K", "4K", "8K") else plain("1K", "2K", "4K")
+        val note = when {
+            isUpscale -> "※ Direct Upsampling: 1〜14枚の画像のみ入力（指示文不要 / 8Kは2K以上の入力が必要 / アスペクト比維持）"
+            isSvg -> "※ Layered SVG: 編集可能なSVGとPNGプレビューを同時生成（単一ターン・検索無効）"
+            nb3 -> "※ Nano Banana 3: 1K〜8K・透過PNG・レイヤー分解・マスク編集・動画入力対応"
+            else -> "※ Nano Banana 系のみ有効"
+        }
+        add(GenPanel("gemini-image", listOfNotNull(
+            if (nb3) select("gemini_image_task", "Task", "auto", "auto" to "生成・編集 (Auto)", "upscale" to "Upscale (2K/4K/8K)", "svg_layering" to "Layered SVG") else null,
+            select("gemini_image_aspect", "Aspect", "1:1", "1:1" to "1:1", "auto" to "Auto", *plain("1:4", "1:8", "2:3", "3:2", "3:4", "4:1", "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9"), hidden = isUpscale),
+            select("gemini_image_size", "Size", if (isUpscale) "2K" else "1K", *sizeOptions, disabled = sizeDisabled),
+            if (nb3) select("gemini_image_background", "Background", "auto", "auto" to "Auto", "transparent" to "Transparent (PNG)", "opaque" to "Opaque", hidden = isUpscale || isSvg) else null,
+            if (nb3) select("gemini_image_format", "Format", "auto", "auto" to "Auto", "image/png" to "PNG", "image/jpeg" to "JPEG", hidden = isSvg, disabled = if (bg == "transparent") setOf("image/jpeg") else emptySet()) else null,
+        ), note))
     }
     if (isGrokImageModel(m)) {
         val resolution = m == "grok-imagine-image-quality" || m == "grok-imagine-image-2.0"
@@ -431,6 +460,10 @@ fun imageInputLimits(model: String): Pair<String, List<String>>? {
         isGeminiImageModel(m) -> when {
             m.contains("gemini-3.1-flash-lite-image") -> "Nano Banana 2 Lite 入力目安" to listOf(
                 "画像生成・編集 / 1K出力 / 最大14枚の参照画像に対応", "複数参照や連続編集より、低遅延・大量生成向けです")
+            m == "gemini-nano-banana-3" -> "Nano Banana 3 入力目安" to listOf(
+                "画像生成・編集 / 1K・2K・4K・8K出力 / 最大14枚の参照画像・動画入力に対応",
+                "透過PNG・レイヤー分解・オブジェクト切り抜き・Direct Upsampling・Layered SVG・マスク編集に対応します",
+            )
             m == "gemini-nano-banana-2.1" -> "Nano Banana 2.1 入力目安" to listOf(
                 "画像生成・編集 / 1K・2K・4K出力 / 最大14枚の参照画像に対応", "動画を参考にした画像生成にも対応します")
             m.contains("gemini-3.1-flash-image") -> "Nano Banana 2 入力目安" to listOf("画像入力は最大3枚程度を推奨（Gemini 3.1 Flash Image）")

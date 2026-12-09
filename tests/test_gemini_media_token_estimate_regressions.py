@@ -41,6 +41,7 @@ def _pdf_bytes(pages):
 class GeminiMediaTokenRulesTests(unittest.TestCase):
     def test_profile_by_model_generation(self):
         self.assertEqual(target.gemini_media_token_profile("gemini-3.8-flash"), "gemini3")
+        self.assertEqual(target.gemini_media_token_profile("gemini-nano-banana-3"), "gemini3")
         self.assertEqual(target.gemini_media_token_profile("gemini-nano-banana-2.1"), "gemini3")
         self.assertEqual(target.gemini_media_token_profile("gemini-2.5-flash"), "legacy")
         self.assertIsNone(target.gemini_media_token_profile("gpt-5"))

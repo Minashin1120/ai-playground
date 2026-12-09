@@ -420,7 +420,7 @@ _PRESET_OPTION_KEYS = {
     'grok_video_aspect', 'grok_video_resolution', 'gemini_video_duration', 'gemini_video_aspect',
     'gemini_video_resolution', 'image_mask', 'enable_skills', 'tts_voice_custom', 'tts_speed',
     'image_complexity', 'image_format', 'image_compression', 'image_frame_count', 'image_frame_duration_ms',
-    'gemini_image_aspect', 'gemini_image_size', 'grok_image_aspect', 'grok_image_resolution',
+    'gemini_image_aspect', 'gemini_image_size', 'gemini_image_background', 'gemini_image_format', 'gemini_image_task', 'grok_image_aspect', 'grok_image_resolution',
     'grok_image_quality', 'grok_image_format', 'grok_image_count', 'ideogram_operation', 'ideogram_aspect',
     'ideogram_resolution', 'ideogram_quality', 'ideogram_speed', 'ideogram_magic_prompt',
     'ideogram_style_type', 'ideogram_count', 'ideogram_seed', 'xai_temperature', 'xai_top_p',

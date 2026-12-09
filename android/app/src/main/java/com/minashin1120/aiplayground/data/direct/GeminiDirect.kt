@@ -29,7 +29,7 @@ class GeminiDirect(
         generate(imageRequest(request), emit, onProgress)
 
     private suspend fun generate(request: DirectRequest, emit: (JSONObject) -> Unit, onProgress: (String, String) -> Unit): DirectResult {
-        if (request.model.equals(NANO_BANANA_21, ignoreCase = true)) {
+        if (request.model.equals(NANO_BANANA_21, ignoreCase = true) || request.model.equals(NANO_BANANA_3, ignoreCase = true)) {
             return runNanoBanana21(request, emit, onProgress)
         }
         val model = request.model
@@ -170,7 +170,7 @@ class GeminiDirect(
         if (searching) emit(event("search_status", "done"))
         if (isImageModel(request.model)) {
             kotlin.coroutines.coroutineContext[UsageContext]?.ledger?.lastCall(request.model)?.let { call ->
-                val imgRes = request.options.optString("gemini_image_size").lowercase().takeIf { it in setOf("1k", "2k", "4k") } ?: "1k"
+                val imgRes = request.options.optString("gemini_image_size").lowercase().takeIf { it in setOf("1k", "2k", "4k", "8k") } ?: "1k"
                 call.row.put("images", files.size + streamedImages).put("resolution", imgRes)
             }
         }
@@ -208,11 +208,17 @@ class GeminiDirect(
         onProgress: (String, String) -> Unit,
     ): DirectResult {
         val model = request.model
+        val isNb3 = model.equals(NANO_BANANA_3, ignoreCase = true)
+        val nb3Task = if (isNb3) nb3TaskName(request.options) else null
         val started = System.currentTimeMillis()
+        if (nb3Task == "UPSCALE") {
+            val hasImage = request.turns.any { turn -> (turn.attachments + turn.generated).any { it.bytes != null && it.mime.startsWith("image/") } }
+            if (!hasImage) throw IOException("Direct Upsampling には入力画像が必要です（1〜14枚）。")
+        }
         if (vertex != null) {
             val attachments = request.turns.flatMap { it.attachments }
             if (attachments.any { it.mime.startsWith("video/") }) {
-                throw IOException("動画を使ったNano Banana 2.1生成にはGemini APIバックエンドが必要です。")
+                throw IOException("動画を使った${if (isNb3) "Nano Banana 3" else "Nano Banana 2.1"}生成にはGemini APIバックエンドが必要です。")
             }
             if (attachments.any { it.mime == "application/pdf" && (it.bytes?.size ?: 0) > INLINE_LIMIT_BYTES }) {
                 throw IOException("大容量PDFを使うにはGemini APIバックエンドが必要です。")
@@ -223,8 +229,9 @@ class GeminiDirect(
         val url = vertex?.modelUrl(URLEncoder.encode(model, "UTF-8"), "generateContent")
             ?: "$baseUrl/v1beta/models/${URLEncoder.encode(model, "UTF-8")}:generateContent"
         val headers = if (vertex != null) mapOf("Authorization" to "Bearer ${vertex.token()}") else mapOf("x-goog-api-key" to request.apiKey)
+        val searchEnabled = request.options.flag("enable_search") && nb3Task !in setOf("UPSCALE", "SVG_LAYERING")
         emit(event("status", "Geminiへ直接送信中..."))
-        if (request.options.flag("enable_search")) emit(event("search_status", "searching"))
+        if (searchEnabled) emit(event("search_status", "searching"))
         val response = http.postJson(url, headers, payload)
         response.optJSONObject("error")?.let {
             throw DirectApiException(it.optInt("code"), it.optString("message").ifBlank { "Gemini API error" })
@@ -256,7 +263,7 @@ class GeminiDirect(
         }
 
         collect(response, content, files)
-        if (files.isEmpty()) {
+        if (files.isEmpty() && nb3Task != "UPSCALE") {
             val retry = JSONObject(payload.toString())
             val turns = retry.optJSONArray("contents")
             val lastTurn = turns?.optJSONObject(turns.length() - 1)
@@ -274,11 +281,16 @@ class GeminiDirect(
                 files += retryFiles
             }
         }
-        if (request.options.flag("enable_search")) emit(event("search_status", "done"))
+        if (searchEnabled) emit(event("search_status", "done"))
         onProgress(content.toString(), thought.toString())
         content.toString().takeIf { it.isNotEmpty() }?.let { emit(event("content", it)) }
         kotlin.coroutines.coroutineContext[UsageContext]?.ledger?.lastCall(model)?.let { call ->
-            val imgRes = request.options.optString("gemini_image_size").lowercase().takeIf { it in setOf("1k", "2k", "4k") } ?: "1k"
+            val rawRes = request.options.optString("gemini_image_size").lowercase()
+            val imgRes = if (nb3Task == "UPSCALE") {
+                rawRes.takeIf { it in setOf("2k", "4k", "8k") } ?: "2k"
+            } else {
+                rawRes.takeIf { it in (if (isNb3) setOf("1k", "2k", "4k", "8k") else setOf("1k", "2k", "4k")) } ?: "1k"
+            }
             call.row.put("images", files.size).put("resolution", imgRes)
         }
         Diagnostics.log("gemini.image_end", "files" to files.size, "content_chars" to content.length,
@@ -379,20 +391,51 @@ class GeminiDirect(
     internal fun buildPayload(request: DirectRequest, uploads: Map<DirectAttachment, JSONObject> = emptyMap()): JSONObject {
         val options = request.options
         val model = request.model.lowercase()
+        val isNb3 = model == NANO_BANANA_3
+        val nb3Task = if (isNb3) nb3TaskName(options) else null
+        val nb3Bg = if (isNb3 && nb3Task == null) when (options.optString("gemini_image_background").lowercase()) {
+            "transparent" -> "TRANSPARENT"
+            "opaque" -> "OPAQUE"
+            "auto" -> "AUTO"
+            else -> null
+        } else null
+        val nb3FmtRaw = if (isNb3 && nb3Task != "SVG_LAYERING") when (options.optString("gemini_image_format").lowercase()) {
+            "image/png", "png" -> "IMAGE_PNG"
+            "image/jpeg", "jpeg", "jpg" -> "IMAGE_JPEG"
+            else -> null
+        } else null
+        val nb3Fmt = if (nb3Bg == "TRANSPARENT" && nb3FmtRaw == "IMAGE_JPEG") "IMAGE_PNG" else nb3FmtRaw
+        val nb3MaskBytes = if (isNb3 && nb3Task == null) request.maskImage?.bytes else null
         val contents = JSONArray()
-        request.turns.forEach { turn ->
+        request.turns.forEachIndexed { turnIndex, turn ->
             val parts = JSONArray()
+            val isLastTurn = turnIndex == request.turns.lastIndex
+            var baseTagged = false
             (turn.attachments + turn.generated).forEach { attachment ->
+                if (nb3Task == "UPSCALE" && !attachment.mime.startsWith("image/")) return@forEach
                 val bytes = attachment.bytes
                 val uploaded = uploads[attachment]
-                when {
-                    uploaded != null -> parts.put(JSONObject().put("fileData", uploaded))
-                    bytes != null -> parts.put(JSONObject().put("inlineData", JSONObject()
-                        .put("mimeType", attachment.mime).put("data", Base64.getEncoder().encodeToString(bytes))))
-                    attachment.text != null -> parts.put(JSONObject().put("text", attachmentText(attachment)))
+                val partObj = when {
+                    uploaded != null -> JSONObject().put("fileData", uploaded)
+                    bytes != null -> JSONObject().put("inlineData", JSONObject()
+                        .put("mimeType", attachment.mime).put("data", Base64.getEncoder().encodeToString(bytes)))
+                    attachment.text != null && nb3Task != "UPSCALE" -> JSONObject().put("text", attachmentText(attachment))
+                    else -> null
+                }
+                if (partObj != null) {
+                    if (isLastTurn && nb3MaskBytes != null && !baseTagged && attachment.mime.startsWith("image/") && bytes != null) {
+                        partObj.put("imageMetadata", JSONObject().put("referenceType", "BASE_IMAGE"))
+                        parts.put(partObj)
+                        parts.put(JSONObject()
+                            .put("inlineData", JSONObject().put("mimeType", "image/png").put("data", Base64.getEncoder().encodeToString(nb3MaskBytes)))
+                            .put("imageMetadata", JSONObject().put("referenceType", "MASK")))
+                        baseTagged = true
+                    } else {
+                        parts.put(partObj)
+                    }
                 }
             }
-            if (turn.text.isNotEmpty() || parts.length() == 0) {
+            if (nb3Task != "UPSCALE" && (turn.text.isNotEmpty() || parts.length() == 0)) {
                 val text = JSONObject().put("text", turn.text)
                 if (turn.role == "assistant") turn.thoughtSignatures.firstOrNull()?.let { text.put("thoughtSignature", it) }
                 parts.put(text)
@@ -400,27 +443,34 @@ class GeminiDirect(
             contents.put(JSONObject().put("role", if (turn.role == "assistant") "model" else "user").put("parts", parts))
         }
         val payload = JSONObject().put("contents", contents)
-        if (request.system.isNotBlank()) payload.put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", request.system))))
+        if (request.system.isNotBlank() && nb3Task != "UPSCALE") payload.put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", request.system))))
         // Gemini Flex (50% price, best-effort) is a request-level service tier.
         if (options.flag("gemini_flex") && isGeminiFlexModel(model)) {
             payload.put("serviceTier", "flex")
         }
         val generation = JSONObject()
-        thinkingConfig(model, options)?.let { generation.put("thinkingConfig", it) }
+        if (nb3Task != "UPSCALE") thinkingConfig(model, options)?.let { generation.put("thinkingConfig", it) }
         if (isImageModel(model)) {
             generation.put("responseModalities", JSONArray().put("TEXT").put("IMAGE"))
             val imageConfig = JSONObject()
-            val aspect = options.optString("gemini_image_aspect").takeIf { it in GEMINI_IMAGE_ASPECTS && it != "auto" }
+            val aspect = if (nb3Task == "UPSCALE") null else options.optString("gemini_image_aspect").takeIf { it in GEMINI_IMAGE_ASPECTS && it != "auto" }
             val lite = model.contains("gemini-3.1-flash-lite-image")
-            val size = if (lite) "1K" else options.optString("gemini_image_size")
-            val supportsSize = model == NANO_BANANA_21 || model == "gemini-3.1-flash-image" || model.contains("gemini-3-pro-image")
+            val rawSize = if (lite) "1K" else options.optString("gemini_image_size").uppercase()
+            val size = if (nb3Task == "UPSCALE") {
+                rawSize.takeIf { it in setOf("2K", "4K", "8K") } ?: "2K"
+            } else rawSize
+            val supportsSize = isNb3 || model == NANO_BANANA_21 || model == "gemini-3.1-flash-image" || model.contains("gemini-3-pro-image")
+            val allowedSizes = if (isNb3) setOf("1K", "2K", "4K", "8K") else setOf("1K", "2K", "4K")
             aspect?.let { imageConfig.put("aspectRatio", it) }
-            if (supportsSize) size.takeIf { it in setOf("1K", "2K", "4K") }?.let { imageConfig.put("imageSize", it) }
+            if (supportsSize) size.takeIf { it in allowedSizes }?.let { imageConfig.put("imageSize", it) }
+            nb3Bg?.let { imageConfig.put("background", it) }
+            nb3Task?.let { imageConfig.put("task", it) }
             if (imageConfig.length() > 0) generation.put("imageConfig", imageConfig)
+            nb3Fmt?.let { generation.put("responseFormat", JSONObject().put("image", JSONObject().put("mimeType", it))) }
         }
         if (generation.length() > 0) payload.put("generationConfig", generation)
         val tools = JSONArray()
-        if (model == NANO_BANANA_21 && options.flag("enable_search")) {
+        if ((model == NANO_BANANA_21 || isNb3) && options.flag("enable_search") && nb3Task !in setOf("UPSCALE", "SVG_LAYERING")) {
             tools.put(JSONObject().put("google_search", JSONObject()))
         } else if (!isImageModel(model)) {
             if (options.flag("enable_search")) tools.put(JSONObject().put("google_search", JSONObject()))
@@ -445,23 +495,33 @@ class GeminiDirect(
         return payload
     }
 
-    private fun isImageModel(model: String) = model.contains("image") || model == NANO_BANANA_21
+    private fun isImageModel(model: String) = model.contains("image") || model == NANO_BANANA_21 || model == NANO_BANANA_3
+
+    private fun nb3TaskName(options: JSONObject): String? = when (options.optString("gemini_image_task").lowercase()) {
+        "upscale" -> "UPSCALE"
+        "svg_layering" -> "SVG_LAYERING"
+        else -> null
+    }
 
     /**
      * Server Gemini image branch: one turn with the attachments, the chat's earlier images (attached or
-     * generated, so a follow-up edits the previous image) and the conversation as text. Nano Banana 2.1
-     * and 2 Lite take at most 14 images.
+     * generated, so a follow-up edits the previous image) and the conversation as text. Nano Banana 3,
+     * 2.1, and 2 Lite take at most 14 images; NB3 SVG layering is single-turn only.
      */
     internal fun imageRequest(request: DirectRequest): DirectRequest {
         val model = request.model.lowercase()
         if (!isImageModel(model)) return request
-        val limited = model == NANO_BANANA_21 || model.contains("gemini-3.1-flash-lite-image")
+        if (model == NANO_BANANA_3 && nb3TaskName(request.options) == "SVG_LAYERING") {
+            val lastUser = request.turns.lastOrNull { it.role == "user" } ?: return request
+            return request.copy(turns = listOf(DirectTurn("user", lastUser.text, lastUser.attachments.take(14))))
+        }
+        val limited = model == NANO_BANANA_3 || model == NANO_BANANA_21 || model.contains("gemini-3.1-flash-lite-image")
         return request.asImageFollowUp(if (limited) 14 else Int.MAX_VALUE)
     }
 
     /** Web `browserFastThinkingConfig`: 2.5 uses a budget, newer models a level. */
     private fun thinkingConfig(model: String, options: JSONObject): JSONObject? {
-        if (model == NANO_BANANA_21) {
+        if (model == NANO_BANANA_21 || model == NANO_BANANA_3) {
             val level = options.optString("thinking_level").lowercase().takeIf { it in setOf("minimal", "medium", "high") } ?: "medium"
             return JSONObject().put("includeThoughts", options.flag("enable_thinking")).put("thinkingLevel", level.uppercase())
         }
@@ -491,6 +551,7 @@ class GeminiDirect(
         const val FILE_REUSE_THRESHOLD_BYTES = 1024 * 1024
         const val FILE_CACHE_TTL_NS = 60L * 60 * 1_000_000_000
         val uploadCache = LinkedHashMap<String, UploadedFile>()
+        const val NANO_BANANA_3 = "gemini-nano-banana-3"
         const val NANO_BANANA_21 = "gemini-nano-banana-2.1"
         val GEMINI_IMAGE_ASPECTS = setOf("1:1", "1:4", "1:8", "2:3", "3:2", "3:4", "4:1", "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9")
         /** Server `media_inline_limit`: larger files (and every video) go through the Files API. */
@@ -652,7 +713,7 @@ internal fun attachmentText(attachment: DirectAttachment): String =
     "[添付ファイル: ${attachment.name}]\n${attachment.text.orEmpty()}"
 
 internal fun extensionFor(mime: String): String = when (mime.lowercase()) {
-    "image/png" -> "png"; "image/jpeg" -> "jpg"; "image/webp" -> "webp"; "image/gif" -> "gif"
+    "image/png" -> "png"; "image/jpeg" -> "jpg"; "image/webp" -> "webp"; "image/gif" -> "gif"; "image/svg+xml" -> "svg"
     "audio/wav", "audio/x-wav" -> "wav"; "audio/mpeg" -> "mp3"; "video/mp4" -> "mp4"
     else -> mime.substringAfter('/', "bin").filter { it.isLetterOrDigit() }.take(8).ifBlank { "bin" }
 }

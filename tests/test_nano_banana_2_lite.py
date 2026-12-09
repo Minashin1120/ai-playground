@@ -33,7 +33,7 @@ class NanoBanana2LiteRegressionTests(unittest.TestCase):
 
     def test_lite_supports_only_official_thinking_levels(self):
         self.assertIn(
-            'img_model in ("gemini-nano-banana-2.1", "gemini-3.1-flash-image", '
+            'img_model in ("gemini-nano-banana-3", "gemini-nano-banana-2.1", "gemini-3.1-flash-image", '
             '"gemini-3.1-flash-image-preview", "gemini-3.1-flash-lite-image")',
             APP_SOURCE,
         )
@@ -54,7 +54,7 @@ class NanoBanana2LiteRegressionTests(unittest.TestCase):
         )
         self.assertIn(
             'if img_model != "gemini-3.1-flash-lite-image" and '
-            "options.get('enable_search')",
+            "options.get('enable_search') and nb3_task not in (\"UPSCALE\", \"SVG_LAYERING\")",
             APP_SOURCE,
         )
         self.assertIn("searchChk.disabled = true", CHAT_JS)

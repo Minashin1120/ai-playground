@@ -904,8 +904,11 @@
             sync('gpt-image-compression', 'modal-gpt-image-compression');
             sync('gpt-image-frame-count', 'modal-gpt-image-frame-count');
             sync('gpt-image-frame-duration', 'modal-gpt-image-frame-duration');
+            sync('gemini-image-task', 'modal-gemini-image-task');
             sync('gemini-image-aspect', 'modal-gemini-image-aspect');
             sync('gemini-image-size', 'modal-gemini-image-size');
+            sync('gemini-image-background', 'modal-gemini-image-background');
+            sync('gemini-image-format', 'modal-gemini-image-format');
             sync('grok-image-aspect', 'modal-grok-image-aspect');
             sync('grok-image-resolution', 'modal-grok-image-resolution');
             sync('grok-image-quality', 'modal-grok-image-quality');
@@ -934,6 +937,7 @@
             if(get('modal-gpt-image-gif-wrap')) get('modal-gpt-image-gif-wrap').classList.toggle('hidden', !(isGpt26 && get('modal-gpt-image-format') && get('modal-gpt-image-format').value === 'gif'));
             if(get('modal-gpt-image-frame-duration-wrap')) get('modal-gpt-image-frame-duration-wrap').classList.toggle('hidden', !(isGpt26 && get('modal-gpt-image-format') && get('modal-gpt-image-format').value === 'gif'));
             if(get('modal-gemini-image-options')) get('modal-gemini-image-options').classList.toggle('hidden', !isGemini);
+            if (typeof updateGeminiImageUi === 'function') updateGeminiImageUi();
             if(get('modal-grok-image-options')) get('modal-grok-image-options').classList.toggle('hidden', !isGrok);
             if(get('modal-ideogram-image-options')) get('modal-ideogram-image-options').classList.toggle('hidden', !isIdeogramModel(model));
             if (typeof updateIdeogramImageUi === 'function') updateIdeogramImageUi();

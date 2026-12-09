@@ -54,7 +54,8 @@
             const t = rawText;
             const markerSysPrompt = hasMarkerHint() ? MARKER_HINT_TEXT : null;
             const ideogramObjectRemoval = isIdeogramObjectRemoval();
-            if (isGptImageModel() && currentMaskImage && imageUrlsToSend.length === 0) {
+            const nb3MaskEnabled = isNanoBanana3MaskEnabled();
+            if ((isGptImageModel() || nb3MaskEnabled) && currentMaskImage && imageUrlsToSend.length === 0) {
                 showToast("Mask は画像入力が必要です", "error", true);
                 return;
             }
@@ -103,7 +104,7 @@
 
             // Render UI immediately to reduce perceived latency.
             const optimisticUserId = Date.now();
-            const maskImageToSend = (isGptImageModel() || ideogramObjectRemoval) ? currentMaskImage : null;
+            const maskImageToSend = (isGptImageModel() || ideogramObjectRemoval || nb3MaskEnabled) ? currentMaskImage : null;
             const optimisticUserMessageEl = renderMessage(optimisticUserId, 'user', t, JSON.stringify(imageUrlsToSend), null, null, null, false, currentQuote, null, null, null, null, null, null, null, followSend, capturedParentId, activeSkill ? activeSkill.name : null, null, maskImageToSend);
 
             let disableAutoSearch = false;
@@ -200,6 +201,9 @@
                 image_mask: maskImageToSend,
                 gemini_image_aspect: isGeminiImageModel() && get('gemini-image-aspect') ? get('gemini-image-aspect').value : null,
                 gemini_image_size: isGeminiImageModel() && get('gemini-image-size') ? get('gemini-image-size').value : null,
+                gemini_image_background: isNanoBanana3Model() && get('gemini-image-background') ? get('gemini-image-background').value : null,
+                gemini_image_format: isNanoBanana3Model() && get('gemini-image-format') ? get('gemini-image-format').value : null,
+                gemini_image_task: isNanoBanana3Model() && get('gemini-image-task') ? get('gemini-image-task').value : null,
                 grok_image_aspect: isGrokImageModel() && get('grok-image-aspect') ? get('grok-image-aspect').value : null,
                 grok_image_resolution: isGrokImageModel() && get('grok-image-resolution') ? get('grok-image-resolution').value : null,
                 grok_image_quality: isGrokImageModel() && get('grok-image-quality') ? get('grok-image-quality').value : null,

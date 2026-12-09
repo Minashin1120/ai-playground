@@ -1366,6 +1366,22 @@
         }
       ]
     },
+    "gemini-nano-banana-3": {
+      "provider": "google",
+      "input": 1.5,
+      "output": 7.5,
+      "image_output": 30.0,
+      "batch_multiplier": 0.5,
+      "tool_rates": {
+        "grounding_query": 0.014
+      },
+      "image_per_image": {
+        "1k": 0.0336,
+        "2k": 0.0504,
+        "4k": 0.113,
+        "8k": 0.3402
+      }
+    },
     "gemini-nano-banana-2.1": {
       "provider": "google",
       "input": 1.5,

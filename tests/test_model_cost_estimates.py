@@ -240,6 +240,13 @@ def test_new_modalities_and_unlisted_models_price_accurately():
                          'thought_data': json.dumps({'pricing_calls': [call]})}])
 
     # Gemini image token breakdown vs per-image
+    nb3 = call_est({'model': 'gemini-nano-banana-3', 'input_tokens': 1000, 'output_tokens': 11440, 'image_output_tokens': 11340, 'images': 1, 'resolution': '8k', 'complete': True})
+    assert nb3['low'] == pytest.approx((1000 * 1.5 + 100 * 7.5 + 11340 * 30.0) / 1e6)
+    assert nb3['unpriced'] == 0
+    nb3_8k_fallback = call_est({'model': 'gemini-nano-banana-3', 'images': 1, 'resolution': '8k', 'complete': True})
+    assert nb3_8k_fallback['low'] == pytest.approx(0.3402)
+    assert nb3_8k_fallback['unpriced'] == 0
+
     nb21 = call_est({'model': 'gemini-nano-banana-2.1', 'input_tokens': 1000, 'output_tokens': 1220, 'image_output_tokens': 1120, 'images': 1, 'complete': True})
     assert nb21['low'] == pytest.approx((1000 * 1.5 + 100 * 7.5 + 1120 * 30.0) / 1e6)
     assert nb21['unpriced'] == 0

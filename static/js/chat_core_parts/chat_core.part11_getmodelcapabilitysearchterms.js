@@ -14,10 +14,12 @@
             );
             const add = (...values) => values.forEach(value => terms.push(value, value.replace(/-/g, ' ')));
 
-            if (model === 'gemini-nano-banana-2.1' || model.includes('gemini-3.1-flash-image') || model.includes('gemini-3-pro-image') || model.includes('gemini-2.5-flash-image')) {
+            if (model === 'gemini-nano-banana-3' || model === 'gemini-nano-banana-2.1' || model.includes('gemini-3.1-flash-image') || model.includes('gemini-3-pro-image') || model.includes('gemini-2.5-flash-image')) {
                 add('image generation', 'image editing');
             }
-            if (model === 'gemini-nano-banana-2.1') {
+            if (model === 'gemini-nano-banana-3') {
+                add('thinking', '思考', 'minimal', 'medium', 'high', 'thinking level', 'video input', '8k', 'alpha', 'transparent', '透過', '透明', 'layer decomposition', 'レイヤー分解', 'segmentation', 'セグメンテーション', 'upscale', 'アップスケール', 'svg', 'layered svg', 'mask', 'マスク編集');
+            } else if (model === 'gemini-nano-banana-2.1') {
                 add('thinking', '思考', 'minimal', 'medium', 'high', 'thinking level', 'video input');
             } else if (model === 'gemini-3.1-flash-lite-image') {
                 add('thinking', '思考', 'minimal', 'high', 'thinking level');
@@ -861,20 +863,61 @@
             function updateGeminiImageUi() {
                 const wrap = get('gemini-image-options');
                 if (!wrap) return;
-                if (isGeminiImageModel()) {
-                    wrap.classList.remove('hidden');
-                } else {
-                    wrap.classList.add('hidden');
+                wrap.classList.toggle('hidden', !isGeminiImageModel());
+                const model = (get('model-select')?.value || '').toLowerCase();
+                const isLite = model.includes('gemini-3.1-flash-lite-image');
+                const isNb3 = model === 'gemini-nano-banana-3';
+                const syncPair = (p) => {
+                    const g = (s) => get(`${p}gemini-image-${s}`);
+                    const task = isNb3 && g('task') ? g('task').value : 'auto';
+                    const up = isNb3 && task === 'upscale', svg = isNb3 && task === 'svg_layering';
+                    const bg = isNb3 && !up && !svg && g('background') ? g('background').value : 'auto';
+                    g('task-wrap')?.classList.toggle('hidden', !isNb3);
+                    g('aspect-wrap')?.classList.toggle('hidden', up);
+                    g('background-wrap')?.classList.toggle('hidden', !isNb3 || up || svg);
+                    g('format-wrap')?.classList.toggle('hidden', !isNb3 || svg);
+                    const sz = g('size');
+                    if (sz) {
+                        Array.from(sz.options).forEach(o => {
+                            o.disabled = isLite ? o.value !== '1K' : up ? o.value === '1K' : !isNb3 && o.value === '8K';
+                            if (o.hasAttribute('data-nb3-only')) o.hidden = !isNb3;
+                        });
+                        if (isLite && sz.value !== '1K') sz.value = '1K';
+                        else if (up && sz.value === '1K') sz.value = '2K';
+                        else if (!isNb3 && sz.value === '8K') sz.value = '4K';
+                    }
+                    const fm = g('format');
+                    if (fm) {
+                        const forcePng = isNb3 && bg === 'transparent';
+                        Array.from(fm.options).forEach(o => { if (o.value === 'image/jpeg') o.disabled = forcePng; });
+                        if (forcePng && fm.value === 'image/jpeg') fm.value = 'image/png';
+                    }
+                    return { up, svg };
+                };
+                const st = syncPair('');
+                syncPair('modal-');
+                const note = get('gemini-image-note');
+                if (note) {
+                    note.textContent = st.up
+                        ? '※ Direct Upsampling: 1〜14枚の画像のみ入力（指示文不要 / 8Kは2K以上の入力が必要 / アスペクト比維持）'
+                        : st.svg
+                            ? '※ Layered SVG: 編集可能なSVGとPNGプレビューを同時生成（単一ターン・検索無効）'
+                            : isNb3
+                                ? '※ Nano Banana 3: 1K〜8K・透過PNG・レイヤー分解・マスク編集・動画入力対応'
+                                : '※ Nano Banana 系のみ有効';
                 }
-                const model = (get('model-select').value || '').toLowerCase();
-                const isLiteImage = model.includes('gemini-3.1-flash-lite-image');
-                [get('gemini-image-size'), get('modal-gemini-image-size')].forEach(sizeEl => {
-                    if (!sizeEl) return;
-                    Array.from(sizeEl.options).forEach(opt => {
-                        if (opt.value !== '1K') opt.disabled = isLiteImage;
-                    });
-                    if (isLiteImage && sizeEl.value !== '1K') sizeEl.value = '1K';
-                });
+                if (isNb3) {
+                    const noSearch = st.up || st.svg, sChk = get('enable-search'), sCont = get('search-container');
+                    if (sChk) { if (noSearch) sChk.checked = false; sChk.disabled = noSearch; }
+                    if (sCont) { sCont.classList.toggle('opacity-50', noSearch); sCont.classList.toggle('pointer-events-none', noSearch); }
+                    const mBtn = get('mask-btn');
+                    if (mBtn) {
+                        const allow = isNanoBanana3MaskEnabled();
+                        mBtn.classList.toggle('hidden', !allow);
+                        if (!allow && currentMaskImage) { currentMaskImage = null; updateMaskPreview(); }
+                    }
+                }
+                if (typeof updateIdeogramPromptInputUi === 'function') updateIdeogramPromptInputUi();
             }
         function updateGrokImageUi() {
             const wrap = get('grok-image-options');
@@ -1190,6 +1233,12 @@
                         '<div class="font-bold text-gray-300 mb-1">Nano Banana 2 Lite 入力目安</div>',
                         '<div>画像生成・編集 / 1K出力 / 最大14枚の参照画像に対応</div>',
                         '<div>複数参照や連続編集より、低遅延・大量生成向けです</div>'
+                    ].join('');
+                } else if (model === 'gemini-nano-banana-3') {
+                    html = [
+                        '<div class="font-bold text-gray-300 mb-1">Nano Banana 3 入力目安</div>',
+                        '<div>画像生成・編集 / 1K・2K・4K・8K出力 / 最大14枚の参照画像・動画入力に対応</div>',
+                        '<div>透過PNG・レイヤー分解・オブジェクト切り抜き・Direct Upsampling・Layered SVG・マスク編集に対応します</div>'
                     ].join('');
                 } else if (model === 'gemini-nano-banana-2.1') {
                     html = [

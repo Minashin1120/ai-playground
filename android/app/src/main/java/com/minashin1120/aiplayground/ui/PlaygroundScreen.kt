@@ -103,6 +103,7 @@ import com.minashin1120.aiplayground.AppUpdateUiState
 import com.minashin1120.aiplayground.data.ChatAutoScroll
 import com.minashin1120.aiplayground.data.isImageReference
 import com.minashin1120.aiplayground.data.isIdeogramObjectRemoval
+import com.minashin1120.aiplayground.data.isNanoBanana3MaskEnabled
 import com.minashin1120.aiplayground.data.IMAGE_SPLIT_MAX_IMAGES
 import com.minashin1120.aiplayground.data.ImageSplitOptions
 import com.minashin1120.aiplayground.data.ActivityLog
@@ -690,7 +691,7 @@ fun PlaygroundScreen(
                             LocalComposerDetailsEstimator provides model::estimatePromptTokenDetails) {
                         Composer(state, model, { overlays.modelPicker = true }, { overlays.attachMenu = true }, launchSpeech,
                             onRichPaste = { overlays.richPasteOpen = true }, onMask = {
-                                if (isIdeogramObjectRemoval(state.model, state.generationValues)) {
+                                if (isIdeogramObjectRemoval(state.model, state.generationValues) || isNanoBanana3MaskEnabled(state.model, state.generationValues)) {
                                     val image = state.attachments.firstOrNull { it.mime.startsWith("image/") || isImageReference(it.name) }
                                     if (image == null) model.notify("先にマスク対象の画像を添付してください")
                                     else { overlays.markerMaskMode = true; overlays.markerTarget = image }

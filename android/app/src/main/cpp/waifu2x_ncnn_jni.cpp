@@ -4,10 +4,12 @@
 #include <android/log.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cstdint>
 #include <cstring>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "command.h"
@@ -202,14 +204,15 @@ JNIEXPORT jint JNICALL
 Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeRecommendedTileSize(
     JNIEnv*, jclass)
 {
-    if (!ensure_vulkan_ready()) return 128;
+    if (!ensure_vulkan_ready()) return 256;
     ncnn::VulkanDevice* vkdev = ncnn::get_gpu_device(0);
-    if (!vkdev) return 128;
+    if (!vkdev) return 256;
     uint32_t heap_budget = vkdev->get_heap_budget();
-    if (heap_budget > 2600) return 400;
-    if (heap_budget > 740) return 200;
-    if (heap_budget > 250) return 100;
-    return 64;
+    if (heap_budget >= 2000) return 768;
+    if (heap_budget >= 1100) return 640;
+    if (heap_budget >= 550) return 512;
+    if (heap_budget >= 250) return 384;
+    return 256;
 }
 
 JNIEXPORT jlong JNICALL
@@ -241,10 +244,14 @@ Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeCreate(
     sess->net.opt.use_vulkan_compute = true;
     sess->net.opt.use_fp16_packed = vkdev->info.support_fp16_packed();
     sess->net.opt.use_fp16_storage = vkdev->info.support_fp16_storage();
-    sess->net.opt.use_fp16_arithmetic = false;
+    sess->net.opt.use_fp16_arithmetic = vkdev->info.support_fp16_arithmetic();
+    sess->net.opt.use_fp16_uniform = sess->net.opt.use_fp16_arithmetic;
     sess->net.opt.use_int8_storage = vkdev->info.support_int8_storage();
     sess->net.opt.use_winograd_convolution = true;
     sess->net.opt.use_sgemm_convolution = true;
+    sess->net.opt.use_shader_local_memory = true;
+    sess->net.opt.use_subgroup_ops = vkdev->info.support_subgroup_ops();
+    sess->net.opt.use_cooperative_matrix = vkdev->info.support_cooperative_matrix();
     sess->net.opt.num_threads = 2;
     sess->net.set_vulkan_device(vkdev);
 
@@ -357,9 +364,12 @@ Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeProcessImage(
     const int xtiles = (w + TILE_SIZE_X - 1) / TILE_SIZE_X;
     const int ytiles = (h + TILE_SIZE_Y - 1) / TILE_SIZE_Y;
     const int total_tiles = xtiles * ytiles;
-    int done_tiles = 0;
+    std::atomic<int> done_tiles(0);
 
     const size_t in_out_tile_elemsize = (opt.use_fp16_storage || opt.use_fp16_packed) ? 2u : 4u;
+    const uint32_t heap_budget = vkdev->get_heap_budget();
+    // Run 2 concurrent Vulkan submission workers on multi-tile strips when VRAM headroom is comfortable.
+    const bool use_parallel_gpu = (xtiles >= 2 && heap_budget >= 1200 && TILE_SIZE_X <= 512);
     int status = 0;
 
     for (int yi = 0; yi < ytiles && status == 0; yi++)
@@ -403,6 +413,11 @@ Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeProcessImage(
 
         ncnn::VkMat in_gpu;
         cmd.record_clone(in, in_gpu, opt);
+        if (in_gpu.empty())
+        {
+            status = -8;
+            break;
+        }
         if (xtiles > 1)
         {
             if (cmd.submit_and_wait() != 0)
@@ -427,16 +442,20 @@ Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeProcessImage(
         {
             out_gpu.create(out_w, out_band_h, channels, static_cast<size_t>(4u), 1, blob_vkallocator);
         }
-
-        for (int xi = 0; xi < xtiles && status == 0; xi++)
+        if (out_gpu.empty())
         {
-            if (env->CallBooleanMethod(callback, on_progress, done_tiles, total_tiles) == JNI_FALSE ||
-                env->ExceptionCheck())
-            {
-                status = -2;
-                break;
-            }
+            status = -8;
+            break;
+        }
 
+        auto run_single_tile = [&](
+            int xi,
+            ncnn::VkCompute& t_cmd,
+            ncnn::VkAllocator* t_blob,
+            ncnn::VkAllocator* t_staging,
+            const ncnn::Option& t_opt,
+            bool submit_each) -> int
+        {
             const int tile_w_nopad = std::min((xi + 1) * TILE_SIZE_X, w) - xi * TILE_SIZE_X;
             int prepadding_right = prepadding;
             if (scale == 1)
@@ -448,7 +467,6 @@ Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeProcessImage(
                 prepadding_right += (tile_w_nopad + 1) / 2 * 2 - tile_w_nopad;
             }
 
-            // Preproc shader: RGB/RGBA uint8 -> FP16 planar tile with border clamping
             ncnn::VkMat in_tile_gpu;
             ncnn::VkMat in_alpha_tile_gpu;
             {
@@ -457,10 +475,12 @@ Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeProcessImage(
                 const int tile_y0 = yi * TILE_SIZE_Y - prepadding;
                 const int tile_y1 = std::min((yi + 1) * TILE_SIZE_Y, h) + prepadding_bottom;
 
-                in_tile_gpu.create(tile_x1 - tile_x0, tile_y1 - tile_y0, 3, in_out_tile_elemsize, 1, blob_vkallocator);
+                in_tile_gpu.create(tile_x1 - tile_x0, tile_y1 - tile_y0, 3, in_out_tile_elemsize, 1, t_blob);
+                if (in_tile_gpu.empty()) return -8;
                 if (channels == 4)
                 {
-                    in_alpha_tile_gpu.create(tile_w_nopad, tile_h_nopad, 1, in_out_tile_elemsize, 1, blob_vkallocator);
+                    in_alpha_tile_gpu.create(tile_w_nopad, tile_h_nopad, 1, in_out_tile_elemsize, 1, t_blob);
+                    if (in_alpha_tile_gpu.empty()) return -8;
                 }
 
                 std::vector<ncnn::VkMat> bindings(3);
@@ -487,21 +507,19 @@ Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeProcessImage(
                 dispatcher.w = in_tile_gpu.w;
                 dispatcher.h = in_tile_gpu.h;
                 dispatcher.c = channels;
-                cmd.record_pipeline(sess->preproc, bindings, constants, dispatcher);
+                t_cmd.record_pipeline(sess->preproc, bindings, constants, dispatcher);
             }
 
-            // Inference on Vulkan GPU (FP16 Winograd)
             ncnn::VkMat out_tile_gpu;
             {
                 ncnn::Extractor ex = sess->net.create_extractor();
-                ex.set_blob_vkallocator(blob_vkallocator);
-                ex.set_workspace_vkallocator(blob_vkallocator);
-                ex.set_staging_vkallocator(staging_vkallocator);
+                ex.set_blob_vkallocator(t_blob);
+                ex.set_workspace_vkallocator(t_blob);
+                ex.set_staging_vkallocator(t_staging);
                 ex.input("Input1", in_tile_gpu);
-                if (ex.extract("Eltwise4", out_tile_gpu, cmd) != 0)
+                if (ex.extract("Eltwise4", out_tile_gpu, t_cmd) != 0)
                 {
-                    status = -4;
-                    break;
+                    return -4;
                 }
             }
 
@@ -514,11 +532,10 @@ Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeProcessImage(
                 }
                 else if (sess->bicubic_2x)
                 {
-                    sess->bicubic_2x->forward(in_alpha_tile_gpu, out_alpha_tile_gpu, cmd, opt);
+                    sess->bicubic_2x->forward(in_alpha_tile_gpu, out_alpha_tile_gpu, t_cmd, t_opt);
                 }
             }
 
-            // Postproc shader: FP16 planar tile -> RGB/RGBA uint8 output band
             {
                 std::vector<ncnn::VkMat> bindings(3);
                 bindings[0] = out_tile_gpu;
@@ -543,19 +560,85 @@ Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeProcessImage(
                 dispatcher.w = gx_max;
                 dispatcher.h = out_gpu.h;
                 dispatcher.c = channels;
-                cmd.record_pipeline(sess->postproc, bindings, constants, dispatcher);
+                t_cmd.record_pipeline(sess->postproc, bindings, constants, dispatcher);
             }
 
-            if (xtiles > 1)
+            if (submit_each)
             {
-                if (cmd.submit_and_wait() != 0)
+                if (t_cmd.submit_and_wait() != 0)
                 {
-                    status = -5;
+                    return -5;
+                }
+                t_cmd.reset();
+            }
+            done_tiles.fetch_add(1, std::memory_order_relaxed);
+            return 0;
+        };
+
+        if (use_parallel_gpu)
+        {
+            std::atomic<int> next_xi(0);
+            std::atomic<int> shared_status(0);
+
+            std::thread worker([&]() {
+                ncnn::VkAllocator* w_blob = vkdev->acquire_blob_allocator();
+                ncnn::VkAllocator* w_staging = vkdev->acquire_staging_allocator();
+                ncnn::Option w_opt = sess->net.opt;
+                w_opt.blob_vkallocator = w_blob;
+                w_opt.workspace_vkallocator = w_blob;
+                w_opt.staging_vkallocator = w_staging;
+                ncnn::VkCompute w_cmd(vkdev);
+
+                while (shared_status.load(std::memory_order_relaxed) == 0)
+                {
+                    int xi = next_xi.fetch_add(1, std::memory_order_relaxed);
+                    if (xi >= xtiles) break;
+                    int rc = run_single_tile(xi, w_cmd, w_blob, w_staging, w_opt, true);
+                    if (rc != 0)
+                    {
+                        int expected = 0;
+                        shared_status.compare_exchange_strong(expected, rc);
+                        break;
+                    }
+                }
+                vkdev->reclaim_blob_allocator(w_blob);
+                vkdev->reclaim_staging_allocator(w_staging);
+            });
+
+            while (shared_status.load(std::memory_order_relaxed) == 0)
+            {
+                int xi = next_xi.fetch_add(1, std::memory_order_relaxed);
+                if (xi >= xtiles) break;
+                if (env->CallBooleanMethod(callback, on_progress, done_tiles.load(std::memory_order_relaxed), total_tiles) == JNI_FALSE ||
+                    env->ExceptionCheck())
+                {
+                    shared_status.store(-2, std::memory_order_relaxed);
                     break;
                 }
-                cmd.reset();
+                int rc = run_single_tile(xi, cmd, blob_vkallocator, staging_vkallocator, opt, true);
+                if (rc != 0)
+                {
+                    int expected = 0;
+                    shared_status.compare_exchange_strong(expected, rc);
+                    break;
+                }
             }
-            done_tiles += 1;
+
+            worker.join();
+            status = shared_status.load(std::memory_order_relaxed);
+        }
+        else
+        {
+            for (int xi = 0; xi < xtiles && status == 0; xi++)
+            {
+                if (env->CallBooleanMethod(callback, on_progress, done_tiles.load(std::memory_order_relaxed), total_tiles) == JNI_FALSE ||
+                    env->ExceptionCheck())
+                {
+                    status = -2;
+                    break;
+                }
+                status = run_single_tile(xi, cmd, blob_vkallocator, staging_vkallocator, opt, xtiles > 1);
+            }
         }
 
         if (status != 0) break;

@@ -272,6 +272,7 @@ class Waifu2xEngine(
             val tierPlans: List<OnnxProviderTier> = if (gpuMax) {
                 listOf(
                     OnnxProviderTier.WEBGPU_VULKAN_FP16,
+                    OnnxProviderTier.WEBGPU_VULKAN_FP16_COMPAT,
                     OnnxProviderTier.WEBGPU_VULKAN_MAX,
                     OnnxProviderTier.WEBGPU_VULKAN_COMPAT,
                     OnnxProviderTier.NNAPI_GPU_STRICT,
@@ -282,24 +283,30 @@ class Waifu2xEngine(
                 listOf(OnnxProviderTier.CPU_STANDARD)
             }
 
+            var cachedFp16Model: File? = null
+            var fp16ConversionFailed = false
             var lastFailure: Throwable? = null
             for (tier in tierPlans) {
                 checkCancel()
-                val isVulkan = tier == OnnxProviderTier.WEBGPU_VULKAN_FP16 ||
+                val isFp16Tier = tier == OnnxProviderTier.WEBGPU_VULKAN_FP16 ||
+                    tier == OnnxProviderTier.WEBGPU_VULKAN_FP16_COMPAT
+                val isVulkan = isFp16Tier ||
                     tier == OnnxProviderTier.WEBGPU_VULKAN_MAX ||
                     tier == OnnxProviderTier.WEBGPU_VULKAN_COMPAT
-                val tierModelFile = if (tier == OnnxProviderTier.WEBGPU_VULKAN_FP16) {
-                    try {
+                val tierModelFile = if (isFp16Tier) {
+                    if (fp16ConversionFailed) continue
+                    cachedFp16Model ?: try {
                         onProgress("FP16 高速化モデルを準備中...", 0.22f)
                         OnnxFp16Converter.ensureFp16Model(
                             srcFile = modelFile,
                             cacheDir = modelStore.optimizedCacheDir,
                             cacheKey = spec.key,
-                        )
+                        ).also { cachedFp16Model = it }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (t: Throwable) {
-                        Log.w(TAG, "FP16 ONNX conversion failed for ${spec.key}; skipping FP16 tier", t)
+                        Log.w(TAG, "FP16 ONNX conversion failed for ${spec.key}; skipping FP16 tiers", t)
+                        fp16ConversionFailed = true
                         lastFailure = t
                         continue
                     }
@@ -311,7 +318,7 @@ class Waifu2xEngine(
                 for ((tileSize, requestedBatch) in candidates) {
                     checkCancel()
                     val initLabel = when {
-                        tier == OnnxProviderTier.WEBGPU_VULKAN_FP16 -> "GPU最大 (Vulkan FP16) 推論エンジンを初期化中..."
+                        isFp16Tier -> "GPU最大 (Vulkan FP16) 推論エンジンを初期化中..."
                         isVulkan -> "GPU (Vulkan) 推論エンジンを初期化中..."
                         tier.isGpu -> "GPU (NNAPI) 推論エンジンを初期化中..."
                         tier == OnnxProviderTier.CPU_MAX -> "CPU最大 (XNNPACK) 推論エンジンを初期化中..."
@@ -403,13 +410,13 @@ class Waifu2xEngine(
             return listOf(cpuTile to 1)
         }
         if (spec.arch == "swin_unet" && isVulkan) {
-            // Fixed cache-friendly tile size keeps FP16 attention tensors inside mobile GPU L2/SLC cache
-            // and guarantees 100% reuse of the pre-folded disk-cached model & Dawn Vulkan shaders across images.
+            // Large bucketed tiles drastically cut tile count, overlap waste, and per-tile GPU readback stalls,
+            // while still reusing pre-folded disk-cached models and Dawn Vulkan shaders across images.
             val primaryTile = chooseOptimalTileSize(spec, w, h, gpuMax = true, isVulkanGpu = true)
-            return listOf(
-                primaryTile to 1,
-                112 to 1,
-            ).distinct()
+            return listOf(primaryTile, 304, 208, 160, 112)
+                .filter { it <= primaryTile }
+                .distinct()
+                .map { it to 1 }
         }
         val optTile = chooseOptimalTileSize(spec, w, h, gpuMax = true, isVulkanGpu = isVulkan)
         val optCfg = createSeamConfig(w, h, spec.scale, spec.offset, optTile, spec.blendSize)
@@ -853,13 +860,19 @@ class Waifu2xEngine(
             isVulkanGpu: Boolean = true,
         ): Int {
             if (spec.arch == "swin_unet" && isVulkanGpu) {
-                return if (max(w, h) <= 112) 112 else 160
+                val maxDim = max(w, h)
+                return when {
+                    maxDim <= 112 -> 112
+                    maxDim <= 208 -> 208
+                    maxDim <= 304 -> 304
+                    else -> 400
+                }
             }
             val candidates = when {
-                spec.arch == "cunet" && isVulkanGpu -> intArrayOf(384, 320, 256, 192, 128)
+                spec.arch == "cunet" && isVulkanGpu -> intArrayOf(512, 384, 320, 256, 192, 128)
                 spec.arch == "cunet" && gpuMax -> intArrayOf(256, 192, 128)
                 spec.arch == "cunet" -> intArrayOf(128, 160)
-                gpuMax -> intArrayOf(160, 112)
+                gpuMax -> intArrayOf(208, 160, 112)
                 else -> intArrayOf(112, 160)
             }
             var bestTile = candidates.first()

@@ -101,10 +101,12 @@ if (!bf || bf.length !== 192 * 192) throw new Error('Bad blend filter length');
 if (Math.abs(bf[0] - 1 / 9) > 1e-5) throw new Error('Bad corner blend weight: ' + bf[0]);
 if (Math.abs(bf[96 * 192 + 96] - 1.0) > 1e-5) throw new Error('Bad center blend weight');
 
-// Cache-friendly optimal tile sizing, FP16 converter, and symbolic dim parser
+// Large bucketed tile sizing, FP16 converter, and symbolic dim parser
 const swinEntry = w.resolveModelEntry({{ arch: 'swin_unet', style: 'art', scale: 2, noise: 1 }});
 const optSwin = w.chooseOptimalTileSize(swinEntry, 'webgpu', 512, 512);
-if ((optSwin - 16) % 48 !== 0 || optSwin !== 160) throw new Error('Bad adaptive swin tile: ' + optSwin);
+if ((optSwin - 16) % 48 !== 0 || optSwin !== 400) throw new Error('Bad adaptive swin tile: ' + optSwin);
+const optSwinMid = w.chooseOptimalTileSize(swinEntry, 'webgpu', 280, 280);
+if (optSwinMid !== 304) throw new Error('Bad mid swin tile: ' + optSwinMid);
 const optSwinSmall = w.chooseOptimalTileSize(swinEntry, 'webgpu', 96, 96);
 if (optSwinSmall !== 112) throw new Error('Bad small swin tile: ' + optSwinSmall);
 const cunetEntry = w.resolveModelEntry({{ arch: 'cunet', style: 'art', scale: 2, noise: 1 }});
@@ -362,6 +364,8 @@ def test_android_ncnn_native_and_fp16_wiring():
     jni_cpp = (ROOT / "android" / "app" / "src" / "main" / "cpp" / "waifu2x_ncnn_jni.cpp").read_text(encoding="utf-8")
     assert "Waifu2xNcnnNative_nativeProcessImage" in jni_cpp
     assert "support_fp16_storage" in jni_cpp
+    assert "support_fp16_arithmetic" in jni_cpp
+    assert "use_parallel_gpu" in jni_cpp
 
     gradle = (ROOT / "android" / "app" / "build.gradle.kts").read_text(encoding="utf-8")
     assert "externalNativeBuild" in gradle

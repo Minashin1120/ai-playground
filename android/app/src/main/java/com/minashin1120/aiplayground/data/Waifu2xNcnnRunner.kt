@@ -13,6 +13,8 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.Deflater
+import kotlin.math.max
+import kotlin.math.min
 
 internal class Waifu2xNcnnRunner {
     private var cachedHandle: Long = 0L
@@ -74,105 +76,130 @@ internal class Waifu2xNcnnRunner {
         val packedIn = withContext(Dispatchers.Default) {
             packArgbToBytes(argbPixels, w, h, hasAlpha)
         }
-        val tileSize = Waifu2xNcnnNative.recommendedTileSize().coerceIn(64, 400)
-        Log.i(TAG, "Starting ncnn Vulkan FP16 upscale: key=${spec.key} ${w}x${h} -> ${outW}x${outH} ch=$channels tile=$tileSize")
+        val recommended = Waifu2xNcnnNative.recommendedTileSize().coerceIn(256, 768)
+        val tileCandidates = buildTileCandidates(recommended, w, h)
+        var lastError: Throwable? = null
 
-        val progressChannel = Channel<Pair<Int, Int>>(capacity = Channel.CONFLATED)
-        val stripChannel = Channel<Pair<ByteArray, Int>>(capacity = 4)
-        val cancelRef = AtomicReference<Throwable?>(null)
+        for (tileSize in tileCandidates) {
+            checkCancel()
+            Log.i(TAG, "Starting ncnn Vulkan FP16 upscale: key=${spec.key} ${w}x${h} -> ${outW}x${outH} ch=$channels tile=$tileSize")
 
-        val progressJob = launch {
-            for ((done, total) in progressChannel) {
-                val safeTotal = total.coerceAtLeast(1)
-                val shown = (done + 1).coerceAtMost(safeTotal)
-                onProgress(
-                    "$BACKEND_LABEL Waifu2x 処理中 ($shown/$safeTotal タイル)...",
-                    0.26f + (done.toFloat() / safeTotal.toFloat()) * 0.68f,
-                )
-            }
-        }
+            val progressChannel = Channel<Pair<Int, Int>>(capacity = Channel.CONFLATED)
+            val stripChannel = Channel<Pair<ByteArray, Int>>(capacity = 4)
+            val cancelRef = AtomicReference<Throwable?>(null)
 
-        StreamingPngEncoder(outW, outH, hasAlpha, compressionLevel = Deflater.BEST_SPEED).use { pngEncoder ->
-            val pngJob = launch(Dispatchers.Default) {
-                val rowBuf = ByteArray(rowBytes)
-                for ((stripBytes, rowCount) in stripChannel) {
-                    for (r in 0 until rowCount) {
-                        checkCancel()
-                        System.arraycopy(stripBytes, r * rowBytes, rowBuf, 0, rowBytes)
-                        pngEncoder.writeRow(rowBuf)
-                    }
-                }
-            }
-
-            try {
-                val status = withContext(Dispatchers.IO) {
-                    val callback = object : Waifu2xNcnnCallback {
-                        override fun onProgress(doneTiles: Int, totalTiles: Int): Boolean {
-                            try {
-                                checkCancel()
-                            } catch (t: Throwable) {
-                                cancelRef.compareAndSet(null, t)
-                                return false
-                            }
-                            progressChannel.trySend(doneTiles to totalTiles)
-                            return true
-                        }
-
-                        override fun onStripReady(outBytes: ByteArray, rowCount: Int): Boolean {
-                            try {
-                                checkCancel()
-                            } catch (t: Throwable) {
-                                cancelRef.compareAndSet(null, t)
-                                return false
-                            }
-                            return stripChannel.trySendBlocking(outBytes to rowCount).isSuccess
-                        }
-                    }
-                    Waifu2xNcnnNative.nativeProcessImage(
-                        handle = handle,
-                        inPixels = packedIn,
-                        w = w,
-                        h = h,
-                        channels = channels,
-                        tileSize = tileSize,
-                        callback = callback,
+            val progressJob = launch {
+                for ((done, total) in progressChannel) {
+                    val safeTotal = total.coerceAtLeast(1)
+                    val shown = (done + 1).coerceAtMost(safeTotal)
+                    onProgress(
+                        "$BACKEND_LABEL Waifu2x 処理中 ($shown/$safeTotal タイル)...",
+                        0.26f + (done.toFloat() / safeTotal.toFloat()) * 0.68f,
                     )
                 }
-
-                progressChannel.close()
-                stripChannel.close()
-                progressJob.join()
-                pngJob.join()
-
-                val cancelled = cancelRef.get()
-                if (cancelled is CancellationException) throw cancelled
-                if (status != 0) {
-                    Log.w(TAG, "ncnn Vulkan upscale failed: status=$status key=${spec.key}")
-                    if (status == -2) {
-                        checkCancel()
-                        throw CancellationException("Waifu2x 処理がキャンセルされました。")
-                    }
-                    throw Waifu2xException("ncnn Vulkan 推論エラー (code=$status)。")
-                }
-            } catch (t: Throwable) {
-                progressChannel.close()
-                stripChannel.close(t)
-                progressJob.cancel()
-                pngJob.cancel()
-                throw t
             }
 
-            checkCancel()
-            onProgress("PNG画像を生成中...", 0.96f)
-            val png = pngEncoder.finish()
-            Log.i(TAG, "Finished ncnn Vulkan FP16 upscale: key=${spec.key} pngBytes=${png.size}")
-            png
+            val attemptResult = runCatching {
+                StreamingPngEncoder(outW, outH, hasAlpha, compressionLevel = Deflater.BEST_SPEED).use { pngEncoder ->
+                    val pngJob = launch(Dispatchers.Default) {
+                        val rowBuf = ByteArray(rowBytes)
+                        for ((stripBytes, rowCount) in stripChannel) {
+                            for (r in 0 until rowCount) {
+                                checkCancel()
+                                System.arraycopy(stripBytes, r * rowBytes, rowBuf, 0, rowBytes)
+                                pngEncoder.writeRow(rowBuf)
+                            }
+                        }
+                    }
+
+                    try {
+                        val status = withContext(Dispatchers.IO) {
+                            val callback = object : Waifu2xNcnnCallback {
+                                override fun onProgress(doneTiles: Int, totalTiles: Int): Boolean {
+                                    try {
+                                        checkCancel()
+                                    } catch (t: Throwable) {
+                                        cancelRef.compareAndSet(null, t)
+                                        return false
+                                    }
+                                    progressChannel.trySend(doneTiles to totalTiles)
+                                    return true
+                                }
+
+                                override fun onStripReady(outBytes: ByteArray, rowCount: Int): Boolean {
+                                    try {
+                                        checkCancel()
+                                    } catch (t: Throwable) {
+                                        cancelRef.compareAndSet(null, t)
+                                        return false
+                                    }
+                                    return stripChannel.trySendBlocking(outBytes to rowCount).isSuccess
+                                }
+                            }
+                            Waifu2xNcnnNative.nativeProcessImage(
+                                handle = handle,
+                                inPixels = packedIn,
+                                w = w,
+                                h = h,
+                                channels = channels,
+                                tileSize = tileSize,
+                                callback = callback,
+                            )
+                        }
+
+                        progressChannel.close()
+                        stripChannel.close()
+                        progressJob.join()
+                        pngJob.join()
+
+                        val cancelled = cancelRef.get()
+                        if (cancelled is CancellationException) throw cancelled
+                        if (status != 0) {
+                            Log.w(TAG, "ncnn Vulkan upscale failed: status=$status key=${spec.key} tile=$tileSize")
+                            if (status == -2) {
+                                checkCancel()
+                                throw CancellationException("Waifu2x 処理がキャンセルされました。")
+                            }
+                            throw Waifu2xException("ncnn Vulkan 推論エラー (code=$status)。")
+                        }
+                    } catch (t: Throwable) {
+                        progressChannel.close()
+                        stripChannel.close(t)
+                        progressJob.cancel()
+                        pngJob.cancel()
+                        throw t
+                    }
+
+                    checkCancel()
+                    onProgress("PNG画像を生成中...", 0.96f)
+                    val png = pngEncoder.finish()
+                    Log.i(TAG, "Finished ncnn Vulkan FP16 upscale: key=${spec.key} tile=$tileSize pngBytes=${png.size}")
+                    png
+                }
+            }
+
+            if (attemptResult.isSuccess) {
+                return@coroutineScope attemptResult.getOrThrow()
+            }
+            val err = attemptResult.exceptionOrNull()!!
+            if (err is CancellationException) throw err
+            lastError = err
         }
+        throw lastError ?: Waifu2xException("ncnn Vulkan 推論に失敗しました。")
     }
 
     companion object {
         private const val TAG = "Waifu2xNcnnRunner"
         const val BACKEND_LABEL = "GPU最大 (ncnn Vulkan FP16)"
+
+        internal fun buildTileCandidates(recommended: Int, w: Int, h: Int): List<Int> {
+            val imgCap = ((max(w, h) + 3) / 4) * 4
+            val primary = min(recommended.coerceIn(128, 768), max(64, imgCap))
+            val step2 = ((primary * 2) / 3 / 4) * 4
+            return listOf(primary, step2, 256, 160)
+                .filter { it in 64..primary }
+                .distinct()
+        }
 
         internal fun packArgbToBytes(argbPixels: IntArray, w: Int, h: Int, hasAlpha: Boolean): ByteArray {
             val count = w * h

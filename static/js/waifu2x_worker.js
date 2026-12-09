@@ -648,10 +648,14 @@
 
   function chooseOptimalTileSize(entry, backend, w, h) {
     if (entry.arch === 'swin_unet' && backend === 'webgpu') {
-      return Math.max(w || 0, h || 0) <= 112 ? 112 : 160;
+      const maxDim = Math.max(w || 0, h || 0);
+      if (maxDim <= 112) return 112;
+      if (maxDim <= 208) return 208;
+      if (maxDim <= 304) return 304;
+      return 400;
     }
     const candidates = entry.arch === 'cunet'
-      ? (backend === 'webgpu' ? [384, 320, 256, 192, 128] : [128, 160])
+      ? (backend === 'webgpu' ? [512, 384, 320, 256, 192, 128] : [128, 160])
       : [112, 160];
     const dispatchPenalty = backend === 'webgpu' ? 16384 : 4096;
     let bestTile = candidates[0];
@@ -2450,9 +2454,16 @@
   function buildWebGpuPlans(entry, w, h) {
     if (entry.arch === 'swin_unet') {
       const optTile = chooseOptimalTileSize(entry, 'webgpu', w, h);
-      return optTile === 112
-        ? [{ tileSize: 112, batch: 1 }]
-        : [{ tileSize: optTile, batch: 1 }, { tileSize: 112, batch: 1 }];
+      const sizes = [optTile, 304, 208, 160, 112].filter((s) => s <= optTile);
+      const seen = new Set();
+      const out = [];
+      for (const s of sizes) {
+        if (!seen.has(s)) {
+          seen.add(s);
+          out.push({ tileSize: s, batch: 1 });
+        }
+      }
+      return out;
     }
     const optTile = chooseOptimalTileSize(entry, 'webgpu', w, h);
     const optCfg = createSeamConfig(w, h, entry.scale, entry.offset, optTile, entry.blendSize);

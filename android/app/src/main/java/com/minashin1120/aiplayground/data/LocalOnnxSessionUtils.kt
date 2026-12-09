@@ -16,6 +16,7 @@ import kotlin.math.min
 
 internal enum class OnnxProviderTier(val label: String, val isGpu: Boolean) {
     WEBGPU_VULKAN_FP16("GPU最大 (Vulkan FP16)", true),
+    WEBGPU_VULKAN_FP16_COMPAT("GPU (Vulkan FP16)", true),
     WEBGPU_VULKAN_MAX("GPU最大 (Vulkan)", true),
     WEBGPU_VULKAN_COMPAT("GPU (Vulkan)", true),
     NNAPI_GPU_STRICT("GPU (NNAPI)", true),
@@ -454,6 +455,7 @@ internal fun createLocalOnnxSession(
                 options.addConfigEntry("ep.webgpuexecutionprovider.preserveDevice", "1")
                 options.addWebGPU(emptyMap())
             }
+            OnnxProviderTier.WEBGPU_VULKAN_FP16_COMPAT,
             OnnxProviderTier.WEBGPU_VULKAN_COMPAT -> {
                 options.setIntraOpNumThreads(gpuHelperThreads)
                 options.setInterOpNumThreads(1)

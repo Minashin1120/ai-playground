@@ -133,7 +133,9 @@ class Waifu2xTest {
         val swinSpec = Waifu2xCatalog.resolve(Waifu2xOptions(arch = "swin_unet", style = "art", scale = 2, noise = 1))
         val optSwin512 = Waifu2xEngine.chooseOptimalTileSize(swinSpec, 512, 512, gpuMax = true, isVulkanGpu = true)
         assertEquals(0, (optSwin512 - 16) % 48)
-        assertEquals(160, optSwin512)
+        assertEquals(400, optSwin512)
+        assertEquals(304, Waifu2xEngine.chooseOptimalTileSize(swinSpec, 280, 280, gpuMax = true, isVulkanGpu = true))
+        assertEquals(208, Waifu2xEngine.chooseOptimalTileSize(swinSpec, 180, 180, gpuMax = true, isVulkanGpu = true))
         assertEquals(112, Waifu2xEngine.chooseOptimalTileSize(swinSpec, 96, 96, gpuMax = true, isVulkanGpu = true))
 
         val cunetSpec = Waifu2xCatalog.resolve(Waifu2xOptions(arch = "cunet", style = "art", scale = 2, noise = 1))
@@ -435,10 +437,15 @@ class Waifu2xTest {
             assertEquals(if (spec.scale == 1) 28 else 18, spec.prepadding)
         }
 
-        // Verify RGB and RGBA byte packing for ncnn JNI input
+        // Verify RGB and RGBA byte packing & tile candidate step-down for ncnn JNI input
         val argb = intArrayOf((0x80 shl 24) or (10 shl 16) or (20 shl 8) or 30)
         assertEquals(listOf(10, 20, 30), Waifu2xNcnnRunner.packArgbToBytes(argb, 1, 1, hasAlpha = false).map { it.toInt() and 0xFF })
         assertEquals(listOf(10, 20, 30, 128), Waifu2xNcnnRunner.packArgbToBytes(argb, 1, 1, hasAlpha = true).map { it.toInt() and 0xFF })
+        val ncnnLarge = Waifu2xNcnnRunner.buildTileCandidates(recommended = 640, w = 1080, h = 1920)
+        assertEquals(640, ncnnLarge.first())
+        assertTrue(ncnnLarge.size >= 2 && ncnnLarge.last() <= 256)
+        val ncnnSmall = Waifu2xNcnnRunner.buildTileCandidates(recommended = 640, w = 300, h = 200)
+        assertEquals(300, ncnnSmall.first())
 
         // Verify IEEE 754 FP32 -> FP16 conversion & overflow clamping
         assertEquals(0x0000, OnnxFp16Converter.floatToHalfBits(0f))

@@ -21,6 +21,7 @@ import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
@@ -43,6 +44,8 @@ class Waifu2xModelStore(
         .callTimeout(15, TimeUnit.MINUTES)
         .build(),
 ) {
+    private val verifiedFiles = ConcurrentHashMap<String, Pair<Long, Long>>()
+
     fun modelFile(spec: Waifu2xModelSpec): File = File(modelsDir, spec.localFileName)
 
     fun isCached(spec: Waifu2xModelSpec): Boolean {
@@ -61,6 +64,7 @@ class Waifu2xModelStore(
     }
 
     fun clearAll(): Boolean {
+        verifiedFiles.clear()
         if (!modelsDir.exists()) return true
         var ok = true
         modelsDir.listFiles()?.forEach { f ->
@@ -76,9 +80,18 @@ class Waifu2xModelStore(
         onProgress: suspend (Waifu2xModelProgress) -> Unit = {},
     ): File = withContext(Dispatchers.IO) {
         val target = modelFile(spec)
-        if (target.isFile && sha256(target) == spec.sha256.lowercase(Locale.US)) {
-            return@withContext target
+        val expectedHash = spec.sha256.lowercase(Locale.US)
+        if (target.isFile) {
+            val stamp = target.length() to target.lastModified()
+            if (verifiedFiles[target.absolutePath] == stamp && stamp.first > 0L) {
+                return@withContext target
+            }
+            if (sha256(target) == expectedHash) {
+                verifiedFiles[target.absolutePath] = target.length() to target.lastModified()
+                return@withContext target
+            }
         }
+        verifiedFiles.remove(target.absolutePath)
         if (target.exists()) target.delete()
         modelsDir.mkdirs()
 
@@ -128,6 +141,7 @@ class Waifu2xModelStore(
             if (!part.renameTo(target)) {
                 throw IOException("モデルファイルを保存できませんでした。")
             }
+            verifiedFiles[target.absolutePath] = target.length() to target.lastModified()
             target
         } catch (e: Throwable) {
             part.delete()

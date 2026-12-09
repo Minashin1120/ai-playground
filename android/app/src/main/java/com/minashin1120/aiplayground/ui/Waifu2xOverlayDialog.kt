@@ -124,8 +124,8 @@ internal fun Waifu2xOverlayDialog(
                     Waifu2xChipRow(
                         label = "Mode",
                         options = listOf(
+                            Waifu2xCatalog.COMPUTE_GPU_MAX to "GPU最大 (Vulkan/NNAPI)",
                             Waifu2xCatalog.COMPUTE_STANDARD to "標準 (CPU)",
-                            Waifu2xCatalog.COMPUTE_GPU_MAX to "GPU最大 (NNAPI)",
                         ),
                         selected = opts.computeMode,
                         enabled = !state.running,

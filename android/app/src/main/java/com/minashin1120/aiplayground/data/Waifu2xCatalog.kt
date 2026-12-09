@@ -5,7 +5,7 @@ data class Waifu2xOptions(
     val style: String = "art",
     val scale: Int = 2,
     val noise: Int = 1,
-    val computeMode: String = Waifu2xCatalog.COMPUTE_STANDARD,
+    val computeMode: String = Waifu2xCatalog.COMPUTE_GPU_MAX,
 )
 
 data class Waifu2xModelSpec(
@@ -108,7 +108,7 @@ object Waifu2xCatalog {
         if (arch == "cunet" && scale == 4) scale = 2
         var noise = if (raw.noise in setOf(-1, 0, 1, 2, 3)) raw.noise else 1
         if (scale == 1 && noise < 0) noise = 1
-        val computeMode = if (raw.computeMode == COMPUTE_GPU_MAX) COMPUTE_GPU_MAX else COMPUTE_STANDARD
+        val computeMode = if (raw.computeMode == COMPUTE_STANDARD) COMPUTE_STANDARD else COMPUTE_GPU_MAX
         return Waifu2xOptions(
             arch = arch,
             style = style,

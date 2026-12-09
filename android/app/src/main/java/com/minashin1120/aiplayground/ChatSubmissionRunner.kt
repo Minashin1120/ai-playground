@@ -75,7 +75,7 @@ internal class ChatSubmissionRunner(
                     style = current.generationValues["waifu2x_style"] ?: "art",
                     scale = current.generationValues["waifu2x_scale"]?.toIntOrNull() ?: 2,
                     noise = current.generationValues["waifu2x_noise"]?.toIntOrNull() ?: 1,
-                    computeMode = current.generationValues["waifu2x_compute"] ?: Waifu2xCatalog.COMPUTE_STANDARD,
+                    computeMode = current.generationValues["waifu2x_compute"] ?: Waifu2xCatalog.COMPUTE_GPU_MAX,
                 ),
             )
             if (current.attachments.isEmpty()) {
@@ -277,7 +277,7 @@ internal class ChatSubmissionRunner(
             style = body.optString("waifu2x_style").ifBlank { "art" },
             scale = body.optString("waifu2x_scale").toIntOrNull() ?: 2,
             noise = body.optString("waifu2x_noise").toIntOrNull() ?: 1,
-            computeMode = body.optString("waifu2x_compute").ifBlank { Waifu2xCatalog.COMPUTE_STANDARD },
+            computeMode = body.optString("waifu2x_compute").ifBlank { Waifu2xCatalog.COMPUTE_GPU_MAX },
         )
         val opts = Waifu2xCatalog.normalizeOptions(rawOpts)
         val summaryLabel = Waifu2xCatalog.formatSummary(opts)

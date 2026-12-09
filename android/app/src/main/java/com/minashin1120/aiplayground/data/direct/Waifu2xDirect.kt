@@ -39,7 +39,7 @@ class Waifu2xDirect(
             style = request.options.optString("waifu2x_style").ifBlank { "art" },
             scale = request.options.optString("waifu2x_scale").toIntOrNull() ?: 2,
             noise = request.options.optString("waifu2x_noise").toIntOrNull() ?: 1,
-            computeMode = request.options.optString("waifu2x_compute").ifBlank { Waifu2xCatalog.COMPUTE_STANDARD },
+            computeMode = request.options.optString("waifu2x_compute").ifBlank { Waifu2xCatalog.COMPUTE_GPU_MAX },
         )
         val opts = Waifu2xCatalog.normalizeOptions(rawOpts)
         val summaryLabel = Waifu2xCatalog.formatSummary(opts)

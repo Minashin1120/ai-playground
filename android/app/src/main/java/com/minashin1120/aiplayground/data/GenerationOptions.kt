@@ -248,11 +248,11 @@ fun generationPanels(modelId: String, values: Map<String, String> = emptyMap()):
                 disabled = if (is1x) setOf("-1") else emptySet(),
             ),
             select(
-                "waifu2x_compute", "Mode", Waifu2xCatalog.COMPUTE_STANDARD,
+                "waifu2x_compute", "Mode", Waifu2xCatalog.COMPUTE_GPU_MAX,
+                Waifu2xCatalog.COMPUTE_GPU_MAX to "GPU最大 (Vulkan/NNAPI)",
                 Waifu2xCatalog.COMPUTE_STANDARD to "標準 (CPU)",
-                Waifu2xCatalog.COMPUTE_GPU_MAX to "GPU最大 (NNAPI)",
             ),
-        ), "※ 端末内ローカル処理（推論はサーバーへ送信されません・初回モデル取得 約5〜18MB。GPU最大はNNAPI・大タイル・バッチ推論でGPU/NPUを優先活用）"))
+        ), "※ 端末内ローカル処理（推論はサーバーへ送信されません・初回モデル取得 約5〜18MB。既定でVulkan GPU・静的形状最適化・大タイルバッチ・全コア並列で最大性能実行）"))
     }
     if (isRealEsrganModel(m)) {
         val selectedModel = values["realesrgan_model"]?.takeIf { it in RealEsrganCatalog.BY_KEY } ?: RealEsrganCatalog.DEFAULT_MODEL

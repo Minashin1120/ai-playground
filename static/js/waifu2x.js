@@ -28,8 +28,42 @@
   ].join('\n');
 
   let worker = null;
+  let helperWorkers = [];
+  let webGpuAvailableCache = null;
   let jobCounter = 0;
   let activeJob = null;
+
+  async function detectWebGpuAvailable() {
+    if (webGpuAvailableCache !== null) return webGpuAvailableCache;
+    if (typeof navigator === 'undefined' || !navigator.gpu) {
+      webGpuAvailableCache = false;
+      return false;
+    }
+    try {
+      let adapter = null;
+      try {
+        adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+      } catch (_) {
+        adapter = await navigator.gpu.requestAdapter();
+      }
+      webGpuAvailableCache = Boolean(adapter);
+    } catch (_) {
+      webGpuAvailableCache = false;
+    }
+    return webGpuAvailableCache;
+  }
+
+  function desiredWasmHelperCount() {
+    if (typeof window !== 'undefined' && window.crossOriginIsolated && typeof SharedArrayBuffer === 'function') {
+      return 0; // Native ORT WASM pthreads already use all cores inside one worker.
+    }
+    if (typeof MessageChannel !== 'function') return 0;
+    const cores = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) ? navigator.hardwareConcurrency : 4;
+    if (cores <= 1) return 0;
+    const mem = (typeof navigator !== 'undefined' && typeof navigator.deviceMemory === 'number') ? navigator.deviceMemory : 4;
+    const maxWorkers = mem >= 8 ? 4 : (mem >= 4 ? 3 : 2);
+    return Math.max(0, Math.min(cores, maxWorkers) - 1);
+  }
 
   function logEvent(action, detail) {
     try {
@@ -123,7 +157,36 @@
     return worker;
   }
 
+  function attachWasmHelpersIfNeeded(w, forceWasm) {
+    if (helperWorkers.length > 0) return;
+    if (!forceWasm && webGpuAvailableCache !== false) return;
+    const count = desiredWasmHelperCount();
+    if (count <= 0) return;
+    const url = getWorkerUrl();
+    const portsForPrimary = [];
+    for (let i = 0; i < count; i++) {
+      try {
+        const ch = new MessageChannel();
+        const hw = new Worker(url);
+        hw.postMessage({ type: 'helper_bind', port: ch.port1 }, [ch.port1]);
+        helperWorkers.push(hw);
+        portsForPrimary.push(ch.port2);
+      } catch (_) {}
+    }
+    if (portsForPrimary.length > 0) {
+      try {
+        w.postMessage({ type: 'register_helpers', ports: portsForPrimary }, portsForPrimary);
+      } catch (_) {}
+    }
+  }
+
   function terminateWorker() {
+    if (helperWorkers.length > 0) {
+      for (let i = 0; i < helperWorkers.length; i++) {
+        try { helperWorkers[i].terminate(); } catch (_) {}
+      }
+      helperWorkers = [];
+    }
     if (worker) {
       try { worker.terminate(); } catch (_) {}
       worker = null;
@@ -154,20 +217,34 @@
 
     return new Promise((resolve, reject) => {
       activeJob = { id: jobId, resolve, reject, onProgress: cb.onProgress || null };
-      try {
-        const w = ensureWorker();
-        w.postMessage({
-          type: 'upscale',
-          id: jobId,
-          blob,
-          options: opts,
-          backend: cb.backend || null
-        });
-      } catch (err) {
-        activeJob = null;
-        logEvent('error');
-        reject(err);
-      }
+      Promise.resolve(cb.backend === 'wasm' ? false : detectWebGpuAvailable()).then((hasGpu) => {
+        if (!activeJob || activeJob.id !== jobId) return;
+        try {
+          const w = ensureWorker();
+          if (!hasGpu || cb.backend === 'wasm') {
+            attachWasmHelpersIfNeeded(w, cb.backend === 'wasm');
+          }
+          w.postMessage({
+            type: 'upscale',
+            id: jobId,
+            blob,
+            options: opts,
+            backend: cb.backend || null
+          });
+        } catch (err) {
+          if (activeJob && activeJob.id === jobId) {
+            activeJob = null;
+            logEvent('error');
+            reject(err);
+          }
+        }
+      }).catch((err) => {
+        if (activeJob && activeJob.id === jobId) {
+          activeJob = null;
+          logEvent('error');
+          reject(err);
+        }
+      });
     });
   }
 

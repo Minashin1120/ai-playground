@@ -15,9 +15,14 @@
 
   const MODEL_CACHE_NAME = 'waifu2x-model-v1';
   const MODEL_BASE_URL = 'https://huggingface.co/deepghs/waifu2x_onnx/resolve/main/20250502/onnx_models/';
-  const ORT_CDN_BASE = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.24.3/dist/';
+  const ORT_CDN_BASE = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/';
   const ORT_SCRIPT_URL = ORT_CDN_BASE + 'ort.webgpu.min.js';
   const MAX_PNG_DIM = 0x7fffffff;
+  const BYTE_TO_FLOAT = (function () {
+    const t = new Float32Array(256);
+    for (let i = 0; i < 256; i++) t[i] = i / 255.0;
+    return t;
+  })();
 
   const MODEL_CATALOG = {
   "cunet/art/1x/0": {
@@ -587,7 +592,13 @@
   let activeSession = null;
   let activeSessionKey = null;
   let activeSessionBackend = null;
+  let activeSessionFixedBatch = null;
+  let activeSessionFixedTile = null;
+  let cachedModelKey = null;
+  let cachedModelBytes = null;
+  let cachedModelSymDims = null;
   const cancelledIds = new Set();
+  const helperPorts = [];
 
   function normalizeOptions(raw) {
     const opts = raw || {};
@@ -619,16 +630,211 @@
 
   function chooseTileSize(arch, backend, w, h) {
     if (arch === 'cunet') {
-      const base = backend === 'webgpu' ? 192 : 128;
+      const base = backend === 'webgpu' ? 256 : 128;
       // Ensure multiple of 4 and > 2*offset
       return Math.max(96, base - (base % 4));
     }
-    // SwinUNet requires size > 16 and (size - 16) % 48 === 0 -> 64, 112, 160, 208, 256
+    // SwinUNet requires size > 16 and (size - 16) % 48 === 0 -> 64, 112, 160, 208, 256, 304
     const maxDim = Math.max(w || 0, h || 0);
     if (backend === 'webgpu') {
-      return maxDim <= 256 ? 112 : 160;
+      return maxDim <= 256 ? 160 : 208;
     }
     return 112;
+  }
+
+  function chooseOptimalTileSize(entry, backend, w, h) {
+    const candidates = entry.arch === 'cunet'
+      ? (backend === 'webgpu' ? [384, 320, 256, 192, 128] : [128, 160])
+      : (backend === 'webgpu' ? [304, 256, 208, 160, 112] : [112, 160]);
+    const dispatchPenalty = backend === 'webgpu' ? 16384 : 4096;
+    let bestTile = candidates[0];
+    let bestCost = Infinity;
+    for (let i = 0; i < candidates.length; i++) {
+      const tile = candidates[i];
+      const cfg = createSeamConfig(w, h, entry.scale, entry.offset, tile, entry.blendSize);
+      const cost = cfg.hBlocks * cfg.wBlocks * (tile * tile + dispatchPenalty);
+      if (cost < bestCost) {
+        bestCost = cost;
+        bestTile = tile;
+      }
+    }
+    return bestTile;
+  }
+
+  function readProtobufVarint(u8, pos, end) {
+    let result = 0;
+    let shift = 0;
+    while (pos < end && shift < 53) {
+      const b = u8[pos++];
+      result += (b & 0x7f) * Math.pow(2, shift);
+      if ((b & 0x80) === 0) return { val: result, pos };
+      shift += 7;
+    }
+    return null;
+  }
+
+  function decodeUtf8Slice(u8, start, end) {
+    if (typeof TextDecoder === 'function') {
+      return new TextDecoder().decode(u8.subarray(start, end));
+    }
+    let s = '';
+    for (let i = start; i < end; i++) s += String.fromCharCode(u8[i]);
+    return s;
+  }
+
+  function readOnnxPrimaryInputSymbolicDims(bytes, primaryInputFallback) {
+    const fallbackName = primaryInputFallback || 'x';
+    try {
+      const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+      const total = u8.length;
+      const parseDimParam = (s, e) => {
+        let p = s;
+        let param = null;
+        while (p < e) {
+          const t = readProtobufVarint(u8, p, e);
+          if (!t) break;
+          p = t.pos;
+          const fn = Math.floor(t.val / 8);
+          const wt = t.val & 7;
+          if (wt === 0) { const v = readProtobufVarint(u8, p, e); if (!v) break; p = v.pos; }
+          else if (wt === 1) p += 8;
+          else if (wt === 5) p += 4;
+          else if (wt === 2) {
+            const l = readProtobufVarint(u8, p, e); if (!l) break;
+            const ns = l.pos; const ne = Math.min(e, ns + l.val);
+            if (fn === 2) param = decodeUtf8Slice(u8, ns, ne) || null;
+            p = ne;
+          } else break;
+        }
+        return param;
+      };
+      const parseShape = (s, e, out) => {
+        let p = s;
+        while (p < e) {
+          const t = readProtobufVarint(u8, p, e);
+          if (!t) break;
+          p = t.pos;
+          const fn = Math.floor(t.val / 8);
+          const wt = t.val & 7;
+          if (wt === 0) { const v = readProtobufVarint(u8, p, e); if (!v) break; p = v.pos; }
+          else if (wt === 1) p += 8;
+          else if (wt === 5) p += 4;
+          else if (wt === 2) {
+            const l = readProtobufVarint(u8, p, e); if (!l) break;
+            const ns = l.pos; const ne = Math.min(e, ns + l.val);
+            if (fn === 1) out.push(parseDimParam(ns, ne));
+            p = ne;
+          } else break;
+        }
+      };
+      const parseTensor = (s, e, out) => {
+        let p = s;
+        while (p < e) {
+          const t = readProtobufVarint(u8, p, e);
+          if (!t) break;
+          p = t.pos;
+          const fn = Math.floor(t.val / 8);
+          const wt = t.val & 7;
+          if (wt === 0) { const v = readProtobufVarint(u8, p, e); if (!v) break; p = v.pos; }
+          else if (wt === 1) p += 8;
+          else if (wt === 5) p += 4;
+          else if (wt === 2) {
+            const l = readProtobufVarint(u8, p, e); if (!l) break;
+            const ns = l.pos; const ne = Math.min(e, ns + l.val);
+            if (fn === 2) parseShape(ns, ne, out);
+            p = ne;
+          } else break;
+        }
+      };
+      const parseType = (s, e, out) => {
+        let p = s;
+        while (p < e) {
+          const t = readProtobufVarint(u8, p, e);
+          if (!t) break;
+          p = t.pos;
+          const fn = Math.floor(t.val / 8);
+          const wt = t.val & 7;
+          if (wt === 0) { const v = readProtobufVarint(u8, p, e); if (!v) break; p = v.pos; }
+          else if (wt === 1) p += 8;
+          else if (wt === 5) p += 4;
+          else if (wt === 2) {
+            const l = readProtobufVarint(u8, p, e); if (!l) break;
+            const ns = l.pos; const ne = Math.min(e, ns + l.val);
+            if (fn === 1) parseTensor(ns, ne, out);
+            p = ne;
+          } else break;
+        }
+      };
+      const parseValueInfo = (s, e) => {
+        let p = s;
+        let name = null;
+        const dims = [];
+        while (p < e) {
+          const t = readProtobufVarint(u8, p, e);
+          if (!t) break;
+          p = t.pos;
+          const fn = Math.floor(t.val / 8);
+          const wt = t.val & 7;
+          if (wt === 0) { const v = readProtobufVarint(u8, p, e); if (!v) break; p = v.pos; }
+          else if (wt === 1) p += 8;
+          else if (wt === 5) p += 4;
+          else if (wt === 2) {
+            const l = readProtobufVarint(u8, p, e); if (!l) break;
+            const ns = l.pos; const ne = Math.min(e, ns + l.val);
+            if (fn === 1) name = decodeUtf8Slice(u8, ns, ne);
+            else if (fn === 2) parseType(ns, ne, dims);
+            p = ne;
+          } else break;
+        }
+        if (dims.length !== 4) return null;
+        return { inputName: name, batchDim: dims[0], heightDim: dims[2], widthDim: dims[3] };
+      };
+      let pos = 0;
+      while (pos < total) {
+        const t = readProtobufVarint(u8, pos, total);
+        if (!t) break;
+        pos = t.pos;
+        const fn = Math.floor(t.val / 8);
+        const wt = t.val & 7;
+        if (wt === 0) { const v = readProtobufVarint(u8, pos, total); if (!v) break; pos = v.pos; }
+        else if (wt === 1) pos += 8;
+        else if (wt === 5) pos += 4;
+        else if (wt === 2) {
+          const l = readProtobufVarint(u8, pos, total); if (!l) break;
+          const gs = l.pos; const ge = Math.min(total, gs + l.val);
+          if (fn === 7) {
+            let gp = gs;
+            let first = null;
+            while (gp < ge) {
+              const gt = readProtobufVarint(u8, gp, ge);
+              if (!gt) break;
+              gp = gt.pos;
+              const gfn = Math.floor(gt.val / 8);
+              const gwt = gt.val & 7;
+              if (gwt === 0) { const v = readProtobufVarint(u8, gp, ge); if (!v) break; gp = v.pos; }
+              else if (gwt === 1) gp += 8;
+              else if (gwt === 5) gp += 4;
+              else if (gwt === 2) {
+                const gl = readProtobufVarint(u8, gp, ge); if (!gl) break;
+                const vs = gl.pos; const ve = Math.min(ge, vs + gl.val);
+                if (gfn === 11 && gl.val > 0 && gl.val <= 4096) {
+                  const parsed = parseValueInfo(vs, ve);
+                  if (parsed) {
+                    const nm = parsed.inputName || '';
+                    if (nm === fallbackName || !nm.toLowerCase().includes('denoise')) return parsed;
+                    if (!first) first = parsed;
+                  }
+                }
+                gp = ve;
+              } else break;
+            }
+            return first || { inputName: null, batchDim: null, heightDim: null, widthDim: null };
+          }
+          pos = ge;
+        } else break;
+      }
+    } catch (_) {}
+    return { inputName: null, batchDim: null, heightDim: null, widthDim: null };
   }
 
   function isValidTileSize(arch, size) {
@@ -904,24 +1110,24 @@
     const bpp = hasAlpha ? 4 : 3;
     const srcBase = rowInStrip * yW * 3;
     if (!hasAlpha) {
-      for (let x = 0; x < yW; x++) {
-        const s3 = srcBase + x * 3;
-        const r = Math.round(Math.max(0, Math.min(1, stripPixels[s3])) * 255);
-        const g = Math.round(Math.max(0, Math.min(1, stripPixels[s3 + 1])) * 255);
-        const b = Math.round(Math.max(0, Math.min(1, stripPixels[s3 + 2])) * 255);
-        rawRow[x * 3] = r;
-        rawRow[x * 3 + 1] = g;
-        rawRow[x * 3 + 2] = b;
+      for (let x = 0, s3 = srcBase, d3 = 0; x < yW; x++, s3 += 3, d3 += 3) {
+        const vr = stripPixels[s3];
+        const vg = stripPixels[s3 + 1];
+        const vb = stripPixels[s3 + 2];
+        rawRow[d3] = vr <= 0 ? 0 : (vr >= 1 ? 255 : (vr * 255 + 0.5) | 0);
+        rawRow[d3 + 1] = vg <= 0 ? 0 : (vg >= 1 ? 255 : (vg * 255 + 0.5) | 0);
+        rawRow[d3 + 2] = vb <= 0 ? 0 : (vb >= 1 ? 255 : (vb * 255 + 0.5) | 0);
       }
     } else if (scale === 1) {
       const aRowBase = dstY * inW * 4;
-      for (let x = 0; x < yW; x++) {
-        const s3 = srcBase + x * 3;
-        const p4 = x * 4;
-        rawRow[p4] = Math.round(Math.max(0, Math.min(1, stripPixels[s3])) * 255);
-        rawRow[p4 + 1] = Math.round(Math.max(0, Math.min(1, stripPixels[s3 + 1])) * 255);
-        rawRow[p4 + 2] = Math.round(Math.max(0, Math.min(1, stripPixels[s3 + 2])) * 255);
-        rawRow[p4 + 3] = origData[aRowBase + x * 4 + 3];
+      for (let x = 0, s3 = srcBase, p4 = 0; x < yW; x++, s3 += 3, p4 += 4) {
+        const vr = stripPixels[s3];
+        const vg = stripPixels[s3 + 1];
+        const vb = stripPixels[s3 + 2];
+        rawRow[p4] = vr <= 0 ? 0 : (vr >= 1 ? 255 : (vr * 255 + 0.5) | 0);
+        rawRow[p4 + 1] = vg <= 0 ? 0 : (vg >= 1 ? 255 : (vg * 255 + 0.5) | 0);
+        rawRow[p4 + 2] = vb <= 0 ? 0 : (vb >= 1 ? 255 : (vb * 255 + 0.5) | 0);
+        rawRow[p4 + 3] = origData[aRowBase + p4 + 3];
       }
     } else {
       let sy = (dstY + 0.5) / scale - 0.5;
@@ -935,12 +1141,13 @@
       const ax0 = alphaX.x0;
       const ax1 = alphaX.x1;
       const afx = alphaX.fx;
-      for (let x = 0; x < yW; x++) {
-        const s3 = srcBase + x * 3;
-        const p4 = x * 4;
-        rawRow[p4] = Math.round(Math.max(0, Math.min(1, stripPixels[s3])) * 255);
-        rawRow[p4 + 1] = Math.round(Math.max(0, Math.min(1, stripPixels[s3 + 1])) * 255);
-        rawRow[p4 + 2] = Math.round(Math.max(0, Math.min(1, stripPixels[s3 + 2])) * 255);
+      for (let x = 0, s3 = srcBase, p4 = 0; x < yW; x++, s3 += 3, p4 += 4) {
+        const vr = stripPixels[s3];
+        const vg = stripPixels[s3 + 1];
+        const vb = stripPixels[s3 + 2];
+        rawRow[p4] = vr <= 0 ? 0 : (vr >= 1 ? 255 : (vr * 255 + 0.5) | 0);
+        rawRow[p4 + 1] = vg <= 0 ? 0 : (vg >= 1 ? 255 : (vg * 255 + 0.5) | 0);
+        rawRow[p4 + 2] = vb <= 0 ? 0 : (vb >= 1 ? 255 : (vb * 255 + 0.5) | 0);
         const ix0 = ax0[x];
         const ix1 = ax1[x];
         const f = afx[x];
@@ -950,7 +1157,7 @@
         const a11 = origData[(row1 + ix1) * 4 + 3];
         const top = a00 + (a10 - a00) * f;
         const bot = a01 + (a11 - a01) * f;
-        rawRow[p4 + 3] = Math.round(top + (bot - top) * fy);
+        rawRow[p4 + 3] = (top + (bot - top) * fy + 0.5) | 0;
       }
     }
     scanline[0] = 1; // Sub filter
@@ -1017,7 +1224,13 @@
     importScripts(ORT_SCRIPT_URL);
     if (!rootScope.ort) throw new Error('ONNX Runtime Web の読み込みに失敗しました');
     rootScope.ort.env.wasm.wasmPaths = ORT_CDN_BASE;
-    rootScope.ort.env.wasm.numThreads = 1;
+    rootScope.ort.env.wasm.simd = true;
+    const canThreads = Boolean(rootScope.crossOriginIsolated && typeof SharedArrayBuffer === 'function');
+    const cores = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) ? navigator.hardwareConcurrency : 4;
+    rootScope.ort.env.wasm.numThreads = canThreads ? Math.max(1, cores) : 1;
+    if (rootScope.ort.env.webgpu) {
+      rootScope.ort.env.webgpu.powerPreference = 'high-performance';
+    }
     ortLoaded = true;
     return rootScope.ort;
   }
@@ -1025,7 +1238,12 @@
   async function probeWebGpu() {
     if (typeof navigator === 'undefined' || !navigator.gpu) return false;
     try {
-      const adapter = await navigator.gpu.requestAdapter();
+      let adapter = null;
+      try {
+        adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+      } catch (_) {
+        adapter = await navigator.gpu.requestAdapter();
+      }
       return Boolean(adapter);
     } catch (_) {
       return false;
@@ -1033,6 +1251,9 @@
   }
 
   async function loadModelBytes(entry, onProgress, checkCancel) {
+    if (cachedModelKey === entry.key && cachedModelBytes && cachedModelBytes.byteLength > 0) {
+      return { bytes: cachedModelBytes, symDims: cachedModelSymDims, fromCache: true };
+    }
     let cache = null;
     try {
       if (typeof caches !== 'undefined') cache = await caches.open(MODEL_CACHE_NAME);
@@ -1047,7 +1268,10 @@
           const cachedBytes = await cachedResp.arrayBuffer();
           const digest = await sha256Hex(cachedBytes);
           if (digest === entry.sha256) {
-            return { bytes: cachedBytes, fromCache: true };
+            cachedModelKey = entry.key;
+            cachedModelBytes = cachedBytes;
+            cachedModelSymDims = readOnnxPrimaryInputSymbolicDims(cachedBytes, 'x');
+            return { bytes: cachedBytes, symDims: cachedModelSymDims, fromCache: true };
           }
           await cache.delete(entry.url);
         }
@@ -1113,25 +1337,60 @@
         // Cache quota exceeded is non-fatal.
       }
     }
-    return { bytes, fromCache: false };
+    cachedModelKey = entry.key;
+    cachedModelBytes = bytes;
+    cachedModelSymDims = readOnnxPrimaryInputSymbolicDims(bytes, 'x');
+    return { bytes, symDims: cachedModelSymDims, fromCache: false };
   }
 
-  async function ensureSession(entry, preferredBackend, postStage, checkCancel) {
-    if (activeSession && activeSessionKey === entry.key && (!preferredBackend || activeSessionBackend === preferredBackend)) {
-      return { net: activeSession, backend: activeSessionBackend, fromCache: true };
+  function buildFreeDimOverrides(symDims, fixedBatch, fixedTile) {
+    if (!symDims) return null;
+    const overrides = {};
+    let count = 0;
+    if (fixedBatch > 0 && symDims.batchDim) {
+      overrides[symDims.batchDim] = fixedBatch;
+      count++;
+    }
+    if (fixedTile > 0 && symDims.heightDim && symDims.widthDim) {
+      overrides[symDims.heightDim] = fixedTile;
+      overrides[symDims.widthDim] = fixedTile;
+      count += 2;
+    }
+    return count > 0 ? overrides : null;
+  }
+
+  async function ensureSession(entry, preferredBackend, fixedBatch, fixedTile, postStage, checkCancel) {
+    const reqBatch = fixedBatch || 1;
+    const reqTile = fixedTile || 0;
+    const wantKey = `${entry.key}|${preferredBackend || 'auto'}|t=${reqTile}|b=${reqBatch}`;
+    if (
+      activeSession &&
+      activeSessionKey === wantKey &&
+      (!preferredBackend || activeSessionBackend === preferredBackend)
+    ) {
+      return {
+        net: activeSession,
+        backend: activeSessionBackend,
+        fixedBatch: activeSessionFixedBatch,
+        fixedTile: activeSessionFixedTile,
+        fromCache: true
+      };
     }
     if (activeSession) {
       try { await activeSession.release(); } catch (_) {}
       activeSession = null;
       activeSessionKey = null;
       activeSessionBackend = null;
+      activeSessionFixedBatch = null;
+      activeSessionFixedTile = null;
     }
 
     const ort = ensureOrtLoaded();
-    postStage('model_download', `モデルを確認中 (${entry.arch} / ${entry.style})...`, 0.04);
-    const { bytes, fromCache } = await loadModelBytes(
+    if (postStage) postStage('model_download', `モデルを確認中 (${entry.arch} / ${entry.style})...`, 0.04);
+    const { bytes, symDims, fromCache } = await loadModelBytes(
       entry,
       (loaded, total) => {
+        if (!postStage) return;
         const mb = (loaded / (1024 * 1024)).toFixed(1);
         const totalMb = ((total || entry.size) / (1024 * 1024)).toFixed(1);
         const frac = total > 0 ? Math.min(1, loaded / total) : 0.5;
@@ -1141,32 +1400,64 @@
     );
     if (checkCancel) checkCancel();
 
+    const freeDimensionOverrides = buildFreeDimOverrides(symDims, reqBatch, reqTile);
+    const hasBatchOverride = Boolean(freeDimensionOverrides && symDims && symDims.batchDim);
+    const hasTileOverride = Boolean(freeDimensionOverrides && symDims && symDims.heightDim && symDims.widthDim);
+
     const tryWebGpu = preferredBackend !== 'wasm' && (await probeWebGpu());
     if (tryWebGpu) {
-      try {
-        postStage('model_init', 'WebGPU で Waifu2x モデルを初期化中...', 0.24);
-        activeSession = await ort.InferenceSession.create(bytes, {
+      const gpuConfigs = [
+        {
+          executionProviders: [{ name: 'webgpu', preferredLayout: 'NHWC' }],
+          graphOptimizationLevel: 'all',
+          ...(freeDimensionOverrides ? { freeDimensionOverrides } : {})
+        },
+        {
           executionProviders: ['webgpu'],
-          graphOptimizationLevel: 'all'
-        });
-        activeSessionKey = entry.key;
-        activeSessionBackend = 'webgpu';
-        return { net: activeSession, backend: 'webgpu', fromCache };
-      } catch (_) {
-        // Gracefully fall back to CPU (WASM) when WebGPU shader compilation or adapter fails.
-        activeSession = null;
+          graphOptimizationLevel: 'all',
+          ...(freeDimensionOverrides ? { freeDimensionOverrides } : {})
+        }
+      ];
+      for (const cfg of gpuConfigs) {
+        try {
+          if (postStage) postStage('model_init', 'WebGPU で Waifu2x モデルを初期化中...', 0.24);
+          activeSession = await ort.InferenceSession.create(bytes, cfg);
+          activeSessionKey = wantKey;
+          activeSessionBackend = 'webgpu';
+          activeSessionFixedBatch = hasBatchOverride ? reqBatch : null;
+          activeSessionFixedTile = hasTileOverride ? reqTile : null;
+          return {
+            net: activeSession,
+            backend: 'webgpu',
+            fixedBatch: activeSessionFixedBatch,
+            fixedTile: activeSessionFixedTile,
+            fromCache
+          };
+        } catch (_) {
+          activeSession = null;
+        }
       }
     }
 
     if (checkCancel) checkCancel();
-    postStage('model_init', 'CPU (WASM) で Waifu2x モデルを初期化中...', 0.24);
-    activeSession = await ort.InferenceSession.create(bytes, {
+    if (postStage) postStage('model_init', 'CPU (WASM) で Waifu2x モデルを初期化中...', 0.24);
+    const wasmOpts = {
       executionProviders: ['wasm'],
-      graphOptimizationLevel: 'all'
-    });
-    activeSessionKey = entry.key;
+      graphOptimizationLevel: 'all',
+      ...(freeDimensionOverrides ? { freeDimensionOverrides } : {})
+    };
+    activeSession = await ort.InferenceSession.create(bytes, wasmOpts);
+    activeSessionKey = wantKey;
     activeSessionBackend = 'wasm';
-    return { net: activeSession, backend: 'wasm', fromCache };
+    activeSessionFixedBatch = hasBatchOverride ? reqBatch : null;
+    activeSessionFixedTile = hasTileOverride ? reqTile : null;
+    return {
+      net: activeSession,
+      backend: 'wasm',
+      fixedBatch: activeSessionFixedBatch,
+      fixedTile: activeSessionFixedTile,
+      fromCache
+    };
   }
 
   function checkCancelled(jobId) {
@@ -1177,11 +1468,79 @@
     }
   }
 
-  async function runTilesToPng(net, entry, backend, srcRgb, origData, hasAlpha, w, h, postStage, guard) {
+  function packTileIntoBuffer(tensorBuf, batchOffset, srcRgb, w, h, inTop, inLeft, padTop, padLeft, tileSize, tilePlane) {
+    const rBase = batchOffset;
+    const gBase = batchOffset + tilePlane;
+    const bBase = batchOffset + 2 * tilePlane;
+    const xStart = inLeft - padLeft;
+    const interiorX = (xStart >= 0) && (xStart + tileSize <= w);
+    const lut = BYTE_TO_FLOAT;
+    for (let ty = 0; ty < tileSize; ty++) {
+      let sy = inTop + ty - padTop;
+      if (sy < 0) sy = 0;
+      else if (sy >= h) sy = h - 1;
+      const srcRow = sy * w;
+      const dstRow = ty * tileSize;
+      if (interiorX) {
+        let pIdx = (srcRow + xStart) * 4;
+        for (let tx = 0, tIdx = dstRow; tx < tileSize; tx++, tIdx++, pIdx += 4) {
+          tensorBuf[rBase + tIdx] = lut[srcRgb[pIdx]];
+          tensorBuf[gBase + tIdx] = lut[srcRgb[pIdx + 1]];
+          tensorBuf[bBase + tIdx] = lut[srcRgb[pIdx + 2]];
+        }
+      } else {
+        for (let tx = 0; tx < tileSize; tx++) {
+          let sx = xStart + tx;
+          if (sx < 0) sx = 0;
+          else if (sx >= w) sx = w - 1;
+          const pIdx = (srcRow + sx) * 4;
+          const tIdx = dstRow + tx;
+          tensorBuf[rBase + tIdx] = lut[srcRgb[pIdx]];
+          tensorBuf[gBase + tIdx] = lut[srcRgb[pIdx + 1]];
+          tensorBuf[bBase + tIdx] = lut[srcRgb[pIdx + 2]];
+        }
+      }
+    }
+  }
+
+  function runHelperPortTile(port, payload, transferList) {
+    return new Promise((resolve, reject) => {
+      const onMsg = (ev) => {
+        const d = ev && ev.data ? ev.data : {};
+        if (d.reqId !== payload.reqId) return;
+        port.removeEventListener('message', onMsg);
+        if (d.type === 'helper_tile_done') resolve(d);
+        else reject(new Error(d.error || 'Helper worker failed'));
+      };
+      port.addEventListener('message', onMsg);
+      port.start();
+      port.postMessage(payload, transferList || []);
+    });
+  }
+
+  async function initHelperWorkersForWasm(entry, tileSize) {
+    if (!helperPorts.length) return [];
+    const active = [];
+    await Promise.all(helperPorts.map(async (port, idx) => {
+      const reqId = `init-${Date.now()}-${idx}`;
+      try {
+        await runHelperPortTile(port, {
+          type: 'helper_init',
+          reqId,
+          entryKey: entry.key,
+          options: { arch: entry.arch, style: entry.style, scale: entry.scale, noise: entry.noise },
+          tileSize
+        });
+        active.push(port);
+      } catch (_) {}
+    }));
+    return active;
+  }
+
+  async function runTilesToPng(net, entry, backend, fixedBatch, tileSize, maxBatch, srcRgb, origData, hasAlpha, w, h, postStage, guard) {
     const ort = rootScope.ort;
     const inputName = (net.inputNames && net.inputNames[0]) || 'x';
     const outputName = (net.outputNames && net.outputNames[0]) || 'y';
-    const tileSize = chooseTileSize(entry.arch, backend, w, h);
     const cfg = createSeamConfig(w, h, entry.scale, entry.offset, tileSize, entry.blendSize);
     const blendFilter = createBlendFilter(cfg.outTileSize, entry.blendSize);
 
@@ -1190,7 +1549,9 @@
     const stripPixels = new Float32Array(stripH * cfg.yW * 3);
     const stripWeights = blendFilter ? new Float32Array(stripH * cfg.yW) : null;
     const tilePlane = tileSize * tileSize;
-    const tensorBuf = new Float32Array(tilePlane * 3);
+    const tileFloats = tilePlane * 3;
+    const runBatchMax = fixedBatch || maxBatch || 1;
+    const tensorBuf = new Float32Array(tileFloats * runBatchMax);
 
     const bpp = hasAlpha ? 4 : 3;
     const stride = 1 + cfg.yW * bpp;
@@ -1198,48 +1559,248 @@
     const alphaX = (hasAlpha && entry.scale > 1) ? buildAlphaBilinearX(w, cfg.yW, entry.scale) : null;
     const pngEncoder = createStreamingPngEncoder(cfg.yW, cfg.yH, hasAlpha);
 
-    const totalTiles = cfg.hBlocks * cfg.wBlocks;
-    let doneTiles = 0;
-    const backendLabel = backend === 'webgpu' ? 'WebGPU' : 'CPU (WASM)';
+    const tileCoords = [];
+    for (let hi = 0; hi < cfg.hBlocks; hi++) {
+      if (hi * cfg.outputTileStep >= cfg.yH) break;
+      for (let wi = 0; wi < cfg.wBlocks; wi++) {
+        if (wi * cfg.outputTileStep >= cfg.yW) break;
+        tileCoords.push({ hi, wi });
+      }
+    }
+    const totalTiles = tileCoords.length;
+    const lastValidHi = totalTiles > 0 ? tileCoords[totalTiles - 1].hi : 0;
+
+    // For CPU (WASM) when COOP/COEP threads aren't active, distribute tiles across helper workers.
+    let activeHelpers = [];
+    if (backend === 'wasm' && helperPorts.length > 0 && totalTiles >= 4 && runBatchMax === 1) {
+      postStage('model_init', `CPU並列 (${helperPorts.length + 1}ワーカー) を準備中...`, 0.25);
+      activeHelpers = await initHelperWorkersForWasm(entry, tileSize);
+    }
+
+    const backendLabel = backend === 'webgpu'
+      ? 'WebGPU'
+      : (activeHelpers.length > 0 ? `CPU (WASM ×${activeHelpers.length + 1})` : 'CPU (WASM)');
     const MAX_CHUNK_BYTES = 1024 * 1024;
     const rowsPerWrite = Math.max(1, Math.floor(MAX_CHUNK_BYTES / stride));
 
-    try {
-      for (let hi = 0; hi < cfg.hBlocks; hi++) {
-        const inTop = hi * cfg.inputTileStep;
-        const outTop = hi * cfg.outputTileStep;
-        if (outTop >= cfg.yH) break;
+    let pngWriteChain = Promise.resolve();
+    let pendingPngWrites = 0;
+    const enqueuePngChunk = async (chunk) => {
+      pendingPngWrites += 1;
+      const p = pngWriteChain.then(() => pngEncoder.write(chunk)).finally(() => {
+        pendingPngWrites -= 1;
+      });
+      pngWriteChain = p;
+      if (pendingPngWrites >= 4) {
+        await p;
+      }
+    };
 
-        for (let wi = 0; wi < cfg.wBlocks; wi++) {
-          guard();
-          doneTiles += 1;
-          postStage(
-            'infer',
-            `${backendLabel} Waifu2x 処理中 (${doneTiles}/${totalTiles} タイル)...`,
-            0.26 + ((doneTiles - 1) / totalTiles) * 0.68
+    let currentStripHi = 0;
+    const flushStrip = async (hi) => {
+      const outTop = hi * cfg.outputTileStep;
+      if (outTop >= cfg.yH) return;
+      const isLastBlock = (hi === lastValidHi) || ((hi + 1) * cfg.outputTileStep >= cfg.yH);
+      const flushRows = isLastBlock ? (cfg.yH - outTop) : Math.min(cfg.outputTileStep, cfg.yH - outTop);
+      let written = 0;
+      while (written < flushRows) {
+        guard();
+        const batch = Math.min(rowsPerWrite, flushRows - written);
+        const chunk = new Uint8Array(batch * stride);
+        for (let r = 0; r < batch; r++) {
+          const sy = written + r;
+          const scanlineView = chunk.subarray(r * stride, (r + 1) * stride);
+          encodeStripRowSubFilter(
+            stripPixels, sy, cfg.yW, outTop + sy, rawRow, scanlineView,
+            hasAlpha, origData, w, h, entry.scale, alphaX
           );
-          const inLeft = wi * cfg.inputTileStep;
-          const outLeft = wi * cfg.outputTileStep;
+        }
+        await enqueuePngChunk(chunk);
+        written += batch;
+      }
+      if (!isLastBlock) {
+        const shiftStartPx = cfg.outputTileStep * cfg.yW;
+        const overlapPx = overlapH * cfg.yW;
+        if (overlapH > 0) {
+          stripPixels.copyWithin(0, shiftStartPx * 3, (shiftStartPx + overlapPx) * 3);
+          stripPixels.fill(0, overlapPx * 3);
+          if (stripWeights) {
+            stripWeights.copyWithin(0, shiftStartPx, shiftStartPx + overlapPx);
+            stripWeights.fill(0, overlapPx);
+          }
+        } else {
+          stripPixels.fill(0);
+          if (stripWeights) stripWeights.fill(0);
+        }
+      }
+    };
 
-          for (let ty = 0; ty < tileSize; ty++) {
-            let sy = inTop + ty - cfg.padTop;
-            if (sy < 0) sy = 0;
-            else if (sy >= h) sy = h - 1;
-            const srcRow = sy * w;
-            const dstRow = ty * tileSize;
-            for (let tx = 0; tx < tileSize; tx++) {
-              let sx = inLeft + tx - cfg.padLeft;
-              if (sx < 0) sx = 0;
-              else if (sx >= w) sx = w - 1;
-              const pIdx = (srcRow + sx) * 4;
-              const tIdx = dstRow + tx;
-              tensorBuf[tIdx] = srcRgb[pIdx] / 255.0;
-              tensorBuf[tilePlane + tIdx] = srcRgb[pIdx + 1] / 255.0;
-              tensorBuf[2 * tilePlane + tIdx] = srcRgb[pIdx + 2] / 255.0;
+    const blendSingleTile = async (hi, wi, outData, bOff, oh, ow) => {
+      while (currentStripHi < hi) {
+        await flushStrip(currentStripHi);
+        currentStripHi += 1;
+      }
+      const outTop = hi * cfg.outputTileStep;
+      const outLeft = wi * cfg.outputTileStep;
+      const outPlane = oh * ow;
+      const gOff = bOff + outPlane;
+      const blOff = bOff + 2 * outPlane;
+      const yMax = Math.min(oh, stripH, cfg.yH - outTop);
+      const xMax = Math.min(ow, cfg.yW - outLeft);
+      if (blendFilter && stripWeights) {
+        const outTileW = cfg.outTileSize;
+        for (let oy = 0; oy < yMax; oy++) {
+          const dstRow = oy * cfg.yW + outLeft;
+          const srcRow = oy * ow;
+          const fRow = oy * outTileW;
+          for (let ox = 0; ox < xMax; ox++) {
+            const dstIdx = dstRow + ox;
+            const dst3 = dstIdx * 3;
+            const sIdx = srcRow + ox;
+            let r = outData[bOff + sIdx];
+            let g = outData[gOff + sIdx];
+            let b = outData[blOff + sIdx];
+            if (r < 0) r = 0; else if (r > 1) r = 1;
+            if (g < 0) g = 0; else if (g > 1) g = 1;
+            if (b < 0) b = 0; else if (b > 1) b = 1;
+
+            const fw = blendFilter[fRow + ox];
+            const oldW = stripWeights[dstIdx];
+            if (oldW === 0) {
+              stripPixels[dst3] = r;
+              stripPixels[dst3 + 1] = g;
+              stripPixels[dst3 + 2] = b;
+              stripWeights[dstIdx] = fw;
+            } else {
+              const nextW = oldW + fw;
+              const prevRatio = oldW / nextW;
+              const curRatio = 1.0 - prevRatio;
+              stripPixels[dst3] = stripPixels[dst3] * prevRatio + r * curRatio;
+              stripPixels[dst3 + 1] = stripPixels[dst3 + 1] * prevRatio + g * curRatio;
+              stripPixels[dst3 + 2] = stripPixels[dst3 + 2] * prevRatio + b * curRatio;
+              stripWeights[dstIdx] = nextW;
             }
           }
+        }
+      } else {
+        for (let oy = 0; oy < yMax; oy++) {
+          const dstRow = oy * cfg.yW + outLeft;
+          const srcRow = oy * ow;
+          for (let ox = 0; ox < xMax; ox++) {
+            const dst3 = (dstRow + ox) * 3;
+            const sIdx = srcRow + ox;
+            let r = outData[bOff + sIdx];
+            let g = outData[gOff + sIdx];
+            let b = outData[blOff + sIdx];
+            if (r < 0) r = 0; else if (r > 1) r = 1;
+            if (g < 0) g = 0; else if (g > 1) g = 1;
+            if (b < 0) b = 0; else if (b > 1) b = 1;
+            stripPixels[dst3] = r;
+            stripPixels[dst3 + 1] = g;
+            stripPixels[dst3 + 2] = b;
+          }
+        }
+      }
+    };
 
+    try {
+      if (activeHelpers.length > 0) {
+        const waveSize = activeHelpers.length + 1;
+        let idx = 0;
+        let reqSeq = 0;
+        while (idx < totalTiles) {
+          guard();
+          const count = Math.min(waveSize, totalTiles - idx);
+          postStage(
+            'infer',
+            `${backendLabel} Waifu2x 処理中 (${idx + 1}/${totalTiles} タイル)...`,
+            0.26 + (idx / totalTiles) * 0.68
+          );
+          // Dispatch count - 1 tiles to helper workers first, then run 1 tile locally in parallel.
+          const helperPromises = [];
+          for (let k = 1; k < count; k++) {
+            const coord = tileCoords[idx + k];
+            const helperBuf = new Float32Array(tileFloats);
+            packTileIntoBuffer(
+              helperBuf, 0, srcRgb, w, h,
+              coord.hi * cfg.inputTileStep, coord.wi * cfg.inputTileStep,
+              cfg.padTop, cfg.padLeft, tileSize, tilePlane
+            );
+            const port = activeHelpers[k - 1];
+            const reqId = `t-${++reqSeq}`;
+            helperPromises.push(
+              runHelperPortTile(
+                port,
+                { type: 'helper_tile', reqId, tileSize, data: helperBuf },
+                [helperBuf.buffer]
+              )
+            );
+          }
+
+          // Local tile 0
+          const localCoord = tileCoords[idx];
+          packTileIntoBuffer(
+            tensorBuf, 0, srcRgb, w, h,
+            localCoord.hi * cfg.inputTileStep, localCoord.wi * cfg.inputTileStep,
+            cfg.padTop, cfg.padLeft, tileSize, tilePlane
+          );
           const inputTensor = new ort.Tensor('float32', tensorBuf, [1, 3, tileSize, tileSize]);
+          let outputs = null;
+          let localOut = null;
+          let localOh = 0;
+          let localOw = 0;
+          try {
+            outputs = await net.run({ [inputName]: inputTensor });
+            const outTensor = outputs[outputName] || outputs[Object.keys(outputs)[0]];
+            const dims = outTensor.dims;
+            localOh = dims[dims.length - 2];
+            localOw = dims[dims.length - 1];
+            localOut = new Float32Array(outTensor.data);
+          } finally {
+            if (outputs) {
+              for (const key of Object.keys(outputs)) {
+                try { if (outputs[key] && typeof outputs[key].dispose === 'function') outputs[key].dispose(); } catch (_) {}
+              }
+            }
+            try { if (typeof inputTensor.dispose === 'function') inputTensor.dispose(); } catch (_) {}
+          }
+
+          const helperResults = await Promise.all(helperPromises);
+          await blendSingleTile(localCoord.hi, localCoord.wi, localOut, 0, localOh, localOw);
+          for (let k = 1; k < count; k++) {
+            const coord = tileCoords[idx + k];
+            const hr = helperResults[k - 1];
+            await blendSingleTile(coord.hi, coord.wi, hr.outData, 0, hr.oh, hr.ow);
+          }
+          idx += count;
+        }
+      } else {
+        const effBatch = Math.max(1, maxBatch || 1);
+        let idx = 0;
+        while (idx < totalTiles) {
+          guard();
+          const curCount = Math.min(effBatch, totalTiles - idx);
+          const curRunBatch = fixedBatch || curCount;
+          postStage(
+            'infer',
+            `${backendLabel} Waifu2x 処理中 (${idx + 1}/${totalTiles} タイル)...`,
+            0.26 + (idx / totalTiles) * 0.68
+          );
+          for (let bi = 0; bi < curCount; bi++) {
+            const coord = tileCoords[idx + bi];
+            packTileIntoBuffer(
+              tensorBuf, bi * tileFloats, srcRgb, w, h,
+              coord.hi * cfg.inputTileStep, coord.wi * cfg.inputTileStep,
+              cfg.padTop, cfg.padLeft, tileSize, tilePlane
+            );
+          }
+          if (curRunBatch > curCount) {
+            tensorBuf.fill(0, curCount * tileFloats, curRunBatch * tileFloats);
+          }
+          const view = curRunBatch * tileFloats === tensorBuf.length
+            ? tensorBuf
+            : tensorBuf.subarray(0, curRunBatch * tileFloats);
+          const inputTensor = new ort.Tensor('float32', view, [curRunBatch, 3, tileSize, tileSize]);
           let outputs = null;
           try {
             outputs = await net.run({ [inputName]: inputTensor });
@@ -1248,41 +1809,10 @@
             const dims = outTensor.dims;
             const oh = dims[dims.length - 2];
             const ow = dims[dims.length - 1];
-            const outPlane = oh * ow;
-
-            const yMax = Math.min(oh, stripH, cfg.yH - outTop);
-            const xMax = Math.min(ow, cfg.yW - outLeft);
-            for (let oy = 0; oy < yMax; oy++) {
-              const dstRow = oy * cfg.yW;
-              const srcRow = oy * ow;
-              for (let ox = 0; ox < xMax; ox++) {
-                const dstX = outLeft + ox;
-                const dstIdx = dstRow + dstX;
-                const dst3 = dstIdx * 3;
-                const sIdx = srcRow + ox;
-                let r = outData[sIdx];
-                let g = outData[outPlane + sIdx];
-                let b = outData[2 * outPlane + sIdx];
-                if (r < 0) r = 0; else if (r > 1) r = 1;
-                if (g < 0) g = 0; else if (g > 1) g = 1;
-                if (b < 0) b = 0; else if (b > 1) b = 1;
-
-                if (blendFilter && stripWeights) {
-                  const fw = blendFilter[oy * cfg.outTileSize + ox];
-                  const oldW = stripWeights[dstIdx];
-                  const nextW = oldW + fw;
-                  const prevRatio = oldW / nextW;
-                  const curRatio = 1.0 - prevRatio;
-                  stripPixels[dst3] = stripPixels[dst3] * prevRatio + r * curRatio;
-                  stripPixels[dst3 + 1] = stripPixels[dst3 + 1] * prevRatio + g * curRatio;
-                  stripPixels[dst3 + 2] = stripPixels[dst3 + 2] * prevRatio + b * curRatio;
-                  stripWeights[dstIdx] = nextW;
-                } else {
-                  stripPixels[dst3] = r;
-                  stripPixels[dst3 + 1] = g;
-                  stripPixels[dst3 + 2] = b;
-                }
-              }
+            const outStride = oh * ow * 3;
+            for (let bi = 0; bi < curCount; bi++) {
+              const coord = tileCoords[idx + bi];
+              await blendSingleTile(coord.hi, coord.wi, outData, bi * outStride, oh, ow);
             }
           } finally {
             if (outputs) {
@@ -1292,54 +1822,51 @@
             }
             try { if (typeof inputTensor.dispose === 'function') inputTensor.dispose(); } catch (_) {}
           }
-        }
-
-        // Flush finalized rows of this tile strip directly into the streaming PNG encoder.
-        const isLastBlock = (hi === cfg.hBlocks - 1) || ((hi + 1) * cfg.outputTileStep >= cfg.yH);
-        const flushRows = isLastBlock ? (cfg.yH - outTop) : Math.min(cfg.outputTileStep, cfg.yH - outTop);
-        let written = 0;
-        while (written < flushRows) {
-          guard();
-          const batch = Math.min(rowsPerWrite, flushRows - written);
-          const chunk = new Uint8Array(batch * stride);
-          for (let r = 0; r < batch; r++) {
-            const sy = written + r;
-            const scanlineView = chunk.subarray(r * stride, (r + 1) * stride);
-            encodeStripRowSubFilter(
-              stripPixels, sy, cfg.yW, outTop + sy, rawRow, scanlineView,
-              hasAlpha, origData, w, h, entry.scale, alphaX
-            );
-          }
-          await pngEncoder.write(chunk);
-          written += batch;
-        }
-
-        // Shift overlap rows to the top of the strip for the next tile row.
-        if (!isLastBlock) {
-          const shiftStartPx = cfg.outputTileStep * cfg.yW;
-          const overlapPx = overlapH * cfg.yW;
-          if (overlapH > 0) {
-            stripPixels.copyWithin(0, shiftStartPx * 3, (shiftStartPx + overlapPx) * 3);
-            stripPixels.fill(0, overlapPx * 3);
-            if (stripWeights) {
-              stripWeights.copyWithin(0, shiftStartPx, shiftStartPx + overlapPx);
-              stripWeights.fill(0, overlapPx);
-            }
-          } else {
-            stripPixels.fill(0);
-            if (stripWeights) stripWeights.fill(0);
-          }
+          idx += curCount;
         }
       }
 
+      if (totalTiles > 0) {
+        await flushStrip(currentStripHi);
+      }
+      await pngWriteChain;
       guard();
       postStage('encode', 'PNG画像を生成中...', 0.96);
       const blob = await pngEncoder.finish();
       return { blob, outW: cfg.yW, outH: cfg.yH };
     } catch (err) {
+      try { await pngWriteChain; } catch (_) {}
       await pngEncoder.abort();
       throw err;
     }
+  }
+
+  function buildWebGpuPlans(entry, w, h) {
+    const optTile = chooseOptimalTileSize(entry, 'webgpu', w, h);
+    const optCfg = createSeamConfig(w, h, entry.scale, entry.offset, optTile, entry.blendSize);
+    const totalTiles = Math.max(1, optCfg.hBlocks * optCfg.wBlocks);
+    const maxBatch = entry.arch === 'cunet'
+      ? (optTile <= 256 ? 4 : 2)
+      : (optTile <= 208 ? 2 : 1);
+    const optBatch = Math.max(1, Math.min(maxBatch, totalTiles));
+    const midTile = entry.arch === 'cunet' ? 192 : 160;
+    const stdTile = entry.arch === 'cunet' ? 128 : 112;
+    const raw = [
+      { tileSize: optTile, batch: optBatch },
+      { tileSize: optTile, batch: 1 },
+      { tileSize: midTile, batch: 1 },
+      { tileSize: stdTile, batch: 1 }
+    ];
+    const seen = new Set();
+    const out = [];
+    for (const p of raw) {
+      const k = `${p.tileSize}:${p.batch}`;
+      if (!seen.has(k)) {
+        seen.add(k);
+        out.push(p);
+      }
+    }
+    return out;
   }
 
   async function runUpscaleJob(msg) {
@@ -1370,22 +1897,45 @@
     origCanvas.height = 1;
     const { rgb: srcRgb, hasAlpha } = bleedTransparentRgb(origData, w, h);
 
-    let { net, backend } = await ensureSession(entry, msg.backend || null, postStage, guard);
-    let result;
-    try {
-      result = await runTilesToPng(net, entry, backend, srcRgb, origData, hasAlpha, w, h, postStage, guard);
-    } catch (err) {
-      if (err && err.cancelled) throw err;
-      if (backend === 'webgpu') {
-        // Automatic fallback to CPU WASM if WebGPU fails mid-inference.
-        postStage('model_init', 'WebGPU推論に失敗したため CPU (WASM) へ切替中...', 0.25);
-        const fb = await ensureSession(entry, 'wasm', postStage, guard);
-        net = fb.net;
-        backend = fb.backend;
-        result = await runTilesToPng(net, entry, backend, srcRgb, origData, hasAlpha, w, h, postStage, guard);
-      } else {
-        throw err;
+    const wantGpu = msg.backend !== 'wasm' && (await probeWebGpu());
+    let backend = wantGpu ? 'webgpu' : 'wasm';
+    let result = null;
+    let lastErr = null;
+
+    if (wantGpu) {
+      const plans = buildWebGpuPlans(entry, w, h);
+      for (const plan of plans) {
+        guard();
+        try {
+          const sess = await ensureSession(entry, 'webgpu', plan.batch, plan.tileSize, postStage, guard);
+          if (sess.backend !== 'webgpu') {
+            backend = sess.backend;
+            break;
+          }
+          result = await runTilesToPng(
+            sess.net, entry, 'webgpu', sess.fixedBatch, plan.tileSize, plan.batch,
+            srcRgb, origData, hasAlpha, w, h, postStage, guard
+          );
+          backend = 'webgpu';
+          break;
+        } catch (err) {
+          if (err && err.cancelled) throw err;
+          lastErr = err;
+        }
       }
+    }
+
+    if (!result) {
+      if (wantGpu && lastErr) {
+        postStage('model_init', 'WebGPU推論に失敗したため CPU (WASM) へ切替中...', 0.25);
+      }
+      const wasmTile = chooseOptimalTileSize(entry, 'wasm', w, h);
+      const fb = await ensureSession(entry, 'wasm', 1, wasmTile, postStage, guard);
+      backend = fb.backend;
+      result = await runTilesToPng(
+        fb.net, entry, fb.backend, fb.fixedBatch, wasmTile, 1,
+        srcRgb, origData, hasAlpha, w, h, postStage, guard
+      );
     }
 
     const elapsed = (performance.now() - startedAt) / 1000;
@@ -1403,9 +1953,68 @@
     });
   }
 
+  function attachHelperPortListener(port) {
+    port.onmessage = async (event) => {
+      const msg = event && event.data ? event.data : {};
+      if (msg.type === 'helper_init') {
+        try {
+          const entry = resolveModelEntry(msg.options);
+          await ensureSession(entry, 'wasm', 1, msg.tileSize, null, null);
+          port.postMessage({ reqId: msg.reqId, type: 'helper_tile_done' });
+        } catch (err) {
+          port.postMessage({ reqId: msg.reqId, type: 'helper_error', error: (err && err.message) || 'Helper init failed' });
+        }
+        return;
+      }
+      if (msg.type === 'helper_tile') {
+        try {
+          const ort = ensureOrtLoaded();
+          const net = activeSession;
+          if (!net) throw new Error('Helper session not initialized');
+          const inputName = (net.inputNames && net.inputNames[0]) || 'x';
+          const outputName = (net.outputNames && net.outputNames[0]) || 'y';
+          const inputTensor = new ort.Tensor('float32', msg.data, [1, 3, msg.tileSize, msg.tileSize]);
+          let outputs = null;
+          try {
+            outputs = await net.run({ [inputName]: inputTensor });
+            const outTensor = outputs[outputName] || outputs[Object.keys(outputs)[0]];
+            const dims = outTensor.dims;
+            const oh = dims[dims.length - 2];
+            const ow = dims[dims.length - 1];
+            const copy = new Float32Array(outTensor.data);
+            port.postMessage(
+              { reqId: msg.reqId, type: 'helper_tile_done', outData: copy, oh, ow },
+              [copy.buffer]
+            );
+          } finally {
+            if (outputs) {
+              for (const key of Object.keys(outputs)) {
+                try { if (outputs[key] && typeof outputs[key].dispose === 'function') outputs[key].dispose(); } catch (_) {}
+              }
+            }
+            try { if (typeof inputTensor.dispose === 'function') inputTensor.dispose(); } catch (_) {}
+          }
+        } catch (err) {
+          port.postMessage({ reqId: msg.reqId, type: 'helper_error', error: (err && err.message) || 'Helper tile failed' });
+        }
+      }
+    };
+    port.start();
+  }
+
   if (typeof rootScope.addEventListener === 'function' && typeof module === 'undefined') {
     rootScope.onmessage = function (event) {
       const msg = event && event.data ? event.data : {};
+      if (msg.type === 'register_helpers') {
+        if (Array.isArray(msg.ports)) {
+          for (const p of msg.ports) helperPorts.push(p);
+        }
+        return;
+      }
+      if (msg.type === 'helper_bind' && msg.port) {
+        attachHelperPortListener(msg.port);
+        return;
+      }
       if (msg.type === 'cancel') {
         if (msg.id) cancelledIds.add(msg.id);
         return;
@@ -1436,6 +2045,8 @@
       normalizeOptions,
       resolveModelEntry,
       chooseTileSize,
+      chooseOptimalTileSize,
+      readOnnxPrimaryInputSymbolicDims,
       isValidTileSize,
       createSeamConfig,
       createBlendFilter,

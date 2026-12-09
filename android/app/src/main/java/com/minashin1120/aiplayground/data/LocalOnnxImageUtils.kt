@@ -2,10 +2,6 @@
 // Used by Waifu2xEngine, RealEsrganEngine, and AnimeDenoiser.
 package com.minashin1120.aiplayground.data
 
-import ai.onnxruntime.OrtEnvironment
-import ai.onnxruntime.OrtSession
-import ai.onnxruntime.TensorInfo
-import ai.onnxruntime.providers.NNAPIFlags
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
@@ -19,9 +15,7 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
-import java.io.File
 import java.io.IOException
-import java.util.EnumSet
 import java.util.zip.CRC32
 import java.util.zip.Deflater
 import kotlin.math.PI
@@ -30,7 +24,6 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.roundToInt
 import kotlin.math.sin
 
 class Waifu2xAlphaBilinearX(
@@ -39,82 +32,8 @@ class Waifu2xAlphaBilinearX(
     val fx: FloatArray,
 )
 
-internal enum class OnnxProviderTier(val label: String, val isGpu: Boolean) {
-    NNAPI_GPU_STRICT("GPU (NNAPI)", true),
-    NNAPI_COMPAT("GPU/NPU (NNAPI)", true),
-    CPU_MAX("CPU最大 (XNNPACK)", false),
-    CPU_STANDARD("CPU (XNNPACK)", false),
-}
-
-internal data class LocalOnnxSession(
-    val session: OrtSession,
-    val tier: OnnxProviderTier,
-    val dynamicBatch: Boolean,
-)
-
 internal const val LOCAL_REGION_DECODE_THRESHOLD_PIXELS = 16_777_216L
-
-internal fun createLocalOnnxSession(
-    modelFile: File,
-    tier: OnnxProviderTier,
-    primaryInputFallback: String = "input",
-): LocalOnnxSession {
-    val env = OrtEnvironment.getEnvironment()
-    val allCores = max(1, Runtime.getRuntime().availableProcessors())
-    val stdThreads = min(4, max(1, allCores / 2))
-    val options = OrtSession.SessionOptions()
-    try {
-        options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
-        when (tier) {
-            OnnxProviderTier.NNAPI_GPU_STRICT -> {
-                options.setIntraOpNumThreads(allCores)
-                options.setInterOpNumThreads(max(2, allCores / 2))
-                options.setExecutionMode(OrtSession.SessionOptions.ExecutionMode.PARALLEL)
-                val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    EnumSet.of(NNAPIFlags.USE_FP16, NNAPIFlags.CPU_DISABLED)
-                } else {
-                    EnumSet.of(NNAPIFlags.USE_FP16)
-                }
-                options.addNnapi(flags)
-                runCatching {
-                    options.addXnnpack(mapOf("intra_op_num_threads" to allCores.toString()))
-                }
-            }
-            OnnxProviderTier.NNAPI_COMPAT -> {
-                options.setIntraOpNumThreads(allCores)
-                options.setInterOpNumThreads(max(2, allCores / 2))
-                options.setExecutionMode(OrtSession.SessionOptions.ExecutionMode.PARALLEL)
-                options.addNnapi(EnumSet.of(NNAPIFlags.USE_FP16))
-                runCatching {
-                    options.addXnnpack(mapOf("intra_op_num_threads" to allCores.toString()))
-                }
-            }
-            OnnxProviderTier.CPU_MAX -> {
-                options.setIntraOpNumThreads(allCores)
-                options.setInterOpNumThreads(max(2, allCores / 2))
-                options.setExecutionMode(OrtSession.SessionOptions.ExecutionMode.PARALLEL)
-                runCatching {
-                    options.addXnnpack(mapOf("intra_op_num_threads" to allCores.toString()))
-                }
-            }
-            OnnxProviderTier.CPU_STANDARD -> {
-                options.setIntraOpNumThreads(stdThreads)
-                runCatching {
-                    options.addXnnpack(mapOf("intra_op_num_threads" to stdThreads.toString()))
-                }
-            }
-        }
-        val created = env.createSession(modelFile.absolutePath, options)
-        val inputName = created.inputNames.firstOrNull { !it.contains("denoise", ignoreCase = true) }
-            ?: created.inputNames.firstOrNull()
-            ?: primaryInputFallback
-        val info = runCatching { created.inputInfo[inputName]?.info as? TensorInfo }.getOrNull()
-        val dynamicBatch = info != null && info.shape.size == 4 && info.shape[0] <= 0L
-        return LocalOnnxSession(created, tier, dynamicBatch)
-    } finally {
-        runCatching { options.close() }
-    }
-}
+internal val LOCAL_BYTE_TO_FLOAT: FloatArray = FloatArray(256) { it / 255f }
 
 /**
  * Low-memory row-streaming PNG encoder (RGB or RGBA, 8-bit, Sub filter + zlib deflate).
@@ -135,6 +54,7 @@ class StreamingPngEncoder(
     private val deflater = Deflater(compressionLevel)
     private val deflateBuf = ByteArray(65536)
     private val idatStage = ByteArrayOutputStream(IDAT_CHUNK_TARGET)
+    private val chunkCrc = CRC32()
     private var finished = false
     private var closed = false
 
@@ -213,10 +133,10 @@ class StreamingPngEncoder(
         writeIntBE(out, length)
         out.write(type)
         if (length > 0) out.write(data, offset, length)
-        val crc = CRC32()
-        crc.update(type)
-        if (length > 0) crc.update(data, offset, length)
-        writeIntBE(out, crc.value.toInt())
+        chunkCrc.reset()
+        chunkCrc.update(type)
+        if (length > 0) chunkCrc.update(data, offset, length)
+        writeIntBE(out, chunkCrc.value.toInt())
     }
 
     private companion object {
@@ -466,6 +386,12 @@ internal fun buildLocalAlphaBilinearX(inW: Int, outW: Int): Waifu2xAlphaBilinear
     return Waifu2xAlphaBilinearX(x0, x1, fx)
 }
 
+private inline fun fastUnitFloatToByte(v: Float): Byte = when {
+    v <= 0f -> 0
+    v >= 1f -> (-1).toByte()
+    else -> (v * 255f + 0.5f).toInt().toByte()
+}
+
 internal fun fillLocalStripRowBytes(
     rgbBuf: FloatArray,
     srcBase: Int,
@@ -482,25 +408,29 @@ internal fun fillLocalStripRowBytes(
     bandH: Int = inH,
 ) {
     if (!hasAlpha) {
+        var s3 = srcBase
+        var d3 = 0
         for (x in 0 until outW) {
-            val s3 = srcBase + x * 3
-            val d3 = x * 3
-            rawRow[d3] = (rgbBuf[s3].coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255).toByte()
-            rawRow[d3 + 1] = (rgbBuf[s3 + 1].coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255).toByte()
-            rawRow[d3 + 2] = (rgbBuf[s3 + 2].coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255).toByte()
+            rawRow[d3] = fastUnitFloatToByte(rgbBuf[s3])
+            rawRow[d3 + 1] = fastUnitFloatToByte(rgbBuf[s3 + 1])
+            rawRow[d3 + 2] = fastUnitFloatToByte(rgbBuf[s3 + 2])
+            s3 += 3
+            d3 += 3
         }
         return
     }
     if ((outW == inW && outH == inH) || alphaX == null) {
         val localY = (dstY - bandTop).coerceIn(0, bandH - 1)
         val aRow = localY * inW
+        var s3 = srcBase
+        var d4 = 0
         for (x in 0 until outW) {
-            val s3 = srcBase + x * 3
-            val d4 = x * 4
-            rawRow[d4] = (rgbBuf[s3].coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255).toByte()
-            rawRow[d4 + 1] = (rgbBuf[s3 + 1].coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255).toByte()
-            rawRow[d4 + 2] = (rgbBuf[s3 + 2].coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255).toByte()
+            rawRow[d4] = fastUnitFloatToByte(rgbBuf[s3])
+            rawRow[d4 + 1] = fastUnitFloatToByte(rgbBuf[s3 + 1])
+            rawRow[d4 + 2] = fastUnitFloatToByte(rgbBuf[s3 + 2])
             rawRow[d4 + 3] = ((origPixels[aRow + x] ushr 24) and 0xFF).toByte()
+            s3 += 3
+            d4 += 4
         }
         return
     }
@@ -516,12 +446,12 @@ internal fun fillLocalStripRowBytes(
     val ax0 = alphaX.x0
     val ax1 = alphaX.x1
     val afx = alphaX.fx
+    var s3 = srcBase
+    var d4 = 0
     for (x in 0 until outW) {
-        val s3 = srcBase + x * 3
-        val d4 = x * 4
-        rawRow[d4] = (rgbBuf[s3].coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255).toByte()
-        rawRow[d4 + 1] = (rgbBuf[s3 + 1].coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255).toByte()
-        rawRow[d4 + 2] = (rgbBuf[s3 + 2].coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255).toByte()
+        rawRow[d4] = fastUnitFloatToByte(rgbBuf[s3])
+        rawRow[d4 + 1] = fastUnitFloatToByte(rgbBuf[s3 + 1])
+        rawRow[d4 + 2] = fastUnitFloatToByte(rgbBuf[s3 + 2])
         val ix0 = ax0[x]
         val ix1 = ax1[x]
         val f = afx[x]
@@ -531,7 +461,10 @@ internal fun fillLocalStripRowBytes(
         val a11 = (origPixels[row1 + ix1] ushr 24) and 0xFF
         val top = a00 + (a10 - a00) * f
         val bot = a01 + (a11 - a01) * f
-        rawRow[d4 + 3] = (top + (bot - top) * fy).roundToInt().coerceIn(0, 255).toByte()
+        val a = (top + (bot - top) * fy + 0.5f).toInt()
+        rawRow[d4 + 3] = (if (a < 0) 0 else if (a > 255) 255 else a).toByte()
+        s3 += 3
+        d4 += 4
     }
 }
 

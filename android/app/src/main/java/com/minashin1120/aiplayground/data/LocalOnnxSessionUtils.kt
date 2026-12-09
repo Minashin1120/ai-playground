@@ -1,0 +1,499 @@
+// Shared On-Device ONNX Session & ModelProto Symbolic Dimension Helpers (Android)
+// Used by Waifu2xEngine and RealEsrganEngine.
+package com.minashin1120.aiplayground.data
+
+import ai.onnxruntime.OrtEnvironment
+import ai.onnxruntime.OrtSession
+import ai.onnxruntime.TensorInfo
+import ai.onnxruntime.providers.NNAPIFlags
+import android.os.Build
+import java.io.File
+import java.io.RandomAccessFile
+import java.nio.charset.StandardCharsets
+import java.util.EnumSet
+import kotlin.math.max
+import kotlin.math.min
+
+internal enum class OnnxProviderTier(val label: String, val isGpu: Boolean) {
+    WEBGPU_VULKAN_MAX("GPU最大 (Vulkan)", true),
+    WEBGPU_VULKAN_COMPAT("GPU (Vulkan)", true),
+    NNAPI_GPU_STRICT("GPU (NNAPI)", true),
+    NNAPI_COMPAT("GPU/NPU (NNAPI)", true),
+    CPU_MAX("CPU最大 (XNNPACK)", false),
+    CPU_STANDARD("CPU (XNNPACK)", false),
+}
+
+internal data class OnnxInputSymbolicDims(
+    val inputName: String? = null,
+    val batchDim: String? = null,
+    val heightDim: String? = null,
+    val widthDim: String? = null,
+)
+
+internal data class LocalOnnxSession(
+    val session: OrtSession,
+    val tier: OnnxProviderTier,
+    val dynamicBatch: Boolean,
+    val fixedBatchSize: Int? = null,
+    val fixedTileSize: Int? = null,
+)
+
+/**
+ * Reads only the 4D primary input's symbolic dimension names (e.g. batch_size / input_height / input_width)
+ * from an ONNX ModelProto using wire-length seeks so multi-megabyte weight initializers are never read into RAM.
+ */
+internal fun readOnnxPrimaryInputSymbolicDims(
+    modelFile: File,
+    primaryInputFallback: String = "x",
+): OnnxInputSymbolicDims = runCatching {
+    RandomAccessFile(modelFile, "r").use { raf ->
+        val fileLen = raf.length()
+        if (fileLen <= 0L) return@runCatching OnnxInputSymbolicDims()
+        var pos = 0L
+        while (pos < fileLen) {
+            raf.seek(pos)
+            val tag = readProtobufVarintRaf(raf, fileLen) ?: break
+            val fieldNum = (tag ushr 3).toInt()
+            val wireType = (tag and 7L).toInt()
+            when (wireType) {
+                0 -> {
+                    readProtobufVarintRaf(raf, fileLen) ?: break
+                    pos = raf.filePointer
+                }
+                1 -> pos = raf.filePointer + 8L
+                5 -> pos = raf.filePointer + 4L
+                2 -> {
+                    val len = readProtobufVarintRaf(raf, fileLen) ?: break
+                    val start = raf.filePointer
+                    val end = min(fileLen, start + len)
+                    if (fieldNum == 7) {
+                        return@runCatching parseGraphPrimaryInputDimsRaf(raf, start, end, primaryInputFallback)
+                    }
+                    pos = end
+                }
+                else -> break
+            }
+        }
+        OnnxInputSymbolicDims()
+    }
+}.getOrElse { OnnxInputSymbolicDims() }
+
+internal fun readOnnxPrimaryInputSymbolicDims(
+    modelBytes: ByteArray,
+    primaryInputFallback: String = "x",
+): OnnxInputSymbolicDims = runCatching {
+    var pos = 0
+    val endAll = modelBytes.size
+    while (pos < endAll) {
+        val (tag, next1) = readProtobufVarintBuf(modelBytes, pos, endAll) ?: break
+        pos = next1
+        val fieldNum = (tag ushr 3).toInt()
+        val wireType = (tag and 7L).toInt()
+        when (wireType) {
+            0 -> {
+                val (_, next2) = readProtobufVarintBuf(modelBytes, pos, endAll) ?: break
+                pos = next2
+            }
+            1 -> pos += 8
+            5 -> pos += 4
+            2 -> {
+                val (lenL, next2) = readProtobufVarintBuf(modelBytes, pos, endAll) ?: break
+                val start = next2
+                val end = min(endAll.toLong(), start.toLong() + lenL).toInt()
+                if (fieldNum == 7) {
+                    return@runCatching parseGraphPrimaryInputDimsBuf(modelBytes, start, end, primaryInputFallback)
+                }
+                pos = end
+            }
+            else -> break
+        }
+    }
+    OnnxInputSymbolicDims()
+}.getOrElse { OnnxInputSymbolicDims() }
+
+private fun readProtobufVarintRaf(raf: RandomAccessFile, limit: Long): Long? {
+    var result = 0L
+    var shift = 0
+    while (raf.filePointer < limit && shift < 64) {
+        val b = raf.read()
+        if (b < 0) return null
+        result = result or ((b and 0x7F).toLong() shl shift)
+        if ((b and 0x80) == 0) return result
+        shift += 7
+    }
+    return null
+}
+
+private fun readProtobufVarintBuf(buf: ByteArray, start: Int, limit: Int): Pair<Long, Int>? {
+    var pos = start
+    var result = 0L
+    var shift = 0
+    while (pos < limit && shift < 64) {
+        val b = buf[pos++].toInt() and 0xFF
+        result = result or ((b and 0x7F).toLong() shl shift)
+        if ((b and 0x80) == 0) return result to pos
+        shift += 7
+    }
+    return null
+}
+
+private fun parseGraphPrimaryInputDimsRaf(
+    raf: RandomAccessFile,
+    graphStart: Long,
+    graphEnd: Long,
+    primaryInputFallback: String,
+): OnnxInputSymbolicDims {
+    var fallbackCandidate: OnnxInputSymbolicDims? = null
+    var pos = graphStart
+    while (pos < graphEnd) {
+        raf.seek(pos)
+        val tag = readProtobufVarintRaf(raf, graphEnd) ?: break
+        val fieldNum = (tag ushr 3).toInt()
+        val wireType = (tag and 7L).toInt()
+        when (wireType) {
+            0 -> {
+                readProtobufVarintRaf(raf, graphEnd) ?: break
+                pos = raf.filePointer
+            }
+            1 -> pos = raf.filePointer + 8L
+            5 -> pos = raf.filePointer + 4L
+            2 -> {
+                val len = readProtobufVarintRaf(raf, graphEnd) ?: break
+                val start = raf.filePointer
+                val end = min(graphEnd, start + len)
+                if (fieldNum == 11 && len in 1L..4096L) {
+                    val viBytes = ByteArray(len.toInt())
+                    raf.readFully(viBytes)
+                    val parsed = parseValueInfoSymbolicDims(viBytes, 0, viBytes.size)
+                    if (parsed != null) {
+                        val nm = parsed.inputName.orEmpty()
+                        if (nm == primaryInputFallback || !nm.contains("denoise", ignoreCase = true)) {
+                            return parsed
+                        }
+                        if (fallbackCandidate == null) fallbackCandidate = parsed
+                    }
+                }
+                pos = end
+            }
+            else -> break
+        }
+    }
+    return fallbackCandidate ?: OnnxInputSymbolicDims()
+}
+
+private fun parseGraphPrimaryInputDimsBuf(
+    buf: ByteArray,
+    graphStart: Int,
+    graphEnd: Int,
+    primaryInputFallback: String,
+): OnnxInputSymbolicDims {
+    var fallbackCandidate: OnnxInputSymbolicDims? = null
+    var pos = graphStart
+    while (pos < graphEnd) {
+        val (tag, next1) = readProtobufVarintBuf(buf, pos, graphEnd) ?: break
+        pos = next1
+        val fieldNum = (tag ushr 3).toInt()
+        val wireType = (tag and 7L).toInt()
+        when (wireType) {
+            0 -> {
+                val (_, next2) = readProtobufVarintBuf(buf, pos, graphEnd) ?: break
+                pos = next2
+            }
+            1 -> pos += 8
+            5 -> pos += 4
+            2 -> {
+                val (lenL, next2) = readProtobufVarintBuf(buf, pos, graphEnd) ?: break
+                val start = next2
+                val end = min(graphEnd.toLong(), start.toLong() + lenL).toInt()
+                if (fieldNum == 11 && lenL in 1L..4096L) {
+                    val parsed = parseValueInfoSymbolicDims(buf, start, end)
+                    if (parsed != null) {
+                        val nm = parsed.inputName.orEmpty()
+                        if (nm == primaryInputFallback || !nm.contains("denoise", ignoreCase = true)) {
+                            return parsed
+                        }
+                        if (fallbackCandidate == null) fallbackCandidate = parsed
+                    }
+                }
+                pos = end
+            }
+            else -> break
+        }
+    }
+    return fallbackCandidate ?: OnnxInputSymbolicDims()
+}
+
+private fun parseValueInfoSymbolicDims(buf: ByteArray, start: Int, end: Int): OnnxInputSymbolicDims? {
+    var name: String? = null
+    val dimParams = mutableListOf<String?>()
+    var pos = start
+    while (pos < end) {
+        val (tag, next1) = readProtobufVarintBuf(buf, pos, end) ?: break
+        pos = next1
+        val fieldNum = (tag ushr 3).toInt()
+        val wireType = (tag and 7L).toInt()
+        when (wireType) {
+            0 -> {
+                val (_, next2) = readProtobufVarintBuf(buf, pos, end) ?: break
+                pos = next2
+            }
+            1 -> pos += 8
+            5 -> pos += 4
+            2 -> {
+                val (lenL, next2) = readProtobufVarintBuf(buf, pos, end) ?: break
+                val s = next2
+                val e = min(end.toLong(), s.toLong() + lenL).toInt()
+                if (fieldNum == 1) {
+                    name = String(buf, s, e - s, StandardCharsets.UTF_8)
+                } else if (fieldNum == 2) {
+                    parseTypeProtoDims(buf, s, e, dimParams)
+                }
+                pos = e
+            }
+            else -> break
+        }
+    }
+    if (dimParams.size != 4) return null
+    return OnnxInputSymbolicDims(
+        inputName = name,
+        batchDim = dimParams[0],
+        heightDim = dimParams[2],
+        widthDim = dimParams[3],
+    )
+}
+
+private fun parseTypeProtoDims(buf: ByteArray, start: Int, end: Int, out: MutableList<String?>) {
+    var pos = start
+    while (pos < end) {
+        val (tag, next1) = readProtobufVarintBuf(buf, pos, end) ?: break
+        pos = next1
+        val fieldNum = (tag ushr 3).toInt()
+        val wireType = (tag and 7L).toInt()
+        when (wireType) {
+            0 -> {
+                val (_, next2) = readProtobufVarintBuf(buf, pos, end) ?: break
+                pos = next2
+            }
+            1 -> pos += 8
+            5 -> pos += 4
+            2 -> {
+                val (lenL, next2) = readProtobufVarintBuf(buf, pos, end) ?: break
+                val s = next2
+                val e = min(end.toLong(), s.toLong() + lenL).toInt()
+                if (fieldNum == 1) {
+                    parseTensorTypeDims(buf, s, e, out)
+                }
+                pos = e
+            }
+            else -> break
+        }
+    }
+}
+
+private fun parseTensorTypeDims(buf: ByteArray, start: Int, end: Int, out: MutableList<String?>) {
+    var pos = start
+    while (pos < end) {
+        val (tag, next1) = readProtobufVarintBuf(buf, pos, end) ?: break
+        pos = next1
+        val fieldNum = (tag ushr 3).toInt()
+        val wireType = (tag and 7L).toInt()
+        when (wireType) {
+            0 -> {
+                val (_, next2) = readProtobufVarintBuf(buf, pos, end) ?: break
+                pos = next2
+            }
+            1 -> pos += 8
+            5 -> pos += 4
+            2 -> {
+                val (lenL, next2) = readProtobufVarintBuf(buf, pos, end) ?: break
+                val s = next2
+                val e = min(end.toLong(), s.toLong() + lenL).toInt()
+                if (fieldNum == 2) {
+                    parseTensorShapeDims(buf, s, e, out)
+                }
+                pos = e
+            }
+            else -> break
+        }
+    }
+}
+
+private fun parseTensorShapeDims(buf: ByteArray, start: Int, end: Int, out: MutableList<String?>) {
+    var pos = start
+    while (pos < end) {
+        val (tag, next1) = readProtobufVarintBuf(buf, pos, end) ?: break
+        pos = next1
+        val fieldNum = (tag ushr 3).toInt()
+        val wireType = (tag and 7L).toInt()
+        when (wireType) {
+            0 -> {
+                val (_, next2) = readProtobufVarintBuf(buf, pos, end) ?: break
+                pos = next2
+            }
+            1 -> pos += 8
+            5 -> pos += 4
+            2 -> {
+                val (lenL, next2) = readProtobufVarintBuf(buf, pos, end) ?: break
+                val s = next2
+                val e = min(end.toLong(), s.toLong() + lenL).toInt()
+                if (fieldNum == 1) {
+                    out += parseSingleDimensionParam(buf, s, e)
+                }
+                pos = e
+            }
+            else -> break
+        }
+    }
+}
+
+private fun parseSingleDimensionParam(buf: ByteArray, start: Int, end: Int): String? {
+    var param: String? = null
+    var pos = start
+    while (pos < end) {
+        val (tag, next1) = readProtobufVarintBuf(buf, pos, end) ?: break
+        pos = next1
+        val fieldNum = (tag ushr 3).toInt()
+        val wireType = (tag and 7L).toInt()
+        when (wireType) {
+            0 -> {
+                val (_, next2) = readProtobufVarintBuf(buf, pos, end) ?: break
+                pos = next2
+            }
+            1 -> pos += 8
+            5 -> pos += 4
+            2 -> {
+                val (lenL, next2) = readProtobufVarintBuf(buf, pos, end) ?: break
+                val s = next2
+                val e = min(end.toLong(), s.toLong() + lenL).toInt()
+                if (fieldNum == 2) {
+                    param = String(buf, s, e - s, StandardCharsets.UTF_8).takeIf { it.isNotBlank() }
+                }
+                pos = e
+            }
+            else -> break
+        }
+    }
+    return param
+}
+
+internal fun createLocalOnnxSession(
+    modelFile: File,
+    tier: OnnxProviderTier,
+    primaryInputFallback: String = "input",
+    fixedBatchSize: Int? = null,
+    fixedTileSize: Int? = null,
+    symbolicDims: OnnxInputSymbolicDims? = null,
+): LocalOnnxSession {
+    val env = OrtEnvironment.getEnvironment()
+    val allCores = max(1, Runtime.getRuntime().availableProcessors())
+    val stdThreads = min(4, max(1, allCores / 2))
+    val options = OrtSession.SessionOptions()
+    var appliedBatch: Int? = null
+    var appliedTile: Int? = null
+    try {
+        options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+        options.setMemoryPatternOptimization(true)
+        options.setCPUArenaAllocator(true)
+        options.setExecutionMode(OrtSession.SessionOptions.ExecutionMode.SEQUENTIAL)
+        runCatching { options.addConfigEntry("session.set_denormal_as_zero", "1") }
+        runCatching { options.addConfigEntry("mlas.enable_gemm_fastmath_arm64_bfloat16", "1") }
+
+        val dims = if (fixedBatchSize != null || fixedTileSize != null) {
+            symbolicDims ?: readOnnxPrimaryInputSymbolicDims(modelFile, primaryInputFallback)
+        } else {
+            null
+        }
+        if (dims != null) {
+            if (fixedBatchSize != null && fixedBatchSize > 0 && dims.batchDim != null) {
+                if (runCatching { options.setSymbolicDimensionValue(dims.batchDim, fixedBatchSize.toLong()) }.isSuccess) {
+                    appliedBatch = fixedBatchSize
+                }
+            }
+            if (fixedTileSize != null && fixedTileSize > 0 && dims.heightDim != null && dims.widthDim != null) {
+                val okH = runCatching { options.setSymbolicDimensionValue(dims.heightDim, fixedTileSize.toLong()) }.isSuccess
+                val okW = runCatching { options.setSymbolicDimensionValue(dims.widthDim, fixedTileSize.toLong()) }.isSuccess
+                if (okH && okW) appliedTile = fixedTileSize
+            }
+        }
+
+        when (tier) {
+            OnnxProviderTier.WEBGPU_VULKAN_MAX -> {
+                options.setIntraOpNumThreads(allCores)
+                options.setInterOpNumThreads(1)
+                runCatching { options.addConfigEntry("session.intra_op.allow_spinning", "1") }
+                options.addConfigEntry("ep.webgpuexecutionprovider.dawnBackendType", "Vulkan")
+                options.addConfigEntry("ep.webgpuexecutionprovider.powerPreference", "high-performance")
+                options.addConfigEntry("ep.webgpuexecutionprovider.preferredLayout", "NHWC")
+                options.addConfigEntry("ep.webgpuexecutionprovider.storageBufferCacheMode", "bucket")
+                options.addConfigEntry("ep.webgpuexecutionprovider.validationMode", "disabled")
+                options.addConfigEntry("ep.webgpuexecutionprovider.enableRobustness", "0")
+                options.addConfigEntry("ep.webgpuexecutionprovider.weightLoadAcceleration", "preferred")
+                options.addConfigEntry("ep.webgpuexecutionprovider.preserveDevice", "1")
+                options.addWebGPU(emptyMap())
+                runCatching {
+                    options.addXnnpack(mapOf("intra_op_num_threads" to allCores.toString()))
+                }
+            }
+            OnnxProviderTier.WEBGPU_VULKAN_COMPAT -> {
+                options.setIntraOpNumThreads(allCores)
+                options.setInterOpNumThreads(1)
+                runCatching { options.addConfigEntry("session.intra_op.allow_spinning", "1") }
+                options.addConfigEntry("ep.webgpuexecutionprovider.dawnBackendType", "Vulkan")
+                options.addConfigEntry("ep.webgpuexecutionprovider.powerPreference", "high-performance")
+                options.addConfigEntry("ep.webgpuexecutionprovider.storageBufferCacheMode", "bucket")
+                options.addConfigEntry("ep.webgpuexecutionprovider.preserveDevice", "1")
+                options.addWebGPU(emptyMap())
+                runCatching {
+                    options.addXnnpack(mapOf("intra_op_num_threads" to allCores.toString()))
+                }
+            }
+            OnnxProviderTier.NNAPI_GPU_STRICT -> {
+                options.setIntraOpNumThreads(allCores)
+                options.setInterOpNumThreads(1)
+                runCatching { options.addConfigEntry("session.intra_op.allow_spinning", "1") }
+                val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    EnumSet.of(NNAPIFlags.USE_FP16, NNAPIFlags.CPU_DISABLED)
+                } else {
+                    EnumSet.of(NNAPIFlags.USE_FP16)
+                }
+                options.addNnapi(flags)
+                runCatching {
+                    options.addXnnpack(mapOf("intra_op_num_threads" to allCores.toString()))
+                }
+            }
+            OnnxProviderTier.NNAPI_COMPAT -> {
+                options.setIntraOpNumThreads(allCores)
+                options.setInterOpNumThreads(1)
+                runCatching { options.addConfigEntry("session.intra_op.allow_spinning", "1") }
+                options.addNnapi(EnumSet.of(NNAPIFlags.USE_FP16))
+                runCatching {
+                    options.addXnnpack(mapOf("intra_op_num_threads" to allCores.toString()))
+                }
+            }
+            OnnxProviderTier.CPU_MAX -> {
+                options.setIntraOpNumThreads(allCores)
+                options.setInterOpNumThreads(1)
+                runCatching { options.addConfigEntry("session.intra_op.allow_spinning", "1") }
+                runCatching {
+                    options.addXnnpack(mapOf("intra_op_num_threads" to allCores.toString()))
+                }
+            }
+            OnnxProviderTier.CPU_STANDARD -> {
+                options.setIntraOpNumThreads(stdThreads)
+                options.setInterOpNumThreads(1)
+                runCatching {
+                    options.addXnnpack(mapOf("intra_op_num_threads" to stdThreads.toString()))
+                }
+            }
+        }
+        val created = env.createSession(modelFile.absolutePath, options)
+        val inputName = created.inputNames.firstOrNull { !it.contains("denoise", ignoreCase = true) }
+            ?: created.inputNames.firstOrNull()
+            ?: primaryInputFallback
+        val info = runCatching { created.inputInfo[inputName]?.info as? TensorInfo }.getOrNull()
+        val dynamicBatch = appliedBatch != null || (info != null && info.shape.size == 4 && info.shape[0] <= 0L)
+        return LocalOnnxSession(created, tier, dynamicBatch, appliedBatch, appliedTile)
+    } finally {
+        runCatching { options.close() }
+    }
+}

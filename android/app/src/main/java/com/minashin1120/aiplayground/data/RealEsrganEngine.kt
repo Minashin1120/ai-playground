@@ -160,6 +160,8 @@ class RealEsrganEngine(
 
             val tierPlans: List<List<OnnxProviderTier>> = if (gpuMax) {
                 listOf(
+                    listOf(OnnxProviderTier.WEBGPU_VULKAN_MAX, OnnxProviderTier.WEBGPU_VULKAN_COMPAT, OnnxProviderTier.NNAPI_GPU_STRICT, OnnxProviderTier.NNAPI_COMPAT, OnnxProviderTier.CPU_MAX),
+                    listOf(OnnxProviderTier.WEBGPU_VULKAN_COMPAT, OnnxProviderTier.NNAPI_GPU_STRICT, OnnxProviderTier.NNAPI_COMPAT, OnnxProviderTier.CPU_MAX),
                     listOf(OnnxProviderTier.NNAPI_GPU_STRICT, OnnxProviderTier.NNAPI_COMPAT, OnnxProviderTier.CPU_MAX),
                     listOf(OnnxProviderTier.NNAPI_COMPAT, OnnxProviderTier.CPU_MAX),
                     listOf(OnnxProviderTier.CPU_MAX),

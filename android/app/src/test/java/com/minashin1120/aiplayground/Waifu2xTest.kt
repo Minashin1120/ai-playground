@@ -12,6 +12,7 @@ import com.minashin1120.aiplayground.data.generationPanels
 import com.minashin1120.aiplayground.data.isLlmModel
 import com.minashin1120.aiplayground.data.isWaifu2xModel
 import com.minashin1120.aiplayground.data.modelApiProvider
+import com.minashin1120.aiplayground.data.readOnnxPrimaryInputSymbolicDims
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -106,12 +107,18 @@ class Waifu2xTest {
 
     @Test
     fun gpuMaxModeOptionsTileSizesAndAlphaProbe() {
+        val defaultOpts = Waifu2xCatalog.normalizeOptions(Waifu2xOptions())
+        assertEquals(Waifu2xCatalog.COMPUTE_GPU_MAX, defaultOpts.computeMode)
+
         val gpuOpts = Waifu2xCatalog.normalizeOptions(Waifu2xOptions(computeMode = Waifu2xCatalog.COMPUTE_GPU_MAX))
         assertEquals(Waifu2xCatalog.COMPUTE_GPU_MAX, gpuOpts.computeMode)
         assertTrue(Waifu2xCatalog.formatSummary(gpuOpts).contains("GPU最大"))
 
+        val stdOpts = Waifu2xCatalog.normalizeOptions(Waifu2xOptions(computeMode = Waifu2xCatalog.COMPUTE_STANDARD))
+        assertEquals(Waifu2xCatalog.COMPUTE_STANDARD, stdOpts.computeMode)
+
         val unknownOpts = Waifu2xCatalog.normalizeOptions(Waifu2xOptions(computeMode = "invalid"))
-        assertEquals(Waifu2xCatalog.COMPUTE_STANDARD, unknownOpts.computeMode)
+        assertEquals(Waifu2xCatalog.COMPUTE_GPU_MAX, unknownOpts.computeMode)
 
         assertEquals(128, Waifu2xEngine.chooseTileSize("cunet", gpuMax = false))
         assertEquals(256, Waifu2xEngine.chooseTileSize("cunet", gpuMax = true))
@@ -119,6 +126,51 @@ class Waifu2xTest {
         val swinGpuTile = Waifu2xEngine.chooseTileSize("swin_unet", gpuMax = true)
         assertEquals(208, swinGpuTile)
         assertEquals(0, (swinGpuTile - 16) % 48)
+
+        val swinSpec = Waifu2xCatalog.resolve(Waifu2xOptions(arch = "swin_unet", style = "art", scale = 2, noise = 1))
+        val optSwin512 = Waifu2xEngine.chooseOptimalTileSize(swinSpec, 512, 512, gpuMax = true, isVulkanGpu = true)
+        assertEquals(0, (optSwin512 - 16) % 48)
+        assertTrue("Expected larger adaptive SwinUNet tile for 512x512, got $optSwin512", optSwin512 >= 208)
+
+        val cunetSpec = Waifu2xCatalog.resolve(Waifu2xOptions(arch = "cunet", style = "art", scale = 2, noise = 1))
+        val optCunet1024 = Waifu2xEngine.chooseOptimalTileSize(cunetSpec, 1024, 1024, gpuMax = true, isVulkanGpu = true)
+        assertEquals(0, optCunet1024 % 4)
+        assertTrue("Expected larger adaptive CUNet tile for 1024x1024, got $optCunet1024", optCunet1024 >= 256)
+
+        // Synthetic minimal ONNX protobuf header to verify symbolic dimension extraction
+        fun pbLenDelim(fieldNum: Int, payload: ByteArray): ByteArray {
+            val out = ByteArrayOutputStream()
+            out.write((fieldNum shl 3) or 2)
+            var v = payload.size
+            while (v >= 0x80) {
+                out.write((v and 0x7F) or 0x80)
+                v = v ushr 7
+            }
+            out.write(v)
+            out.write(payload)
+            return out.toByteArray()
+        }
+        fun pbDimParam(s: String): ByteArray = pbLenDelim(1, pbLenDelim(2, s.toByteArray(Charsets.UTF_8)))
+        fun pbDimVal(n: Int): ByteArray = pbLenDelim(1, byteArrayOf(0x08, n.toByte()))
+        val shapeBytes = ByteArrayOutputStream().apply {
+            write(pbDimParam("batch_size"))
+            write(pbDimVal(3))
+            write(pbDimParam("input_height"))
+            write(pbDimParam("input_width"))
+        }.toByteArray()
+        val tensorType = pbLenDelim(2, shapeBytes)
+        val typeProto = pbLenDelim(1, tensorType)
+        val valueInfo = ByteArrayOutputStream().apply {
+            write(pbLenDelim(1, "x".toByteArray(Charsets.UTF_8)))
+            write(pbLenDelim(2, typeProto))
+        }.toByteArray()
+        val graphProto = pbLenDelim(11, valueInfo)
+        val modelProto = pbLenDelim(7, graphProto)
+        val sym = readOnnxPrimaryInputSymbolicDims(modelProto, primaryInputFallback = "x")
+        assertEquals("x", sym.inputName)
+        assertEquals("batch_size", sym.batchDim)
+        assertEquals("input_height", sym.heightDim)
+        assertEquals("input_width", sym.widthDim)
 
         // Fast alpha probe for region decoding
         assertFalse(Waifu2xEngine.probeImageHasAlpha(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte())))

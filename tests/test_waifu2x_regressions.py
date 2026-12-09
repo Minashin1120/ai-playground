@@ -101,6 +101,29 @@ if (!bf || bf.length !== 192 * 192) throw new Error('Bad blend filter length');
 if (Math.abs(bf[0] - 1 / 9) > 1e-5) throw new Error('Bad corner blend weight: ' + bf[0]);
 if (Math.abs(bf[96 * 192 + 96] - 1.0) > 1e-5) throw new Error('Bad center blend weight');
 
+// Adaptive optimal tile sizing and symbolic dim parser
+const swinEntry = w.resolveModelEntry({{ arch: 'swin_unet', style: 'art', scale: 2, noise: 1 }});
+const optSwin = w.chooseOptimalTileSize(swinEntry, 'webgpu', 512, 512);
+if ((optSwin - 16) % 48 !== 0 || optSwin < 208) throw new Error('Bad adaptive swin tile: ' + optSwin);
+const cunetEntry = w.resolveModelEntry({{ arch: 'cunet', style: 'art', scale: 2, noise: 1 }});
+const optCunet = w.chooseOptimalTileSize(cunetEntry, 'webgpu', 1024, 1024);
+if (optCunet % 4 !== 0 || optCunet < 256) throw new Error('Bad adaptive cunet tile: ' + optCunet);
+const pbLd = (fn, payload) => {{
+  const out = [(fn << 3) | 2];
+  let v = payload.length;
+  while (v >= 0x80) {{ out.push((v & 0x7f) | 0x80); v >>>= 7; }}
+  out.push(v);
+  return Buffer.concat([Buffer.from(out), payload]);
+}};
+const pbDimP = (s) => pbLd(1, pbLd(2, Buffer.from(s)));
+const pbDimV = (n) => pbLd(1, Buffer.from([0x08, n]));
+const shapeBuf = Buffer.concat([pbDimP('batch_size'), pbDimV(3), pbDimP('input_height'), pbDimP('input_width')]);
+const modelBuf = pbLd(7, pbLd(11, Buffer.concat([pbLd(1, Buffer.from('x')), pbLd(2, pbLd(1, pbLd(2, shapeBuf)))])));
+const sym = w.readOnnxPrimaryInputSymbolicDims(new Uint8Array(modelBuf), 'x');
+if (sym.batchDim !== 'batch_size' || sym.heightDim !== 'input_height' || sym.widthDim !== 'input_width') {{
+  throw new Error('Bad symbolic dims: ' + JSON.stringify(sym));
+}}
+
 // Any positive dimensions (tiny 1x1 up to ultra high-res outputs) must be allowed.
 w.validateDimensions(1, 1, 2);
 w.validateDimensions(8, 8, 4);

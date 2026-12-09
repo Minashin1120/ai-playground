@@ -183,7 +183,7 @@ class AppUpdateDownloader internal constructor(
     companion object {
         private const val BUFFER_SIZE = 64 * 1024
         private const val CHECKSUM_LIMIT = 4096
-        private const val MAX_APK_BYTES = 200L * 1024L * 1024L
+        private const val MAX_APK_BYTES = 512L * 1024L * 1024L
         private val CHECKSUM_PATTERN = Regex("(?i)\\b([0-9a-f]{64})\\b")
     }
 }

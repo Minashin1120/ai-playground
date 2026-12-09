@@ -21,9 +21,6 @@ android {
         versionCode = releaseVersion.getProperty("VERSION_CODE").toInt()
         versionName = releaseVersion.getProperty("VERSION_NAME")
         buildConfigField("String", "BASE_URL", "\"https://ai.minashin1120.com/\"")
-        ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
-        }
         externalNativeBuild {
             cmake {
                 cppFlags += listOf("-std=c++17", "-O3")
@@ -48,10 +45,16 @@ android {
         }
     }
     buildTypes {
-        debug { signingConfig = signingConfigs.getByName("sharedDebug") }
+        debug {
+            signingConfig = signingConfigs.getByName("sharedDebug")
+            // Keep x86_64 in debug builds for CI emulator device tests.
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+        }
         release {
             signingConfig = signingConfigs.getByName("sharedDebug")
             isMinifyEnabled = false
+            // Ship real-device ARM ABIs only so the release APK stays well below the 200 MB in-app updater cap.
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         }
     }
     compileOptions {

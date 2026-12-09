@@ -50,11 +50,16 @@ target_compile_options(waifu2x_ncnn PRIVATE
     -fno-exceptions
     -fno-rtti
     -fvisibility=hidden
+    -fvisibility-inlines-hidden
+    -ffunction-sections
+    -fdata-sections
 )
 
-# 16 KB page-size alignment for Android 15+ devices.
+# 16 KB page-size alignment for Android 15+ devices + dead-code/symbol stripping.
 target_link_options(waifu2x_ncnn PRIVATE
     "-Wl,-z,max-page-size=16384"
+    "-Wl,--gc-sections"
+    "-Wl,--exclude-libs,ALL"
 )
 
 target_link_libraries(waifu2x_ncnn PRIVATE ncnn log)

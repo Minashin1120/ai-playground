@@ -146,6 +146,24 @@ class AppUpdateDownloaderTest {
         }
     }
 
+    @Test fun rejectsApkExceedingMaxSizeCap() = runBlocking {
+        val directory = createTempDir(prefix = "app-update-size-limit")
+        try {
+            val oversized = AppUpdate(
+                versionName = "1.73.3",
+                tagName = "android-v1.73.3",
+                apkUrl = "https://github.com/Minashin1120/ai-playground/releases/download/android-v1.73.3/app-release.apk",
+                checksumUrl = "https://github.com/Minashin1120/ai-playground/releases/download/android-v1.73.3/app-release.apk.sha256",
+                apkSizeBytes = 600L * 1024L * 1024L,
+            )
+            val error = runCatching { AppUpdateDownloader().download(oversized, directory) {} }.exceptionOrNull()
+            assertTrue(error?.message?.contains("上限") == true)
+            assertTrue(directory.listFiles().orEmpty().isEmpty())
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     private fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256")
         .digest(bytes).joinToString("") { byte -> "%02x".format(byte) }
 }

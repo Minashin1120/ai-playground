@@ -80,7 +80,7 @@ internal class Waifu2xNcnnRunner {
             packArgbToBytes(argbPixels, w, h, hasAlpha)
         }
         val heapMb = Waifu2xNcnnNative.vulkanHeapBudgetMb()
-        val recommended = Waifu2xNcnnNative.recommendedTileSize().coerceIn(256, 768)
+        val recommended = Waifu2xNcnnNative.recommendedTileSize().coerceIn(128, MAX_TILE_SIZE)
         val tileCandidates = buildTileCandidates(recommended, w, h)
         var lastError: Throwable? = null
 
@@ -89,11 +89,14 @@ internal class Waifu2xNcnnRunner {
             val xtiles = (w + tileSize - 1) / tileSize
             val ytiles = (h + tileSize - 1) / tileSize
             val totalTiles = xtiles * ytiles
-            val parallelGpu = xtiles >= 2 && heapMb >= 1200 && tileSize <= 512
+            val parallelGpu = false
+            val estStripBytes = rowBytes.toLong() * tileSize.toLong() * spec.scale.toLong()
+            val stripCapacity = if (estStripBytes > 8L * 1024L * 1024L) 1 else 2
             Log.i(TAG, "Starting ncnn Vulkan FP16 upscale: key=${spec.key} ${w}x${h} -> ${outW}x${outH} ch=$channels tile=$tileSize tiles=$totalTiles heapMb=$heapMb parallel=$parallelGpu")
+            onProgress("$BACKEND_LABEL Waifu2x 処理中 (1/$totalTiles タイル)...", 0.26f)
 
             val progressChannel = Channel<Pair<Int, Int>>(capacity = Channel.CONFLATED)
-            val stripChannel = Channel<Pair<ByteArray, Int>>(capacity = 4)
+            val stripChannel = Channel<Pair<ByteArray, Int>>(capacity = stripCapacity)
             val cancelRef = AtomicReference<Throwable?>(null)
             var nativeStatus = 0
 
@@ -221,13 +224,14 @@ internal class Waifu2xNcnnRunner {
 
     companion object {
         private const val TAG = "Waifu2xNcnnRunner"
+        private const val MAX_TILE_SIZE = 400
         const val BACKEND_LABEL = "GPU最大 (ncnn Vulkan FP16)"
 
         internal fun buildTileCandidates(recommended: Int, w: Int, h: Int): List<Int> {
             val imgCap = ((max(w, h) + 3) / 4) * 4
-            val primary = min(recommended.coerceIn(128, 768), max(64, imgCap))
+            val primary = min(recommended.coerceIn(128, MAX_TILE_SIZE), max(64, imgCap))
             val step2 = ((primary * 2) / 3 / 4) * 4
-            return listOf(primary, step2, 256, 160)
+            return listOf(primary, step2, 200, 128)
                 .filter { it in 64..primary }
                 .distinct()
         }

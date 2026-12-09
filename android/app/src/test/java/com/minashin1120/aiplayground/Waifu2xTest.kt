@@ -442,9 +442,11 @@ class Waifu2xTest {
         assertEquals(listOf(10, 20, 30), Waifu2xNcnnRunner.packArgbToBytes(argb, 1, 1, hasAlpha = false).map { it.toInt() and 0xFF })
         assertEquals(listOf(10, 20, 30, 128), Waifu2xNcnnRunner.packArgbToBytes(argb, 1, 1, hasAlpha = true).map { it.toInt() and 0xFF })
         val ncnnLarge = Waifu2xNcnnRunner.buildTileCandidates(recommended = 640, w = 1080, h = 1920)
-        assertEquals(640, ncnnLarge.first())
-        assertTrue(ncnnLarge.size >= 2 && ncnnLarge.last() <= 256)
-        val ncnnSmall = Waifu2xNcnnRunner.buildTileCandidates(recommended = 640, w = 300, h = 200)
+        assertEquals(400, ncnnLarge.first())
+        assertTrue(ncnnLarge.size >= 2 && ncnnLarge.last() <= 200)
+        val ncnn4k = Waifu2xNcnnRunner.buildTileCandidates(recommended = 400, w = 4096, h = 4096)
+        assertEquals(400, ncnn4k.first())
+        val ncnnSmall = Waifu2xNcnnRunner.buildTileCandidates(recommended = 400, w = 300, h = 200)
         assertEquals(300, ncnnSmall.first())
 
         // Verify IEEE 754 FP32 -> FP16 conversion & overflow clamping

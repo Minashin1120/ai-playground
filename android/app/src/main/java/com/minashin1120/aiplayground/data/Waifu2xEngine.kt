@@ -259,7 +259,7 @@ class Waifu2xEngine(
                         inputBytes = imageBytes.size, outputBytes = ncnnOut.pngBytes.size,
                         hasAlpha = hasAlpha, regionDecode = false,
                         tileSize = ncnnOut.tileSize, tiles = ncnnOut.totalTiles, batch = 1,
-                        parallelGpu = ncnnOut.parallelGpu, fp16Arith = Waifu2xNcnnNative.supportsFp16Arithmetic(),
+                        parallelGpu = ncnnOut.parallelGpu, fp16Arith = false,
                         cacheHit = ncnnCached, optCacheHit = false, vulkanHeapMb = vulkanHeapMb,
                         decodeMs = decodeMs, modelMs = modelMs, fp16ConvertMs = 0L,
                         initMs = ncnnOut.initMs, inferMs = ncnnOut.inferMs, encodeMs = ncnnOut.encodeMs, totalMs = totalMs,

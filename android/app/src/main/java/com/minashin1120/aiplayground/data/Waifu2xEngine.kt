@@ -216,11 +216,14 @@ class Waifu2xEngine(
                 fullOrigPixels = pixels
             }
             val decodeMs = System.currentTimeMillis() - startMs
+            val memory = Waifu2xTilePlanner.captureMemorySnapshot(vulkanHeapMb)
             logWaifu2xStart(op, norm, w, h, imageBytes.size, hasAlpha, regionDecoder != null, vulkanHeapMb)
 
             // Native Tencent/ncnn Vulkan FP16 fast path for CUNet (matches waifu2x-ncnn-vulkan speed)
             val ncnnSpec = if (gpuMax && fullOrigPixels != null) Waifu2xNcnnCatalog.resolve(spec.key) else null
             if (ncnnSpec != null && Waifu2xNcnnNative.isVulkanAvailable()) {
+                // Release any cached ONNX Vulkan session before allocating ncnn Vulkan buffers.
+                closeOnnxSession()
                 var ncnnSubStage = "ncnn_model"
                 try {
                     currentStage = "ncnn_model"
@@ -249,6 +252,7 @@ class Waifu2xEngine(
                         h = h,
                         hasAlpha = hasAlpha,
                         argbPixels = fullOrigPixels!!,
+                        memory = memory,
                         checkCancel = checkCancel,
                         onProgress = onProgress,
                     )
@@ -279,9 +283,12 @@ class Waifu2xEngine(
                 } catch (t: Throwable) {
                     Log.w(TAG, "ncnn Vulkan path failed for ${spec.key}; falling back to ONNX Runtime", t)
                     logWaifu2xFallback(op, "ncnn_vulkan_fp16", 0, 1, ncnnSubStage, t)
+                    ncnnRunner.close()
                 }
             }
 
+            // Release any cached ncnn Vulkan session so ONNX Runtime gets the full GPU memory budget.
+            ncnnRunner.close()
             currentStage = "model"
             val onnxCached = modelStore.isCached(spec)
             val modelStart = System.currentTimeMillis()
@@ -351,7 +358,8 @@ class Waifu2xEngine(
                 } else {
                     modelFile
                 }
-                val candidates = buildTileBatchCandidates(spec, w, h, tier, isVulkan)
+                val candidates = Waifu2xTilePlanner.buildOnnxTileBatchCandidates(spec, w, h, tier, memory)
+                val safeInitFloor = if (spec.arch == "swin_unet") 400 else 256
 
                 for ((tileSize, requestedBatch) in candidates) {
                     checkCancel()
@@ -390,7 +398,13 @@ class Waifu2xEngine(
                     } catch (t: Throwable) {
                         Log.w(TAG, "ONNX session init failed: tier=${tier.name} tile=$tileSize batch=$requestedBatch", t)
                         logWaifu2xFallback(op, tier.toWaifu2xLogBackend(), tileSize, requestedBatch, "session_init", t)
+                        closeOnnxSession()
                         lastFailure = t
+                        // Step down to a smaller tile if a large tile or OOM triggered session_init failure;
+                        // only abandon the tier once a baseline safe tile also fails to initialize.
+                        if (tileSize > safeInitFloor || t is OutOfMemoryError) {
+                            continue
+                        }
                         break
                     }
                     val initMs = System.currentTimeMillis() - initStart
@@ -398,7 +412,10 @@ class Waifu2xEngine(
                     val effectiveBatch = if (active.dynamicBatch && active.tier.isGpu) requestedBatch else 1
                     currentStage = "infer"
                     try {
-                        Log.i(TAG, "Starting ONNX Waifu2x: key=${spec.key} tier=${active.tier.name} tile=$tileSize batch=$effectiveBatch nchw=$preferNchw")
+                        Log.i(
+                            TAG,
+                            "Starting ONNX Waifu2x: key=${spec.key} tier=${active.tier.name} tile=$tileSize batch=$effectiveBatch nchw=$preferNchw heapMb=$vulkanHeapMb availMb=${memory.systemAvailMb} javaBudgetMb=${memory.safeOnnxJavaBytes / (1024L * 1024L)}",
+                        )
                         val stripOut = runStripInference(
                             active = active,
                             spec = spec,
@@ -440,6 +457,7 @@ class Waifu2xEngine(
                     } catch (t: Throwable) {
                         Log.w(TAG, "ONNX inference failed: tier=${active.tier.name} tile=$tileSize batch=$effectiveBatch", t)
                         logWaifu2xFallback(op, active.tier.toWaifu2xLogBackend(), tileSize, effectiveBatch, "infer", t)
+                        closeOnnxSession()
                         lastFailure = t
                     }
                 }
@@ -458,45 +476,6 @@ class Waifu2xEngine(
         } finally {
             runCatching { regionDecoder?.recycle() }
         }
-    }
-
-    private fun buildTileBatchCandidates(
-        spec: Waifu2xModelSpec,
-        w: Int,
-        h: Int,
-        tier: OnnxProviderTier,
-        isVulkan: Boolean,
-    ): List<Pair<Int, Int>> {
-        if (!tier.isGpu) {
-            val cpuTile = chooseOptimalTileSize(spec, w, h, gpuMax = false, isVulkanGpu = false)
-            return listOf(cpuTile to 1)
-        }
-        if (spec.arch == "swin_unet" && isVulkan) {
-            // Large bucketed tiles drastically cut tile count, overlap waste, and per-tile GPU readback stalls,
-            // while still reusing pre-folded disk-cached models and Dawn Vulkan shaders across images.
-            val primaryTile = chooseOptimalTileSize(spec, w, h, gpuMax = true, isVulkanGpu = true)
-            return listOf(primaryTile, 304, 208, 160, 112)
-                .filter { it <= primaryTile }
-                .distinct()
-                .map { it to 1 }
-        }
-        val optTile = chooseOptimalTileSize(spec, w, h, gpuMax = true, isVulkanGpu = isVulkan)
-        val optCfg = createSeamConfig(w, h, spec.scale, spec.offset, optTile, spec.blendSize)
-        val totalTiles = max(1, optCfg.hBlocks * optCfg.wBlocks)
-        val maxBatch = when {
-            spec.arch == "cunet" && optTile <= 256 -> 4
-            spec.arch == "cunet" -> 2
-            else -> 1
-        }
-        val optBatch = min(maxBatch, totalTiles).coerceAtLeast(1)
-        val midTile = if (spec.arch == "cunet") 192 else 160
-        val stdTile = chooseTileSize(spec.arch, gpuMax = false)
-        return listOf(
-            optTile to optBatch,
-            optTile to 1,
-            midTile to 1,
-            stdTile to 1,
-        ).distinct()
     }
 
     private suspend fun runStripInference(
@@ -520,6 +499,18 @@ class Waifu2xEngine(
         val cfg = createSeamConfig(w, h, spec.scale, spec.offset, tileSize, spec.blendSize)
         val blendFilter = createBlendFilter(cfg.outTileSize, spec.blendSize)
 
+        val tileCoords = ArrayList<Pair<Int, Int>>(cfg.hBlocks * cfg.wBlocks)
+        for (hi in 0 until cfg.hBlocks) {
+            if (hi * cfg.outputTileStep >= cfg.yH) break
+            for (wi in 0 until cfg.wBlocks) {
+                if (wi * cfg.outputTileStep >= cfg.yW) break
+                tileCoords += hi to wi
+            }
+        }
+        val totalTiles = tileCoords.size
+        val lastValidHi = tileCoords.lastOrNull()?.first ?: 0
+        val backendTag = active.tier.label
+
         val stripH = cfg.outTileSize
         val overlapH = max(0, cfg.outTileSize - cfg.outputTileStep)
         val stripPixels = FloatArray(stripH * cfg.yW * 3)
@@ -529,13 +520,14 @@ class Waifu2xEngine(
 
         val fixedBatch = active.fixedBatchSize?.takeIf { it > 0 }
         val runBatchMax = fixedBatch ?: maxBatch
-        val inArrays = Array(2) { FloatArray(tileFloats * runBatchMax) }
-        val inBufs = Array(2) {
+        val ioSlots = if (totalTiles > runBatchMax) 2 else 1
+        val inArrays = Array(ioSlots) { FloatArray(tileFloats * runBatchMax) }
+        val inBufs = Array(ioSlots) {
             ByteBuffer.allocateDirect(tileFloats * runBatchMax * 4)
                 .order(ByteOrder.nativeOrder())
                 .asFloatBuffer()
         }
-        val outArrays = Array(2) { FloatArray(0) }
+        val outArrays = Array(ioSlots) { FloatArray(0) }
 
         val bpp = if (hasAlpha) 4 else 3
         val alphaX = if (hasAlpha && spec.scale > 1) buildAlphaBilinearX(w, cfg.yW, spec.scale) else null
@@ -565,18 +557,6 @@ class Waifu2xEngine(
             bandCache[hi] = decoded
             return decoded
         }
-
-        val tileCoords = ArrayList<Pair<Int, Int>>(cfg.hBlocks * cfg.wBlocks)
-        for (hi in 0 until cfg.hBlocks) {
-            if (hi * cfg.outputTileStep >= cfg.yH) break
-            for (wi in 0 until cfg.wBlocks) {
-                if (wi * cfg.outputTileStep >= cfg.yW) break
-                tileCoords += hi to wi
-            }
-        }
-        val totalTiles = tileCoords.size
-        val lastValidHi = tileCoords.lastOrNull()?.first ?: 0
-        val backendTag = active.tier.label
 
         fun packBatch(tiles: List<TileWork>, slot: Int, batchCount: Int): FloatBuffer {
             val arr = inArrays[slot]
@@ -812,7 +792,7 @@ class Waifu2xEngine(
 
                     while (idx < totalTiles) {
                         checkCancel()
-                        val slot = batchIndex and 1
+                        val slot = if (ioSlots == 1) 0 else (batchIndex and 1)
                         val curTiles = nextBatchTiles!!
                         val curRunBatch = fixedBatch ?: curTiles.size
                         val inputBuf = nextPackJob!!.await()
@@ -821,7 +801,7 @@ class Waifu2xEngine(
                         if (nextIdx < totalTiles) {
                             val upcomingTiles = buildBatchWorks(nextIdx)
                             val upcomingRunBatch = fixedBatch ?: upcomingTiles.size
-                            val nextSlot = slot xor 1
+                            val nextSlot = if (ioSlots == 1) 0 else (slot xor 1)
                             nextBatchTiles = upcomingTiles
                             nextPackJob = async(Dispatchers.Default) {
                                 packBatch(upcomingTiles, nextSlot, upcomingRunBatch)
@@ -929,36 +909,15 @@ class Waifu2xEngine(
             h: Int,
             gpuMax: Boolean = true,
             isVulkanGpu: Boolean = true,
+            isFp16: Boolean = isVulkanGpu,
         ): Int {
-            if (spec.arch == "swin_unet" && isVulkanGpu) {
-                val maxDim = max(w, h)
-                return when {
-                    maxDim <= 112 -> 112
-                    maxDim <= 208 -> 208
-                    maxDim <= 304 -> 304
-                    else -> 400
-                }
+            val tier = when {
+                isVulkanGpu && isFp16 -> OnnxProviderTier.WEBGPU_VULKAN_FP16
+                isVulkanGpu -> OnnxProviderTier.WEBGPU_VULKAN_MAX
+                gpuMax -> OnnxProviderTier.NNAPI_GPU_STRICT
+                else -> OnnxProviderTier.CPU_STANDARD
             }
-            val candidates = when {
-                spec.arch == "cunet" && isVulkanGpu -> intArrayOf(512, 384, 320, 256, 192, 128)
-                spec.arch == "cunet" && gpuMax -> intArrayOf(256, 192, 128)
-                spec.arch == "cunet" -> intArrayOf(128, 160)
-                gpuMax -> intArrayOf(208, 160, 112)
-                else -> intArrayOf(112, 160)
-            }
-            var bestTile = candidates.first()
-            var bestCost = Long.MAX_VALUE
-            val dispatchPenalty = if (gpuMax) 16_384L else 4_096L
-            for (tile in candidates) {
-                val cfg = createSeamConfig(w, h, spec.scale, spec.offset, tile, spec.blendSize)
-                val tiles = cfg.hBlocks.toLong() * cfg.wBlocks.toLong()
-                val cost = tiles * (tile.toLong() * tile.toLong() + dispatchPenalty)
-                if (cost < bestCost) {
-                    bestCost = cost
-                    bestTile = tile
-                }
-            }
-            return bestTile
+            return Waifu2xTilePlanner.chooseOptimalOnnxTileSize(spec, w, h, tier, memory = null)
         }
 
         fun validateDimensions(w: Int, h: Int, scale: Int) {

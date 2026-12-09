@@ -226,12 +226,14 @@ Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeRecommendedTileS
     ncnn::VulkanDevice* vkdev = ncnn::get_gpu_device(0);
     if (!vkdev) return 128;
     uint32_t heap_budget = vkdev->get_heap_budget();
-    // Cap at 400 (matching official waifu2x-ncnn-vulkan) so CUNet 2x intermediate buffers
-    // stay within Android's unified memory budget even on 4096x4096 images.
-    if (heap_budget >= 2400) return 400;
-    if (heap_budget >= 1100) return 320;
-    if (heap_budget >= 550) return 256;
-    if (heap_budget >= 250) return 192;
+    // Scale-2x square recommendation; Waifu2xTilePlanner further bounds by /proc/meminfo
+    // MemAvailable, Java heap strip budget, and scale=1x/2x balanced rectangular dimensions.
+    if (heap_budget >= 2400) return 640;
+    if (heap_budget >= 1600) return 512;
+    if (heap_budget >= 1000) return 400;
+    if (heap_budget >= 600) return 320;
+    if (heap_budget >= 350) return 256;
+    if (heap_budget >= 200) return 192;
     return 128;
 }
 
@@ -359,7 +361,8 @@ Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeProcessImage(
     jint w,
     jint h,
     jint channels,
-    jint tileSize,
+    jint tileSizeX,
+    jint tileSizeY,
     jobject callback)
 {
     Waifu2xNcnnSession* sess = reinterpret_cast<Waifu2xNcnnSession*>(handle);
@@ -377,8 +380,10 @@ Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeProcessImage(
 
     const int scale = sess->scale;
     const int prepadding = sess->prepadding;
-    const int TILE_SIZE_X = std::max(32, std::min(400, (tileSize / 4) * 4));
-    const int TILE_SIZE_Y = TILE_SIZE_X;
+    const int max_tile_dim = (scale == 1) ? 1536 : 1024;
+    const int TILE_SIZE_X = std::max(32, std::min(max_tile_dim, (tileSizeX / 4) * 4));
+    const int TILE_SIZE_Y = std::max(32, std::min(max_tile_dim, (tileSizeY / 4) * 4));
+    constexpr size_t kMaxNativeStripBytes = 128u * 1024u * 1024u;
 
     ncnn::VulkanDevice* vkdev = sess->vkdev;
     ncnn::VkAllocator* blob_vkallocator = vkdev->acquire_blob_allocator();
@@ -425,6 +430,12 @@ Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeProcessImage(
         if (in_band_px_offset + in_band_px_count > static_cast<size_t>(total_in_pixels))
         {
             status = -1;
+            break;
+        }
+        // Guard native vector allocations before resize() since CMake compiles with -fno-exceptions.
+        if (in_band_px_count == 0u || in_band_px_count > kMaxNativeStripBytes / 8u)
+        {
+            status = -8;
             break;
         }
         strip_argb.resize(in_band_px_count);
@@ -593,7 +604,7 @@ Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeProcessImage(
                 ex.set_workspace_vkallocator(t_blob);
                 ex.set_staging_vkallocator(t_staging);
                 ex.input("Input1", in_tile_gpu);
-                if (ex.extract("Eltwise4", out_tile_gpu, t_cmd) != 0)
+                if (ex.extract("Eltwise4", out_tile_gpu, t_cmd) != 0 || out_tile_gpu.empty())
                 {
                     return -4;
                 }
@@ -610,6 +621,7 @@ Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeProcessImage(
                 {
                     sess->bicubic_2x->forward(in_alpha_tile_gpu, out_alpha_tile_gpu, t_cmd, t_opt);
                 }
+                if (out_alpha_tile_gpu.empty()) return -8;
             }
 
             {
@@ -667,6 +679,11 @@ Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeProcessImage(
 
         // Download completed strip to Java ByteArray and emit directly to StreamingPngEncoder
         const size_t strip_bytes_len = static_cast<size_t>(out_w) * static_cast<size_t>(out_band_h) * static_cast<size_t>(channels);
+        if (strip_bytes_len == 0u || strip_bytes_len > kMaxNativeStripBytes)
+        {
+            status = -6;
+            break;
+        }
         jbyteArray jStrip = env->NewByteArray(static_cast<jsize>(strip_bytes_len));
         if (!jStrip || env->ExceptionCheck())
         {

@@ -2,14 +2,17 @@ package com.minashin1120.aiplayground
 
 import com.minashin1120.aiplayground.data.AnimeDenoiser
 import com.minashin1120.aiplayground.data.OnnxFp16Converter
+import com.minashin1120.aiplayground.data.OnnxProviderTier
 import com.minashin1120.aiplayground.data.StreamingPngEncoder
 import com.minashin1120.aiplayground.data.Waifu2xCatalog
 import com.minashin1120.aiplayground.data.Waifu2xEngine
 import com.minashin1120.aiplayground.data.Waifu2xException
+import com.minashin1120.aiplayground.data.Waifu2xMemorySnapshot
 import com.minashin1120.aiplayground.data.Waifu2xModelStore
 import com.minashin1120.aiplayground.data.Waifu2xNcnnCatalog
 import com.minashin1120.aiplayground.data.Waifu2xNcnnRunner
 import com.minashin1120.aiplayground.data.Waifu2xOptions
+import com.minashin1120.aiplayground.data.Waifu2xTilePlanner
 import com.minashin1120.aiplayground.data.composerRules
 import com.minashin1120.aiplayground.data.generationPanels
 import com.minashin1120.aiplayground.data.isLlmModel
@@ -133,7 +136,10 @@ class Waifu2xTest {
         val swinSpec = Waifu2xCatalog.resolve(Waifu2xOptions(arch = "swin_unet", style = "art", scale = 2, noise = 1))
         val optSwin512 = Waifu2xEngine.chooseOptimalTileSize(swinSpec, 512, 512, gpuMax = true, isVulkanGpu = true)
         assertEquals(0, (optSwin512 - 16) % 48)
-        assertEquals(400, optSwin512)
+        assertEquals(592, optSwin512)
+        assertEquals(1, Waifu2xEngine.createSeamConfig(512, 512, swinSpec.scale, swinSpec.offset, optSwin512, swinSpec.blendSize).let { it.hBlocks * it.wBlocks })
+        assertEquals(688, Waifu2xEngine.chooseOptimalTileSize(swinSpec, 1080, 1920, gpuMax = true, isVulkanGpu = true))
+        assertEquals(784, Waifu2xEngine.chooseOptimalTileSize(swinSpec, 2048, 2048, gpuMax = true, isVulkanGpu = true))
         assertEquals(304, Waifu2xEngine.chooseOptimalTileSize(swinSpec, 280, 280, gpuMax = true, isVulkanGpu = true))
         assertEquals(208, Waifu2xEngine.chooseOptimalTileSize(swinSpec, 180, 180, gpuMax = true, isVulkanGpu = true))
         assertEquals(112, Waifu2xEngine.chooseOptimalTileSize(swinSpec, 96, 96, gpuMax = true, isVulkanGpu = true))
@@ -141,7 +147,7 @@ class Waifu2xTest {
         val cunetSpec = Waifu2xCatalog.resolve(Waifu2xOptions(arch = "cunet", style = "art", scale = 2, noise = 1))
         val optCunet1024 = Waifu2xEngine.chooseOptimalTileSize(cunetSpec, 1024, 1024, gpuMax = true, isVulkanGpu = true)
         assertEquals(0, optCunet1024 % 4)
-        assertTrue("Expected larger adaptive CUNet tile for 1024x1024, got $optCunet1024", optCunet1024 >= 256)
+        assertTrue("Expected larger adaptive CUNet tile for 1024x1024, got $optCunet1024", optCunet1024 >= 512)
 
         // Synthetic minimal ONNX protobuf header to verify symbolic dimension extraction
         fun pbLenDelim(fieldNum: Int, payload: ByteArray): ByteArray {
@@ -442,10 +448,11 @@ class Waifu2xTest {
         assertEquals(listOf(10, 20, 30), Waifu2xNcnnRunner.packArgbToBytes(argb, 1, 1, hasAlpha = false).map { it.toInt() and 0xFF })
         assertEquals(listOf(10, 20, 30, 128), Waifu2xNcnnRunner.packArgbToBytes(argb, 1, 1, hasAlpha = true).map { it.toInt() and 0xFF })
         val ncnnLarge = Waifu2xNcnnRunner.buildTileCandidates(recommended = 640, w = 1080, h = 1920)
-        assertEquals(400, ncnnLarge.first())
+        assertEquals(640, ncnnLarge.first())
         assertTrue(ncnnLarge.size >= 2 && ncnnLarge.last() <= 200)
         val ncnn4k = Waifu2xNcnnRunner.buildTileCandidates(recommended = 400, w = 4096, h = 4096)
-        assertEquals(400, ncnn4k.first())
+        assertTrue("Expected balanced 4K tile >= 400, got ${ncnn4k.first()}", ncnn4k.first() >= 400)
+        assertTrue("Expected 4K fallback down to <= 200, got ${ncnn4k.last()}", ncnn4k.last() <= 200)
         val ncnnSmall = Waifu2xNcnnRunner.buildTileCandidates(recommended = 400, w = 300, h = 200)
         assertEquals(300, ncnnSmall.first())
 
@@ -518,5 +525,114 @@ class Waifu2xTest {
             }
         }
         assertTrue("Expected FP16 raw initializer bytes [1.0, -2.0] in converted ModelProto", foundFp16Raw)
+    }
+
+    @Test
+    fun adaptiveTilePlannerMinimizesBlocksWhileEnforcingMemoryAndHeapSafety() {
+        // Parse /proc/meminfo MemAvailable and MemFree+Cached fallback
+        assertEquals(
+            4096,
+            Waifu2xTilePlanner.parseMemAvailableMbFromProcMeminfo(
+                "MemTotal:       12288000 kB\nMemFree:         512000 kB\nMemAvailable:    4194304 kB\n",
+            ),
+        )
+        assertEquals(
+            1500,
+            Waifu2xTilePlanner.parseMemAvailableMbFromProcMeminfo(
+                "MemTotal:        4096000 kB\nMemFree:         512000 kB\nCached:         1024000 kB\n",
+            ),
+        )
+
+        val swin2x = Waifu2xCatalog.resolve(Waifu2xOptions(arch = "swin_unet", style = "art", scale = 2, noise = 1))
+        val swin4x = Waifu2xCatalog.resolve(Waifu2xOptions(arch = "swin_unet", style = "art", scale = 4, noise = 1))
+
+        val highRam = Waifu2xMemorySnapshot(
+            vulkanHeapMb = 4096,
+            systemAvailMb = 4500,
+            javaMaxBytes = 512L * 1024L * 1024L,
+            javaAvailBytes = 440L * 1024L * 1024L,
+        )
+        val lowRam = Waifu2xMemorySnapshot(
+            vulkanHeapMb = 2048,
+            systemAvailMb = 600,
+            javaMaxBytes = 256L * 1024L * 1024L,
+            javaAvailBytes = 140L * 1024L * 1024L,
+        )
+
+        // High-RAM device cuts 1080x1920 SwinUNet 2x from 18 tiles (400) down to 6 tiles (688)
+        val highPlan = Waifu2xTilePlanner.buildOnnxTileBatchCandidates(
+            swin2x, 1080, 1920, OnnxProviderTier.WEBGPU_VULKAN_FP16, highRam,
+        )
+        assertEquals(688, highPlan.first().first)
+        assertEquals(112, highPlan.last().first)
+        assertEquals(
+            6,
+            Waifu2xEngine.createSeamConfig(1080, 1920, swin2x.scale, swin2x.offset, 688, swin2x.blendSize).let { it.hBlocks * it.wBlocks },
+        )
+
+        // 4x scale and FP32 stay safely within Dawn's 128 MB storage buffer binding ceiling
+        val swin4xTile = Waifu2xTilePlanner.chooseOptimalOnnxTileSize(
+            swin4x, 1080, 1920, OnnxProviderTier.WEBGPU_VULKAN_FP16, highRam,
+        )
+        assertTrue("Expected swin 4x tile <= 592, got $swin4xTile", swin4xTile <= 592)
+        val swinFp32Tile = Waifu2xTilePlanner.chooseOptimalOnnxTileSize(
+            swin2x, 2048, 2048, OnnxProviderTier.WEBGPU_VULKAN_MAX, highRam,
+        )
+        assertTrue("Expected swin FP32 tile <= 496, got $swinFp32Tile", swinFp32Tile <= 496)
+
+        // Low available system RAM automatically scales down tile size to prevent lmkd kills
+        val lowRamTile = Waifu2xTilePlanner.chooseOptimalOnnxTileSize(
+            swin2x, 2048, 2048, OnnxProviderTier.WEBGPU_VULKAN_FP16, lowRam,
+        )
+        assertTrue("Expected conservative tile on low-RAM device, got $lowRamTile", lowRamTile <= 304)
+
+        // Ultra-large 4096x4096 @ 4x caps tile so strip + I/O buffers fit safely inside Java heap
+        val huge4xTile = Waifu2xTilePlanner.chooseOptimalOnnxTileSize(
+            swin4x, 4096, 4096, OnnxProviderTier.WEBGPU_VULKAN_FP16, highRam,
+        )
+        val huge4xJavaBytes = Waifu2xTilePlanner.estimateOnnxJavaHeapBytes(swin4x, 4096, 4096, huge4xTile, batch = 1)
+        assertTrue(
+            "Expected 4096x4096@4x Java heap ($huge4xJavaBytes) <= budget (${highRam.safeOnnxJavaBytes})",
+            huge4xJavaBytes <= highRam.safeOnnxJavaBytes,
+        )
+
+        // ncnn balanced rectangular planner:
+        // 1) 1080x1920 @ 2x on high RAM -> 6 tiles (down from 15 at 400x400), strictly within 640x640 padded area
+        val ncnnHighMax = Waifu2xTilePlanner.maxSafeNcnnSquareTile(highRam.effectiveGpuMemMb, scale = 2, nativeRecommended = 640)
+        assertEquals(640, ncnnHighMax)
+        val ncnnHighPlans = Waifu2xTilePlanner.buildNcnnTilePlans(
+            maxSquareTile = ncnnHighMax, w = 1080, h = 1920, scale = 2, prepadding = 18, channels = 3,
+            maxStripBytes = highRam.safeNcnnStripBytes,
+        )
+        val ncnnPrimary = ncnnHighPlans.first()
+        assertEquals(6, ncnnPrimary.totalTiles(1080, 1920))
+        assertTrue((ncnnPrimary.tileX + 36L) * (ncnnPrimary.tileY + 36L) <= (640L + 36L) * (640L + 36L))
+        assertTrue("Expected step-down fallback plans", ncnnHighPlans.size >= 3 && ncnnHighPlans.last().maxDim <= 160)
+
+        // 2) 1080x1920 @ 2x with 512 budget -> balanced 540x480 = 8 tiles (vs 12 with square 512)
+        val ncnnMidPlan = Waifu2xTilePlanner.chooseBalancedNcnnTile(
+            maxSquareTile = 512, w = 1080, h = 1920, scale = 2, prepadding = 18, channels = 3,
+            maxStripBytes = 32L * 1024L * 1024L,
+        )
+        assertEquals(8, ncnnMidPlan.totalTiles(1080, 1920))
+        assertTrue((ncnnMidPlan.tileX + 36L) * (ncnnMidPlan.tileY + 36L) <= (512L + 36L) * (512L + 36L))
+
+        // 3) 1080x1920 @ 1x on high RAM -> 2 tiles (1080x960) instead of 15 tiles
+        val ncnn1xMax = Waifu2xTilePlanner.maxSafeNcnnSquareTile(highRam.effectiveGpuMemMb, scale = 1, nativeRecommended = 640)
+        assertEquals(1024, ncnn1xMax)
+        val ncnn1xPlan = Waifu2xTilePlanner.chooseBalancedNcnnTile(
+            maxSquareTile = ncnn1xMax, w = 1080, h = 1920, scale = 1, prepadding = 28, channels = 3,
+            maxStripBytes = highRam.safeNcnnStripBytes,
+        )
+        assertEquals(2, ncnn1xPlan.totalTiles(1080, 1920))
+
+        // 4) 4096x4096 @ 2x RGBA with tight 16 MB strip cap strictly caps jStrip bytes
+        val tightStripBytes = 16L * 1024L * 1024L
+        val ncnn4kRgba = Waifu2xTilePlanner.chooseBalancedNcnnTile(
+            maxSquareTile = 640, w = 4096, h = 4096, scale = 2, prepadding = 18, channels = 4,
+            maxStripBytes = tightStripBytes,
+        )
+        val actualStripBytes = (4096L * 2L) * (ncnn4kRgba.tileY.toLong() * 2L) * 4L
+        assertTrue("Expected strip bytes ($actualStripBytes) <= $tightStripBytes", actualStripBytes <= tightStripBytes)
     }
 }

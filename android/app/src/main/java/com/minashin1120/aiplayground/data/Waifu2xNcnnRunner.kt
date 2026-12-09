@@ -13,7 +13,6 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.Deflater
-import kotlin.math.max
 import kotlin.math.min
 
 internal class Waifu2xNcnnRunner {
@@ -63,6 +62,7 @@ internal class Waifu2xNcnnRunner {
         h: Int,
         hasAlpha: Boolean,
         argbPixels: IntArray,
+        memory: Waifu2xMemorySnapshot = Waifu2xTilePlanner.captureMemorySnapshot(Waifu2xNcnnNative.vulkanHeapBudgetMb()),
         checkCancel: () -> Unit,
         onProgress: suspend (label: String, progress: Float) -> Unit,
     ): Waifu2xNcnnRunOutput = coroutineScope {
@@ -80,20 +80,42 @@ internal class Waifu2xNcnnRunner {
         val initMs = System.currentTimeMillis() - initStart
         checkCancel()
 
-        val heapMb = Waifu2xNcnnNative.vulkanHeapBudgetMb()
-        val recommended = Waifu2xNcnnNative.recommendedTileSize().coerceIn(128, MAX_TILE_SIZE)
-        val tileCandidates = buildTileCandidates(recommended, w, h)
+        val recommended = Waifu2xNcnnNative.recommendedTileSize()
+        val maxSquareTile = Waifu2xTilePlanner.maxSafeNcnnSquareTile(
+            effectiveGpuMemMb = memory.effectiveGpuMemMb,
+            scale = spec.scale,
+            nativeRecommended = recommended,
+        )
+        val tilePlans = Waifu2xTilePlanner.buildNcnnTilePlans(
+            maxSquareTile = maxSquareTile,
+            w = w,
+            h = h,
+            scale = spec.scale,
+            prepadding = spec.prepadding,
+            channels = channels,
+            maxStripBytes = memory.safeNcnnStripBytes,
+        )
         var lastError: Throwable? = null
 
-        for (tileSize in tileCandidates) {
+        for (plan in tilePlans) {
             checkCancel()
-            val xtiles = (w + tileSize - 1) / tileSize
-            val ytiles = (h + tileSize - 1) / tileSize
+            val tileX = plan.tileX
+            val tileY = plan.tileY
+            val tileSize = plan.maxDim
+            val xtiles = plan.xTiles(w)
+            val ytiles = plan.yTiles(h)
             val totalTiles = xtiles * ytiles
             val parallelGpu = false
-            val estStripBytes = rowBytes.toLong() * tileSize.toLong() * spec.scale.toLong()
-            val stripCapacity = if (estStripBytes > 8L * 1024L * 1024L) 1 else 2
-            Log.i(TAG, "Starting ncnn Vulkan FP16 upscale: key=${spec.key} ${w}x${h} -> ${outW}x${outH} ch=$channels tile=$tileSize tiles=$totalTiles heapMb=$heapMb")
+            val estStripBytes = rowBytes.toLong() * min(h, tileY).toLong() * spec.scale.toLong()
+            val stripCapacity = when {
+                estStripBytes > 24L * 1024L * 1024L -> Channel.RENDEZVOUS
+                estStripBytes > 8L * 1024L * 1024L -> 1
+                else -> 2
+            }
+            Log.i(
+                TAG,
+                "Starting ncnn Vulkan FP16 upscale: key=${spec.key} ${w}x${h} -> ${outW}x${outH} ch=$channels tile=${tileX}x${tileY} tiles=$totalTiles (${xtiles}x${ytiles}) heapMb=${memory.vulkanHeapMb} availMb=${memory.systemAvailMb} stripCapMb=${memory.safeNcnnStripBytes / (1024L * 1024L)}",
+            )
             onProgress("$BACKEND_LABEL Waifu2x 処理中 (1/$totalTiles タイル)...", 0.26f)
 
             val progressChannel = Channel<Pair<Int, Int>>(capacity = Channel.CONFLATED)
@@ -156,7 +178,8 @@ internal class Waifu2xNcnnRunner {
                                 w = w,
                                 h = h,
                                 channels = channels,
-                                tileSize = tileSize,
+                                tileSizeX = tileX,
+                                tileSizeY = tileY,
                                 callback = callback,
                             )
                         }
@@ -170,7 +193,7 @@ internal class Waifu2xNcnnRunner {
                         val cancelled = cancelRef.get()
                         if (cancelled is CancellationException) throw cancelled
                         if (status != 0) {
-                            Log.w(TAG, "ncnn Vulkan upscale failed: status=$status key=${spec.key} tile=$tileSize")
+                            Log.w(TAG, "ncnn Vulkan upscale failed: status=$status key=${spec.key} tile=${tileX}x${tileY}")
                             if (status == -2) {
                                 checkCancel()
                                 throw CancellationException("Waifu2x 処理がキャンセルされました。")
@@ -191,7 +214,7 @@ internal class Waifu2xNcnnRunner {
                     val encodeStart = System.currentTimeMillis()
                     val png = pngEncoder.finish()
                     val encodeMs = System.currentTimeMillis() - encodeStart
-                    Log.i(TAG, "Finished ncnn Vulkan FP16 upscale: key=${spec.key} tile=$tileSize inferMs=$inferMs encodeMs=$encodeMs pngBytes=${png.size}")
+                    Log.i(TAG, "Finished ncnn Vulkan FP16 upscale: key=${spec.key} tile=${tileX}x${tileY} tiles=$totalTiles inferMs=$inferMs encodeMs=$encodeMs pngBytes=${png.size}")
                     Waifu2xNcnnRunOutput(
                         pngBytes = png,
                         tileSize = tileSize,
@@ -227,21 +250,26 @@ internal class Waifu2xNcnnRunner {
 
     companion object {
         private const val TAG = "Waifu2xNcnnRunner"
-        private const val MAX_TILE_SIZE = 400
+        private const val MAX_TILE_SIZE = 640
         const val BACKEND_LABEL = "GPU最大 (ncnn Vulkan FP16)"
 
         internal fun buildTileCandidates(
             recommended: Int,
             w: Int,
             h: Int,
-        ): List<Int> {
-            val imgCap = ((max(w, h) + 3) / 4) * 4
-            val primary = min(recommended.coerceIn(128, MAX_TILE_SIZE), max(64, imgCap))
-            val step2 = ((primary * 2) / 3 / 4) * 4
-            return listOf(primary, step2, 200, 128)
-                .filter { it in 64..primary }
-                .distinct()
-        }
+            scale: Int = 2,
+            prepadding: Int = if (scale == 1) 28 else 18,
+            channels: Int = 3,
+            maxStripBytes: Long = 32L * 1024L * 1024L,
+        ): List<Int> = Waifu2xTilePlanner.buildNcnnTilePlans(
+            maxSquareTile = recommended.coerceIn(128, if (scale == 1) 1024 else MAX_TILE_SIZE),
+            w = w,
+            h = h,
+            scale = scale,
+            prepadding = prepadding,
+            channels = channels,
+            maxStripBytes = maxStripBytes,
+        ).map { it.maxDim }.distinct()
 
         internal fun packArgbToBytes(argbPixels: IntArray, w: Int, h: Int, hasAlpha: Boolean): ByteArray {
             val count = w * h

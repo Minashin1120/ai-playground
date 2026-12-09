@@ -75,7 +75,8 @@ internal object Waifu2xNcnnNative {
         w: Int,
         h: Int,
         channels: Int,
-        tileSize: Int,
+        tileSizeX: Int,
+        tileSizeY: Int,
         callback: Waifu2xNcnnCallback,
     ): Int
 }

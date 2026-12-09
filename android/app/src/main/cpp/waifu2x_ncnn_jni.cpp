@@ -11,11 +11,13 @@
 #include <vector>
 
 #include "command.h"
+#include "cpu.h"
 #include "gpu.h"
 #include "layer.h"
 #include "mat.h"
 #include "net.h"
 #include "pipeline.h"
+#include "pipelinecache.h"
 
 #define LOG_TAG "Waifu2xNcnn"
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
@@ -166,13 +168,16 @@ static bool ensure_vulkan_ready()
 struct Waifu2xNcnnSession
 {
     ncnn::VulkanDevice* vkdev = nullptr;
+    ncnn::PipelineCache* pipeline_cache = nullptr;
     ncnn::Net net;
+    ncnn::Option io_opt;
     ncnn::Pipeline* preproc = nullptr;
     ncnn::Pipeline* postproc = nullptr;
     ncnn::Layer* bicubic_2x = nullptr;
     int scale = 2;
     int prepadding = 18;
     bool use_int8_path = false;
+    bool fp16_arith_enabled = false;
 
     ~Waifu2xNcnnSession()
     {
@@ -180,10 +185,11 @@ struct Waifu2xNcnnSession
         delete postproc;
         if (bicubic_2x)
         {
-            bicubic_2x->destroy_pipeline(net.opt);
+            bicubic_2x->destroy_pipeline(io_opt);
             delete bicubic_2x;
         }
         net.clear();
+        delete pipeline_cache;
     }
 };
 
@@ -226,8 +232,9 @@ Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeRecommendedTileS
     ncnn::VulkanDevice* vkdev = ncnn::get_gpu_device(0);
     if (!vkdev) return 128;
     uint32_t heap_budget = vkdev->get_heap_budget();
-    // Cap at 400 (matching official waifu2x-ncnn-vulkan) so CUNet 2x intermediate buffers
-    // stay within Android's unified memory budget even on 4096x4096 images.
+    // Allow 512px tiles on high-RAM flagships (>=3.6 GB Vulkan heap) to cut 4K tile count nearly in half
+    // while keeping peak VRAM far below 768px; cap mid-range devices at 400px.
+    if (heap_budget >= 3600) return 512;
     if (heap_budget >= 2400) return 400;
     if (heap_budget >= 1100) return 320;
     if (heap_budget >= 550) return 256;
@@ -235,9 +242,24 @@ Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeRecommendedTileS
     return 128;
 }
 
+JNIEXPORT jboolean JNICALL
+Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeIsFp16ArithmeticActive(
+    JNIEnv*, jclass, jlong handle)
+{
+    Waifu2xNcnnSession* sess = reinterpret_cast<Waifu2xNcnnSession*>(handle);
+    return (sess && sess->fp16_arith_enabled) ? JNI_TRUE : JNI_FALSE;
+}
+
 JNIEXPORT jlong JNICALL
 Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeCreate(
-    JNIEnv* env, jclass, jstring jParamPath, jstring jBinPath, jint scale, jint prepadding)
+    JNIEnv* env,
+    jclass,
+    jstring jParamPath,
+    jstring jBinPath,
+    jstring jCachePath,
+    jint scale,
+    jint prepadding,
+    jint accelTier)
 {
     if (!ensure_vulkan_ready()) return 0L;
     ncnn::VulkanDevice* vkdev = ncnn::get_gpu_device(0);
@@ -256,27 +278,56 @@ Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeCreate(
     env->ReleaseStringUTFChars(jParamPath, param_cstr);
     env->ReleaseStringUTFChars(jBinPath, bin_cstr);
 
+    std::string cache_path;
+    if (jCachePath)
+    {
+        const char* cache_cstr = env->GetStringUTFChars(jCachePath, nullptr);
+        if (cache_cstr)
+        {
+            cache_path.assign(cache_cstr);
+            env->ReleaseStringUTFChars(jCachePath, cache_cstr);
+        }
+    }
+
     Waifu2xNcnnSession* sess = new Waifu2xNcnnSession();
     sess->vkdev = vkdev;
     sess->scale = (scale == 1) ? 1 : 2;
     sess->prepadding = (prepadding > 0) ? prepadding : 18;
 
+    bool cache_loaded = false;
+    sess->pipeline_cache = new ncnn::PipelineCache(vkdev);
+    if (!cache_path.empty())
+    {
+        cache_loaded = (sess->pipeline_cache->load_cache(cache_path.c_str()) == 0);
+    }
+
+    const int threads = std::max(2, std::min(8, ncnn::get_big_cpu_count()));
+    const bool enable_fp16_arith = (accelTier >= 2) && vkdev->info.support_fp16_arithmetic();
+    const bool enable_subgroup_coop = (accelTier >= 1);
+
     sess->net.opt.use_vulkan_compute = true;
     sess->net.opt.use_fp16_packed = vkdev->info.support_fp16_packed();
     sess->net.opt.use_fp16_storage = vkdev->info.support_fp16_storage();
-    // Keep fp16 arithmetic/uniform, subgroup ops, and cooperative matrix disabled on mobile GPUs:
-    // official waifu2x-ncnn-vulkan disables fp16 arithmetic, and enabling these paths triggers
-    // vkCreateComputePipelines driver crashes or NaNs on Android Adreno/Mali/Tensor Vulkan drivers.
-    sess->net.opt.use_fp16_arithmetic = false;
+    sess->net.opt.use_fp16_arithmetic = enable_fp16_arith;
     sess->net.opt.use_fp16_uniform = false;
     sess->net.opt.use_int8_storage = vkdev->info.support_int8_storage();
     sess->net.opt.use_winograd_convolution = true;
     sess->net.opt.use_sgemm_convolution = true;
     sess->net.opt.use_shader_local_memory = vkdev->info.prefer_shader_local_memory();
-    sess->net.opt.use_subgroup_ops = false;
-    sess->net.opt.use_cooperative_matrix = false;
-    sess->net.opt.num_threads = 2;
+    sess->net.opt.use_subgroup_ops = enable_subgroup_coop && vkdev->info.support_subgroup_ops();
+    sess->net.opt.use_cooperative_matrix = enable_subgroup_coop && vkdev->info.support_cooperative_matrix();
+    sess->net.opt.num_threads = threads;
+    sess->net.opt.pipeline_cache = sess->pipeline_cache;
     sess->net.set_vulkan_device(vkdev);
+    sess->fp16_arith_enabled = sess->net.opt.use_fp16_arithmetic;
+
+    // Keep preproc/postproc/bicubic utility pipelines strictly in safe FP32 arithmetic mode
+    // (matching ncnn's own utility operator policy in gpu.cpp) so they never conflict with FP16 net ops.
+    sess->io_opt = sess->net.opt;
+    sess->io_opt.use_fp16_arithmetic = false;
+    sess->io_opt.use_fp16_uniform = false;
+    sess->io_opt.use_subgroup_ops = false;
+    sess->io_opt.use_cooperative_matrix = false;
 
     sess->use_int8_path = (sess->net.opt.use_fp16_storage || sess->net.opt.use_fp16_packed) && sess->net.opt.use_int8_storage;
 
@@ -291,7 +342,7 @@ Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeCreate(
     specializations[0].i = 0; // RGB / RGBA order
 
     std::vector<uint32_t> preproc_spv;
-    if (ncnn::compile_spirv_module(kWaifu2xPreprocGlsl, sess->net.opt, preproc_spv) != 0 || preproc_spv.empty())
+    if (ncnn::compile_spirv_module(kWaifu2xPreprocGlsl, sess->io_opt, preproc_spv) != 0 || preproc_spv.empty())
     {
         LOGE("Failed to compile waifu2x preproc SPIR-V");
         delete sess;
@@ -307,7 +358,7 @@ Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeCreate(
     }
 
     std::vector<uint32_t> postproc_spv;
-    if (ncnn::compile_spirv_module(kWaifu2xPostprocGlsl, sess->net.opt, postproc_spv) != 0 || postproc_spv.empty())
+    if (ncnn::compile_spirv_module(kWaifu2xPostprocGlsl, sess->io_opt, postproc_spv) != 0 || postproc_spv.empty())
     {
         LOGE("Failed to compile waifu2x postproc SPIR-V");
         delete sess;
@@ -331,7 +382,12 @@ Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeCreate(
         pd.set(1, 2.f);
         pd.set(2, 2.f);
         sess->bicubic_2x->load_param(pd);
-        sess->bicubic_2x->create_pipeline(sess->net.opt);
+        sess->bicubic_2x->create_pipeline(sess->io_opt);
+    }
+
+    if (!cache_path.empty() && !cache_loaded)
+    {
+        sess->pipeline_cache->save_cache(cache_path.c_str());
     }
 
     return reinterpret_cast<jlong>(sess);
@@ -350,7 +406,7 @@ Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeProcessImage(
     JNIEnv* env,
     jclass,
     jlong handle,
-    jbyteArray jInPixels,
+    jintArray jArgbPixels,
     jint w,
     jint h,
     jint channels,
@@ -358,7 +414,7 @@ Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeProcessImage(
     jobject callback)
 {
     Waifu2xNcnnSession* sess = reinterpret_cast<Waifu2xNcnnSession*>(handle);
-    if (!sess || !sess->vkdev || !jInPixels || !callback) return -1;
+    if (!sess || !sess->vkdev || !jArgbPixels || !callback) return -1;
     if (w <= 0 || h <= 0 || (channels != 3 && channels != 4)) return -1;
 
     jclass cb_cls = env->GetObjectClass(callback);
@@ -366,13 +422,13 @@ Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeProcessImage(
     jmethodID on_strip_ready = env->GetMethodID(cb_cls, "onStripReady", "([BI)Z");
     if (!on_progress || !on_strip_ready) return -1;
 
-    const jsize total_in_len = env->GetArrayLength(jInPixels);
-    const size_t expected_in_len = static_cast<size_t>(w) * static_cast<size_t>(h) * static_cast<size_t>(channels);
-    if (total_in_len <= 0 || static_cast<size_t>(total_in_len) < expected_in_len) return -1;
+    const jsize total_in_pixels = env->GetArrayLength(jArgbPixels);
+    const size_t expected_in_pixels = static_cast<size_t>(w) * static_cast<size_t>(h);
+    if (total_in_pixels <= 0 || static_cast<size_t>(total_in_pixels) < expected_in_pixels) return -1;
 
     const int scale = sess->scale;
     const int prepadding = sess->prepadding;
-    const int TILE_SIZE_X = std::max(32, std::min(400, (tileSize / 4) * 4));
+    const int TILE_SIZE_X = std::max(32, std::min(512, (tileSize / 4) * 4));
     const int TILE_SIZE_Y = TILE_SIZE_X;
 
     ncnn::VulkanDevice* vkdev = sess->vkdev;
@@ -383,6 +439,11 @@ Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeProcessImage(
     opt.blob_vkallocator = blob_vkallocator;
     opt.workspace_vkallocator = blob_vkallocator;
     opt.staging_vkallocator = staging_vkallocator;
+
+    ncnn::Option io_opt = sess->io_opt;
+    io_opt.blob_vkallocator = blob_vkallocator;
+    io_opt.workspace_vkallocator = blob_vkallocator;
+    io_opt.staging_vkallocator = staging_vkallocator;
 
     const int xtiles = (w + TILE_SIZE_X - 1) / TILE_SIZE_X;
     const int ytiles = (h + TILE_SIZE_Y - 1) / TILE_SIZE_Y;
@@ -395,6 +456,7 @@ Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeProcessImage(
     const bool use_parallel_gpu = false;
     (void)use_parallel_gpu;
     int status = 0;
+    std::vector<jint> strip_argb;
     std::vector<unsigned char> strip_in;
 
     for (int yi = 0; yi < ytiles && status == 0; yi++)
@@ -414,24 +476,50 @@ Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeProcessImage(
         const int in_tile_y0 = std::max(yi * TILE_SIZE_Y - prepadding, 0);
         const int in_tile_y1 = std::min((yi + 1) * TILE_SIZE_Y + prepadding_bottom, h);
         const int in_band_h = in_tile_y1 - in_tile_y0;
-        const size_t in_band_offset = static_cast<size_t>(in_tile_y0) * static_cast<size_t>(w) * static_cast<size_t>(channels);
-        const size_t in_band_bytes = static_cast<size_t>(in_band_h) * static_cast<size_t>(w) * static_cast<size_t>(channels);
-        if (in_band_offset + in_band_bytes > static_cast<size_t>(total_in_len))
+        const size_t in_band_px_offset = static_cast<size_t>(in_tile_y0) * static_cast<size_t>(w);
+        const size_t in_band_px_count = static_cast<size_t>(in_band_h) * static_cast<size_t>(w);
+        if (in_band_px_offset + in_band_px_count > static_cast<size_t>(total_in_pixels))
         {
             status = -1;
             break;
         }
-        strip_in.resize(in_band_bytes);
-        env->GetByteArrayRegion(
-            jInPixels,
-            static_cast<jsize>(in_band_offset),
-            static_cast<jsize>(in_band_bytes),
-            reinterpret_cast<jbyte*>(strip_in.data()));
+        strip_argb.resize(in_band_px_count);
+        env->GetIntArrayRegion(
+            jArgbPixels,
+            static_cast<jsize>(in_band_px_offset),
+            static_cast<jsize>(in_band_px_count),
+            strip_argb.data());
         if (env->ExceptionCheck())
         {
             env->ExceptionClear();
             status = -1;
             break;
+        }
+        strip_in.resize(in_band_px_count * static_cast<size_t>(channels));
+        unsigned char* dst = strip_in.data();
+        const jint* src = strip_argb.data();
+        if (channels == 4)
+        {
+            for (size_t i = 0; i < in_band_px_count; i++)
+            {
+                const uint32_t px = static_cast<uint32_t>(src[i]);
+                dst[0] = static_cast<unsigned char>((px >> 16) & 0xFFu);
+                dst[1] = static_cast<unsigned char>((px >> 8) & 0xFFu);
+                dst[2] = static_cast<unsigned char>(px & 0xFFu);
+                dst[3] = static_cast<unsigned char>((px >> 24) & 0xFFu);
+                dst += 4;
+            }
+        }
+        else
+        {
+            for (size_t i = 0; i < in_band_px_count; i++)
+            {
+                const uint32_t px = static_cast<uint32_t>(src[i]);
+                dst[0] = static_cast<unsigned char>((px >> 16) & 0xFFu);
+                dst[1] = static_cast<unsigned char>((px >> 8) & 0xFFu);
+                dst[2] = static_cast<unsigned char>(px & 0xFFu);
+                dst += 3;
+            }
         }
 
         ncnn::Mat in;
@@ -576,7 +664,7 @@ Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeProcessImage(
                 }
                 else if (sess->bicubic_2x)
                 {
-                    sess->bicubic_2x->forward(in_alpha_tile_gpu, out_alpha_tile_gpu, t_cmd, t_opt);
+                    sess->bicubic_2x->forward(in_alpha_tile_gpu, out_alpha_tile_gpu, t_cmd, io_opt);
                 }
             }
 

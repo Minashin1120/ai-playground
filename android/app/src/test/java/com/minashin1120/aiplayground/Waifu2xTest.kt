@@ -441,13 +441,27 @@ class Waifu2xTest {
         val argb = intArrayOf((0x80 shl 24) or (10 shl 16) or (20 shl 8) or 30)
         assertEquals(listOf(10, 20, 30), Waifu2xNcnnRunner.packArgbToBytes(argb, 1, 1, hasAlpha = false).map { it.toInt() and 0xFF })
         assertEquals(listOf(10, 20, 30, 128), Waifu2xNcnnRunner.packArgbToBytes(argb, 1, 1, hasAlpha = true).map { it.toInt() and 0xFF })
-        val ncnnLarge = Waifu2xNcnnRunner.buildTileCandidates(recommended = 640, w = 1080, h = 1920)
-        assertEquals(400, ncnnLarge.first())
-        assertTrue(ncnnLarge.size >= 2 && ncnnLarge.last() <= 200)
-        val ncnn4k = Waifu2xNcnnRunner.buildTileCandidates(recommended = 400, w = 4096, h = 4096)
-        assertEquals(400, ncnn4k.first())
-        val ncnnSmall = Waifu2xNcnnRunner.buildTileCandidates(recommended = 400, w = 300, h = 200)
+        val ncnnFast = Waifu2xNcnnRunner.buildTileCandidates(recommended = 640, w = 1080, h = 1920, maxTileSize = 512)
+        assertEquals(512, ncnnFast.first())
+        assertTrue(ncnnFast.size >= 2 && ncnnFast.last() <= 200)
+        val ncnnSafe = Waifu2xNcnnRunner.buildTileCandidates(recommended = 640, w = 4096, h = 4096, maxTileSize = 400)
+        assertEquals(400, ncnnSafe.first())
+        val ncnnSmall = Waifu2xNcnnRunner.buildTileCandidates(recommended = 512, w = 300, h = 200, maxTileSize = 512)
         assertEquals(300, ncnnSmall.first())
+
+        // Verify self-healing Vulkan acceleration tier crash-guard
+        val stateDir = Files.createTempDirectory("waifu2x-accel-guard").toFile()
+        try {
+            val stateFile = File(stateDir, "accel_state.txt")
+            assertEquals(Waifu2xNcnnRunner.ACCEL_MAX to true, Waifu2xNcnnRunner.prepareAccelTier(stateFile))
+            // Simulate native crash during ACCEL_MAX probe -> automatically steps down to ACCEL_COOPMAT_FP32
+            assertEquals(Waifu2xNcnnRunner.ACCEL_COOPMAT_FP32 to true, Waifu2xNcnnRunner.prepareAccelTier(stateFile))
+            // Simulate verification success -> stays at ACCEL_COOPMAT_FP32 without re-probing
+            Waifu2xNcnnRunner.markAccelTierVerified(stateFile, Waifu2xNcnnRunner.ACCEL_COOPMAT_FP32)
+            assertEquals(Waifu2xNcnnRunner.ACCEL_COOPMAT_FP32 to false, Waifu2xNcnnRunner.prepareAccelTier(stateFile))
+        } finally {
+            stateDir.deleteRecursively()
+        }
 
         // Verify IEEE 754 FP32 -> FP16 conversion & overflow clamping
         assertEquals(0x0000, OnnxFp16Converter.floatToHalfBits(0f))

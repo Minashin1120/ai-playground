@@ -72,7 +72,7 @@ class Waifu2xEngine(
         val band: DecodedBand,
     )
 
-    private val ncnnRunner = Waifu2xNcnnRunner()
+    private val ncnnRunner = Waifu2xNcnnRunner(modelStore.optimizedCacheDir)
     private var session: OrtSession? = null
     private var sessionKey: String? = null
     private var sessionTier: OnnxProviderTier = OnnxProviderTier.CPU_STANDARD
@@ -259,8 +259,8 @@ class Waifu2xEngine(
                         inputBytes = imageBytes.size, outputBytes = ncnnOut.pngBytes.size,
                         hasAlpha = hasAlpha, regionDecode = false,
                         tileSize = ncnnOut.tileSize, tiles = ncnnOut.totalTiles, batch = 1,
-                        parallelGpu = ncnnOut.parallelGpu, fp16Arith = false,
-                        cacheHit = ncnnCached, optCacheHit = false, vulkanHeapMb = vulkanHeapMb,
+                        parallelGpu = ncnnOut.parallelGpu, fp16Arith = ncnnOut.fp16Arith,
+                        cacheHit = ncnnCached, optCacheHit = ncnnOut.optCacheHit, vulkanHeapMb = vulkanHeapMb,
                         decodeMs = decodeMs, modelMs = modelMs, fp16ConvertMs = 0L,
                         initMs = ncnnOut.initMs, inferMs = ncnnOut.inferMs, encodeMs = ncnnOut.encodeMs, totalMs = totalMs,
                     )

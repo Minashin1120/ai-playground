@@ -3,6 +3,7 @@
 package com.minashin1120.aiplayground.data
 
 import android.util.Log
+import com.minashin1120.aiplayground.BuildConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -11,33 +12,52 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileOutputStream
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.Deflater
 import kotlin.math.max
 import kotlin.math.min
 
-internal class Waifu2xNcnnRunner {
+internal class Waifu2xNcnnRunner(
+    private val cacheDir: File? = null,
+) {
     private var cachedHandle: Long = 0L
     private var cachedKey: String? = null
+    private var cachedTier: Int = -1
 
     @Synchronized
-    private fun ensureHandle(spec: Waifu2xNcnnModelSpec, paramFile: File, binFile: File): Long {
-        if (cachedHandle != 0L && cachedKey == spec.key) {
-            return cachedHandle
+    private fun ensureHandle(
+        spec: Waifu2xNcnnModelSpec,
+        paramFile: File,
+        binFile: File,
+        accelTier: Int,
+    ): Pair<Long, Boolean> {
+        if (cachedHandle != 0L && cachedKey == spec.key && cachedTier == accelTier) {
+            return cachedHandle to true
         }
         close()
+        val pipeCacheFile = cacheDir?.let { dir ->
+            runCatching { dir.mkdirs() }
+            val safeKey = spec.key.replace('/', '_').replace('-', 'm')
+            File(dir, "ncnn_pipe_v1_${safeKey}_t${accelTier}.cache")
+        }
+        val optCacheHit = pipeCacheFile != null && pipeCacheFile.isFile && pipeCacheFile.length() > 0L
         val handle = Waifu2xNcnnNative.nativeCreate(
             paramPath = paramFile.absolutePath,
             binPath = binFile.absolutePath,
+            cachePath = pipeCacheFile?.absolutePath ?: "",
             scale = spec.scale,
             prepadding = spec.prepadding,
+            accelTier = accelTier,
         )
         if (handle == 0L) {
             throw Waifu2xException("ncnn Vulkan 推論セッションを初期化できませんでした。")
         }
         cachedHandle = handle
         cachedKey = spec.key
-        return handle
+        cachedTier = accelTier
+        return handle to optCacheHit
     }
 
     @Synchronized
@@ -45,6 +65,7 @@ internal class Waifu2xNcnnRunner {
         val h = cachedHandle
         cachedHandle = 0L
         cachedKey = null
+        cachedTier = -1
         if (h != 0L) {
             runCatching { Waifu2xNcnnNative.nativeDestroy(h) }
         }
@@ -68,20 +89,24 @@ internal class Waifu2xNcnnRunner {
         val outH = h * spec.scale
         val rowBytes = outW * channels
 
+        val stateFile = cacheDir?.let { File(it, "ncnn_accel_state_v${BuildConfig.VERSION_CODE}.txt") }
+        val (accelTier, needsProbe) = prepareAccelTier(stateFile)
+        val probeVerified = AtomicBoolean(!needsProbe)
+
+        try {
         onProgress("GPU最大 (ncnn Vulkan FP16) エンジンを初期化中...", 0.22f)
         val initStart = System.currentTimeMillis()
-        val handle = withContext(Dispatchers.IO) {
-            ensureHandle(spec, paramFile, binFile)
+        val (handle, optCacheHit) = withContext(Dispatchers.IO) {
+            ensureHandle(spec, paramFile, binFile, accelTier)
         }
         val initMs = System.currentTimeMillis() - initStart
+        val fp16Arith = Waifu2xNcnnNative.isFp16ArithmeticActive(handle)
         checkCancel()
 
-        val packedIn = withContext(Dispatchers.Default) {
-            packArgbToBytes(argbPixels, w, h, hasAlpha)
-        }
         val heapMb = Waifu2xNcnnNative.vulkanHeapBudgetMb()
-        val recommended = Waifu2xNcnnNative.recommendedTileSize().coerceIn(128, MAX_TILE_SIZE)
-        val tileCandidates = buildTileCandidates(recommended, w, h)
+        val maxTileForTier = if (accelTier >= ACCEL_MAX) MAX_TILE_SIZE_FAST else MAX_TILE_SIZE_SAFE
+        val recommended = Waifu2xNcnnNative.recommendedTileSize().coerceIn(128, maxTileForTier)
+        val tileCandidates = buildTileCandidates(recommended, w, h, maxTileForTier)
         var lastError: Throwable? = null
 
         for (tileSize in tileCandidates) {
@@ -92,7 +117,7 @@ internal class Waifu2xNcnnRunner {
             val parallelGpu = false
             val estStripBytes = rowBytes.toLong() * tileSize.toLong() * spec.scale.toLong()
             val stripCapacity = if (estStripBytes > 8L * 1024L * 1024L) 1 else 2
-            Log.i(TAG, "Starting ncnn Vulkan FP16 upscale: key=${spec.key} ${w}x${h} -> ${outW}x${outH} ch=$channels tile=$tileSize tiles=$totalTiles heapMb=$heapMb parallel=$parallelGpu")
+            Log.i(TAG, "Starting ncnn Vulkan FP16 upscale: key=${spec.key} ${w}x${h} -> ${outW}x${outH} ch=$channels tile=$tileSize tiles=$totalTiles heapMb=$heapMb tier=$accelTier fp16Arith=$fp16Arith optCacheHit=$optCacheHit")
             onProgress("$BACKEND_LABEL Waifu2x 処理中 (1/$totalTiles タイル)...", 0.26f)
 
             val progressChannel = Channel<Pair<Int, Int>>(capacity = Channel.CONFLATED)
@@ -129,6 +154,9 @@ internal class Waifu2xNcnnRunner {
                         val status = withContext(Dispatchers.IO) {
                             val callback = object : Waifu2xNcnnCallback {
                                 override fun onProgress(doneTiles: Int, totalTiles: Int): Boolean {
+                                    if (doneTiles >= 1 && probeVerified.compareAndSet(false, true)) {
+                                        markAccelTierVerified(stateFile, accelTier)
+                                    }
                                     try {
                                         checkCancel()
                                     } catch (t: Throwable) {
@@ -151,7 +179,7 @@ internal class Waifu2xNcnnRunner {
                             }
                             Waifu2xNcnnNative.nativeProcessImage(
                                 handle = handle,
-                                inPixels = packedIn,
+                                argbPixels = argbPixels,
                                 w = w,
                                 h = h,
                                 channels = channels,
@@ -160,6 +188,9 @@ internal class Waifu2xNcnnRunner {
                             )
                         }
                         nativeStatus = status
+                        if (status == 0 && probeVerified.compareAndSet(false, true)) {
+                            markAccelTierVerified(stateFile, accelTier)
+                        }
 
                         progressChannel.close()
                         stripChannel.close()
@@ -196,6 +227,8 @@ internal class Waifu2xNcnnRunner {
                         tileSize = tileSize,
                         totalTiles = totalTiles,
                         parallelGpu = parallelGpu,
+                        fp16Arith = fp16Arith,
+                        optCacheHit = optCacheHit,
                         initMs = initMs,
                         inferMs = inferMs,
                         encodeMs = encodeMs,
@@ -220,16 +253,88 @@ internal class Waifu2xNcnnRunner {
             lastError = err
         }
         throw lastError ?: Waifu2xException("ncnn Vulkan 推論に失敗しました。")
+        } catch (e: CancellationException) {
+            if (!probeVerified.get()) {
+                clearAccelProbePending(stateFile, accelTier)
+            }
+            throw e
+        }
     }
 
     companion object {
         private const val TAG = "Waifu2xNcnnRunner"
-        private const val MAX_TILE_SIZE = 400
+        internal const val ACCEL_COMPAT = 0
+        internal const val ACCEL_COOPMAT_FP32 = 1
+        internal const val ACCEL_MAX = 2
+        private const val MAX_TILE_SIZE_SAFE = 400
+        private const val MAX_TILE_SIZE_FAST = 512
         const val BACKEND_LABEL = "GPU最大 (ncnn Vulkan FP16)"
 
-        internal fun buildTileCandidates(recommended: Int, w: Int, h: Int): List<Int> {
+        /**
+         * Self-healing crash-guard for mobile Vulkan GPU features.
+         * Persists a synced probe marker before native init/tile-0; if the previous process died
+         * natively during a probe, permanently steps down one acceleration tier for this app version.
+         */
+        internal fun prepareAccelTier(stateFile: File?): Pair<Int, Boolean> {
+            if (stateFile == null) return ACCEL_MAX to false
+            var maxSafe = ACCEL_MAX
+            var verified = -1
+            var pending = -1
+            runCatching {
+                if (stateFile.isFile) {
+                    val parts = stateFile.readText(Charsets.UTF_8).trim().split(',')
+                    if (parts.size >= 3) {
+                        maxSafe = parts[0].toIntOrNull()?.coerceIn(ACCEL_COMPAT, ACCEL_MAX) ?: ACCEL_MAX
+                        verified = parts[1].toIntOrNull()?.coerceIn(-1, ACCEL_MAX) ?: -1
+                        pending = parts[2].toIntOrNull()?.coerceIn(-1, ACCEL_MAX) ?: -1
+                    }
+                }
+            }
+            if (pending >= 0) {
+                // Previous process terminated natively while probing `pending`; step down safely.
+                maxSafe = (pending - 1).coerceIn(ACCEL_COMPAT, maxSafe)
+                if (verified > maxSafe) verified = -1
+                pending = -1
+            }
+            val tier = maxSafe
+            val needsProbe = tier > verified
+            val newPending = if (needsProbe) tier else -1
+            writeAccelStateSync(stateFile, maxSafe, verified, newPending)
+            return tier to needsProbe
+        }
+
+        internal fun markAccelTierVerified(stateFile: File?, tier: Int) {
+            if (stateFile == null) return
+            val clamped = tier.coerceIn(ACCEL_COMPAT, ACCEL_MAX)
+            writeAccelStateSync(stateFile, maxSafe = clamped, verified = clamped, pending = -1)
+        }
+
+        internal fun clearAccelProbePending(stateFile: File?, tier: Int) {
+            if (stateFile == null) return
+            val clamped = tier.coerceIn(ACCEL_COMPAT, ACCEL_MAX)
+            writeAccelStateSync(stateFile, maxSafe = clamped, verified = -1, pending = -1)
+        }
+
+        private fun writeAccelStateSync(stateFile: File, maxSafe: Int, verified: Int, pending: Int) {
+            runCatching {
+                stateFile.parentFile?.mkdirs()
+                FileOutputStream(stateFile, false).use { fos ->
+                    fos.write("$maxSafe,$verified,$pending\n".toByteArray(Charsets.UTF_8))
+                    fos.flush()
+                    runCatching { fos.fd.sync() }
+                }
+            }
+        }
+
+        internal fun buildTileCandidates(
+            recommended: Int,
+            w: Int,
+            h: Int,
+            maxTileSize: Int = MAX_TILE_SIZE_FAST,
+        ): List<Int> {
+            val cap = maxTileSize.coerceIn(128, MAX_TILE_SIZE_FAST)
             val imgCap = ((max(w, h) + 3) / 4) * 4
-            val primary = min(recommended.coerceIn(128, MAX_TILE_SIZE), max(64, imgCap))
+            val primary = min(recommended.coerceIn(128, cap), max(64, imgCap))
             val step2 = ((primary * 2) / 3 / 4) * 4
             return listOf(primary, step2, 200, 128)
                 .filter { it in 64..primary }

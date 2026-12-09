@@ -10,6 +10,8 @@ internal data class Waifu2xNcnnRunOutput(
     val tileSize: Int,
     val totalTiles: Int,
     val parallelGpu: Boolean,
+    val fp16Arith: Boolean,
+    val optCacheHit: Boolean,
     val initMs: Long,
     val inferMs: Long,
     val encodeMs: Long,

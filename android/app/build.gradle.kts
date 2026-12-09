@@ -11,6 +11,8 @@ val releaseVersion = Properties().apply {
 android {
     namespace = "com.minashin1120.aiplayground"
     compileSdk = 37
+    // Must match the NDK r30 toolchain used to compile prebuilt ncnn-20261020-android-vulkan.
+    ndkVersion = "30.0.16248370"
     defaultConfig {
         applicationId = "com.minashin1120.aiplayground"
         minSdk = 26

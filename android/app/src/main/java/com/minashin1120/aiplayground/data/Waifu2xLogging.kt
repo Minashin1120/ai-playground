@@ -2,6 +2,7 @@
 // Emits only allowlisted numbers, booleans, fixed enums, and random operation UUIDs via ActivityLog.
 package com.minashin1120.aiplayground.data
 
+import ai.onnxruntime.OrtException
 import kotlinx.coroutines.CancellationException
 import java.io.IOException
 
@@ -51,6 +52,29 @@ internal fun waifu2xErrorEnum(t: Throwable): String = when (t) {
     else -> "Error"
 }
 
+internal fun waifu2xOrtErrorCode(t: Throwable): Int {
+    val ort = (t as? OrtException) ?: (t.cause as? OrtException) ?: return 0
+    return when (ort.code) {
+        OrtException.OrtErrorCode.ORT_OK -> 0
+        OrtException.OrtErrorCode.ORT_FAIL -> 1
+        OrtException.OrtErrorCode.ORT_INVALID_ARGUMENT -> 2
+        OrtException.OrtErrorCode.ORT_NO_SUCHFILE -> 3
+        OrtException.OrtErrorCode.ORT_NO_MODEL -> 4
+        OrtException.OrtErrorCode.ORT_ENGINE_ERROR -> 5
+        OrtException.OrtErrorCode.ORT_RUNTIME_EXCEPTION -> 6
+        OrtException.OrtErrorCode.ORT_INVALID_PROTOBUF -> 7
+        OrtException.OrtErrorCode.ORT_MODEL_LOADED -> 8
+        OrtException.OrtErrorCode.ORT_NOT_IMPLEMENTED -> 9
+        OrtException.OrtErrorCode.ORT_INVALID_GRAPH -> 10
+        OrtException.OrtErrorCode.ORT_EP_FAIL -> 11
+        OrtException.OrtErrorCode.ORT_MODEL_LOAD_CANCELED -> 12
+        OrtException.OrtErrorCode.ORT_MODEL_REQUIRES_COMPILATION -> 13
+        OrtException.OrtErrorCode.ORT_NOT_FOUND -> 14
+        OrtException.OrtErrorCode.ORT_DEVICE_RESET -> 15
+        else -> -1
+    }
+}
+
 internal fun logWaifu2xStart(
     op: String,
     options: Waifu2xOptions,
@@ -96,7 +120,14 @@ internal fun logWaifu2xFallback(
     stage: String,
     error: Throwable,
     reasonCode: Int = 0,
+    completedTiles: Int = 0,
+    graphCapture: Boolean = false,
+    graphStats: OnnxGraphStats? = null,
+    initMs: Long = 0L,
+    firstTileMs: Long = 0L,
+    elapsedMs: Long = 0L,
 ) {
+    val ortErrCode = waifu2xOrtErrorCode(error)
     ActivityLog.log(
         "waifu2x.fallback",
         "op" to op,
@@ -105,7 +136,17 @@ internal fun logWaifu2xFallback(
         "batch" to batch,
         "stage" to stage,
         "error" to waifu2xErrorEnum(error),
+        "error_code" to ortErrCode,
         "reason_code" to reasonCode,
+        "tiles" to completedTiles,
+        "graph_capture" to graphCapture,
+        "graph_nodes" to (graphStats?.totalNodes ?: 0),
+        "cpu_memcpy_nodes" to (graphStats?.cpuMemcpyNodes ?: 0),
+        "fused_gelu_nodes" to (graphStats?.fusedGeluNodes ?: 0),
+        "scatter_nodes" to (graphStats?.scatterNodes ?: 0),
+        "init_ms" to initMs,
+        "first_tile_ms" to firstTileMs,
+        "ms" to elapsedMs,
     )
 }
 

@@ -72,6 +72,11 @@ class Waifu2xEngine(
         val band: DecodedBand,
     )
 
+    private class StripRunProgress(
+        var completedTiles: Int = 0,
+        var firstTileMs: Long = 0L,
+    )
+
     private val ncnnRunner = Waifu2xNcnnRunner()
     private var session: OrtSession? = null
     private var sessionKey: String? = null
@@ -413,8 +418,10 @@ class Waifu2xEngine(
                 val maxSafeTile = Waifu2xTilePlanner.maxSafeOnnxTileSize(spec, tier, memory)
                 val candidates = Waifu2xTilePlanner.buildOnnxTileBatchCandidates(spec, w, h, tier, memory)
                 val safeInitFloor = if (spec.arch == "swin_unet") 400 else 256
-                val wantGraphCapture = tier == OnnxProviderTier.WEBGPU_VULKAN_FP16 ||
-                    tier == OnnxProviderTier.WEBGPU_VULKAN_MAX
+                // WebGPU Graph Capture requires IOBinding (static GPU input/output buffers) for ReplayGraph;
+                // Java OrtSession.run() passes fresh CPU tensors per tile and fails on tile 2 with OrtException.
+                val wantGraphCapture = false
+                var nonOomInferFailures = 0
 
                 for ((tileSize, requestedBatch) in candidates) {
                     checkCancel()
@@ -456,8 +463,19 @@ class Waifu2xEngine(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (t: Throwable) {
+                        val initMsFail = System.currentTimeMillis() - initStart
                         Log.w(TAG, "ONNX session init failed: tier=${tier.name} tile=$tileSize batch=$requestedBatch gc=$wantGraphCapture", t)
-                        logWaifu2xFallback(op, tier.toWaifu2xLogBackend(), tileSize, requestedBatch, "session_init", t)
+                        logWaifu2xFallback(
+                            op = op,
+                            backend = tier.toWaifu2xLogBackend(),
+                            tileSize = tileSize,
+                            batch = requestedBatch,
+                            stage = "session_init",
+                            error = t,
+                            graphCapture = wantGraphCapture,
+                            initMs = initMsFail,
+                            elapsedMs = System.currentTimeMillis() - startMs,
+                        )
                         closeOnnxSession()
                         lastFailure = t
                         // Step down to a smaller tile if a large tile or OOM triggered session_init failure;
@@ -474,6 +492,7 @@ class Waifu2xEngine(
 
                     val effectiveBatch = if (active.dynamicBatch && active.tier.isGpu) requestedBatch else 1
                     currentStage = "infer"
+                    val stripProgress = StripRunProgress()
                     try {
                         Log.i(
                             TAG,
@@ -489,6 +508,7 @@ class Waifu2xEngine(
                             regionDecoder = regionDecoder,
                             tileSize = tileSize,
                             maxBatch = effectiveBatch,
+                            progress = stripProgress,
                             checkCancel = checkCancel,
                             onProgress = onProgress,
                         )
@@ -530,10 +550,35 @@ class Waifu2xEngine(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (t: Throwable) {
-                        Log.w(TAG, "ONNX inference failed: tier=${active.tier.name} tile=$tileSize batch=$effectiveBatch", t)
-                        logWaifu2xFallback(op, active.tier.toWaifu2xLogBackend(), tileSize, effectiveBatch, "infer", t)
+                        Log.w(
+                            TAG,
+                            "ONNX inference failed: tier=${active.tier.name} tile=$tileSize batch=$effectiveBatch doneTiles=${stripProgress.completedTiles} ortCode=${waifu2xOrtErrorCode(t)}",
+                            t,
+                        )
+                        logWaifu2xFallback(
+                            op = op,
+                            backend = active.tier.toWaifu2xLogBackend(),
+                            tileSize = tileSize,
+                            batch = effectiveBatch,
+                            stage = "infer",
+                            error = t,
+                            completedTiles = stripProgress.completedTiles,
+                            graphCapture = active.graphCaptureEnabled,
+                            graphStats = active.graphStats,
+                            initMs = initMs,
+                            firstTileMs = stripProgress.firstTileMs,
+                            elapsedMs = System.currentTimeMillis() - startMs,
+                        )
                         closeOnnxSession()
                         lastFailure = t
+                        // Avoid re-initializing every smaller tile on the same tier when a runtime error
+                        // occurs after tile 1 already succeeded (proving memory fit) or repeats across tiles.
+                        if (t !is OutOfMemoryError) {
+                            nonOomInferFailures += 1
+                            if (stripProgress.completedTiles > 0 || tileSize <= safeInitFloor || nonOomInferFailures >= 2) {
+                                break
+                            }
+                        }
                     }
                 }
             }
@@ -563,6 +608,7 @@ class Waifu2xEngine(
         regionDecoder: BitmapRegionDecoder?,
         tileSize: Int,
         maxBatch: Int,
+        progress: StripRunProgress,
         checkCancel: () -> Unit,
         onProgress: suspend (label: String, progress: Float) -> Unit,
     ): Waifu2xStripRunOutput = coroutineScope {
@@ -921,7 +967,11 @@ class Waifu2xEngine(
                             ortSession.run(mapOf(inputName to inputTensor)).use { result ->
                                 val runDur = System.nanoTime() - runStart
                                 runTotalNs += runDur
-                                if (batchIndex == 0) firstTileRunNs = runDur
+                                if (batchIndex == 0) {
+                                    firstTileRunNs = runDur
+                                    progress.firstTileMs = runDur / 1_000_000L
+                                }
+                                progress.completedTiles = idx + curTiles.size
                                 val outTensor = result[0] as OnnxTensor
                                 val dims = outTensor.info.shape
                                 outH = dims[dims.size - 2].toInt()

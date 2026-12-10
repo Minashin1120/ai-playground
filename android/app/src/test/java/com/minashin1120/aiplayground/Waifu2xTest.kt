@@ -1,5 +1,6 @@
 package com.minashin1120.aiplayground
 
+import ai.onnxruntime.OrtException
 import com.minashin1120.aiplayground.data.AnimeDenoiser
 import com.minashin1120.aiplayground.data.OnnxFp16Converter
 import com.minashin1120.aiplayground.data.OnnxProviderTier
@@ -21,6 +22,7 @@ import com.minashin1120.aiplayground.data.isLlmModel
 import com.minashin1120.aiplayground.data.isWaifu2xModel
 import com.minashin1120.aiplayground.data.modelApiProvider
 import com.minashin1120.aiplayground.data.readOnnxPrimaryInputSymbolicDims
+import com.minashin1120.aiplayground.data.waifu2xOrtErrorCode
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -756,5 +758,11 @@ class Waifu2xTest {
         } finally {
             tmp.delete()
         }
+
+        // Verify OrtException error code extraction for structured fallback logging
+        assertEquals(1, waifu2xOrtErrorCode(OrtException(OrtException.OrtErrorCode.ORT_FAIL, "fail")))
+        assertEquals(11, waifu2xOrtErrorCode(OrtException(OrtException.OrtErrorCode.ORT_EP_FAIL, "ep")))
+        assertEquals(6, waifu2xOrtErrorCode(Waifu2xException("wrapped", OrtException(OrtException.OrtErrorCode.ORT_RUNTIME_EXCEPTION, "rt"))))
+        assertEquals(0, waifu2xOrtErrorCode(IllegalStateException("non-ort")))
     }
 }

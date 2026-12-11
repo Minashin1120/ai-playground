@@ -154,7 +154,15 @@ internal object ModelCostPricing {
         val code = n("code_execution_calls")
         if (code > 0 && !call.optBoolean("code_execution_free")) {
             when (rate.optString("provider")) {
-                "openai" -> { add((ModelUsagePricing.count(call, "container_sessions") ?: 1) * maxOf(1, n("container_memory_gb")), "container_session"); incomplete = true }
+                "openai" -> {
+                    val units = (ModelUsagePricing.count(call, "container_sessions") ?: 1) * maxOf(1, n("container_memory_gb"))
+                    // Containers bill per minute with a 5-minute minimum; usage omits runtime, so 5 min..20-min block.
+                    if (units > 0 && !tools.isNull("container_session") && !tools.isNull("container_session_minimum")) {
+                        low += units * tools.getDouble("container_session_minimum")
+                        high += units * tools.getDouble("container_session")
+                    } else add(units, "container_session")
+                    incomplete = true
+                }
                 "anthropic" -> { add(1, "code_execution_minimum"); incomplete = true; lowerBound = true }
                 else -> add(code, "code_execution")
             }

@@ -26,6 +26,16 @@ class CacheToolCostTest {
         assertEquals(.04, cost("grok-4.7", JSONObject().put("cost_in_usd_ticks", 400000000L).put("web_search_calls", 100)).low, 1e-12)
         assertEquals(.0542, cost("gemini-3.1-pro-preview", JSONObject().put("grounding_queries", 3)).low, 1e-12)
     }
+    @Test fun openAiContainerRuntimeRangesFromFiveMinuteMinimum() {
+        val tokens = (100 * .1 + 1000 * .5) / 1e6
+        val one = cost("gpt-6-luna", JSONObject().put("code_execution_calls", 3).put("container_sessions", 1))
+        assertEquals(tokens + .0075, one.low, 1e-12)
+        assertEquals(tokens + .03, one.high, 1e-12)
+        assertEquals(1, one.unpriced)
+        val big = cost("gpt-6-luna", JSONObject().put("code_execution_calls", 1).put("container_sessions", 1).put("container_memory_gb", 4))
+        assertEquals(tokens + .03, big.low, 1e-12)
+        assertEquals(tokens + .12, big.high, 1e-12)
+    }
     @Test fun unknownRuntimeAndCacheLifetimeRemainVisible() {
         val unknown = cost("gpt-6.1-sol", JSONObject().put("cache_write_tokens", 100))
         assertTrue(unknown.high > unknown.low)

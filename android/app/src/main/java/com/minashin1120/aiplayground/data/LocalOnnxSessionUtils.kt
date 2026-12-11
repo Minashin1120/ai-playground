@@ -47,6 +47,7 @@ internal data class LocalOnnxSession(
     val fixedTileSize: Int? = null,
     val graphCaptureEnabled: Boolean = false,
     val graphStats: OnnxGraphStats? = null,
+    val optFileBytes: Long = 0L,
 )
 
 /**
@@ -550,6 +551,9 @@ internal fun createLocalOnnxSession(
         runCatching { options.addConfigEntry("session.set_denormal_as_zero", "1") }
         runCatching { options.addConfigEntry("mlas.enable_gemm_fastmath_arm64_bfloat16", "1") }
         runCatching { options.addConfigEntry("optimization.enable_cast_chain_elimination", "1") }
+        if (!useCachedOptimized) {
+            runCatching { options.addConfigEntry("session.graph_optimizations_loop_level", "2") }
+        }
         if (enableGeluApproximation) {
             runCatching { options.addConfigEntry("optimization.enable_gelu_approximation", "1") }
         }
@@ -658,6 +662,7 @@ internal fun createLocalOnnxSession(
             }
         }
         val graphStats = inspectOptimizedOnnxGraph(optimizedModelFile)
+        val optFileBytes = if (optimizedModelFile != null && optimizedModelFile.isFile) optimizedModelFile.length() else 0L
         val inputName = created.inputNames.firstOrNull { !it.contains("denoise", ignoreCase = true) }
             ?: created.inputNames.firstOrNull()
             ?: primaryInputFallback
@@ -671,6 +676,7 @@ internal fun createLocalOnnxSession(
             fixedTileSize = appliedTile,
             graphCaptureEnabled = graphCaptureActive,
             graphStats = graphStats,
+            optFileBytes = optFileBytes,
         )
     } catch (t: Throwable) {
         optPartFile?.delete()

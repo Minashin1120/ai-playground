@@ -22,18 +22,25 @@ internal object OnnxFp16Converter {
         val constTensorDtype: Int?,
     )
 
+    private class TensorMeta(
+        val name: String?,
+        val dtype: Int,
+        val dims: List<Long>,
+    )
+
     fun ensureFp16Model(srcFile: File, cacheDir: File, cacheKey: String): File {
         val safeKey = cacheKey.replace('/', '_').replace(Regex("[^A-Za-z0-9_.-]"), "_")
-        val target = File(cacheDir, "${safeKey}_fp16_v2.onnx")
+        val target = File(cacheDir, "${safeKey}_fp16_v3.onnx")
         if (target.isFile && target.length() > 0L) {
             return target
         }
         cacheDir.mkdirs()
-        // Remove legacy v1 FP16 cache so stale un-foldable models do not linger on disk.
+        // Remove legacy v1/v2 FP16 caches so stale models do not linger on disk.
         runCatching { File(cacheDir, "${safeKey}_fp16.onnx").delete() }
+        runCatching { File(cacheDir, "${safeKey}_fp16_v2.onnx").delete() }
         val fp32Bytes = srcFile.readBytes()
         val fp16Bytes = convertToFp16(fp32Bytes)
-        val part = File(cacheDir, "${safeKey}_fp16_v2.onnx.part")
+        val part = File(cacheDir, "${safeKey}_fp16_v3.onnx.part")
         part.delete()
         part.writeBytes(fp16Bytes)
         target.delete()
@@ -98,6 +105,7 @@ internal object OnnxFp16Converter {
         var primaryInput: String? = null
         var primaryOutput: String? = null
         val initDtypes = HashMap<String, Int>()
+        val initDims = HashMap<String, List<Long>>()
         val nodeMetas = ArrayList<ParsedNodeMeta>()
         var scanPos = start
         while (scanPos < end) {
@@ -119,8 +127,11 @@ internal object OnnxFp16Converter {
                     when (fn) {
                         1 -> nodeMetas += parseNodeMeta(buf, ps, pe)
                         5 -> {
-                            val (nm, dt) = readTensorNameAndDtype(buf, ps, pe)
-                            if (nm != null) initDtypes[nm] = dt
+                            val meta = readTensorMeta(buf, ps, pe)
+                            if (meta.name != null) {
+                                initDtypes[meta.name] = meta.dtype
+                                initDims[meta.name] = meta.dims
+                            }
                         }
                         11 -> if (primaryInput == null) {
                             val (nm, dt) = readValueInfoNameAndDtype(buf, ps, pe)
@@ -228,10 +239,39 @@ internal object OnnxFp16Converter {
         }
         boundaryStaticFloats.addAll(sharedStaticFloatInits)
 
+        // Adjacent MatMul + Add pairs are planned for a single fused 2D Gemm (see OnnxFp16GemmFusion).
+        val gemmFusion = OnnxFp16GemmFusion.plan(
+            nodes = nodeMetas.map { OnnxFp16GemmNodeInfo(it.opType, it.inputs, it.outputs) },
+            nodeIsStatic = nodeIsStatic,
+            initDims = initDims,
+            initDtypes = initDtypes,
+            staticUsedFloatInits = staticUsedFloatInits,
+        )
+        val fusedGemmByMatMulIdx = gemmFusion.planByMatMulIndex
+        val skippedAddIndices = gemmFusion.skippedAddIndices
+        val neededKDims = gemmFusion.shapeKDims
+        val neededNDims = gemmFusion.shapeNDims
+
         val out = ByteArrayOutputStream(maxOf(1024, ((end - start) * 3) / 5))
         var emittedInCast = false
         var emittedOutCast = false
+        var emittedGemmInits = false
         var boundaryCastSeq = 0
+        var fusedGemmSeq = 0
+
+        fun emitGemmShapeInitsIfNeeded() {
+            if (!emittedGemmInits && fusedGemmByMatMulIdx.isNotEmpty()) {
+                emittedGemmInits = true
+                writeLenDelimField(out, 5, buildInt64TensorProto("__fp16_gemm_slice_starts", longArrayOf(0L)))
+                writeLenDelimField(out, 5, buildInt64TensorProto("__fp16_gemm_slice_ends", longArrayOf(-1L)))
+                for (k in neededKDims) {
+                    writeLenDelimField(out, 5, buildInt64TensorProto("__fp16_gemm_shape2d_$k", longArrayOf(-1L, k)))
+                }
+                for (n in neededNDims) {
+                    writeLenDelimField(out, 5, buildInt64TensorProto("__fp16_gemm_shape_n_$n", longArrayOf(n)))
+                }
+            }
+        }
 
         fun emitInputCastIfNeeded() {
             if (!emittedInCast) {
@@ -291,43 +331,112 @@ internal object OnnxFp16Converter {
                         1 -> {
                             emitInputCastIfNeeded()
                             val curIdx = nodeIdx++
-                            val keepFp32Static = curIdx < nodeIsStatic.size &&
-                                nodeIsStatic[curIdx] &&
-                                curIdx !in directFp16ConstIndices
-                            if (keepFp32Static) {
-                                // Keep static shape/mask/scale subgraph in FP32 so CPU ConstantFolding folds it completely.
-                                out.write(buf, fieldStart, pe - fieldStart)
-                                val meta = nodeMetas[curIdx]
-                                for (o in meta.outputs) {
-                                    if (o in boundaryStaticFloats) {
-                                        writeLenDelimField(
-                                            out,
-                                            1,
-                                            buildCastNode(
-                                                o,
-                                                "__fp16_static_$o",
-                                                ONNX_DTYPE_FLOAT16,
-                                                "__fp16_cast_static_${boundaryCastSeq++}",
-                                            ),
-                                        )
-                                    }
-                                }
+                            if (curIdx in skippedAddIndices) {
+                                // Consumed by the preceding fused 2D Gemm plan.
                             } else {
-                                val newNode = convertNodeToFp16(
-                                    buf = buf,
-                                    start = ps,
-                                    end = pe,
-                                    inName = inName,
-                                    fp16InName = fp16InName,
-                                    outName = outName,
-                                    fp16OutName = fp16OutName,
-                                    boundaryStaticFloats = boundaryStaticFloats,
-                                )
-                                writeLenDelimField(out, 1, newNode)
+                                val gemmPlan = fusedGemmByMatMulIdx[curIdx]
+                                val keepFp32Static = curIdx < nodeIsStatic.size &&
+                                    nodeIsStatic[curIdx] &&
+                                    curIdx !in directFp16ConstIndices
+                                if (gemmPlan != null) {
+                                    val seq = fusedGemmSeq++
+                                    val mappedA = when {
+                                        gemmPlan.inputA == inName -> fp16InName
+                                        gemmPlan.inputA in boundaryStaticFloats -> "__fp16_static_${gemmPlan.inputA}"
+                                        else -> gemmPlan.inputA
+                                    }
+                                    val mappedOut = if (gemmPlan.finalOut == outName) fp16OutName else gemmPlan.finalOut
+                                    val sAll = "__fp16_gemm_sall_$seq"
+                                    val sPrefix = "__fp16_gemm_spfx_$seq"
+                                    val sOut = "__fp16_gemm_sout_$seq"
+                                    val a2d = "__fp16_gemm_a2d_$seq"
+                                    val g2d = "__fp16_gemm_y2d_$seq"
+                                    writeLenDelimField(out, 1, buildSimpleNode("Shape", listOf(mappedA), listOf(sAll), "__fp16_gemm_shape_$seq"))
+                                    writeLenDelimField(
+                                        out,
+                                        1,
+                                        buildSimpleNode(
+                                            "Slice",
+                                            listOf(sAll, "__fp16_gemm_slice_starts", "__fp16_gemm_slice_ends"),
+                                            listOf(sPrefix),
+                                            "__fp16_gemm_slice_$seq",
+                                        ),
+                                    )
+                                    writeLenDelimField(
+                                        out,
+                                        1,
+                                        buildConcatNode(
+                                            listOf(sPrefix, "__fp16_gemm_shape_n_${gemmPlan.nDim}"),
+                                            sOut,
+                                            "__fp16_gemm_concat_$seq",
+                                        ),
+                                    )
+                                    writeLenDelimField(
+                                        out,
+                                        1,
+                                        buildSimpleNode(
+                                            "Reshape",
+                                            listOf(mappedA, "__fp16_gemm_shape2d_${gemmPlan.kDim}"),
+                                            listOf(a2d),
+                                            "__fp16_gemm_in_reshape_$seq",
+                                        ),
+                                    )
+                                    writeLenDelimField(
+                                        out,
+                                        1,
+                                        buildSimpleNode(
+                                            "Gemm",
+                                            listOf(a2d, gemmPlan.weightB, gemmPlan.biasC),
+                                            listOf(g2d),
+                                            "__fp16_gemm_$seq",
+                                        ),
+                                    )
+                                    writeLenDelimField(
+                                        out,
+                                        1,
+                                        buildSimpleNode(
+                                            "Reshape",
+                                            listOf(g2d, sOut),
+                                            listOf(mappedOut),
+                                            "__fp16_gemm_out_reshape_$seq",
+                                        ),
+                                    )
+                                } else if (keepFp32Static) {
+                                    // Keep static shape/mask/scale subgraph in FP32 so CPU ConstantFolding folds it completely.
+                                    out.write(buf, fieldStart, pe - fieldStart)
+                                    val meta = nodeMetas[curIdx]
+                                    for (o in meta.outputs) {
+                                        if (o in boundaryStaticFloats) {
+                                            writeLenDelimField(
+                                                out,
+                                                1,
+                                                buildCastNode(
+                                                    o,
+                                                    "__fp16_static_$o",
+                                                    ONNX_DTYPE_FLOAT16,
+                                                    "__fp16_cast_static_${boundaryCastSeq++}",
+                                                ),
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    val newNode = convertNodeToFp16(
+                                        buf = buf,
+                                        start = ps,
+                                        end = pe,
+                                        inName = inName,
+                                        fp16InName = fp16InName,
+                                        outName = outName,
+                                        fp16OutName = fp16OutName,
+                                        boundaryStaticFloats = boundaryStaticFloats,
+                                    )
+                                    writeLenDelimField(out, 1, newNode)
+                                }
                             }
                         }
                         5 -> {
                             if (emittedInCast) emitOutputCastIfNeeded()
+                            emitGemmShapeInitsIfNeeded()
                             val (initName, initDt) = readTensorNameAndDtype(buf, ps, pe)
                             if (initDt == ONNX_DTYPE_FLOAT && initName != null && initName in staticUsedFloatInits) {
                                 out.write(buf, fieldStart, pe - fieldStart)
@@ -354,6 +463,7 @@ internal object OnnxFp16Converter {
         }
         emitInputCastIfNeeded()
         emitOutputCastIfNeeded()
+        emitGemmShapeInitsIfNeeded()
         return out.toByteArray()
     }
 
@@ -428,9 +538,10 @@ internal object OnnxFp16Converter {
         return ParsedNodeMeta(opType, inputs, outputs, castTo, constTensorDtype)
     }
 
-    private fun readTensorNameAndDtype(buf: ByteArray, start: Int, end: Int): Pair<String?, Int> {
+    private fun readTensorMeta(buf: ByteArray, start: Int, end: Int): TensorMeta {
         var name: String? = null
         var dtype = 0
+        val dims = ArrayList<Long>(4)
         var pos = start
         while (pos < end) {
             val (tag, next1) = readVarint(buf, pos, end) ?: break
@@ -440,7 +551,8 @@ internal object OnnxFp16Converter {
             when (wt) {
                 0 -> {
                     val (v, next2) = readVarint(buf, pos, end) ?: break
-                    if (fn == 2) dtype = v.toInt()
+                    if (fn == 1) dims += v
+                    else if (fn == 2) dtype = v.toInt()
                     pos = next2
                 }
                 1 -> pos += 8
@@ -449,7 +561,14 @@ internal object OnnxFp16Converter {
                     val (lenL, next2) = readVarint(buf, pos, end) ?: break
                     val ps = next2
                     val pe = min(end.toLong(), ps.toLong() + lenL).toInt()
-                    if (fn == 8) {
+                    if (fn == 1) {
+                        var dp = ps
+                        while (dp < pe) {
+                            val (dv, dnext) = readVarint(buf, dp, pe) ?: break
+                            dims += dv
+                            dp = dnext
+                        }
+                    } else if (fn == 8) {
                         name = String(buf, ps, pe - ps, StandardCharsets.UTF_8)
                     }
                     pos = pe
@@ -457,7 +576,12 @@ internal object OnnxFp16Converter {
                 else -> break
             }
         }
-        return name to dtype
+        return TensorMeta(name, dtype, dims)
+    }
+
+    private fun readTensorNameAndDtype(buf: ByteArray, start: Int, end: Int): Pair<String?, Int> {
+        val meta = readTensorMeta(buf, start, end)
+        return meta.name to meta.dtype
     }
 
     private fun convertNodeToFp16(
@@ -749,20 +873,24 @@ internal object OnnxFp16Converter {
         return out.toByteArray()
     }
 
-    private fun buildCastNode(inputName: String, outputName: String, toDtype: Int, nodeName: String): ByteArray {
-        val attr = ByteArrayOutputStream(24)
-        writeStringField(attr, 1, "to")
-        writeVarintField(attr, 3, toDtype.toLong())
-        writeVarintField(attr, 20, 2L) // AttributeProto.INT
+    private fun buildCastNode(inputName: String, outputName: String, toDtype: Int, nodeName: String): ByteArray =
+        OnnxProtoIo.buildCastNode(inputName, outputName, toDtype, nodeName)
 
-        val node = ByteArrayOutputStream(64)
-        writeStringField(node, 1, inputName)
-        writeStringField(node, 2, outputName)
-        writeStringField(node, 3, nodeName)
-        writeStringField(node, 4, "Cast")
-        writeLenDelimField(node, 5, attr.toByteArray())
-        return node.toByteArray()
-    }
+    private fun buildSimpleNode(
+        opType: String,
+        inputs: List<String>,
+        outputs: List<String>,
+        nodeName: String,
+    ): ByteArray = OnnxProtoIo.buildSimpleNode(opType, inputs, outputs, nodeName)
+
+    private fun buildConcatNode(
+        inputs: List<String>,
+        outputName: String,
+        nodeName: String,
+    ): ByteArray = OnnxProtoIo.buildConcatNode(inputs, outputName, nodeName)
+
+    private fun buildInt64TensorProto(name: String, values: LongArray): ByteArray =
+        OnnxProtoIo.buildInt64TensorProto(name, values)
 
     private fun readValueInfoNameAndDtype(buf: ByteArray, start: Int, end: Int): Pair<String?, Int> {
         var name: String? = null
@@ -882,43 +1010,15 @@ internal object OnnxFp16Converter {
             ((buf[pos + 2].toInt() and 0xFF) shl 16) or
             ((buf[pos + 3].toInt() and 0xFF) shl 24)
 
-    private fun readVarint(buf: ByteArray, start: Int, limit: Int): Pair<Long, Int>? {
-        var pos = start
-        var result = 0L
-        var shift = 0
-        while (pos < limit && shift < 64) {
-            val b = buf[pos++].toInt() and 0xFF
-            result = result or ((b and 0x7F).toLong() shl shift)
-            if ((b and 0x80) == 0) return result to pos
-            shift += 7
-        }
-        return null
-    }
+    private fun readVarint(buf: ByteArray, start: Int, limit: Int): Pair<Long, Int>? =
+        OnnxProtoIo.readVarint(buf, start, limit)
 
-    private fun writeVarint(out: ByteArrayOutputStream, value: Long) {
-        var v = value
-        while (true) {
-            if ((v and 0x7FL.inv()) == 0L) {
-                out.write(v.toInt())
-                return
-            }
-            out.write(((v.toInt() and 0x7F) or 0x80))
-            v = v ushr 7
-        }
-    }
+    private fun writeVarintField(out: ByteArrayOutputStream, fieldNum: Int, value: Long) =
+        OnnxProtoIo.writeVarintField(out, fieldNum, value)
 
-    private fun writeVarintField(out: ByteArrayOutputStream, fieldNum: Int, value: Long) {
-        writeVarint(out, (fieldNum.toLong() shl 3))
-        writeVarint(out, value)
-    }
+    private fun writeLenDelimField(out: ByteArrayOutputStream, fieldNum: Int, payload: ByteArray) =
+        OnnxProtoIo.writeLenDelimField(out, fieldNum, payload)
 
-    private fun writeLenDelimField(out: ByteArrayOutputStream, fieldNum: Int, payload: ByteArray) {
-        writeVarint(out, (fieldNum.toLong() shl 3) or 2L)
-        writeVarint(out, payload.size.toLong())
-        out.write(payload)
-    }
-
-    private fun writeStringField(out: ByteArrayOutputStream, fieldNum: Int, text: String) {
-        writeLenDelimField(out, fieldNum, text.toByteArray(StandardCharsets.UTF_8))
-    }
+    private fun writeStringField(out: ByteArrayOutputStream, fieldNum: Int, text: String) =
+        OnnxProtoIo.writeStringField(out, fieldNum, text)
 }

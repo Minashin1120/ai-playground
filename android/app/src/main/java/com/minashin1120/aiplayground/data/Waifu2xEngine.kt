@@ -75,6 +75,10 @@ class Waifu2xEngine(
     private class StripRunProgress(
         var completedTiles: Int = 0,
         var firstTileMs: Long = 0L,
+        var runMs: Long = 0L,
+        var packMs: Long = 0L,
+        var readbackMs: Long = 0L,
+        var blendMs: Long = 0L,
     )
 
     private val ncnnRunner = Waifu2xNcnnRunner()
@@ -86,6 +90,7 @@ class Waifu2xEngine(
     private var sessionFixedTile: Int? = null
     private var sessionGraphCapture: Boolean = false
     private var sessionGraphStats: OnnxGraphStats? = null
+    private var sessionOptFileBytes: Long = 0L
 
     @Synchronized
     private fun ensureSession(
@@ -112,6 +117,7 @@ class Waifu2xEngine(
                 fixedTileSize = sessionFixedTile,
                 graphCaptureEnabled = sessionGraphCapture,
                 graphStats = sessionGraphStats,
+                optFileBytes = sessionOptFileBytes,
             )
         }
         closeOnnxSession()
@@ -161,6 +167,7 @@ class Waifu2xEngine(
                 sessionFixedTile = active.fixedTileSize
                 sessionGraphCapture = active.graphCaptureEnabled
                 sessionGraphStats = active.graphStats
+                sessionOptFileBytes = active.optFileBytes
                 return active
             } catch (t: Throwable) {
                 lastErr = t
@@ -180,6 +187,7 @@ class Waifu2xEngine(
         sessionFixedTile = null
         sessionGraphCapture = false
         sessionGraphStats = null
+        sessionOptFileBytes = 0L
     }
 
     @Synchronized
@@ -222,6 +230,18 @@ class Waifu2xEngine(
         val regionDecoder: BitmapRegionDecoder? = if (useRegion) createLocalRegionDecoder(imageBytes) else null
         var fullOrigPixels: IntArray? = null
         val hasAlpha: Boolean
+        var activeBackendForLog: String? = null
+        var activeTileForLog = 0
+        var activeAppliedTileForLog = 0
+        var activeMaxSafeTileForLog = 0
+        var activeOptCacheHitForLog = false
+        var activeGraphCaptureForLog = false
+        var activeGraphStatsForLog: OnnxGraphStats? = null
+        var activeOptBytesForLog = 0L
+        var activeInitMsForLog = 0L
+        var activeDawnHitsStartForLog = 0L
+        var activeDawnMissesStartForLog = 0L
+        var activeProgressForLog: StripRunProgress? = null
 
         try {
             if (regionDecoder != null) {
@@ -436,13 +456,19 @@ class Waifu2xEngine(
 
                     val optCacheFile = if (isVulkan) {
                         val safeKey = spec.key.replace('/', '_').replace('-', 'm')
-                        File(modelStore.optimizedCacheDir, "v2_${safeKey}_${tier.name}_t${tileSize}_b${requestedBatch}.opt.onnx")
+                        File(modelStore.optimizedCacheDir, "v3_${safeKey}_${tier.name}_t${tileSize}_b${requestedBatch}.opt.onnx")
                     } else {
                         null
                     }
                     val optCacheHit = optCacheFile != null && optCacheFile.isFile && optCacheFile.length() > 0L
                     val dawnHitsBefore = Waifu2xNcnnNative.dawnCacheHits()
                     val dawnMissesBefore = Waifu2xNcnnNative.dawnCacheMisses()
+                    activeBackendForLog = tier.toWaifu2xLogBackend()
+                    activeTileForLog = tileSize
+                    activeMaxSafeTileForLog = maxSafeTile
+                    activeOptCacheHitForLog = optCacheHit
+                    activeDawnHitsStartForLog = dawnHitsBefore
+                    activeDawnMissesStartForLog = dawnMissesBefore
 
                     currentStage = "session_init"
                     val initStart = System.currentTimeMillis()
@@ -493,6 +519,13 @@ class Waifu2xEngine(
                     val effectiveBatch = if (active.dynamicBatch && active.tier.isGpu) requestedBatch else 1
                     currentStage = "infer"
                     val stripProgress = StripRunProgress()
+                    activeBackendForLog = active.tier.toWaifu2xLogBackend()
+                    activeAppliedTileForLog = active.fixedTileSize ?: 0
+                    activeGraphCaptureForLog = active.graphCaptureEnabled
+                    activeGraphStatsForLog = active.graphStats
+                    activeOptBytesForLog = active.optFileBytes
+                    activeInitMsForLog = initMs
+                    activeProgressForLog = stripProgress
                     try {
                         Log.i(
                             TAG,
@@ -535,6 +568,7 @@ class Waifu2xEngine(
                             dawnCacheHits = dawnHitsDelta, dawnCacheMisses = dawnMissesDelta,
                             firstTileMs = stripOut.firstTileMs, runMs = stripOut.runMs,
                             packMs = stripOut.packMs, readbackMs = stripOut.readbackMs, blendMs = stripOut.blendMs,
+                            storedBytes = active.optFileBytes,
                             maxStorageBufMb = maxStorageBufMb, gpuVendor = gpuVendor,
                         )
                         return Waifu2xResult(
@@ -588,7 +622,31 @@ class Waifu2xEngine(
                 lastFailure,
             )
         } catch (e: CancellationException) {
-            logWaifu2xCancelled(op, currentStage, System.currentTimeMillis() - startMs)
+            val dawnHitsDelta = (Waifu2xNcnnNative.dawnCacheHits() - activeDawnHitsStartForLog).coerceAtLeast(0L)
+            val dawnMissesDelta = (Waifu2xNcnnNative.dawnCacheMisses() - activeDawnMissesStartForLog).coerceAtLeast(0L)
+            logWaifu2xCancelled(
+                op = op,
+                stage = currentStage,
+                totalMs = System.currentTimeMillis() - startMs,
+                backend = activeBackendForLog,
+                tileSize = activeTileForLog,
+                appliedTile = activeAppliedTileForLog,
+                maxSafeTile = activeMaxSafeTileForLog,
+                completedTiles = activeProgressForLog?.completedTiles ?: 0,
+                optCacheHit = activeOptCacheHitForLog,
+                graphCapture = activeGraphCaptureForLog,
+                graphStats = activeGraphStatsForLog,
+                storedBytes = activeOptBytesForLog,
+                dawnCacheHits = dawnHitsDelta,
+                dawnCacheMisses = dawnMissesDelta,
+                initMs = activeInitMsForLog,
+                firstTileMs = activeProgressForLog?.firstTileMs ?: 0L,
+                runMs = activeProgressForLog?.runMs ?: 0L,
+                packMs = activeProgressForLog?.packMs ?: 0L,
+                readbackMs = activeProgressForLog?.readbackMs ?: 0L,
+                blendMs = activeProgressForLog?.blendMs ?: 0L,
+                gpuVendor = gpuVendor,
+            )
             throw e
         } catch (t: Throwable) {
             logWaifu2xError(op, currentStage, t, System.currentTimeMillis() - startMs)
@@ -939,6 +997,7 @@ class Waifu2xEngine(
                         val packWaitStart = System.nanoTime()
                         val inputBuf = nextPackJob!!.await()
                         packWaitNs += System.nanoTime() - packWaitStart
+                        progress.packMs = packWaitNs / 1_000_000L
 
                         val nextIdx = idx + curTiles.size
                         if (nextIdx < totalTiles) {
@@ -967,6 +1026,7 @@ class Waifu2xEngine(
                             ortSession.run(mapOf(inputName to inputTensor)).use { result ->
                                 val runDur = System.nanoTime() - runStart
                                 runTotalNs += runDur
+                                progress.runMs = runTotalNs / 1_000_000L
                                 if (batchIndex == 0) {
                                     firstTileRunNs = runDur
                                     progress.firstTileMs = runDur / 1_000_000L
@@ -981,6 +1041,7 @@ class Waifu2xEngine(
                                 val blendWaitStart = System.nanoTime()
                                 prevBlendJob?.await()
                                 blendWaitNs += System.nanoTime() - blendWaitStart
+                                progress.blendMs = blendWaitNs / 1_000_000L
                                 prevBlendJob = null
                                 val readStart = System.nanoTime()
                                 if (outArr.size < neededOut) {
@@ -990,6 +1051,7 @@ class Waifu2xEngine(
                                 outBuf.rewind()
                                 outBuf.get(outArr, 0, neededOut)
                                 readbackTotalNs += System.nanoTime() - readStart
+                                progress.readbackMs = readbackTotalNs / 1_000_000L
                             }
                         }
 

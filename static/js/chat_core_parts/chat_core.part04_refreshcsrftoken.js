@@ -921,11 +921,6 @@
         }
         // === end security helpers ===
 
-        function wrapTextWave(t) {
-            if (!t) return "";
-            return t.split("").map((c, i) => `<span class="wave-char" style="animation-delay: ${i * 0.028}s">${escapeHtml(c)}</span>`).join("");
-        }
-
         /** Skeleton kind for pending answer bubble, based on model / content type */
         function getPendingSkeletonKind(modelId) {
             let m = String(modelId || '').toLowerCase();

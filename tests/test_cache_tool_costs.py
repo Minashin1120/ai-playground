@@ -93,6 +93,18 @@ def test_execution_runtime_and_explicit_cache_storage_are_marked_incomplete():
     assert cost('claude-sonnet-4-6', code_execution_calls=1, code_execution_free=True)['unpriced'] == 0
 
 
+def test_openai_container_runtime_is_a_range_from_the_five_minute_minimum():
+    tokens = (100*.1 + 1000*.5)/1e6
+    result = cost('gpt-6-luna', code_execution_calls=3, container_sessions=1)
+    assert result['low'] == pytest.approx(tokens + .0075)
+    assert result['high'] == pytest.approx(tokens + .03)
+    assert result['unpriced'] == 1
+    big = cost('gpt-6-luna', code_execution_calls=1, container_sessions=1, container_memory_gb=4)
+    assert big['low'] == pytest.approx(tokens + .03) and big['high'] == pytest.approx(tokens + .12)
+    shared = cost('gpt-6-luna', code_execution_calls=1, container_sessions=0)
+    assert shared['low'] == pytest.approx(tokens) and shared['high'] == pytest.approx(tokens)
+
+
 def test_observer_keeps_cache_partitions_but_no_search_text_or_tool_ids():
     scope = usage_scope(); ledger = scope['ModelUsageLedger'](); call = ledger.begin('gpt-6.1-sol', 'openai')
     event = {'item': {'id':'SECRET_TOOL_ID','type':'web_search_call','status':'completed','action':{'type':'search','query':'SECRET_QUERY'}}}
@@ -132,5 +144,6 @@ def test_shared_container_within_one_generation_is_not_charged_twice():
     records = ledger.snapshot()
     assert [r['container_sessions'] for r in records] == [1, 0]
     result = estimate([answer('gpt-6.1-sol', None, None, thought_data=json.dumps({'pricing_calls':records}))])
-    assert result['low'] == pytest.approx(.0102*2 + .03)
+    assert result['low'] == pytest.approx(.0102*2 + .0075)
+    assert result['high'] == pytest.approx(.0102*2 + .03)
     assert 'PRIVATE_CONTAINER' not in json.dumps(records)

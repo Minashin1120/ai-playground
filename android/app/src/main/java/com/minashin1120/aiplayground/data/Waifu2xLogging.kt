@@ -191,6 +191,7 @@ internal fun logWaifu2xDone(
     packMs: Long = 0L,
     readbackMs: Long = 0L,
     blendMs: Long = 0L,
+    storedBytes: Long = 0L,
     maxStorageBufMb: Int = 0,
     gpuVendor: String = "other",
 ) {
@@ -207,6 +208,7 @@ internal fun logWaifu2xDone(
         "height" to outH,
         "input_bytes" to inputBytes,
         "output_bytes" to outputBytes,
+        "stored_bytes" to storedBytes,
         "alpha" to hasAlpha,
         "region_decode" to regionDecode,
         "tile_size" to tileSize,
@@ -247,13 +249,57 @@ internal fun logWaifu2xDone(
     )
 }
 
-internal fun logWaifu2xCancelled(op: String, stage: String, totalMs: Long) {
-    ActivityLog.log(
-        "waifu2x.cancelled",
-        "op" to op,
-        "stage" to stage,
-        "ms" to totalMs,
-    )
+internal fun logWaifu2xCancelled(
+    op: String,
+    stage: String,
+    totalMs: Long,
+    backend: String? = null,
+    tileSize: Int = 0,
+    appliedTile: Int = 0,
+    maxSafeTile: Int = 0,
+    completedTiles: Int = 0,
+    optCacheHit: Boolean = false,
+    graphCapture: Boolean = false,
+    graphStats: OnnxGraphStats? = null,
+    storedBytes: Long = 0L,
+    dawnCacheHits: Long = 0L,
+    dawnCacheMisses: Long = 0L,
+    initMs: Long = 0L,
+    firstTileMs: Long = 0L,
+    runMs: Long = 0L,
+    packMs: Long = 0L,
+    readbackMs: Long = 0L,
+    blendMs: Long = 0L,
+    gpuVendor: String = "other",
+) {
+    val fields = ArrayList<Pair<String, Any?>>(22)
+    fields += "op" to op
+    fields += "stage" to stage
+    fields += "ms" to totalMs
+    if (backend != null) fields += "backend" to backend
+    if (tileSize > 0) fields += "tile_size" to tileSize
+    if (appliedTile > 0) fields += "applied_tile" to appliedTile
+    if (maxSafeTile > 0) fields += "max_safe_tile" to maxSafeTile
+    if (completedTiles > 0) fields += "tiles" to completedTiles
+    fields += "opt_cache_hit" to optCacheHit
+    fields += "graph_capture" to graphCapture
+    if (graphStats != null) {
+        fields += "graph_nodes" to graphStats.totalNodes
+        fields += "cpu_memcpy_nodes" to graphStats.cpuMemcpyNodes
+        fields += "fused_gelu_nodes" to graphStats.fusedGeluNodes
+        fields += "scatter_nodes" to graphStats.scatterNodes
+    }
+    if (storedBytes > 0L) fields += "stored_bytes" to storedBytes
+    if (dawnCacheHits > 0L) fields += "dawn_cache_hits" to dawnCacheHits
+    if (dawnCacheMisses > 0L) fields += "dawn_cache_misses" to dawnCacheMisses
+    if (initMs > 0L) fields += "init_ms" to initMs
+    if (firstTileMs > 0L) fields += "first_tile_ms" to firstTileMs
+    if (runMs > 0L) fields += "run_ms" to runMs
+    if (packMs > 0L) fields += "pack_ms" to packMs
+    if (readbackMs > 0L) fields += "readback_ms" to readbackMs
+    if (blendMs > 0L) fields += "blend_ms" to blendMs
+    fields += "gpu_vendor" to gpuVendor
+    ActivityLog.log("waifu2x.cancelled", *fields.toTypedArray())
 }
 
 internal fun logWaifu2xError(op: String, stage: String, error: Throwable, totalMs: Long) {

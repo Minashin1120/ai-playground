@@ -126,7 +126,7 @@ class Waifu2xModelStore(
             var keptBytes = 0L
             for (f in optFiles) {
                 val isKeep = keepFile != null && f.name == keepFile.name
-                val isLegacy = f.name.startsWith("v1_")
+                val isLegacy = f.name.startsWith("v1_") || f.name.startsWith("v2_")
                 if (isLegacy && !isKeep) {
                     runCatching { f.delete() }
                     continue

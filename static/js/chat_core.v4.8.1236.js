@@ -4058,11 +4058,6 @@
         }
         // === end security helpers ===
 
-        function wrapTextWave(t) {
-            if (!t) return "";
-            return t.split("").map((c, i) => `<span class="wave-char" style="animation-delay: ${i * 0.028}s">${escapeHtml(c)}</span>`).join("");
-        }
-
         /** Skeleton kind for pending answer bubble, based on model / content type */
         function getPendingSkeletonKind(modelId) {
             let m = String(modelId || '').toLowerCase();
@@ -30301,7 +30296,11 @@
             const code = costTokenNumber(request.code_execution_calls) || 0;
             if (code && !request.code_execution_free) {
                 if (rate.provider === 'openai') {
-                    add((costTokenNumber(request.container_sessions) ?? 1) * (costTokenNumber(request.container_memory_gb) || 1), 'container_session');
+                    const units = (costTokenNumber(request.container_sessions) ?? 1) * (costTokenNumber(request.container_memory_gb) || 1);
+                    // Containers bill per minute with a 5-minute minimum; usage omits runtime, so 5 min..20-min block.
+                    if (units && tools.container_session != null && tools.container_session_minimum != null) {
+                        low += units * tools.container_session_minimum; high += units * tools.container_session;
+                    } else add(units, 'container_session');
                     incomplete = true; // Runtime/eligible prorating is not returned in generation usage.
                 } else if (rate.provider === 'anthropic') {
                     add(1, 'code_execution_minimum'); incomplete = true; lowerBound = true;

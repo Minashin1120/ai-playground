@@ -158,7 +158,7 @@ max(...V):0,T=(costTokenNumber(t.input_images)||0)*(n.input_image_rate||0);c=C*O
 V.length>1&&(m=!0)}else if(V.length){const O=String(t.model||"").startsWith("grok-")?5:8;c=O*Math.min(
 ...V),d=O*Math.max(...V),m=!0}else{e.unpriced++;return}}}else{e.unpriced++;return}e.low+=c*l,e.high+=
 d*l,e.priced++,g&&(e.lowerBound=!0),m&&e.unpriced++}r(requestUnitCost,"requestUnitCost");function requestTokenCost(e,t,n,i,a=!1){
-var ye,_e,Ce,Ie,se,dt,et,St,Be,it,Ve,Ct,At,Et,Je,yt,Fe,vt,ut,at,$t,zt,Nt,Pt,Ht,Vt,It,jt,Rt,Jt,ie,be,
+var ye,Se,Le,Ie,se,dt,et,St,Be,it,Ve,Ct,At,Et,Je,yt,Fe,vt,ut,at,$t,zt,Nt,Pt,Ht,Vt,It,jt,Rt,Jt,ie,be,
 Oe,He,mt,Ze,ft;const o=costTokenNumber(e.input_tokens),l=costTokenNumber(e.output_tokens);let c=o||0,
 d=l||0,m=!1;const g=costTokenNumber(e.audio_input_tokens),b=costTokenNumber(e.text_input_tokens),y=costTokenNumber(
 e.image_input_tokens),w=costTokenNumber(e.audio_output_tokens),x=costTokenNumber(e.image_output_tokens);
@@ -167,8 +167,8 @@ let k=null,S=null;t.audio_tokens_per_second&&(o===null&&(e.audio_in_ms!=null||e.
 l===null&&e.audio_out_ms!=null&&t.audio_output!=null&&(S=(costTokenNumber(e.audio_out_ms)||0)/1e3*t.
 audio_tokens_per_second,m=!0));const C=costTokenNumber(e.cache_read_tokens)||0,E=costTokenNumber(e.cache_write_tokens)||
 0,B=["5m","1h","30m","12h"],H=B.map(ve=>costTokenNumber(e[`cache_write_${ve}_tokens`])||0),V=Math.max(
-E,H.reduce((ve,De)=>ve+De,0)),O=Math.max(0,c-C-V),j=n?t.long_input:(_e=t.text_input)!=null?_e:t.input,
-T=n?t.long_output:t.output,P=n&&(Ce=t.long_cached_input)!=null?Ce:t.cached_input,R=t.cache_write_multipliers||
+E,H.reduce((ve,De)=>ve+De,0)),O=Math.max(0,c-C-V),j=n?t.long_input:(Se=t.text_input)!=null?Se:t.input,
+T=n?t.long_output:t.output,P=n&&(Le=t.long_cached_input)!=null?Le:t.cached_input,R=t.cache_write_multipliers||
 {},D=i&&(Ie=t.batch_multiplier)!=null?Ie:1,q=i?(se=t.batch_cached_multiplier)!=null?se:D:1,I=P!=null&&
 D>0?q/D:1,G=Math.max(0,V-H.reduce((ve,De)=>ve+De,0)),K=Object.values(R);let U=!!e.pricing_incomplete||
 !!t.pricing_unlisted||C+V>c||!!e.explicit_cache;C&&P==null&&(U=!0);let W=0,ae=0;if(g!==null||b!==null||
@@ -196,32 +196,33 @@ Xe.default,lt=Object.values(Xe).filter(Tt=>typeof Tt=="number"),xt=qe!=null?qe:l
 0,Lt=qe!=null?qe:lt.length?Math.max(...lt):0;if(ve>0){m=!0,oe=ve*xt;const Tt=x!==null?Math.max(0,d-x):
 l!==null&&t.image_output!=null?0:d;Z=Tt*T,pe=Tt*((mt=t.max_output)!=null?mt:T)+ve*Math.max(0,Lt-xt)*
 1e6}}else t.image_output!=null&&d>0?(Z=d*T,pe=d*t.image_output,U=!0):(Z=d*T,pe=d*((Ze=t.max_output)!=
-null?Ze:T));const ne=D*(a?.5:1);let ue=((W+Z)/1e6+oe)*ne,le=((ae+pe)/1e6+oe)*ne,he=!1;const Ae=t.tool_rates||
-{},xe=r((ve,De)=>{if(ve){if(Ae[De]==null){U=!0;return}ue+=ve*Ae[De],le+=ve*Ae[De]}},"add"),Ue=costTokenNumber(
+null?Ze:T));const ne=D*(a?.5:1);let ue=((W+Z)/1e6+oe)*ne,re=((ae+pe)/1e6+oe)*ne,he=!1;const ke=t.tool_rates||
+{},xe=r((ve,De)=>{if(ve){if(ke[De]==null){U=!0;return}ue+=ve*ke[De],re+=ve*ke[De]}},"add"),Ue=costTokenNumber(
 e.web_search_calls)||0;xe(Ue,e.search_preview?"web_search_preview":"web_search"),Ue&&!e.search_preview&&
-t.search_content_tokens&&(ue+=Ue*t.search_content_tokens*j/1e6,le+=Ue*t.search_content_tokens*j/1e6),
-xe(costTokenNumber(e.file_search_calls),"file_search");const ke=costTokenNumber(e.grounding_queries)||
-0;xe(Ae.grounding_prompt!=null?Math.min(1,ke):ke,Ae.grounding_prompt!=null?"grounding_prompt":"groun\
-ding_query");const ze=costTokenNumber(e.code_execution_calls)||0;return ze&&!e.code_execution_free&&
-(t.provider==="openai"?(xe(((ft=costTokenNumber(e.container_sessions))!=null?ft:1)*(costTokenNumber(
-e.container_memory_gb)||1),"container_session"),U=!0):t.provider==="anthropic"?(xe(1,"code_execution\
-_minimum"),U=!0,he=!0):xe(ze,"code_execution")),{low:ue,high:le,incomplete:U,lowerBound:he,derived:m}}
-r(requestTokenCost,"requestTokenCost");const USAGE_COST_PERIODS=[{id:"1d",label:"1\u65E5\u4EE5\u5185"},
-{id:"7d",label:"7\u65E5\u4EE5\u5185"},{id:"14d",label:"2\u9031\u9593\u4EE5\u5185"},{id:"1m",label:"1\
-\u304B\u6708\u4EE5\u5185"},{id:"3m",label:"3\u304B\u6708\u4EE5\u5185"},{id:"1y",label:"1\u5E74\u9593"}];
-let usageCostPeriod="1m",usageCostLoadedPeriod=null,usageCostRequest=0,usageCostPendingData=null;function usageCostElements(){
-return{panel:get("tab-usage"),status:get("usage-cost-status"),total:get("usage-cost-total"),jpy:get(
-"usage-cost-jpy"),meta:get("usage-cost-meta"),breakdown:get("usage-cost-breakdown"),note:get("usage-\
-cost-note")}}r(usageCostElements,"usageCostElements");function markUsageCostPeriod(e){document.querySelectorAll(
-"#usage-period-buttons [data-period]").forEach(t=>{const n=t.dataset.period===e;t.classList.toggle("\
-is-active",n),t.setAttribute("aria-pressed",n?"true":"false")})}r(markUsageCostPeriod,"markUsageCost\
-Period");function setUsageCostStatus(e){const t=usageCostElements().status;t&&(t.textContent=e)}r(setUsageCostStatus,
-"setUsageCostStatus");function usageCostModelRows(e){const t=new Map;for(const n of e||[]){if(!n)continue;
-const i=n.model||"\u30E2\u30C7\u30EB\u4E0D\u660E";let a=t.get(i);a||(a={model:i,low:0,high:0,priced:0,
-unpriced:0,requests:0},t.set(i,a)),a.low+=Number(n.low)||0,a.high+=Number(n.high)||0,a.requests++,n.
-priced?a.priced++:a.unpriced++}return[...t.values()].sort((n,i)=>i.high-n.high||i.low-n.low)}r(usageCostModelRows,
-"usageCostModelRows");function usageCostKeyRows(e){const t=new Map;for(const n of e||[]){if(!n)continue;
-const i=n.api_key_id||"unknown",a=n.api_key_label||"\u672A\u8A18\u9332\uFF08\u30AD\u30FC\u672A\u8A2D\u5B9A\uFF09";
+t.search_content_tokens&&(ue+=Ue*t.search_content_tokens*j/1e6,re+=Ue*t.search_content_tokens*j/1e6),
+xe(costTokenNumber(e.file_search_calls),"file_search");const _e=costTokenNumber(e.grounding_queries)||
+0;xe(ke.grounding_prompt!=null?Math.min(1,_e):_e,ke.grounding_prompt!=null?"grounding_prompt":"groun\
+ding_query");const ze=costTokenNumber(e.code_execution_calls)||0;if(ze&&!e.code_execution_free)if(t.
+provider==="openai"){const ve=((ft=costTokenNumber(e.container_sessions))!=null?ft:1)*(costTokenNumber(
+e.container_memory_gb)||1);ve&&ke.container_session!=null&&ke.container_session_minimum!=null?(ue+=ve*
+ke.container_session_minimum,re+=ve*ke.container_session):xe(ve,"container_session"),U=!0}else t.provider===
+"anthropic"?(xe(1,"code_execution_minimum"),U=!0,he=!0):xe(ze,"code_execution");return{low:ue,high:re,
+incomplete:U,lowerBound:he,derived:m}}r(requestTokenCost,"requestTokenCost");const USAGE_COST_PERIODS=[
+{id:"1d",label:"1\u65E5\u4EE5\u5185"},{id:"7d",label:"7\u65E5\u4EE5\u5185"},{id:"14d",label:"2\u9031\u9593\u4EE5\u5185"},
+{id:"1m",label:"1\u304B\u6708\u4EE5\u5185"},{id:"3m",label:"3\u304B\u6708\u4EE5\u5185"},{id:"1y",label:"\
+1\u5E74\u9593"}];let usageCostPeriod="1m",usageCostLoadedPeriod=null,usageCostRequest=0,usageCostPendingData=null;
+function usageCostElements(){return{panel:get("tab-usage"),status:get("usage-cost-status"),total:get(
+"usage-cost-total"),jpy:get("usage-cost-jpy"),meta:get("usage-cost-meta"),breakdown:get("usage-cost-\
+breakdown"),note:get("usage-cost-note")}}r(usageCostElements,"usageCostElements");function markUsageCostPeriod(e){
+document.querySelectorAll("#usage-period-buttons [data-period]").forEach(t=>{const n=t.dataset.period===
+e;t.classList.toggle("is-active",n),t.setAttribute("aria-pressed",n?"true":"false")})}r(markUsageCostPeriod,
+"markUsageCostPeriod");function setUsageCostStatus(e){const t=usageCostElements().status;t&&(t.textContent=
+e)}r(setUsageCostStatus,"setUsageCostStatus");function usageCostModelRows(e){const t=new Map;for(const n of e||
+[]){if(!n)continue;const i=n.model||"\u30E2\u30C7\u30EB\u4E0D\u660E";let a=t.get(i);a||(a={model:i,low:0,
+high:0,priced:0,unpriced:0,requests:0},t.set(i,a)),a.low+=Number(n.low)||0,a.high+=Number(n.high)||0,
+a.requests++,n.priced?a.priced++:a.unpriced++}return[...t.values()].sort((n,i)=>i.high-n.high||i.low-
+n.low)}r(usageCostModelRows,"usageCostModelRows");function usageCostKeyRows(e){const t=new Map;for(const n of e||
+[]){if(!n)continue;const i=n.api_key_id||"unknown",a=n.api_key_label||"\u672A\u8A18\u9332\uFF08\u30AD\u30FC\u672A\u8A2D\u5B9A\uFF09";
 let o=t.get(i);o||(o={key:i,label:a,low:0,high:0,priced:0,unpriced:0,requests:0,inferred:0},t.set(i,
 o)),o.low+=Number(n.low)||0,o.high+=Number(n.high)||0,o.requests++,n.priced?o.priced++:o.unpriced++,
 n.api_key_inferred&&o.inferred++}return[...t.values()].sort((n,i)=>i.high-n.high||i.low-n.low)}r(usageCostKeyRows,
@@ -692,15 +693,15 @@ tton>
                                     <button type="button" class="text-gray-400 hover:text-red-400 px\
 -1" data-pt-delete="${l(pe)}" title="\u524A\u9664"><i class="fas fa-trash text-[11px]"></i></button>
                                 </div>
-                            `,oe.onclick=async le=>{var ke,ze,ye,_e,Ce,Ie,se,dt;if((ze=(ke=le.target)==
-null?void 0:ke.closest)==null?void 0:ze.call(ke,"[data-pt-star]")){le.stopPropagation(),typeof toggleBookmark==
-"function"&&await toggleBookmark(le,pe),await E(T,!1);return}if((_e=(ye=le.target)==null?void 0:ye.closest)==
-null?void 0:_e.call(ye,"[data-pt-move]")){le.stopPropagation(),window.openMoveThreadProjectModal(le,
-pe,Z.title||"New Chat",T);return}if((Ie=(Ce=le.target)==null?void 0:Ce.closest)==null?void 0:Ie.call(
-Ce,"[data-pt-rename]")){le.stopPropagation(),typeof renameThread=="function"&&await renameThread(le,
-pe),setTimeout(()=>E(T,!1),300);return}if((dt=(se=le.target)==null?void 0:se.closest)==null?void 0:dt.
-call(se,"[data-pt-delete]")){le.stopPropagation(),typeof deleteThread=="function"&&await deleteThread(
-le,pe),setTimeout(()=>{E(T,!1),y()},300);return}window.hideProjectViewForChat(),typeof loadMessages==
+                            `,oe.onclick=async re=>{var _e,ze,ye,Se,Le,Ie,se,dt;if((ze=(_e=re.target)==
+null?void 0:_e.closest)==null?void 0:ze.call(_e,"[data-pt-star]")){re.stopPropagation(),typeof toggleBookmark==
+"function"&&await toggleBookmark(re,pe),await E(T,!1);return}if((Se=(ye=re.target)==null?void 0:ye.closest)==
+null?void 0:Se.call(ye,"[data-pt-move]")){re.stopPropagation(),window.openMoveThreadProjectModal(re,
+pe,Z.title||"New Chat",T);return}if((Ie=(Le=re.target)==null?void 0:Le.closest)==null?void 0:Ie.call(
+Le,"[data-pt-rename]")){re.stopPropagation(),typeof renameThread=="function"&&await renameThread(re,
+pe),setTimeout(()=>E(T,!1),300);return}if((dt=(se=re.target)==null?void 0:se.closest)==null?void 0:dt.
+call(se,"[data-pt-delete]")){re.stopPropagation(),typeof deleteThread=="function"&&await deleteThread(
+re,pe),setTimeout(()=>{E(T,!1),y()},300);return}window.hideProjectViewForChat(),typeof loadMessages==
 "function"&&loadMessages(pe)},R.appendChild(oe)}),t.projectThreadsHasNext=!!ae.has_next,t.projectThreadsHasNext&&
 t.projectThreadsPage++,D&&D.classList.toggle("hidden",!t.projectThreadsHasNext)}catch(W){console.error(
 "Failed to load project threads:",W)}}r(E,"loadProjectThreads");async function B(){var I,G;if(!t.viewingProjectUuid)
@@ -787,11 +788,11 @@ X.value)||"";if(!T){showToast("\u30D7\u30ED\u30B8\u30A7\u30AF\u30C8\u540D\u3092\
 null?void 0:pe.handleProjectItem)||"/api/projects/0",t.editingProjectUuid):((ne=(oe=window.CHAT_CONFIG)==
 null?void 0:oe.urls)==null?void 0:ne.handleProjects)||"/api/projects";try{const ue=await apiFetch(G,
 {method:I?"PUT":"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:T,description:P,
-instruction:R,use_vision_for_images:D,vision_model:q})}),le=await ue.json().catch(()=>({}));if(!ue.ok){
-showToast(le.error==="name_taken"?"\u540C\u3058\u540D\u524D\u306E\u30D7\u30ED\u30B8\u30A7\u30AF\u30C8\u304C\u65E2\u306B\u3042\u308A\u307E\u3059":
+instruction:R,use_vision_for_images:D,vision_model:q})}),re=await ue.json().catch(()=>({}));if(!ue.ok){
+showToast(re.error==="name_taken"?"\u540C\u3058\u540D\u524D\u306E\u30D7\u30ED\u30B8\u30A7\u30AF\u30C8\u304C\u65E2\u306B\u3042\u308A\u307E\u3059":
 "\u30D7\u30ED\u30B8\u30A7\u30AF\u30C8\u306E\u4FDD\u5B58\u306B\u5931\u6557\u3057\u307E\u3057\u305F","\
-error",!0);return}window.closeProjectModal(!0),await y(),I&&t.viewingProjectUuid===le.uuid?await B():
-!I&&le.uuid&&await window.openProjectView(le.uuid),showToast(I?"\u30D7\u30ED\u30B8\u30A7\u30AF\u30C8\u3092\u66F4\u65B0\u3057\u307E\u3057\u305F":
+error",!0);return}window.closeProjectModal(!0),await y(),I&&t.viewingProjectUuid===re.uuid?await B():
+!I&&re.uuid&&await window.openProjectView(re.uuid),showToast(I?"\u30D7\u30ED\u30B8\u30A7\u30AF\u30C8\u3092\u66F4\u65B0\u3057\u307E\u3057\u305F":
 "\u30D7\u30ED\u30B8\u30A7\u30AF\u30C8\u3092\u4F5C\u6210\u3057\u307E\u3057\u305F","success")}catch{showToast(
 "\u30D7\u30ED\u30B8\u30A7\u30AF\u30C8\u306E\u4FDD\u5B58\u306B\u5931\u6557\u3057\u307E\u3057\u305F","\
 error",!0)}}),n("save-move-thread-project-btn")&&(n("save-move-thread-project-btn").onclick=async()=>{

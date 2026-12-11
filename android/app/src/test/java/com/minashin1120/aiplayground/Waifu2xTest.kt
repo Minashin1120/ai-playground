@@ -765,4 +765,73 @@ class Waifu2xTest {
         assertEquals(6, waifu2xOrtErrorCode(Waifu2xException("wrapped", OrtException(OrtException.OrtErrorCode.ORT_RUNTIME_EXCEPTION, "rt"))))
         assertEquals(0, waifu2xOrtErrorCode(IllegalStateException("non-ort")))
     }
+
+    @Test
+    fun fp16ConverterFusesMatMulBiasIntoReshapedGemm() {
+        fun pbLd(fn: Int, payload: ByteArray): ByteArray {
+            val out = ByteArrayOutputStream()
+            out.write((fn shl 3) or 2)
+            var v = payload.size
+            while (v >= 0x80) {
+                out.write((v and 0x7F) or 0x80)
+                v = v ushr 7
+            }
+            out.write(v)
+            out.write(payload)
+            return out.toByteArray()
+        }
+        fun pbVarint(fn: Int, v: Int): ByteArray = byteArrayOf(((fn shl 3) and 0xFF).toByte(), (v and 0x7F).toByte())
+        fun pbStr(fn: Int, s: String): ByteArray = pbLd(fn, s.toByteArray(Charsets.UTF_8))
+        fun pbValueInfo(name: String): ByteArray = ByteArrayOutputStream().apply {
+            write(pbStr(1, name))
+            write(pbLd(2, pbLd(1, pbVarint(1, 1))))
+        }.toByteArray()
+        fun pbFloatInit(name: String, dims: List<Int>): ByteArray {
+            val count = dims.fold(1) { acc, d -> acc * d }
+            val raw = ByteBuffer.allocate(count * 4).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            repeat(count) { raw.putFloat(0.25f) }
+            return ByteArrayOutputStream().apply {
+                for (d in dims) write(pbVarint(1, d))
+                write(pbVarint(2, 1))
+                write(pbStr(8, name))
+                write(pbLd(9, raw.array()))
+            }.toByteArray()
+        }
+        fun pbNode(op: String, inputs: List<String>, output: String): ByteArray = ByteArrayOutputStream().apply {
+            for (i in inputs) write(pbStr(1, i))
+            write(pbStr(2, output))
+            write(pbStr(4, op))
+        }.toByteArray()
+
+        // Fusable: MatMul(x, W[4,4]) + Add(bias[4]). Not fusable: MatMul(p, V) + Add(q, p) (bias is an activation).
+        val graph = ByteArrayOutputStream().apply {
+            write(pbLd(1, pbNode("MatMul", listOf("x", "W"), "mm0")))
+            write(pbLd(1, pbNode("Add", listOf("mm0", "bias"), "p")))
+            write(pbLd(1, pbNode("MatMul", listOf("p", "V"), "q")))
+            write(pbLd(1, pbNode("Add", listOf("q", "p"), "y")))
+            write(pbLd(5, pbFloatInit("W", listOf(4, 4))))
+            write(pbLd(5, pbFloatInit("V", listOf(4, 4))))
+            write(pbLd(5, pbFloatInit("bias", listOf(4))))
+            write(pbLd(11, pbValueInfo("x")))
+            write(pbLd(12, pbValueInfo("y")))
+        }.toByteArray()
+        val converted = OnnxFp16Converter.convertToFp16(pbLd(7, graph))
+        val text = String(converted, Charsets.ISO_8859_1)
+        fun occurrences(token: String): Int = text.windowed(token.length).count { it == token }
+
+        assertTrue(text.contains("Gemm"))
+        assertTrue(text.contains("__fp16_gemm_0"))
+        assertFalse(text.contains("__fp16_gemm_1"))
+        assertTrue(text.contains("__fp16_gemm_in_reshape_0"))
+        assertTrue(text.contains("__fp16_gemm_out_reshape_0"))
+        assertTrue(text.contains("__fp16_gemm_shape2d_4"))
+        assertTrue(text.contains("__fp16_gemm_shape_n_4"))
+        assertTrue(text.contains("__fp16_gemm_slice_starts"))
+        assertTrue(text.contains("__fp16_gemm_slice_ends"))
+        // The fused MatMul consumes the FP16 input cast, and only the unfusable MatMul/Add pair remains.
+        assertTrue(text.contains("__fp16_in_x"))
+        assertEquals(1, occurrences("MatMul"))
+        assertEquals(1, occurrences("Add"))
+        assertTrue(text.contains("__fp16_out_y"))
+    }
 }

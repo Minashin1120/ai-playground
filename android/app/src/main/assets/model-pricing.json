@@ -115,7 +115,8 @@
         "web_search": 0.01,
         "web_search_preview": 0.01,
         "file_search": 0.0025,
-        "container_session": 0.03
+        "container_session": 0.03,
+        "container_session_minimum": 0.0075
       }
     },
     "gpt-6.1-sol": {
@@ -136,7 +137,8 @@
         "web_search": 0.01,
         "web_search_preview": 0.01,
         "file_search": 0.0025,
-        "container_session": 0.03
+        "container_session": 0.03,
+        "container_session_minimum": 0.0075
       }
     },
     "gpt-6-sol": {
@@ -157,7 +159,8 @@
         "web_search": 0.01,
         "web_search_preview": 0.01,
         "file_search": 0.0025,
-        "container_session": 0.03
+        "container_session": 0.03,
+        "container_session_minimum": 0.0075
       }
     },
     "gpt-6.1-terra": {
@@ -178,7 +181,8 @@
         "web_search": 0.01,
         "web_search_preview": 0.01,
         "file_search": 0.0025,
-        "container_session": 0.03
+        "container_session": 0.03,
+        "container_session_minimum": 0.0075
       }
     },
     "gpt-6-luna": {
@@ -199,7 +203,8 @@
         "web_search": 0.01,
         "web_search_preview": 0.01,
         "file_search": 0.0025,
-        "container_session": 0.03
+        "container_session": 0.03,
+        "container_session_minimum": 0.0075
       }
     },
     "gpt-5.6-sol": {
@@ -231,7 +236,8 @@
         "web_search": 0.01,
         "web_search_preview": 0.01,
         "file_search": 0.0025,
-        "container_session": 0.03
+        "container_session": 0.03,
+        "container_session_minimum": 0.0075
       }
     },
     "gpt-5.6-terra": {
@@ -252,7 +258,8 @@
         "web_search": 0.01,
         "web_search_preview": 0.01,
         "file_search": 0.0025,
-        "container_session": 0.03
+        "container_session": 0.03,
+        "container_session_minimum": 0.0075
       }
     },
     "gpt-5.6-luna": {
@@ -273,7 +280,8 @@
         "web_search": 0.01,
         "web_search_preview": 0.01,
         "file_search": 0.0025,
-        "container_session": 0.03
+        "container_session": 0.03,
+        "container_session_minimum": 0.0075
       }
     },
     "gpt-5.5": {
@@ -290,7 +298,8 @@
         "web_search": 0.01,
         "web_search_preview": 0.01,
         "file_search": 0.0025,
-        "container_session": 0.03
+        "container_session": 0.03,
+        "container_session_minimum": 0.0075
       }
     },
     "gpt-5.5-pro": {
@@ -305,7 +314,8 @@
         "web_search": 0.01,
         "web_search_preview": 0.01,
         "file_search": 0.0025,
-        "container_session": 0.03
+        "container_session": 0.03,
+        "container_session_minimum": 0.0075
       }
     },
     "gpt-5.4-pro": {
@@ -320,7 +330,8 @@
         "web_search": 0.01,
         "web_search_preview": 0.01,
         "file_search": 0.0025,
-        "container_session": 0.03
+        "container_session": 0.03,
+        "container_session_minimum": 0.0075
       }
     },
     "gpt-5.4": {
@@ -337,7 +348,8 @@
         "web_search": 0.01,
         "web_search_preview": 0.01,
         "file_search": 0.0025,
-        "container_session": 0.03
+        "container_session": 0.03,
+        "container_session_minimum": 0.0075
       }
     },
     "gpt-4o": {
@@ -350,7 +362,8 @@
         "web_search": 0.01,
         "web_search_preview": 0.025,
         "file_search": 0.0025,
-        "container_session": 0.03
+        "container_session": 0.03,
+        "container_session_minimum": 0.0075
       }
     },
     "gpt-4o-mini": {
@@ -363,7 +376,8 @@
         "web_search": 0.01,
         "web_search_preview": 0.025,
         "file_search": 0.0025,
-        "container_session": 0.03
+        "container_session": 0.03,
+        "container_session_minimum": 0.0075
       },
       "search_content_tokens": 8000
     },
@@ -377,7 +391,8 @@
         "web_search": 0.01,
         "web_search_preview": 0.01,
         "file_search": 0.0025,
-        "container_session": 0.03
+        "container_session": 0.03,
+        "container_session_minimum": 0.0075
       }
     },
     "gpt-5.4-nano": {
@@ -390,7 +405,8 @@
         "web_search": 0.01,
         "web_search_preview": 0.01,
         "file_search": 0.0025,
-        "container_session": 0.03
+        "container_session": 0.03,
+        "container_session_minimum": 0.0075
       }
     },
     "gpt-5.2": {
@@ -403,7 +419,8 @@
         "web_search": 0.01,
         "web_search_preview": 0.01,
         "file_search": 0.0025,
-        "container_session": 0.03
+        "container_session": 0.03,
+        "container_session_minimum": 0.0075
       }
     },
     "gpt-5.1": {
@@ -416,7 +433,8 @@
         "web_search": 0.01,
         "web_search_preview": 0.01,
         "file_search": 0.0025,
-        "container_session": 0.03
+        "container_session": 0.03,
+        "container_session_minimum": 0.0075
       }
     },
     "gpt-5-mini": {
@@ -429,7 +447,8 @@
         "web_search": 0.01,
         "web_search_preview": 0.01,
         "file_search": 0.0025,
-        "container_session": 0.03
+        "container_session": 0.03,
+        "container_session_minimum": 0.0075
       }
     },
     "gemini-4-hydrogen": {

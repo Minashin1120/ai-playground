@@ -1309,46 +1309,45 @@ em-ui;border-bottom:1px solid #b91c1c;",d.innerHTML="\u26A0 <strong>\u5B89\u5168
 c.firstChild?c.insertBefore(d,c.firstChild):c.appendChild(d)}}n=`<!DOCTYPE html>
 `+(a.documentElement?a.documentElement.outerHTML:n)}catch{n=n.replace(/<script\b([^>]*\bsrc\s*=\s*["']?[^"'\s>]*polyfill\.io[^"'\s>]*)["']?[^>]*>[\s\S]*?<\/script>/gi,
 "<!-- blocked polyfill.io script for safety -->")}return n}r(sanitizeHtmlForPreview,"sanitizeHtmlFor\
-Preview");function wrapTextWave(e){return e?e.split("").map((t,n)=>`<span class="wave-char" style="a\
-nimation-delay: ${n*.028}s">${escapeHtml(t)}</span>`).join(""):""}r(wrapTextWave,"wrapTextWave");function getPendingSkeletonKind(e){
-let t=String(e||"").toLowerCase();if(!t)try{t=String(get("model-select")&&get("model-select").value||
-"").toLowerCase()}catch{t=""}return t.includes("video")?"video":t.includes("tts")||t.includes("trans\
-cribe")||t.includes("realtime")||t.includes("voice")||t.includes("native-audio")||t.includes("live")&&
-t.includes("gemini")?"audio":t.includes("gpt-image")||t.includes("imagine-image")||t.startsWith("ide\
-ogram-")||t.includes("image")&&!t.includes("vision")||t.includes("gemini")&&(t.includes("image")||t.
-includes("nano"))?"image":t.includes("ocr")||t.includes("mistral-ocr")?"text":t.includes("build")||t.
-includes("code-fast")||t.includes("coding")?"code":"text"}r(getPendingSkeletonKind,"getPendingSkelet\
-onKind");function buildPendingSkeletonBody(e){return e==="image"?'<div class="skeleton-media skeleto\
-n-image" aria-hidden="true"><div class="skeleton-media-icon"><i class="fas fa-image"></i></div></div\
->':e==="video"?'<div class="skeleton-media skeleton-video" aria-hidden="true"><div class="skeleton-m\
-edia-icon"><i class="fas fa-play"></i></div><div class="skeleton-video-progress"></div></div>':e==="\
-audio"?'<div class="skeleton-audio" aria-hidden="true"><div class="skeleton-audio-disc"><i class="fa\
-s fa-volume-up"></i></div><div class="skeleton-wave"><span></span><span></span><span></span><span></\
-span><span></span><span></span><span></span><span></span></div></div>':e==="code"?'<div class="skele\
-ton-code" aria-hidden="true"><div class="skeleton-code-header"><span class="skeleton-code-dot"></spa\
-n><span class="skeleton-code-dot"></span><span class="skeleton-code-dot"></span><div class="skeleton\
--code-title"></div></div><div class="skeleton-lines skeleton-code-lines"><div class="skeleton-line" \
-style="width:72%"></div><div class="skeleton-line" style="width:88%"></div><div class="skeleton-line\
-" style="width:54%"></div><div class="skeleton-line" style="width:76%"></div><div class="skeleton-li\
-ne" style="width:41%"></div></div></div>':'<div class="skeleton-lines" aria-hidden="true"><div class\
-="skeleton-line" style="width:92%"></div><div class="skeleton-line" style="width:78%"></div><div cla\
-ss="skeleton-line" style="width:86%"></div><div class="skeleton-line" style="width:64%"></div><div c\
-lass="skeleton-line" style="width:48%"></div></div>'}r(buildPendingSkeletonBody,"buildPendingSkeleto\
-nBody");function buildPendingSkeletonHtml(e,t){const n=getPendingSkeletonKind(e),i=t==null||t===""?"\
-\u56DE\u7B54\u3092\u751F\u6210\u4E2D...":String(t);return`<div class="content-area pending-shimmer s\
-keleton-pending" data-skeleton-kind="${escapeHtml(n)}">${buildPendingSkeletonBody(n)}<div class="ske\
-leton-status">${escapeHtml(i)}</div></div>`}r(buildPendingSkeletonHtml,"buildPendingSkeletonHtml");function startPendingElapsed(e,t){
-if(!e||!Number.isFinite(t))return;const n=r(()=>{const a=e.querySelector(".content-area.skeleton-pen\
-ding");if(!e.isConnected||!a){clearInterval(i);return}let o=a.querySelector(".pending-elapsed");o||(o=
-document.createElement("div"),o.className="skeleton-status-sub pending-elapsed",a.appendChild(o));const l=Math.
-max(0,Math.floor((performance.now()-t)/1e3));o.textContent=`\u7D4C\u904E\u6642\u9593: ${Math.floor(l/
-60)}\u5206${l%60}\u79D2`},"tick"),i=setInterval(n,1e3);return n(),()=>clearInterval(i)}r(startPendingElapsed,
-"startPendingElapsed");function updatePendingSkeletonStatus(e,t,n){if(!e)return!1;const i=e.querySelector(
-".content-area.skeleton-pending");if(!i)return!1;let a=i.querySelector(".skeleton-status");a||(a=document.
-createElement("div"),a.className="skeleton-status",i.appendChild(a));const o=t==null?"":String(t),l=n==
-null||n===""?"":String(n);return l?a.innerHTML=`${escapeHtml(o)}<span class="skeleton-status-sub">${escapeHtml(
-l)}</span>`:a.textContent=o,!0}r(updatePendingSkeletonStatus,"updatePendingSkeletonStatus");function buildChatLoadingSkeletonHtml(){
-return`<div class="chat-load-skeleton" role="status" aria-live="polite" aria-label="\u30C1\u30E3\u30C3\u30C8\u3092\u8AAD\u307F\u8FBC\u307F\u4E2D">${[
+Preview");function getPendingSkeletonKind(e){let t=String(e||"").toLowerCase();if(!t)try{t=String(get(
+"model-select")&&get("model-select").value||"").toLowerCase()}catch{t=""}return t.includes("video")?
+"video":t.includes("tts")||t.includes("transcribe")||t.includes("realtime")||t.includes("voice")||t.
+includes("native-audio")||t.includes("live")&&t.includes("gemini")?"audio":t.includes("gpt-image")||
+t.includes("imagine-image")||t.startsWith("ideogram-")||t.includes("image")&&!t.includes("vision")||
+t.includes("gemini")&&(t.includes("image")||t.includes("nano"))?"image":t.includes("ocr")||t.includes(
+"mistral-ocr")?"text":t.includes("build")||t.includes("code-fast")||t.includes("coding")?"code":"tex\
+t"}r(getPendingSkeletonKind,"getPendingSkeletonKind");function buildPendingSkeletonBody(e){return e===
+"image"?'<div class="skeleton-media skeleton-image" aria-hidden="true"><div class="skeleton-media-ic\
+on"><i class="fas fa-image"></i></div></div>':e==="video"?'<div class="skeleton-media skeleton-video\
+" aria-hidden="true"><div class="skeleton-media-icon"><i class="fas fa-play"></i></div><div class="s\
+keleton-video-progress"></div></div>':e==="audio"?'<div class="skeleton-audio" aria-hidden="true"><d\
+iv class="skeleton-audio-disc"><i class="fas fa-volume-up"></i></div><div class="skeleton-wave"><spa\
+n></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>\
+</div></div>':e==="code"?'<div class="skeleton-code" aria-hidden="true"><div class="skeleton-code-he\
+ader"><span class="skeleton-code-dot"></span><span class="skeleton-code-dot"></span><span class="ske\
+leton-code-dot"></span><div class="skeleton-code-title"></div></div><div class="skeleton-lines skele\
+ton-code-lines"><div class="skeleton-line" style="width:72%"></div><div class="skeleton-line" style=\
+"width:88%"></div><div class="skeleton-line" style="width:54%"></div><div class="skeleton-line" styl\
+e="width:76%"></div><div class="skeleton-line" style="width:41%"></div></div></div>':'<div class="sk\
+eleton-lines" aria-hidden="true"><div class="skeleton-line" style="width:92%"></div><div class="skel\
+eton-line" style="width:78%"></div><div class="skeleton-line" style="width:86%"></div><div class="sk\
+eleton-line" style="width:64%"></div><div class="skeleton-line" style="width:48%"></div></div>'}r(buildPendingSkeletonBody,
+"buildPendingSkeletonBody");function buildPendingSkeletonHtml(e,t){const n=getPendingSkeletonKind(e),
+i=t==null||t===""?"\u56DE\u7B54\u3092\u751F\u6210\u4E2D...":String(t);return`<div class="content-are\
+a pending-shimmer skeleton-pending" data-skeleton-kind="${escapeHtml(n)}">${buildPendingSkeletonBody(
+n)}<div class="skeleton-status">${escapeHtml(i)}</div></div>`}r(buildPendingSkeletonHtml,"buildPendi\
+ngSkeletonHtml");function startPendingElapsed(e,t){if(!e||!Number.isFinite(t))return;const n=r(()=>{
+const a=e.querySelector(".content-area.skeleton-pending");if(!e.isConnected||!a){clearInterval(i);return}
+let o=a.querySelector(".pending-elapsed");o||(o=document.createElement("div"),o.className="skeleton-\
+status-sub pending-elapsed",a.appendChild(o));const l=Math.max(0,Math.floor((performance.now()-t)/1e3));
+o.textContent=`\u7D4C\u904E\u6642\u9593: ${Math.floor(l/60)}\u5206${l%60}\u79D2`},"tick"),i=setInterval(
+n,1e3);return n(),()=>clearInterval(i)}r(startPendingElapsed,"startPendingElapsed");function updatePendingSkeletonStatus(e,t,n){
+if(!e)return!1;const i=e.querySelector(".content-area.skeleton-pending");if(!i)return!1;let a=i.querySelector(
+".skeleton-status");a||(a=document.createElement("div"),a.className="skeleton-status",i.appendChild(
+a));const o=t==null?"":String(t),l=n==null||n===""?"":String(n);return l?a.innerHTML=`${escapeHtml(o)}\
+<span class="skeleton-status-sub">${escapeHtml(l)}</span>`:a.textContent=o,!0}r(updatePendingSkeletonStatus,
+"updatePendingSkeletonStatus");function buildChatLoadingSkeletonHtml(){return`<div class="chat-load-\
+skeleton" role="status" aria-live="polite" aria-label="\u30C1\u30E3\u30C3\u30C8\u3092\u8AAD\u307F\u8FBC\u307F\u4E2D">${[
 {role:"user",widths:["62%","44%"]},{role:"ai",widths:["88%","76%","92%","58%"]},{role:"user",widths:[
 "48%"]},{role:"ai",widths:["82%","70%","54%"]}].map((n,i)=>{const a=n.role==="user",o=a?"justify-end":
 "justify-start",l=a?"message-bubble chat-load-skeleton-bubble chat-load-skeleton-user text-white p-4\

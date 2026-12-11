@@ -81,7 +81,7 @@ class Waifu2xEngine(
         var blendMs: Long = 0L,
     )
 
-    private val ncnnRunner = Waifu2xNcnnRunner()
+    private val ncnnRunner = Waifu2xNcnnRunner(modelStore.optimizedCacheDir)
     private var session: OrtSession? = null
     private var sessionKey: String? = null
     private var sessionTier: OnnxProviderTier = OnnxProviderTier.CPU_STANDARD

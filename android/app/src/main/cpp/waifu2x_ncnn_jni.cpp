@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "command.h"
+#include "cpu.h"
 #include "gpu.h"
 #include "layer.h"
 #include "mat.h"
@@ -177,6 +178,7 @@ struct Waifu2xNcnnSession
     int scale = 2;
     int prepadding = 18;
     bool use_int8_path = false;
+    bool fp16_arith_enabled = false;
 
     ~Waifu2xNcnnSession()
     {
@@ -449,7 +451,8 @@ Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeCreate(
     jstring jParamPath,
     jstring jBinPath,
     jint scale,
-    jint prepadding)
+    jint prepadding,
+    jint accelTier)
 {
     if (!ensure_vulkan_ready()) return 0L;
     ncnn::VulkanDevice* vkdev = ncnn::get_gpu_device(0);
@@ -476,10 +479,11 @@ Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeCreate(
     sess->net.opt.use_vulkan_compute = true;
     sess->net.opt.use_fp16_packed = vkdev->info.support_fp16_packed();
     sess->net.opt.use_fp16_storage = vkdev->info.support_fp16_storage();
-    // Keep fp16 arithmetic/uniform, subgroup ops, cooperative matrix, and persistent PipelineCache
-    // disabled on mobile GPUs: official waifu2x-ncnn-vulkan disables fp16 arithmetic, and enabling
-    // these paths triggers vkCreateComputePipelines / driver crashes on Android Vulkan drivers.
-    sess->net.opt.use_fp16_arithmetic = false;
+    // accelTier >= 1 enables FP16 arithmetic only, after the Kotlin crash-guard has verified it
+    // on this device. Subgroup ops / cooperative matrix stay disabled: they are the paths that
+    // triggered vkCreateComputePipelines driver crashes on Android Vulkan drivers.
+    const bool enable_fp16_arith = (accelTier >= 1) && vkdev->info.support_fp16_arithmetic();
+    sess->net.opt.use_fp16_arithmetic = enable_fp16_arith;
     sess->net.opt.use_fp16_uniform = false;
     sess->net.opt.use_int8_storage = vkdev->info.support_int8_storage();
     sess->net.opt.use_winograd_convolution = true;
@@ -487,8 +491,10 @@ Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeCreate(
     sess->net.opt.use_shader_local_memory = vkdev->info.prefer_shader_local_memory();
     sess->net.opt.use_subgroup_ops = false;
     sess->net.opt.use_cooperative_matrix = false;
-    sess->net.opt.num_threads = 2;
+    // More recording threads shorten Vulkan command-buffer build time; capped to limit heat.
+    sess->net.opt.num_threads = std::max(2, std::min(4, ncnn::get_big_cpu_count()));
     sess->net.set_vulkan_device(vkdev);
+    sess->fp16_arith_enabled = sess->net.opt.use_fp16_arithmetic;
 
     sess->use_int8_path = (sess->net.opt.use_fp16_storage || sess->net.opt.use_fp16_packed) && sess->net.opt.use_int8_storage;
 
@@ -547,6 +553,14 @@ Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeCreate(
     }
 
     return reinterpret_cast<jlong>(sess);
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_minashin1120_aiplayground_data_Waifu2xNcnnNative_nativeIsFp16ArithmeticActive(
+    JNIEnv*, jclass, jlong handle)
+{
+    Waifu2xNcnnSession* sess = reinterpret_cast<Waifu2xNcnnSession*>(handle);
+    return (sess && sess->fp16_arith_enabled) ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT void JNICALL

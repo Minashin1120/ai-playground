@@ -11,21 +11,27 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileOutputStream
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.Deflater
 import kotlin.math.min
 
-internal class Waifu2xNcnnRunner {
+internal class Waifu2xNcnnRunner(
+    private val cacheDir: File? = null,
+) {
     private var cachedHandle: Long = 0L
     private var cachedKey: String? = null
+    private var cachedTier: Int = -1
 
     @Synchronized
     private fun ensureHandle(
         spec: Waifu2xNcnnModelSpec,
         paramFile: File,
         binFile: File,
+        accelTier: Int,
     ): Long {
-        if (cachedHandle != 0L && cachedKey == spec.key) {
+        if (cachedHandle != 0L && cachedKey == spec.key && cachedTier == accelTier) {
             return cachedHandle
         }
         close()
@@ -34,12 +40,14 @@ internal class Waifu2xNcnnRunner {
             binPath = binFile.absolutePath,
             scale = spec.scale,
             prepadding = spec.prepadding,
+            accelTier = accelTier,
         )
         if (handle == 0L) {
             throw Waifu2xException("ncnn Vulkan 推論セッションを初期化できませんでした。")
         }
         cachedHandle = handle
         cachedKey = spec.key
+        cachedTier = accelTier
         return handle
     }
 
@@ -48,10 +56,13 @@ internal class Waifu2xNcnnRunner {
         val h = cachedHandle
         cachedHandle = 0L
         cachedKey = null
+        cachedTier = -1
         if (h != 0L) {
             runCatching { Waifu2xNcnnNative.nativeDestroy(h) }
         }
     }
+
+    private fun accelStateFile(): File? = cacheDir?.let { File(it, ACCEL_STATE_FILE_NAME) }
 
     suspend fun runUpscale(
         op: String,
@@ -72,11 +83,36 @@ internal class Waifu2xNcnnRunner {
         val outH = h * spec.scale
         val rowBytes = outW * channels
 
+        val stateFile = accelStateFile()
+        val (initialTier, needsProbe) = prepareAccelTier(
+            stateFile = stateFile,
+            fp16Supported = Waifu2xNcnnNative.supportsFp16Arithmetic(),
+        )
+        var accelTier = initialTier
+        val probeVerified = AtomicBoolean(!needsProbe)
+        Log.i(TAG, "ncnn accel tier=$accelTier probe=$needsProbe")
+
         onProgress("GPU最大 (ncnn Vulkan FP16) エンジンを初期化中...", 0.22f)
         val initStart = System.currentTimeMillis()
         val handle = withContext(Dispatchers.IO) {
-            ensureHandle(spec, paramFile, binFile)
+            try {
+                ensureHandle(spec, paramFile, binFile, accelTier)
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                if (accelTier > ACCEL_SAFE) {
+                    // A driver can reject FP16 arithmetic with an init error instead of crashing.
+                    // Persist the demotion and retry once on the safe tier before giving up on ncnn.
+                    Log.w(TAG, "ncnn accel tier=$accelTier init failed; demoting to safe tier", t)
+                    writeAccelStateSync(stateFile, ACCEL_SAFE, ACCEL_SAFE, -1)
+                    accelTier = ACCEL_SAFE
+                    probeVerified.set(true)
+                    ensureHandle(spec, paramFile, binFile, accelTier)
+                } else {
+                    throw t
+                }
+            }
         }
+        val fp16Arith = Waifu2xNcnnNative.isFp16ArithmeticActive(handle)
         val initMs = System.currentTimeMillis() - initStart
         checkCancel()
 
@@ -114,7 +150,7 @@ internal class Waifu2xNcnnRunner {
             }
             Log.i(
                 TAG,
-                "Starting ncnn Vulkan FP16 upscale: key=${spec.key} ${w}x${h} -> ${outW}x${outH} ch=$channels tile=${tileX}x${tileY} tiles=$totalTiles (${xtiles}x${ytiles}) heapMb=${memory.vulkanHeapMb} availMb=${memory.systemAvailMb} stripCapMb=${memory.safeNcnnStripBytes / (1024L * 1024L)}",
+                "Starting ncnn Vulkan FP16 upscale: key=${spec.key} ${w}x${h} -> ${outW}x${outH} ch=$channels tile=${tileX}x${tileY} tiles=$totalTiles (${xtiles}x${ytiles}) fp16Arith=$fp16Arith heapMb=${memory.vulkanHeapMb} availMb=${memory.systemAvailMb} stripCapMb=${memory.safeNcnnStripBytes / (1024L * 1024L)}",
             )
             onProgress("$BACKEND_LABEL Waifu2x 処理中 (1/$totalTiles タイル)...", 0.26f)
 
@@ -152,6 +188,9 @@ internal class Waifu2xNcnnRunner {
                         val status = withContext(Dispatchers.IO) {
                             val callback = object : Waifu2xNcnnCallback {
                                 override fun onProgress(doneTiles: Int, totalTiles: Int): Boolean {
+                                    if (doneTiles >= 1 && probeVerified.compareAndSet(false, true)) {
+                                        markAccelTierVerified(stateFile, accelTier)
+                                    }
                                     try {
                                         checkCancel()
                                     } catch (t: Throwable) {
@@ -184,6 +223,9 @@ internal class Waifu2xNcnnRunner {
                             )
                         }
                         nativeStatus = status
+                        if (status == 0 && probeVerified.compareAndSet(false, true)) {
+                            markAccelTierVerified(stateFile, accelTier)
+                        }
 
                         progressChannel.close()
                         stripChannel.close()
@@ -220,7 +262,7 @@ internal class Waifu2xNcnnRunner {
                         tileSize = tileSize,
                         totalTiles = totalTiles,
                         parallelGpu = parallelGpu,
-                        fp16Arith = false,
+                        fp16Arith = fp16Arith,
                         optCacheHit = false,
                         initMs = initMs,
                         inferMs = inferMs,
@@ -233,7 +275,13 @@ internal class Waifu2xNcnnRunner {
                 return@coroutineScope attemptResult.getOrThrow()
             }
             val err = attemptResult.exceptionOrNull()!!
-            if (err is CancellationException) throw err
+            if (err is CancellationException) {
+                if (!probeVerified.get()) {
+                    // Cancellation is not a probe failure: keep the tier eligible for the next run.
+                    writeAccelStateSync(stateFile, accelTier, -1, -1)
+                }
+                throw err
+            }
             logWaifu2xFallback(
                 op = op,
                 backend = "ncnn_vulkan_fp16",
@@ -252,6 +300,68 @@ internal class Waifu2xNcnnRunner {
         private const val TAG = "Waifu2xNcnnRunner"
         private const val MAX_TILE_SIZE = 640
         const val BACKEND_LABEL = "GPU最大 (ncnn Vulkan FP16)"
+
+        internal const val ACCEL_SAFE = 0
+        internal const val ACCEL_FP16_ARITH = 1
+        private const val ACCEL_STATE_FILE_NAME = "ncnn_accel_v1.txt"
+
+        /**
+         * Self-healing crash-guard for mobile Vulkan features.
+         * A pending marker is fsynced before native init; if the process died natively while probing,
+         * the next run permanently steps down to the safe tier for this install.
+         */
+        internal fun prepareAccelTier(stateFile: File?, fp16Supported: Boolean): Pair<Int, Boolean> {
+            val maxAllowed = if (fp16Supported) ACCEL_FP16_ARITH else ACCEL_SAFE
+            if (stateFile == null) return maxAllowed to false
+            var maxSafe = maxAllowed
+            var verified = -1
+            var pending = -1
+            runCatching {
+                if (stateFile.isFile) {
+                    val parts = stateFile.readText(Charsets.UTF_8).trim().split(',')
+                    if (parts.size >= 3) {
+                        maxSafe = (parts[0].toIntOrNull() ?: maxAllowed).coerceIn(ACCEL_SAFE, maxAllowed)
+                        verified = (parts[1].toIntOrNull() ?: -1).coerceIn(-1, maxAllowed)
+                        pending = (parts[2].toIntOrNull() ?: -1).coerceIn(-1, maxAllowed)
+                    }
+                }
+            }
+            if (pending >= 0) {
+                // The previous process terminated while probing this tier; never retry it.
+                maxSafe = (pending - 1).coerceIn(ACCEL_SAFE, maxSafe)
+                if (verified > maxSafe) verified = -1
+                pending = -1
+            }
+            val tier = maxSafe.coerceAtMost(maxAllowed)
+            if (tier == ACCEL_SAFE) verified = ACCEL_SAFE
+            val needsProbe = tier > verified
+            writeAccelStateSync(
+                stateFile,
+                maxSafe.coerceAtMost(maxAllowed),
+                verified.coerceIn(-1, maxAllowed),
+                if (needsProbe) tier else -1,
+            )
+            return tier to needsProbe
+        }
+
+        internal fun markAccelTierVerified(stateFile: File?, tier: Int) {
+            if (stateFile == null) return
+            val clamped = tier.coerceIn(ACCEL_SAFE, ACCEL_FP16_ARITH)
+            Log.i(TAG, "ncnn accel tier=$clamped verified for this install")
+            writeAccelStateSync(stateFile, clamped, clamped, -1)
+        }
+
+        internal fun writeAccelStateSync(stateFile: File?, maxSafe: Int, verified: Int, pending: Int) {
+            if (stateFile == null) return
+            runCatching {
+                stateFile.parentFile?.mkdirs()
+                FileOutputStream(stateFile, false).use { fos ->
+                    fos.write("$maxSafe,$verified,$pending\n".toByteArray(Charsets.UTF_8))
+                    fos.flush()
+                    runCatching { fos.fd.sync() }
+                }
+            }
+        }
 
         internal fun buildTileCandidates(
             recommended: Int,

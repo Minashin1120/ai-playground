@@ -435,6 +435,45 @@ class Waifu2xTest {
     }
 
     @Test
+    fun ncnnAccelTierProbeDemotesAfterCrashAndKeepsVerifiedTier() {
+        val dir = Files.createTempDirectory("waifu2x-accel").toFile()
+        try {
+            val state = File(dir, "state.txt")
+
+            // First launch on an FP16-capable device probes the FP16 arithmetic tier.
+            val (tier1, probe1) = Waifu2xNcnnRunner.prepareAccelTier(state, fp16Supported = true)
+            assertEquals(Waifu2xNcnnRunner.ACCEL_FP16_ARITH, tier1)
+            assertTrue(probe1)
+
+            // The process died while probing: the pending marker demotes the device for good.
+            val (tier2, probe2) = Waifu2xNcnnRunner.prepareAccelTier(state, fp16Supported = true)
+            assertEquals(Waifu2xNcnnRunner.ACCEL_SAFE, tier2)
+            assertFalse(probe2)
+            val (tier3, probe3) = Waifu2xNcnnRunner.prepareAccelTier(state, fp16Supported = true)
+            assertEquals(Waifu2xNcnnRunner.ACCEL_SAFE, tier3)
+            assertFalse(probe3)
+
+            // A verified tier is reused without probing.
+            state.delete()
+            val (tierA, probeA) = Waifu2xNcnnRunner.prepareAccelTier(state, fp16Supported = true)
+            assertEquals(Waifu2xNcnnRunner.ACCEL_FP16_ARITH, tierA)
+            assertTrue(probeA)
+            Waifu2xNcnnRunner.markAccelTierVerified(state, tierA)
+            val (tierB, probeB) = Waifu2xNcnnRunner.prepareAccelTier(state, fp16Supported = true)
+            assertEquals(Waifu2xNcnnRunner.ACCEL_FP16_ARITH, tierB)
+            assertFalse(probeB)
+
+            // Devices without FP16 arithmetic always stay on the safe tier.
+            state.delete()
+            val (tierSafe, probeSafe) = Waifu2xNcnnRunner.prepareAccelTier(state, fp16Supported = false)
+            assertEquals(Waifu2xNcnnRunner.ACCEL_SAFE, tierSafe)
+            assertFalse(probeSafe)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun ncnnCatalogHasAll9CunetModelsAndOnnxFp16ConverterPreservesIo() {
         val cunetKeys = Waifu2xCatalog.MODELS.keys.filter { it.startsWith("cunet/") }.toSet()
         assertEquals(9, cunetKeys.size)

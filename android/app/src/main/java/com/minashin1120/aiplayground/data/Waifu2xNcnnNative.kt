@@ -98,6 +98,15 @@ internal object Waifu2xNcnnNative {
         }
     }
 
+    fun isFp16ArithmeticActive(handle: Long): Boolean {
+        if (!libraryLoaded || handle == 0L) return false
+        return try {
+            nativeIsFp16ArithmeticActive(handle)
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     fun recommendedTileSize(): Int {
         if (!libraryLoaded) return 256
         return try {
@@ -135,7 +144,16 @@ internal object Waifu2xNcnnNative {
     external fun nativeRecommendedTileSize(): Int
 
     @JvmStatic
-    external fun nativeCreate(paramPath: String, binPath: String, scale: Int, prepadding: Int): Long
+    external fun nativeIsFp16ArithmeticActive(handle: Long): Boolean
+
+    @JvmStatic
+    external fun nativeCreate(
+        paramPath: String,
+        binPath: String,
+        scale: Int,
+        prepadding: Int,
+        accelTier: Int,
+    ): Long
 
     @JvmStatic
     external fun nativeDestroy(handle: Long)

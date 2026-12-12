@@ -78,7 +78,7 @@ internal fun CompressionDialog(state: ChatState, model: ChatViewModel, onDismiss
                 val isSvg = nb3 && task == "svg_layering"
                 val sizeOptions = if (nb3) {
                     if (isUpscale) webOptions("2K" to "2K", "4K" to "4K", "8K" to "8K")
-                    else webOptions("1K" to "1K", "2K" to "2K", "4K" to "4K", "8K" to "8K")
+                    else webOptions("1K" to "1K", "2K" to "2K", "4K" to "4K", "8K" to "8K", "custom" to "Custom (WxH)")
                 } else webOptions("1K" to "1K", "2K" to "2K", "4K" to "4K")
                 if (nb3) {
                     ModalField("Task") {
@@ -88,10 +88,20 @@ internal fun CompressionDialog(state: ChatState, model: ChatViewModel, onDismiss
                         }
                     }
                 }
+                val custom = nb3 && !isUpscale && !isSvg && v("gemini_image_size", "1K") == "custom"
                 TwoColumns(
-                    { if (!isUpscale) ModalField("Aspect") { ModalSelect(v("gemini_image_aspect", "1:1"), listOf("1:1", "auto", "1:4", "1:8", "2:3", "3:2", "3:4", "4:1", "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9").map { WebOption(it, if (it == "auto") "Auto" else it) }) { values["gemini_image_aspect"] = it } } },
+                    { if (!isUpscale && !custom) ModalField("Aspect") { ModalSelect(v("gemini_image_aspect", "1:1"), listOf("1:1", "auto", "1:4", "1:8", "2:3", "3:2", "3:4", "4:1", "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9").map { WebOption(it, if (it == "auto") "Auto" else it) }) { values["gemini_image_aspect"] = it } } },
                     { ModalField("Size") { ModalSelect(v("gemini_image_size", if (isUpscale) "2K" else "1K"), sizeOptions) { values["gemini_image_size"] = it } } },
                 )
+                if (custom) {
+                    ModalField("Custom WxH (16-2048px / 0.26-4.2MP)") {
+                        SettingsTextField(v("gemini_image_custom_size", "1536x1024"), { values["gemini_image_custom_size"] = it }, Modifier.fillMaxWidth(), deep = true)
+                    }
+                }
+                if (nb3 || modelId == "gemini-nano-banana-2.1" || (modelId.contains("gemini-3.1-flash-image") && !modelId.contains("flash-lite-image"))) {
+                    SettingsCheck("Image search grounding", v("gemini_image_search", "false") == "true",
+                        { values["gemini_image_search"] = it.toString() }, boxSize = 14.dp)
+                }
                 if (nb3 && !isSvg) {
                     TwoColumns(
                         {

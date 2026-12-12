@@ -519,6 +519,8 @@ def chat_stream():
         'gemini_image_background': data.get('gemini_image_background'),
         'gemini_image_format': data.get('gemini_image_format'),
         'gemini_image_task': data.get('gemini_image_task'),
+        'gemini_image_custom_size': data.get('gemini_image_custom_size'),
+        'gemini_image_search': data.get('gemini_image_search'),
         'grok_image_aspect': data.get('grok_image_aspect'),
         'grok_image_resolution': data.get('grok_image_resolution'),
         'grok_image_quality': data.get('grok_image_quality'),

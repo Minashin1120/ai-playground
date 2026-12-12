@@ -909,6 +909,7 @@
             sync('gemini-image-size', 'modal-gemini-image-size');
             sync('gemini-image-background', 'modal-gemini-image-background');
             sync('gemini-image-format', 'modal-gemini-image-format');
+            sync('gemini-image-custom-size', 'modal-gemini-image-custom-size');
             sync('grok-image-aspect', 'modal-grok-image-aspect');
             sync('grok-image-resolution', 'modal-grok-image-resolution');
             sync('grok-image-quality', 'modal-grok-image-quality');
@@ -922,6 +923,7 @@
             syncChk('ocr-extract-footer', 'modal-ocr-extract-footer');
             syncChk('ocr-include-blocks', 'modal-ocr-include-blocks');
             syncChk('ocr-include-images', 'modal-ocr-include-images');
+            syncChk('gemini-image-search', 'modal-gemini-image-search');
 
             // Hide/Show sections based on current model support
             const model = get('model-select').value;

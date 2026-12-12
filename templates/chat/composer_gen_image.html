@@ -85,7 +85,13 @@
                             <option value="2K">2K</option>
                             <option value="4K">4K</option>
                             <option value="8K" data-nb3-only="1">8K</option>
+                            <option value="custom" data-nb3-only="1">Custom (WxH)</option>
                         </select>
+                    </div>
+                    <div id="gemini-image-custom-wrap" class="hidden flex items-center gap-2">
+                        <span class="text-gray-400">WxH</span>
+                        <input id="gemini-image-custom-size" type="text" inputmode="numeric" value="1536x1024" placeholder="1536x1024" class="w-24 bg-gray-700 border border-gray-600 rounded px-2 py-1 text-[10px] text-white outline-none">
+                        <span class="text-gray-500">16〜2048px / 0.26〜4.2MP</span>
                     </div>
                     <div id="gemini-image-background-wrap" class="hidden flex items-center gap-2">
                         <span class="text-gray-400">Background</span>
@@ -103,6 +109,10 @@
                             <option value="image/jpeg">JPEG</option>
                         </select>
                     </div>
+                    <label id="gemini-image-search-wrap" class="hidden flex items-center gap-1 cursor-pointer">
+                        <input id="gemini-image-search" type="checkbox" class="accent-purple-500">
+                        <span class="text-gray-400">Image search</span>
+                    </label>
                     <span id="gemini-image-note" class="text-gray-500">※ Nano Banana 系のみ有効</span>
                 </div>
                 <div id="grok-image-options" class="hidden mt-2 px-3 py-2 bg-gray-800/70 border border-gray-700 rounded-lg text-[10px] text-gray-300 flex flex-wrap items-center gap-3">

@@ -509,7 +509,7 @@
   {
     "id": "gemini-nano-banana-3",
     "name": "Nano Banana 3",
-    "description": "Image generation & editing with 1K/2K/4K/8K output, native alpha transparency, layer decomposition, object segmentation, direct upsampling, layered SVG, hard mask editing, and video input.",
+    "description": "Image generation & editing with 1K/2K/4K/8K and custom WxH output, native alpha transparency, layer decomposition, object segmentation, promptable dense visual perception, direct upsampling, layered SVG, hard mask editing, video/PDF input, and Image Search grounding.",
     "price": "In $1.50/1M; Text/Thinking Out $7.50/1M; Image Out $30/1M ($0.0336/1K, $0.0504/2K, $0.113/4K, $0.3402/8K)",
     "category": "Gemini Image (Banana)",
     "categoryIcon": "fas fa-image text-pink-400",
@@ -549,7 +549,18 @@
       "svg",
       "layered svg",
       "mask",
-      "マスク編集"
+      "マスク編集",
+      "custom size",
+      "custom wxh",
+      "カスタムサイズ",
+      "image search",
+      "画像検索",
+      "depth map",
+      "深度マップ",
+      "normal map",
+      "法線マップ",
+      "dense visual perception",
+      "知覚"
     ]
   },
   {

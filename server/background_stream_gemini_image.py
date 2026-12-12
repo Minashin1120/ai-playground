@@ -174,24 +174,43 @@ def background_stream_gemini_image(local):
         if nb3_task == "UPSCALE":
             # Direct upsampling preserves input aspect ratio; setting aspect_ratio returns 400.
             aspect_val = None
-        size_val = options.get('gemini_image_size')
+        size_raw = str(options.get('gemini_image_size') or '').strip()
+        # Nano Banana 3 accepts custom WIDTHxHEIGHT dimensions (API/SDK only) instead of a
+        # preset tier. They are mutually exclusive with aspectRatio.
+        custom_size_val = None
+        if is_nb3 and nb3_task is None and size_raw.lower() == "custom":
+            custom_raw = str(options.get('gemini_image_custom_size') or '').strip()
+            match = re.fullmatch(r"(\d{2,5})\s*[xX×]\s*(\d{2,5})", custom_raw)
+            if not match:
+                raise RuntimeError("カスタムサイズは「幅x高さ」で指定してください（例: 1536x1024）。")
+            custom_w, custom_h = int(match.group(1)), int(match.group(2))
+            if not (16 <= custom_w <= 2048 and 16 <= custom_h <= 2048):
+                raise RuntimeError("カスタムサイズは各辺16〜2048pxで指定してください。")
+            if not (512 * 512 <= custom_w * custom_h <= 2048 * 2048):
+                raise RuntimeError("カスタムサイズの総画素は0.26〜4.2MP（512x512〜2048x2048相当）にしてください。")
+            if max(custom_w / custom_h, custom_h / custom_w) > 8:
+                raise RuntimeError("カスタムサイズのアスペクト比は1:8〜8:1にしてください。")
+            custom_size_val = f"{custom_w}x{custom_h}"
+        size_val = size_raw.upper() if size_raw else None
         if size_val:
-            size_val = str(size_val).strip().upper()
             if size_val not in size_allowed:
                 size_val = "4K" if (size_val == "8K" and not is_nb3) else None
         if nb3_task == "UPSCALE" and size_val not in ("2K", "4K", "8K"):
             size_val = "2K"
         image_cfg_kwargs = {}
-        if aspect_val:
-            image_cfg_kwargs["aspect_ratio"] = aspect_val
-        if img_model == "gemini-3.1-flash-lite-image":
-            # Nano Banana 2 Lite supports 1K output only.
-            image_cfg_kwargs["image_size"] = "1K"
-        elif size_val and (
-            "gemini-3-pro-image" in img_model
-            or img_model in ("gemini-3.1-flash-image", "gemini-nano-banana-2.1", "gemini-nano-banana-3")
-        ):
-            image_cfg_kwargs["image_size"] = size_val
+        if custom_size_val:
+            image_cfg_kwargs["image_size"] = custom_size_val
+        else:
+            if aspect_val:
+                image_cfg_kwargs["aspect_ratio"] = aspect_val
+            if img_model == "gemini-3.1-flash-lite-image":
+                # Nano Banana 2 Lite supports 1K output only.
+                image_cfg_kwargs["image_size"] = "1K"
+            elif size_val and (
+                "gemini-3-pro-image" in img_model
+                or img_model in ("gemini-3.1-flash-image", "gemini-nano-banana-2.1", "gemini-nano-banana-3")
+            ):
+                image_cfg_kwargs["image_size"] = size_val
         config_kwargs = {
             "candidate_count": 1,
             "response_modalities": ["TEXT", "IMAGE"],
@@ -269,6 +288,22 @@ def background_stream_gemini_image(local):
             # but unsupported by Nano Banana 2 Lite and NB3 upscale/svg_layering tasks.
             if img_model != "gemini-3.1-flash-lite-image" and options.get('enable_search') and nb3_task not in ("UPSCALE", "SVG_LAYERING"):
                 config_kwargs["tools"] = [types.Tool(google_search=types.GoogleSearch())]
+            # NB3, NB2.1 and 3.1 Flash Image also support Google Image Search grounding.
+            image_search = (
+                bool(options.get('gemini_image_search'))
+                and (
+                    img_model in ("gemini-nano-banana-3", "gemini-nano-banana-2.1")
+                    or "gemini-3.1-flash-image" in img_model
+                )
+            )
+            if image_search and nb3_task not in ("UPSCALE", "SVG_LAYERING"):
+                image_search_types = types.SearchTypes(
+                    web_search=types.WebSearch() if options.get('enable_search') else None,
+                    image_search=types.ImageSearch(),
+                )
+                config_kwargs["tools"] = [
+                    types.Tool(google_search=types.GoogleSearch(search_types=image_search_types))
+                ]
         if image_cfg_kwargs:
             config_kwargs["image_config"] = types.ImageConfig(**image_cfg_kwargs)
 
@@ -351,6 +386,21 @@ def background_stream_gemini_image(local):
 
         if nb3_task == "UPSCALE" and not gemini_image_parts:
             raise RuntimeError("Direct Upsampling には入力画像が必要です（1〜14枚）。")
+        if nb3_task == "UPSCALE" and size_val == "8K":
+            # 8K upsampling needs a 2K-tier input (>2048 patches of 32x32 px or a
+            # long side of at least 4096 px); smaller inputs return 400 from the API.
+            for rec in nb3_part_records:
+                if rec.get("kind") != "image":
+                    continue
+                info = _probe_image(rec["bytes"])
+                if info and not (
+                    info["width"] * info["height"] > 2048 * 1024
+                    or max(info["width"], info["height"]) >= 4096
+                ):
+                    raise RuntimeError(
+                        "8KへのDirect Upsamplingには2K以上の入力画像が必要です。"
+                        "先に2Kへアップスケールしてから8Kを指定してください。"
+                    )
 
         nb3_extra_body = {}
         if is_nb3:
@@ -413,7 +463,8 @@ def background_stream_gemini_image(local):
             log_force(
                 f"Nano Banana 3 request job={job_id} task={nb3_task or 'auto'} "
                 f"size={image_cfg_kwargs.get('image_size') or '1K'} bg={nb3_background or 'auto'} "
-                f"fmt={nb3_format or 'auto'} mask={bool(mask_name)} inputs={len(gemini_image_parts)}"
+                f"fmt={nb3_format or 'auto'} mask={bool(mask_name)} inputs={len(gemini_image_parts)} "
+                f"image_search={image_search}"
             )
 
         request_contents = (
@@ -492,7 +543,12 @@ def background_stream_gemini_image(local):
         if not image_outputs and not text_outputs:
             pub("error", "No image output returned.")
         else:
-            img_res = str(image_cfg_kwargs.get("image_size") or "1k").lower()
+            if custom_size_val:
+                # Custom dimensions up to ~1 MP bill at 1K; larger ones at 2K.
+                custom_w, custom_h = [int(v) for v in custom_size_val.split("x")]
+                img_res = "1k" if custom_w * custom_h <= 1024 * 1024 else "2k"
+            else:
+                img_res = str(image_cfg_kwargs.get("image_size") or "1k").lower()
             _record_direct_usage(
                 img_model,
                 'google',

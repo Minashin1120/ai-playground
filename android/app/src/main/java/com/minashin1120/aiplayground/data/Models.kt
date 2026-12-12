@@ -1186,6 +1186,7 @@ internal fun promptOptionsRecord(body: JSONObject): JSONObject = JSONObject().ap
         "tts_language", "tts_speed", "image_size", "image_quality", "image_complexity", "image_format",
         "image_compression", "image_frame_count", "image_frame_duration_ms",
         "gemini_image_aspect", "gemini_image_size", "gemini_image_background", "gemini_image_format", "gemini_image_task",
+        "gemini_image_custom_size", "gemini_image_search",
         "grok_image_aspect", "grok_image_resolution",
         "grok_image_quality", "grok_image_format", "grok_image_count", "ideogram_operation", "ideogram_aspect",
         "ideogram_resolution", "ideogram_quality", "ideogram_speed", "ideogram_magic_prompt", "ideogram_style_type",

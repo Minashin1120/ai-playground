@@ -453,7 +453,8 @@ class GeminiDirect(
         if (isImageModel(model)) {
             generation.put("responseModalities", JSONArray().put("TEXT").put("IMAGE"))
             val imageConfig = JSONObject()
-            val aspect = if (nb3Task == "UPSCALE") null else options.optString("gemini_image_aspect").takeIf { it in GEMINI_IMAGE_ASPECTS && it != "auto" }
+            val customSize = if (isNb3 && nb3Task == null && options.optString("gemini_image_size").equals("custom", true)) nb3CustomSize(options) else null
+            val aspect = if (nb3Task == "UPSCALE" || customSize != null) null else options.optString("gemini_image_aspect").takeIf { it in GEMINI_IMAGE_ASPECTS && it != "auto" }
             val lite = model.contains("gemini-3.1-flash-lite-image")
             val rawSize = if (lite) "1K" else options.optString("gemini_image_size").uppercase()
             val size = if (nb3Task == "UPSCALE") {
@@ -462,7 +463,8 @@ class GeminiDirect(
             val supportsSize = isNb3 || model == NANO_BANANA_21 || model == "gemini-3.1-flash-image" || model.contains("gemini-3-pro-image")
             val allowedSizes = if (isNb3) setOf("1K", "2K", "4K", "8K") else setOf("1K", "2K", "4K")
             aspect?.let { imageConfig.put("aspectRatio", it) }
-            if (supportsSize) size.takeIf { it in allowedSizes }?.let { imageConfig.put("imageSize", it) }
+            if (customSize != null) imageConfig.put("imageSize", customSize)
+            else if (supportsSize) size.takeIf { it in allowedSizes }?.let { imageConfig.put("imageSize", it) }
             nb3Bg?.let { imageConfig.put("background", it) }
             nb3Task?.let { imageConfig.put("task", it) }
             if (imageConfig.length() > 0) generation.put("imageConfig", imageConfig)
@@ -470,8 +472,16 @@ class GeminiDirect(
         }
         if (generation.length() > 0) payload.put("generationConfig", generation)
         val tools = JSONArray()
-        if ((model == NANO_BANANA_21 || isNb3) && options.flag("enable_search") && nb3Task !in setOf("UPSCALE", "SVG_LAYERING")) {
-            tools.put(JSONObject().put("google_search", JSONObject()))
+        val searchableImageModel = isNb3 || model == NANO_BANANA_21 ||
+            (model.contains("gemini-3.1-flash-image") && !model.contains("flash-lite-image"))
+        val webSearch = options.flag("enable_search")
+        val imageSearch = options.flag("gemini_image_search") &&
+            (isNb3 || model == NANO_BANANA_21 || (model.contains("gemini-3.1-flash-image") && !model.contains("flash-lite-image")))
+        if (searchableImageModel && (webSearch || imageSearch) && nb3Task !in setOf("UPSCALE", "SVG_LAYERING")) {
+            val searchTypes = JSONObject()
+            if (webSearch) searchTypes.put("webSearch", JSONObject())
+            if (imageSearch) searchTypes.put("imageSearch", JSONObject())
+            tools.put(JSONObject().put("google_search", JSONObject().put("searchTypes", searchTypes)))
         } else if (!isImageModel(model)) {
             if (options.flag("enable_search")) tools.put(JSONObject().put("google_search", JSONObject()))
             if (options.flag("enable_url_context")) tools.put(JSONObject().put("url_context", JSONObject()))
@@ -501,6 +511,18 @@ class GeminiDirect(
         "upscale" -> "UPSCALE"
         "svg_layering" -> "SVG_LAYERING"
         else -> null
+    }
+
+    /** Nano Banana 3 custom WIDTHxHEIGHT (512-2048 px per side, aspect 1:8-8:1). */
+    private fun nb3CustomSize(options: JSONObject): String? {
+        val match = Regex("""^\s*(\d{2,5})\s*[xX×]\s*(\d{2,5})\s*$""")
+            .find(options.optString("gemini_image_custom_size")) ?: return null
+        val width = match.groupValues[1].toIntOrNull() ?: return null
+        val height = match.groupValues[2].toIntOrNull() ?: return null
+        if (width !in 16..2048 || height !in 16..2048) return null
+        if (width * height < 512 * 512 || width * height > 2048 * 2048) return null
+        if (maxOf(width.toDouble() / height, height.toDouble() / width) > 8.0) return null
+        return "${width}x${height}"
     }
 
     /**

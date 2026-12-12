@@ -43,7 +43,7 @@
                 icon: "fas fa-image text-pink-400",
                 description: "Gemini image generation models",
                 items: [
-                    { id: "gemini-nano-banana-3", implementedAt: "2026-12-10", implementedRank: 12010, quickEmoji: "🍌", name: "Nano Banana 3", desc: "Image generation & editing with 1K/2K/4K/8K output, native alpha transparency, layer decomposition, object segmentation, direct upsampling, layered SVG, hard mask editing, and video input.", price: "In $1.50/1M; Text/Thinking Out $7.50/1M; Image Out $30/1M ($0.0336/1K, $0.0504/2K, $0.113/4K, $0.3402/8K)" },
+                    { id: "gemini-nano-banana-3", implementedAt: "2026-12-10", implementedRank: 12010, quickEmoji: "🍌", name: "Nano Banana 3", desc: "Image generation & editing with 1K/2K/4K/8K and custom WxH output, native alpha transparency, layer decomposition, object segmentation, promptable dense visual perception, direct upsampling, layered SVG, hard mask editing, video/PDF input, and Image Search grounding.", price: "In $1.50/1M; Text/Thinking Out $7.50/1M; Image Out $30/1M ($0.0336/1K, $0.0504/2K, $0.113/4K, $0.3402/8K)" },
                     { id: "gemini-2.5-flash-image", implementedAt: "2026-01-20", implementedRank: 120, quickEmoji: "🍌", name: "Nano Banana", desc: "Fast image generation.", price: "In $0.30/1M, Out $0.039/image" },
                     { id: "gemini-nano-banana-2.1", implementedAt: "2026-10-06", implementedRank: 9810, quickEmoji: "🍌", name: "Nano Banana 2.1", desc: "High-efficiency image generation and editing with 1K/2K/4K output, video input, and up to 14 reference images.", price: "In $1.50/1M; Text/Thinking Out $7.50/1M; Image Out $30/1M ($0.0336/1K, $0.0504/2K, $0.113/4K image)" },
                     { id: "gemini-3.1-flash-image", implementedAt: "2026-08-25", implementedRank: 8526, quickEmoji: "🍌", name: "Nano Banana 2", desc: "High-efficiency image generation and editing (stable).", price: "In $0.50/1M; Text/Thinking Out $3.00/1M; Image Out $60.00/1M ($0.067/1K image)" },
@@ -1002,6 +1002,11 @@
             return { arch, style, scale, noise };
         }
         const isNanoBanana3Model = (model) => String(model || (get('model-select') && get('model-select').value) || '').toLowerCase() === 'gemini-nano-banana-3';
+        const isGeminiImageSearchModel = (model) => {
+            const m = String(model || (get('model-select') && get('model-select').value) || '').toLowerCase();
+            return m === 'gemini-nano-banana-3' || m === 'gemini-nano-banana-2.1'
+                || (m.includes('gemini-3.1-flash-image') && !m.includes('gemini-3.1-flash-lite-image'));
+        };
         const isNanoBanana3Upscale = (model) => isNanoBanana3Model(model)
             && get('gemini-image-task')?.value === 'upscale';
         const isNanoBanana3SvgLayering = (model) => isNanoBanana3Model(model)

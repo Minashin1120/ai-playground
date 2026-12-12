@@ -26,7 +26,7 @@ if(!c||c.tagName!=="IMG")return;const d=c.currentSrc||c.src||"";if(!t(d)){const 
 ".svg-code-render");if(k){k.dataset.svgState="error";return}const S=c.closest&&c.closest(".chat-imag\
 e-frame");if(S){S.dataset.chatImageState="error",S.removeAttribute("aria-busy");const C=S.querySelector(
 ".chat-image-loading"),E=C&&C.querySelector("span");E&&(E.textContent="\u753B\u50CF\u3092\u8AAD\u307F\u8FBC\u3081\u307E\u305B\u3093\u3067\u3057\u305F");
-const B=C&&C.querySelector("i");B&&(B.className="fas fa-image")}return}l.stopImmediatePropagation(),
+const F=C&&C.querySelector("i");F&&(F.className="fas fa-image")}return}l.stopImmediatePropagation(),
 l.preventDefault();const m=String(d).split("?")[0],g=c.getAttribute("data-viewer-filename")||m.split(
 "/").pop(),b=r(k=>{const S=c.closest&&c.closest(".chat-image-frame");S&&(S.dataset.chatImageState="f\
 ailed",S.removeAttribute("aria-busy"));const C=i(g,!!k);try{c.replaceWith(C)}catch{}},"showWarning"),
@@ -290,27 +290,28 @@ a("gpt-image-format","modal-gpt-image-format"),a("gpt-image-compression","modal-
 n"),a("gpt-image-frame-count","modal-gpt-image-frame-count"),a("gpt-image-frame-duration","modal-gpt\
 -image-frame-duration"),a("gemini-image-task","modal-gemini-image-task"),a("gemini-image-aspect","mo\
 dal-gemini-image-aspect"),a("gemini-image-size","modal-gemini-image-size"),a("gemini-image-backgroun\
-d","modal-gemini-image-background"),a("gemini-image-format","modal-gemini-image-format"),a("grok-ima\
-ge-aspect","modal-grok-image-aspect"),a("grok-image-resolution","modal-grok-image-resolution"),a("gr\
-ok-image-quality","modal-grok-image-quality"),IDEOGRAM_IMAGE_FIELDS.forEach(b=>a(`ideogram-image-${b}`,
-`modal-ideogram-image-${b}`)),a("ocr-table-format","modal-ocr-table-format"),a("ocr-pages","modal-oc\
-r-pages");const o=r((b,y)=>{get(b)&&get(y)&&(get(y).checked=get(b).checked)},"syncChk");o("ocr-extra\
-ct-header","modal-ocr-extract-header"),o("ocr-extract-footer","modal-ocr-extract-footer"),o("ocr-inc\
-lude-blocks","modal-ocr-include-blocks"),o("ocr-include-images","modal-ocr-include-images");const l=get(
-"model-select").value,c=isGptImageModel(l),d=isGeminiImageModel(l),m=isGrokImageModel(l);get("modal-\
-gpt-image-options")&&get("modal-gpt-image-options").classList.toggle("hidden",!c);const g=c&&String(
-l).toLowerCase().includes("gpt-image-2.6");get("modal-gpt-image-complexity-wrap")&&get("modal-gpt-im\
-age-complexity-wrap").classList.toggle("hidden",!g),get("modal-gpt-image-format")&&Array.from(get("m\
-odal-gpt-image-format").options).forEach(b=>{b.hasAttribute("data-gpt-image-26")&&(b.hidden=!g)}),get(
-"modal-gpt-image-gif-wrap")&&get("modal-gpt-image-gif-wrap").classList.toggle("hidden",!(g&&get("mod\
-al-gpt-image-format")&&get("modal-gpt-image-format").value==="gif")),get("modal-gpt-image-frame-dura\
-tion-wrap")&&get("modal-gpt-image-frame-duration-wrap").classList.toggle("hidden",!(g&&get("modal-gp\
-t-image-format")&&get("modal-gpt-image-format").value==="gif")),get("modal-gemini-image-options")&&get(
-"modal-gemini-image-options").classList.toggle("hidden",!d),typeof updateGeminiImageUi=="function"&&
-updateGeminiImageUi(),get("modal-grok-image-options")&&get("modal-grok-image-options").classList.toggle(
-"hidden",!m),get("modal-ideogram-image-options")&&get("modal-ideogram-image-options").classList.toggle(
-"hidden",!isIdeogramModel(l)),typeof updateIdeogramImageUi=="function"&&updateIdeogramImageUi(),get(
-"modal-mistral-ocr-options")&&get("modal-mistral-ocr-options").classList.toggle("hidden",!isMistralOcrModel(
+d","modal-gemini-image-background"),a("gemini-image-format","modal-gemini-image-format"),a("gemini-i\
+mage-custom-size","modal-gemini-image-custom-size"),a("grok-image-aspect","modal-grok-image-aspect"),
+a("grok-image-resolution","modal-grok-image-resolution"),a("grok-image-quality","modal-grok-image-qu\
+ality"),IDEOGRAM_IMAGE_FIELDS.forEach(b=>a(`ideogram-image-${b}`,`modal-ideogram-image-${b}`)),a("oc\
+r-table-format","modal-ocr-table-format"),a("ocr-pages","modal-ocr-pages");const o=r((b,y)=>{get(b)&&
+get(y)&&(get(y).checked=get(b).checked)},"syncChk");o("ocr-extract-header","modal-ocr-extract-header"),
+o("ocr-extract-footer","modal-ocr-extract-footer"),o("ocr-include-blocks","modal-ocr-include-blocks"),
+o("ocr-include-images","modal-ocr-include-images"),o("gemini-image-search","modal-gemini-image-searc\
+h");const l=get("model-select").value,c=isGptImageModel(l),d=isGeminiImageModel(l),m=isGrokImageModel(
+l);get("modal-gpt-image-options")&&get("modal-gpt-image-options").classList.toggle("hidden",!c);const g=c&&
+String(l).toLowerCase().includes("gpt-image-2.6");get("modal-gpt-image-complexity-wrap")&&get("modal\
+-gpt-image-complexity-wrap").classList.toggle("hidden",!g),get("modal-gpt-image-format")&&Array.from(
+get("modal-gpt-image-format").options).forEach(b=>{b.hasAttribute("data-gpt-image-26")&&(b.hidden=!g)}),
+get("modal-gpt-image-gif-wrap")&&get("modal-gpt-image-gif-wrap").classList.toggle("hidden",!(g&&get(
+"modal-gpt-image-format")&&get("modal-gpt-image-format").value==="gif")),get("modal-gpt-image-frame-\
+duration-wrap")&&get("modal-gpt-image-frame-duration-wrap").classList.toggle("hidden",!(g&&get("moda\
+l-gpt-image-format")&&get("modal-gpt-image-format").value==="gif")),get("modal-gemini-image-options")&&
+get("modal-gemini-image-options").classList.toggle("hidden",!d),typeof updateGeminiImageUi=="functio\
+n"&&updateGeminiImageUi(),get("modal-grok-image-options")&&get("modal-grok-image-options").classList.
+toggle("hidden",!m),get("modal-ideogram-image-options")&&get("modal-ideogram-image-options").classList.
+toggle("hidden",!isIdeogramModel(l)),typeof updateIdeogramImageUi=="function"&&updateIdeogramImageUi(),
+get("modal-mistral-ocr-options")&&get("modal-mistral-ocr-options").classList.toggle("hidden",!isMistralOcrModel(
 l))},"syncCompressionSettingsUi"),isGeminiLocalPyDialogEnabled=r(()=>{const e=localStorage.getItem(GEMINI_LOCAL_PY_DIALOG_KEY);
 return e===null?!0:e==="1"||e==="true"},"isGeminiLocalPyDialogEnabled"),setGeminiLocalPyDialogEnabled=r(
 e=>{localStorage.setItem(GEMINI_LOCAL_PY_DIALOG_KEY,e?"1":"0")},"setGeminiLocalPyDialogEnabled"),syncGeminiLocalPyDialogSetting=r(
@@ -364,10 +365,10 @@ rgbToHex(mix(t,0,.18),mix(n,0,.18),mix(i,0,.18)),y=o?rgbToHex(mix(t,255,l*.22),m
 i,255,l*.22)):rgbToHex(mix(t,0,.32),mix(n,0,.32),mix(i,0,.32)),w=o?"#ffffff":"#031413",x=o?"rgba(255\
 , 255, 255, 0.18)":`rgba(${t}, ${n}, ${i}, 0.28)`,k=o?"rgba(255, 255, 255, 0.28)":`rgba(${t}, ${n}, ${i}\
 , 0.4)`,S=o?rgbToHex(mix(t,255,l*.18),mix(n,255,l*.18),mix(i,255,l*.18)):e,C=o?rgbToHex(mix(t,255,l*
-.28),mix(n,255,l*.28),mix(n,255,l*.28)):b,E=`linear-gradient(135deg, ${S}, ${C})`,B=o?"rgba(255, 255\
+.28),mix(n,255,l*.28),mix(n,255,l*.28)):b,E=`linear-gradient(135deg, ${S}, ${C})`,F=o?"rgba(255, 255\
 , 255, 0.09)":`rgba(${t}, ${n}, ${i}, 0.14)`,H=o?"rgba(255, 255, 255, 0.20)":`rgba(${t}, ${n}, ${i},\
  0.28)`;return{base:e,light:m,lighter:g,dark:b,darker:y,rgb:`${t}, ${n}, ${i}`,textInverse:w,bubbleBorder:x,
-btnBorder:k,btnBg:E,btnBgStart:S,btnBgEnd:C,tabActiveBg:B,tabActiveBorder:H}},"deriveTheme"),applyThemeColor=r(
+btnBorder:k,btnBg:E,btnBgStart:S,btnBgEnd:C,tabActiveBg:F,tabActiveBorder:H}},"deriveTheme"),applyThemeColor=r(
 (e,t=!1)=>{const n=normalizeHex(e)||THEME_DEFAULT,i=deriveTheme(n),a=document.documentElement;[["--t\
 heme-500",i.base],["--theme-600",i.dark],["--theme-700",i.darker],["--theme-300",i.light],["--theme-\
 200",i.lighter],["--theme-rgb",i.rgb],["--text-inverse",i.textInverse],["--theme-bubble-border",i.bubbleBorder],
@@ -593,11 +594,11 @@ ransparent",a.appendChild(i.content.cloneNode(!0)),document.body.appendChild(a);
 from(a.querySelectorAll("*")).slice(0,5e3)],l=[],c=new Map;let d=0;const m=r(x=>Array.from(x.childNodes||
 []).reduce((k,S)=>S&&S.nodeType===Node.TEXT_NODE?k+String(S.textContent||"").replace(/\s+/g," ").trim().
 length:k,0),"directTextLength");o.forEach(x=>{if(!x||x===a||!x.style)return;const k=window.getComputedStyle(
-x),S=m(x);if(S>0){const E=parseRichPasteCssColor(k.color);if(E&&E.a>=.5){const B=richPasteColorCss(E),
-H=c.get(B)||{color:E,weight:0};H.weight+=S,c.set(B,H),d+=S}}if(!!(String(x.style.backgroundColor||"").
+x),S=m(x);if(S>0){const E=parseRichPasteCssColor(k.color);if(E&&E.a>=.5){const F=richPasteColorCss(E),
+H=c.get(F)||{color:E,weight:0};H.weight+=S,c.set(F,H),d+=S}}if(!!(String(x.style.backgroundColor||"").
 trim()||String(x.style.background||"").trim())){const E=parseRichPasteCssColor(k.backgroundColor);if(E&&
-E.a>=.72){const B=String(x.textContent||"").replace(/\s+/g," ").trim().length;l.push({color:E,weight:Math.
-max(1,B)})}}});const g=Array.from(c.values()).sort((x,k)=>k.weight-x.weight),b=g.length?g[0].color:null,
+E.a>=.72){const F=String(x.textContent||"").replace(/\s+/g," ").trim().length;l.push({color:E,weight:Math.
+max(1,F)})}}});const g=Array.from(c.values()).sort((x,k)=>k.weight-x.weight),b=g.length?g[0].color:null,
 y=g.reduce((x,k)=>x+(richPasteColorLuminance(k.color)>=.6?k.weight:0),0);l.sort((x,k)=>k.weight-x.weight);
 let w=l.length?l[0].color:null;return w||(w=d>0&&y/d>=.55?{r:11,g:11,b:12,a:1}:t),makeRichPasteTheme(
 w,b||n)}catch{return makeRichPasteTheme(t,n)}finally{a.parentNode&&a.parentNode.removeChild(a)}},"de\
@@ -974,16 +975,16 @@ nd); font-weight: bold; }
                 </div>
             `,document.body.appendChild(b),await waitForRichPasteMedia(b,4e3),i(15);try{const y=new m(
 {unit:"mm",format:"a4",orientation:"portrait",compress:!0}),w=y.internal.pageSize.getWidth(),x=y.internal.
-pageSize.getHeight(),k=794,S=Math.floor(x/w*k),C=b.scrollHeight||b.offsetHeight;let E=0,B=!0;const H=Math.
-ceil(C/S);let V=0;for(;E<C;){if(richPasteAbortController&&richPasteAbortController.signal.aborted)throw new DOMException(
+pageSize.getHeight(),k=794,S=Math.floor(x/w*k),C=b.scrollHeight||b.offsetHeight;let E=0,F=!0;const H=Math.
+ceil(C/S);let J=0;for(;E<C;){if(richPasteAbortController&&richPasteAbortController.signal.aborted)throw new DOMException(
 "Aborted","AbortError");const j=Math.min(S,C-E),P=(await new Promise((I,G)=>{const K=setTimeout(()=>G(
 new Error("PDF chunk rendering timed out")),12e4);g(b,{scale:1,useCORS:!0,allowTaint:!1,backgroundColor:c.
 background,logging:!1,imageTimeout:5e3,x:0,y:E,width:k,height:j,windowWidth:k,scrollX:0,scrollY:0,signal:richPasteAbortController?
-richPasteAbortController.signal:void 0,onclone:r(U=>{prepareRichPastePdfClone(U,c);const W=U.querySelector(
-".pdf-root-wrapper");W&&(W.style.position="relative",W.style.left="0",W.style.top="0")},"onclone")}).
-then(U=>{clearTimeout(K),I(U)}).catch(U=>{clearTimeout(K),G(U)})})).toDataURL("image/jpeg",.95),R=y.
-getImageProperties(P),D=Math.min(x,R.height*w/R.width);B||y.addPage(),y.addImage(P,"JPEG",0,0,w,D),B=
-!1,E+=j,V++;const q=Math.min(100,15+Math.round(V/H*85));i(q),await new Promise(I=>setTimeout(I,100))}
+richPasteAbortController.signal:void 0,onclone:r(U=>{prepareRichPastePdfClone(U,c);const V=U.querySelector(
+".pdf-root-wrapper");V&&(V.style.position="relative",V.style.left="0",V.style.top="0")},"onclone")}).
+then(U=>{clearTimeout(K),I(U)}).catch(U=>{clearTimeout(K),G(U)})})).toDataURL("image/jpeg",.95),B=y.
+getImageProperties(P),D=Math.min(x,B.height*w/B.width);F||y.addPage(),y.addImage(P,"JPEG",0,0,w,D),F=
+!1,E+=j,J++;const q=Math.min(100,15+Math.round(J/H*85));i(q),await new Promise(I=>setTimeout(I,100))}
 return i(100),{blob:y.output("blob"),fileName:buildRichPastePdfFilename()}}finally{e&&(e.classList.add(
 "hidden"),e.style.display="none"),b&&b.parentNode&&document.body.removeChild(b)}},"renderRichPastePd\
 fBlob"),createRichPastePdfBlob=r(async()=>await renderRichPastePdfBlob(),"createRichPastePdfBlob"),buildRichPasteServerPayload=r(
@@ -1859,7 +1860,8 @@ gpt-image-size",image_quality:"gpt-image-quality",image_complexity:"gpt-image-co
 gpt-image-format",image_compression:"gpt-image-compression",image_frame_count:"gpt-image-frame-count",
 image_frame_duration_ms:"gpt-image-frame-duration",gemini_image_aspect:"gemini-image-aspect",gemini_image_size:"\
 gemini-image-size",gemini_image_background:"gemini-image-background",gemini_image_format:"gemini-ima\
-ge-format",gemini_image_task:"gemini-image-task",grok_image_aspect:"grok-image-aspect",grok_image_resolution:"\
+ge-format",gemini_image_task:"gemini-image-task",gemini_image_custom_size:"gemini-image-custom-size",
+gemini_image_search:"gemini-image-search",grok_image_aspect:"grok-image-aspect",grok_image_resolution:"\
 grok-image-resolution",grok_image_quality:"grok-image-quality",grok_image_format:"grok-image-format",
 grok_image_count:"grok-image-count",ideogram_operation:"ideogram-image-operation",ideogram_aspect:"i\
 deogram-image-aspect",ideogram_resolution:"ideogram-image-resolution",ideogram_quality:"ideogram-ima\
@@ -2116,8 +2118,8 @@ ordKey"),l=r(y=>{const w=performance.now();if(!(w-e.lastMoveSample<80)){if(e.las
 sqrt(x*x+k*k)/(S/1e3);e.speedMax=Math.max(e.speedMax,C),e.speedSum+=C,e.speedSamples+=1}}e.lastMove=
 {x:y.clientX,y:y.clientY,t:w}}},"recordMove"),c=r(()=>{const y=Math.max(1,performance.now()-e.windowStart),
 w=e.clickTimes.length,x=e.keyTimes.length,k=e.speedSamples?e.speedSum/e.speedSamples:0;let S=0,C=1;if(e.
-clickIntervals.length>=3){const E=e.clickIntervals.reduce((H,V)=>H+V,0)/e.clickIntervals.length,B=e.
-clickIntervals.reduce((H,V)=>H+Math.pow(V-E,2),0)/e.clickIntervals.length;S=E,C=E>0?Math.sqrt(B)/E:1}
+clickIntervals.length>=3){const E=e.clickIntervals.reduce((H,J)=>H+J,0)/e.clickIntervals.length,F=e.
+clickIntervals.reduce((H,J)=>H+Math.pow(J-E,2),0)/e.clickIntervals.length;S=E,C=E>0?Math.sqrt(F)/E:1}
 return{window_ms:Math.round(y),clicks:e.clicks,keys:e.keys,moves:e.moves,fast_clicks:e.fastClicks,fast_keys:e.
 fastKeys,untrusted_input:!!e.untrustedInput,click_burst:w,key_burst:x,avg_click_ms:S,click_cv:C,event_rate:(e.
 clicks+e.keys+e.moves)/(y/1e3),pointer_speed_max:e.speedMax,pointer_speed_avg:k}},"computeStats"),d=r(
@@ -2449,60 +2451,61 @@ Gemini 2.5 model.",price:"In $0.10/1M, Out $0.40/1M"},{id:"gemini-2.5-flash",imp
 07",implementedRank:1531,name:"Gemini 2.5 Flash",desc:"Balanced performance.",price:"In $0.30/1M, Ou\
 t $2.50/1M"}]},{category:"Gemini Image (Banana)",icon:"fas fa-image text-pink-400",description:"Gemi\
 ni image generation models",items:[{id:"gemini-nano-banana-3",implementedAt:"2026-12-10",implementedRank:12010,
-quickEmoji:"\u{1F34C}",name:"Nano Banana 3",desc:"Image generation & editing with 1K/2K/4K/8K output\
-, native alpha transparency, layer decomposition, object segmentation, direct upsampling, layered SV\
-G, hard mask editing, and video input.",price:"In $1.50/1M; Text/Thinking Out $7.50/1M; Image Out $3\
-0/1M ($0.0336/1K, $0.0504/2K, $0.113/4K, $0.3402/8K)"},{id:"gemini-2.5-flash-image",implementedAt:"2\
-026-01-20",implementedRank:120,quickEmoji:"\u{1F34C}",name:"Nano Banana",desc:"Fast image generation\
-.",price:"In $0.30/1M, Out $0.039/image"},{id:"gemini-nano-banana-2.1",implementedAt:"2026-10-06",implementedRank:9810,
-quickEmoji:"\u{1F34C}",name:"Nano Banana 2.1",desc:"High-efficiency image generation and editing wit\
-h 1K/2K/4K output, video input, and up to 14 reference images.",price:"In $1.50/1M; Text/Thinking Ou\
-t $7.50/1M; Image Out $30/1M ($0.0336/1K, $0.0504/2K, $0.113/4K image)"},{id:"gemini-3.1-flash-image",
-implementedAt:"2026-08-25",implementedRank:8526,quickEmoji:"\u{1F34C}",name:"Nano Banana 2",desc:"Hi\
-gh-efficiency image generation and editing (stable).",price:"In $0.50/1M; Text/Thinking Out $3.00/1M\
-; Image Out $60.00/1M ($0.067/1K image)"},{id:"gemini-3.1-flash-image-preview",implementedAt:"2026-0\
-2-26",implementedRank:2860,name:"Nano Banana 2 (Preview)",desc:"Retired preview retained for chat hi\
-story compatibility. Use gemini-3.1-flash-image.",price:"In $0.50/1M, Out $0.067/1K image ($60/1M im\
-g tokens)",deprecated:!0},{id:"gemini-3.1-flash-lite-image",implementedAt:"2026-07-01",implementedRank:6020,
-quickEmoji:"\u{1F34C}",name:"Nano Banana 2 Lite",desc:"Low-latency Gemini image generation and editi\
-ng with 1K output.",price:"In $0.25/1M; Text/Thinking Out $1.50/1M; Image Out $30/1M ($0.0336/1K ima\
-ge)"},{id:"gemini-3-pro-image",implementedAt:"2026-08-25",implementedRank:8525,quickEmoji:"\u{1F34C}",
-name:"Nano Banana Pro",desc:"Professional image generation and editing with 4K output (stable).",price:"\
-In $2.00/1M; Text/Thinking Out $12.00/1M; Image Out $120.00/1M ($0.134/1K-2K, $0.24/4K)"},{id:"gemin\
-i-3-pro-image-preview",implementedAt:"2026-01-25",implementedRank:130,name:"Nano Banana Pro (Preview\
-)",desc:"Retired preview retained for chat history compatibility. Use gemini-3-pro-image.",price:"In\
- $2.00/1M, Out $0.134 (1K/2K) or $0.24 (4K)",deprecated:!0}]},{category:"Gemini Video Generation",icon:"\
-fas fa-clapperboard text-cyan-400",description:"Gemini video generation models (Veo 3.1 / Omni Flash\
-)",items:[{id:"gemini-omni-1.1-flash",implementedAt:"2026-09-02",implementedRank:9010,quickEmoji:"\u{1F3AC}",
-name:"Gemini Omni 1.1 Flash",desc:"Fastest multimodal video generation and conversational editing fr\
-om text, images, video, and audio (native audio in output).",price:"In $1.50/1M (text/image/video/au\
-dio); Text Out $9.00/1M; Video $17.50/1M (\u2248$0.10/sec)"},{id:"gemini-omni-flash",implementedAt:"\
-2026-08-25",implementedRank:8522,quickEmoji:"\u{1F3AC}",name:"Gemini Omni Flash",desc:"Fast conversa\
-tional video generation and editing from text and images.",price:"In $1.50/1M; Text Out $9.00/1M; Vi\
-deo \u2248$0.10/sec"},{id:"veo-3.1-generate-preview",implementedAt:"2026-08-25",implementedRank:8521,
-quickEmoji:"\u{1F3A5}",name:"Veo 3.1",desc:"Cinematic video generation with native audio and 4K outp\
-ut.",price:"$0.40/sec (720p/1080p), $0.60/sec (4K)"},{id:"veo-3.1-fast-generate-preview",implementedAt:"\
-2026-08-25",implementedRank:8520,name:"Veo 3.1 Fast",desc:"Low-cost, fast video generation from the \
-Veo 3.1 family.",price:"$0.10/sec (720p), $0.12/sec (1080p)"},{id:"veo-3.1-lite-generate-preview",implementedAt:"\
-2026-08-25",implementedRank:8519,name:"Veo 3.1 Lite",desc:"High-efficiency, developer-first video ge\
-neration (no 4K).",price:"$0.05/sec (720p), $0.08/sec (1080p)"}]},{category:"Gemini Music Generation",
-icon:"fas fa-music text-fuchsia-400",description:"Lyria music generation models",items:[{id:"lyria-3\
-.5",implementedAt:"2026-09-05",implementedRank:9050,quickEmoji:"\u{1F3BC}",name:"Lyria 3.5",desc:"Fu\
-ll-length song generation from text or images with vocals, lyrics, and structured arrangements.",price:"\
-See Google AI pricing"},{id:"lyria-3-pro-preview",implementedAt:"2026-08-25",implementedRank:8518,quickEmoji:"\
-\u{1F3B5}",name:"Lyria 3 Pro",desc:"Flagship music generation for full-length songs with structural \
-coherence.",price:"$0.08 / song"},{id:"lyria-3-clip-preview",implementedAt:"2026-08-25",implementedRank:8517,
-quickEmoji:"\u{1F3B6}",name:"Lyria 3 Clip",desc:"Short musical clips, loops, and previews (30 second\
-s).",price:"$0.04 / song"},{id:"lyria-realtime-exp",implementedAt:"2026-08-25",implementedRank:8516,
-name:"Lyria RealTime",desc:"Experimental realtime music generation with deep melodic control.",price:"\
-Experimental (no vocals)"}]},{category:"Gemini Transcription",icon:"fas fa-microphone text-teal-400",
-description:"Gemini speech-to-text transcription models",items:[{id:"gemini-3.5-transcribe",implementedAt:"\
-2026-08-27",implementedRank:8621,quickEmoji:"\u{1F399}\uFE0F",name:"Gemini 3.5 Transcribe",desc:"Aud\
-io-file speech-to-text with language detection, speaker diarization, word timestamps, and smart form\
-atting (audio file up to 1 hour).",price:"In $2.00/1M (audio), Out $12.00/1M (text)"},{id:"gemini-3.\
-5-transcribe-live",implementedAt:"2026-08-27",implementedRank:8622,quickEmoji:"\u{1F534}",name:"Gemi\
-ni 3.5 Transcribe Live",desc:"Real-time low-latency streaming speech-to-text over the Live API (micr\
-ophone input, sessions up to 10 minutes).",price:"In $3.50/1M (audio), Out $21.00/1M (text)"}]},{category:"\
+quickEmoji:"\u{1F34C}",name:"Nano Banana 3",desc:"Image generation & editing with 1K/2K/4K/8K and cu\
+stom WxH output, native alpha transparency, layer decomposition, object segmentation, promptable den\
+se visual perception, direct upsampling, layered SVG, hard mask editing, video/PDF input, and Image \
+Search grounding.",price:"In $1.50/1M; Text/Thinking Out $7.50/1M; Image Out $30/1M ($0.0336/1K, $0.\
+0504/2K, $0.113/4K, $0.3402/8K)"},{id:"gemini-2.5-flash-image",implementedAt:"2026-01-20",implementedRank:120,
+quickEmoji:"\u{1F34C}",name:"Nano Banana",desc:"Fast image generation.",price:"In $0.30/1M, Out $0.0\
+39/image"},{id:"gemini-nano-banana-2.1",implementedAt:"2026-10-06",implementedRank:9810,quickEmoji:"\
+\u{1F34C}",name:"Nano Banana 2.1",desc:"High-efficiency image generation and editing with 1K/2K/4K o\
+utput, video input, and up to 14 reference images.",price:"In $1.50/1M; Text/Thinking Out $7.50/1M; \
+Image Out $30/1M ($0.0336/1K, $0.0504/2K, $0.113/4K image)"},{id:"gemini-3.1-flash-image",implementedAt:"\
+2026-08-25",implementedRank:8526,quickEmoji:"\u{1F34C}",name:"Nano Banana 2",desc:"High-efficiency i\
+mage generation and editing (stable).",price:"In $0.50/1M; Text/Thinking Out $3.00/1M; Image Out $60\
+.00/1M ($0.067/1K image)"},{id:"gemini-3.1-flash-image-preview",implementedAt:"2026-02-26",implementedRank:2860,
+name:"Nano Banana 2 (Preview)",desc:"Retired preview retained for chat history compatibility. Use ge\
+mini-3.1-flash-image.",price:"In $0.50/1M, Out $0.067/1K image ($60/1M img tokens)",deprecated:!0},{
+id:"gemini-3.1-flash-lite-image",implementedAt:"2026-07-01",implementedRank:6020,quickEmoji:"\u{1F34C}",
+name:"Nano Banana 2 Lite",desc:"Low-latency Gemini image generation and editing with 1K output.",price:"\
+In $0.25/1M; Text/Thinking Out $1.50/1M; Image Out $30/1M ($0.0336/1K image)"},{id:"gemini-3-pro-ima\
+ge",implementedAt:"2026-08-25",implementedRank:8525,quickEmoji:"\u{1F34C}",name:"Nano Banana Pro",desc:"\
+Professional image generation and editing with 4K output (stable).",price:"In $2.00/1M; Text/Thinkin\
+g Out $12.00/1M; Image Out $120.00/1M ($0.134/1K-2K, $0.24/4K)"},{id:"gemini-3-pro-image-preview",implementedAt:"\
+2026-01-25",implementedRank:130,name:"Nano Banana Pro (Preview)",desc:"Retired preview retained for \
+chat history compatibility. Use gemini-3-pro-image.",price:"In $2.00/1M, Out $0.134 (1K/2K) or $0.24\
+ (4K)",deprecated:!0}]},{category:"Gemini Video Generation",icon:"fas fa-clapperboard text-cyan-400",
+description:"Gemini video generation models (Veo 3.1 / Omni Flash)",items:[{id:"gemini-omni-1.1-flas\
+h",implementedAt:"2026-09-02",implementedRank:9010,quickEmoji:"\u{1F3AC}",name:"Gemini Omni 1.1 Flas\
+h",desc:"Fastest multimodal video generation and conversational editing from text, images, video, an\
+d audio (native audio in output).",price:"In $1.50/1M (text/image/video/audio); Text Out $9.00/1M; V\
+ideo $17.50/1M (\u2248$0.10/sec)"},{id:"gemini-omni-flash",implementedAt:"2026-08-25",implementedRank:8522,
+quickEmoji:"\u{1F3AC}",name:"Gemini Omni Flash",desc:"Fast conversational video generation and editi\
+ng from text and images.",price:"In $1.50/1M; Text Out $9.00/1M; Video \u2248$0.10/sec"},{id:"veo-3.\
+1-generate-preview",implementedAt:"2026-08-25",implementedRank:8521,quickEmoji:"\u{1F3A5}",name:"Veo\
+ 3.1",desc:"Cinematic video generation with native audio and 4K output.",price:"$0.40/sec (720p/1080\
+p), $0.60/sec (4K)"},{id:"veo-3.1-fast-generate-preview",implementedAt:"2026-08-25",implementedRank:8520,
+name:"Veo 3.1 Fast",desc:"Low-cost, fast video generation from the Veo 3.1 family.",price:"$0.10/sec\
+ (720p), $0.12/sec (1080p)"},{id:"veo-3.1-lite-generate-preview",implementedAt:"2026-08-25",implementedRank:8519,
+name:"Veo 3.1 Lite",desc:"High-efficiency, developer-first video generation (no 4K).",price:"$0.05/s\
+ec (720p), $0.08/sec (1080p)"}]},{category:"Gemini Music Generation",icon:"fas fa-music text-fuchsia\
+-400",description:"Lyria music generation models",items:[{id:"lyria-3.5",implementedAt:"2026-09-05",
+implementedRank:9050,quickEmoji:"\u{1F3BC}",name:"Lyria 3.5",desc:"Full-length song generation from \
+text or images with vocals, lyrics, and structured arrangements.",price:"See Google AI pricing"},{id:"\
+lyria-3-pro-preview",implementedAt:"2026-08-25",implementedRank:8518,quickEmoji:"\u{1F3B5}",name:"Ly\
+ria 3 Pro",desc:"Flagship music generation for full-length songs with structural coherence.",price:"\
+$0.08 / song"},{id:"lyria-3-clip-preview",implementedAt:"2026-08-25",implementedRank:8517,quickEmoji:"\
+\u{1F3B6}",name:"Lyria 3 Clip",desc:"Short musical clips, loops, and previews (30 seconds).",price:"\
+$0.04 / song"},{id:"lyria-realtime-exp",implementedAt:"2026-08-25",implementedRank:8516,name:"Lyria \
+RealTime",desc:"Experimental realtime music generation with deep melodic control.",price:"Experiment\
+al (no vocals)"}]},{category:"Gemini Transcription",icon:"fas fa-microphone text-teal-400",description:"\
+Gemini speech-to-text transcription models",items:[{id:"gemini-3.5-transcribe",implementedAt:"2026-0\
+8-27",implementedRank:8621,quickEmoji:"\u{1F399}\uFE0F",name:"Gemini 3.5 Transcribe",desc:"Audio-fil\
+e speech-to-text with language detection, speaker diarization, word timestamps, and smart formatting\
+ (audio file up to 1 hour).",price:"In $2.00/1M (audio), Out $12.00/1M (text)"},{id:"gemini-3.5-tran\
+scribe-live",implementedAt:"2026-08-27",implementedRank:8622,quickEmoji:"\u{1F534}",name:"Gemini 3.5\
+ Transcribe Live",desc:"Real-time low-latency streaming speech-to-text over the Live API (microphone\
+ input, sessions up to 10 minutes).",price:"In $3.50/1M (audio), Out $21.00/1M (text)"}]},{category:"\
 OpenAI Image Gen",icon:"fas fa-paint-brush text-purple-400",description:"GPT Image models",items:[{id:"\
 gpt-image-2.6-sunburst",implementedAt:"2026-11-07",implementedRank:11550,quickEmoji:"\u{1F305}",name:"\
 GPT-Image-2.6 Sunburst",desc:"Detailed visual work with complexity control and animated GIF output.",
@@ -3067,19 +3070,21 @@ value:"swin_unet";let t=get("waifu2x-style")?get("waifu2x-style").value:"art",n=
 scale")?get("waifu2x-scale").value:2),i=Number(get("waifu2x-noise")?get("waifu2x-noise").value:1);return e===
 "cunet"&&(t="art",n===4&&(n=2)),n===1&&i<0&&(i=1),{arch:e,style:t,scale:n,noise:i}}r(getWaifu2xOptions,
 "getWaifu2xOptions");const isNanoBanana3Model=r(e=>String(e||get("model-select")&&get("model-select").
-value||"").toLowerCase()==="gemini-nano-banana-3","isNanoBanana3Model"),isNanoBanana3Upscale=r(e=>{var t;
-return isNanoBanana3Model(e)&&((t=get("gemini-image-task"))==null?void 0:t.value)==="upscale"},"isNa\
-noBanana3Upscale"),isNanoBanana3SvgLayering=r(e=>{var t;return isNanoBanana3Model(e)&&((t=get("gemin\
-i-image-task"))==null?void 0:t.value)==="svg_layering"},"isNanoBanana3SvgLayering"),isNanoBanana3MaskEnabled=r(
-e=>isNanoBanana3Model(e)&&(!get("gemini-image-task")||get("gemini-image-task").value==="auto"),"isNa\
-noBanana3MaskEnabled"),isIdeogramBackgroundRemoval=r(e=>{var t;return isIdeogramModel(e)&&((t=get("i\
-deogram-image-operation"))==null?void 0:t.value)==="remove_background"},"isIdeogramBackgroundRemoval"),
-isIdeogramObjectRemoval=r(e=>{var t;return isIdeogramModel(e)&&((t=get("ideogram-image-operation"))==
-null?void 0:t.value)==="remove_object"},"isIdeogramObjectRemoval"),ideogramPromptForSend=r(e=>isIdeogramBackgroundRemoval()?
-"\u80CC\u666F\u3092\u524A\u9664":isIdeogramObjectRemoval()?"\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3092\u524A\u9664":
-isNanoBanana3Upscale()?"\u753B\u50CF\u3092\u30A2\u30C3\u30D7\u30B9\u30B1\u30FC\u30EB":e,"ideogramPro\
-mptForSend");let ideogramDisabledDraft=null;function updateIdeogramPromptInputUi(){const e=get("prom\
-pt-input");if(!e)return;const t=isIdeogramBackgroundRemoval()||isIdeogramObjectRemoval()||isNanoBanana3Upscale();
+value||"").toLowerCase()==="gemini-nano-banana-3","isNanoBanana3Model"),isGeminiImageSearchModel=r(e=>{
+const t=String(e||get("model-select")&&get("model-select").value||"").toLowerCase();return t==="gemi\
+ni-nano-banana-3"||t==="gemini-nano-banana-2.1"||t.includes("gemini-3.1-flash-image")&&!t.includes("\
+gemini-3.1-flash-lite-image")},"isGeminiImageSearchModel"),isNanoBanana3Upscale=r(e=>{var t;return isNanoBanana3Model(
+e)&&((t=get("gemini-image-task"))==null?void 0:t.value)==="upscale"},"isNanoBanana3Upscale"),isNanoBanana3SvgLayering=r(
+e=>{var t;return isNanoBanana3Model(e)&&((t=get("gemini-image-task"))==null?void 0:t.value)==="svg_l\
+ayering"},"isNanoBanana3SvgLayering"),isNanoBanana3MaskEnabled=r(e=>isNanoBanana3Model(e)&&(!get("ge\
+mini-image-task")||get("gemini-image-task").value==="auto"),"isNanoBanana3MaskEnabled"),isIdeogramBackgroundRemoval=r(
+e=>{var t;return isIdeogramModel(e)&&((t=get("ideogram-image-operation"))==null?void 0:t.value)==="r\
+emove_background"},"isIdeogramBackgroundRemoval"),isIdeogramObjectRemoval=r(e=>{var t;return isIdeogramModel(
+e)&&((t=get("ideogram-image-operation"))==null?void 0:t.value)==="remove_object"},"isIdeogramObjectR\
+emoval"),ideogramPromptForSend=r(e=>isIdeogramBackgroundRemoval()?"\u80CC\u666F\u3092\u524A\u9664":isIdeogramObjectRemoval()?
+"\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3092\u524A\u9664":isNanoBanana3Upscale()?"\u753B\u50CF\u3092\u30A2\u30C3\u30D7\u30B9\u30B1\u30FC\u30EB":
+e,"ideogramPromptForSend");let ideogramDisabledDraft=null;function updateIdeogramPromptInputUi(){const e=get(
+"prompt-input");if(!e)return;const t=isIdeogramBackgroundRemoval()||isIdeogramObjectRemoval()||isNanoBanana3Upscale();
 t&&ideogramDisabledDraft===null?(ideogramDisabledDraft={value:e.value,placeholder:e.placeholder},e.value=
 ""):!t&&ideogramDisabledDraft!==null&&(e.value=ideogramDisabledDraft.value,e.placeholder=ideogramDisabledDraft.
 placeholder,ideogramDisabledDraft=null),e.disabled=t,e.classList.toggle("opacity-50",t),t&&(e.placeholder=
@@ -3206,7 +3211,7 @@ from(C&&C.options||[]).forEach(E=>{E.disabled=!1}),e==="gemini-2.5-flash-native-
 "Gemini 3.8 Flash Live\u306F\u56FA\u5B9A\u30EC\u30A4\u30C6\u30F3\u30B7\u306ELive API\u30E2\u30C7\u30EB\uFF08Thinking level\u975E\u5BFE\u5FDC\uFF09");else if(e===
 "gemini-3.8-live-extended-thinking"){g&&(g.textContent="Gemini 3.8 Live Extended Thinking\u306Flow / medi\
 um / high\u306E\u30D0\u30C3\u30AF\u30B0\u30E9\u30A6\u30F3\u30C9\u63A8\u8AD6\u306B\u5BFE\u5FDC");const E=get(
-"sts-thinking-level");Array.from(E&&E.options||[]).forEach(B=>{B.disabled=B.value==="minimal"}),E&&![
+"sts-thinking-level");Array.from(E&&E.options||[]).forEach(F=>{F.disabled=F.value==="minimal"}),E&&![
 "low","medium","high"].includes(E.value)&&(E.value="medium")}e==="gemini-3.5-live-translate-preview"&&
 (w&&(w.textContent="Realtime Translation"),m&&m.classList.add("hidden"),b&&b.classList.add("hidden"),
 k&&k.classList.remove("hidden"),g&&(g.textContent="70\u4EE5\u4E0A\u306E\u8A00\u8A9E\u306B\u5BFE\u5FDC\u3059\u308B\u30EA\u30A2\u30EB\u30BF\u30A4\u30E0\u97F3\u58F0\u7FFB\u8A33\uFF08Think\u975E\u5BFE\u5FDC\u30FB\u97F3\u58F0\u9078\u629E\u4E0D\u53EF\uFF09"))}
@@ -3563,47 +3568,49 @@ b,b.replace(/-/g," "))),"add");if((t==="gemini-nano-banana-3"||t==="gemini-nano-
 d("image generation","image editing"),t==="gemini-nano-banana-3"?d("thinking","\u601D\u8003","minima\
 l","medium","high","thinking level","video input","8k","alpha","transparent","\u900F\u904E","\u900F\u660E",
 "layer decomposition","\u30EC\u30A4\u30E4\u30FC\u5206\u89E3","segmentation","\u30BB\u30B0\u30E1\u30F3\u30C6\u30FC\u30B7\u30E7\u30F3",
-"upscale","\u30A2\u30C3\u30D7\u30B9\u30B1\u30FC\u30EB","svg","layered svg","mask","\u30DE\u30B9\u30AF\u7DE8\u96C6"):
-t==="gemini-nano-banana-2.1"?d("thinking","\u601D\u8003","minimal","medium","high","thinking level",
-"video input"):t==="gemini-3.1-flash-lite-image"||t==="gemini-3.1-flash-image"?d("thinking","\u601D\u8003",
-"minimal","high","thinking level"):t.includes("gemini")&&!l&&(d("thinking","\u601D\u8003","thinking \
-level"),t==="gemini-4-hydrogen"||t==="gemini-4-neon"?d("low","medium","high","xhigh"):t==="gemini-4-\
-carbon"||t==="gemini-4-argon"||t==="gemini-3.8-flash"||t==="gemini-3.7-flash"?d("low","medium","high"):
-t==="gemini-3.6-flash"?d("medium","high"):t==="gemini-3.5-flash-lite"?d("minimal","medium","high"):t.
-includes("flash")?d("minimal","low","medium","high"):d("low","high")),i&&(d("thinking","\u601D\u8003",
-"reasoning","\u63A8\u8AD6","reasoning effort","high"),t!=="deepseek-v4-pro"&&d("low"),t.includes("v4\
--flash")&&d("none","max")),c&&(t.includes("gpt-5")||t.includes("o1")||t.includes("o3")||t.includes("\
-grok-4.3")||t.includes("grok-4.5")||t.includes("grok-4.6")||t.includes("grok-4.20-0309-reasoning")||
-t.includes("grok-build")||t.includes("multi-agent")||t.includes("gpt")&&!a)){d("reasoning","\u63A8\u8AD6",
-"reasoning effort","low","high");const g=t==="gpt-5.6"||t.startsWith("gpt-5.6-"),b=t.startsWith("gpt\
--6"),y=t.includes("grok-4.6"),w=t.includes("grok-4.3")||t.includes("grok-4.5")||y||t.includes("grok-\
-4.20-0309-reasoning")||t.includes("grok-build")||t.includes("multi-agent")||t.includes("gpt-5")||b||
-t.includes("o1")||t.includes("o3"),x=t.includes("grok-4.3")||t.includes("grok-build")||t.includes("g\
-pt-5")||t==="gpt-6-sol"||t==="gpt-6-luna"||t==="gpt-6.1-terra"||i;w&&d("medium"),x&&d("none"),(g||b||
-i)&&d("max"),(y||t.includes("multi-agent")||g||b)&&d("xhigh")}return t.includes("claude")&&d("thinki\
-ng","\u601D\u8003","thinking budget","budget"),t==="waifu2x"&&d("waifu2x","upscale","super resolutio\
-n","denoise","\u9AD8\u753B\u8CEA\u5316","\u8D85\u89E3\u50CF","\u62E1\u5927","\u30CE\u30A4\u30BA\u9664\u53BB",
-"local","\u30ED\u30FC\u30AB\u30EB","swin_unet","cunet","webgpu","onnx"),t==="realesrgan"&&d("realesr\
-gan","real-esrgan","esrgan","upscale","super resolution","denoise","\u9AD8\u753B\u8CEA\u5316","\u8D85\u89E3\u50CF",
-"\u62E1\u5927","\u5199\u771F","\u30A2\u30CB\u30E1","local","\u30ED\u30FC\u30AB\u30EB","x4plus","x2pl\
-us","anime_6b","general-x4v3","animevideov3","webgpu","onnx"),e.agenticView&&d("agentic view"),[...new Set(
-n)]}r(getModelCapabilitySearchTerms,"getModelCapabilitySearchTerms");let settingsModelPickerTarget=null;
-const settingsModelPickerTargets=["set-default-model","set-default-vision-model"];function syncSettingsModelPickerLabels(){
-settingsModelPickerTargets.forEach(e=>{var i;const t=get(e),n=get(e+"-label");t&&n&&(n.textContent=((i=
-t.selectedOptions[0])==null?void 0:i.textContent)||t.value||"\u30E2\u30C7\u30EB\u3092\u9078\u629E")})}
-r(syncSettingsModelPickerLabels,"syncSettingsModelPickerLabels");function modelPickerSelectedId(){var e;
-return((e=get(settingsModelPickerTarget||"model-select"))==null?void 0:e.value)||""}r(modelPickerSelectedId,
-"modelPickerSelectedId");function settingsModelPickerAllows(e){var t;return settingsModelPickerTarget?
-Array.from(((t=get(settingsModelPickerTarget))==null?void 0:t.options)||[]).some(n=>n.value===e):!0}
-r(settingsModelPickerAllows,"settingsModelPickerAllows");function openSettingsModelPicker(e,t=!1){const n=get(
-"settings-modal");if(!settingsModalLoaded||!settingsModelPickerTargets.includes(e)||!(n!=null&&n.classList.
-contains("modal-open")||n!=null&&n.classList.contains("modal-prep")))return;const i=get(e);!i||i.disabled||
-!i.options.length||(settingsModelPickerTarget=e,window._visionPickerActive=!1,t||history.pushState({
-...history.state,settingsModelPicker:e},"","/settings"),get("settings-modal").inert=!0,activeModelTag=
-"all",openModelModal())}r(openSettingsModelPicker,"openSettingsModelPicker"),window.openSettingsModelPicker=
-openSettingsModelPicker;const modelListGroups=[];let modelListBanner=null,modelListEmpty=null,modelListBuilt=!1,
-modelListAnimated=!1,modelListRenderFrame=0;function isLlmModelForDisplay(e){const t=String(e&&e.id||
-"").toLowerCase();return!/(ocr|tts|transcri|realtime|voice-agent|native-audio|\blive\b|image|video|embedding|lyria|veo|omni-|ideogram|deep-research|antigravity|computer-use|robotics)/.
+"upscale","\u30A2\u30C3\u30D7\u30B9\u30B1\u30FC\u30EB","svg","layered svg","mask","\u30DE\u30B9\u30AF\u7DE8\u96C6",
+"custom size","custom wxh","\u30AB\u30B9\u30BF\u30E0\u30B5\u30A4\u30BA","image search","\u753B\u50CF\u691C\u7D22",
+"depth map","\u6DF1\u5EA6\u30DE\u30C3\u30D7","normal map","\u6CD5\u7DDA\u30DE\u30C3\u30D7","dense vi\
+sual perception","\u77E5\u899A"):t==="gemini-nano-banana-2.1"?d("thinking","\u601D\u8003","minimal",
+"medium","high","thinking level","video input"):t==="gemini-3.1-flash-lite-image"||t==="gemini-3.1-f\
+lash-image"?d("thinking","\u601D\u8003","minimal","high","thinking level"):t.includes("gemini")&&!l&&
+(d("thinking","\u601D\u8003","thinking level"),t==="gemini-4-hydrogen"||t==="gemini-4-neon"?d("low",
+"medium","high","xhigh"):t==="gemini-4-carbon"||t==="gemini-4-argon"||t==="gemini-3.8-flash"||t==="g\
+emini-3.7-flash"?d("low","medium","high"):t==="gemini-3.6-flash"?d("medium","high"):t==="gemini-3.5-\
+flash-lite"?d("minimal","medium","high"):t.includes("flash")?d("minimal","low","medium","high"):d("l\
+ow","high")),i&&(d("thinking","\u601D\u8003","reasoning","\u63A8\u8AD6","reasoning effort","high"),t!==
+"deepseek-v4-pro"&&d("low"),t.includes("v4-flash")&&d("none","max")),c&&(t.includes("gpt-5")||t.includes(
+"o1")||t.includes("o3")||t.includes("grok-4.3")||t.includes("grok-4.5")||t.includes("grok-4.6")||t.includes(
+"grok-4.20-0309-reasoning")||t.includes("grok-build")||t.includes("multi-agent")||t.includes("gpt")&&
+!a)){d("reasoning","\u63A8\u8AD6","reasoning effort","low","high");const g=t==="gpt-5.6"||t.startsWith(
+"gpt-5.6-"),b=t.startsWith("gpt-6"),y=t.includes("grok-4.6"),w=t.includes("grok-4.3")||t.includes("g\
+rok-4.5")||y||t.includes("grok-4.20-0309-reasoning")||t.includes("grok-build")||t.includes("multi-ag\
+ent")||t.includes("gpt-5")||b||t.includes("o1")||t.includes("o3"),x=t.includes("grok-4.3")||t.includes(
+"grok-build")||t.includes("gpt-5")||t==="gpt-6-sol"||t==="gpt-6-luna"||t==="gpt-6.1-terra"||i;w&&d("\
+medium"),x&&d("none"),(g||b||i)&&d("max"),(y||t.includes("multi-agent")||g||b)&&d("xhigh")}return t.
+includes("claude")&&d("thinking","\u601D\u8003","thinking budget","budget"),t==="waifu2x"&&d("waifu2\
+x","upscale","super resolution","denoise","\u9AD8\u753B\u8CEA\u5316","\u8D85\u89E3\u50CF","\u62E1\u5927",
+"\u30CE\u30A4\u30BA\u9664\u53BB","local","\u30ED\u30FC\u30AB\u30EB","swin_unet","cunet","webgpu","on\
+nx"),t==="realesrgan"&&d("realesrgan","real-esrgan","esrgan","upscale","super resolution","denoise",
+"\u9AD8\u753B\u8CEA\u5316","\u8D85\u89E3\u50CF","\u62E1\u5927","\u5199\u771F","\u30A2\u30CB\u30E1","\
+local","\u30ED\u30FC\u30AB\u30EB","x4plus","x2plus","anime_6b","general-x4v3","animevideov3","webgpu",
+"onnx"),e.agenticView&&d("agentic view"),[...new Set(n)]}r(getModelCapabilitySearchTerms,"getModelCa\
+pabilitySearchTerms");let settingsModelPickerTarget=null;const settingsModelPickerTargets=["set-defa\
+ult-model","set-default-vision-model"];function syncSettingsModelPickerLabels(){settingsModelPickerTargets.
+forEach(e=>{var i;const t=get(e),n=get(e+"-label");t&&n&&(n.textContent=((i=t.selectedOptions[0])==null?
+void 0:i.textContent)||t.value||"\u30E2\u30C7\u30EB\u3092\u9078\u629E")})}r(syncSettingsModelPickerLabels,
+"syncSettingsModelPickerLabels");function modelPickerSelectedId(){var e;return((e=get(settingsModelPickerTarget||
+"model-select"))==null?void 0:e.value)||""}r(modelPickerSelectedId,"modelPickerSelectedId");function settingsModelPickerAllows(e){
+var t;return settingsModelPickerTarget?Array.from(((t=get(settingsModelPickerTarget))==null?void 0:t.
+options)||[]).some(n=>n.value===e):!0}r(settingsModelPickerAllows,"settingsModelPickerAllows");function openSettingsModelPicker(e,t=!1){
+const n=get("settings-modal");if(!settingsModalLoaded||!settingsModelPickerTargets.includes(e)||!(n!=
+null&&n.classList.contains("modal-open")||n!=null&&n.classList.contains("modal-prep")))return;const i=get(
+e);!i||i.disabled||!i.options.length||(settingsModelPickerTarget=e,window._visionPickerActive=!1,t||
+history.pushState({...history.state,settingsModelPicker:e},"","/settings"),get("settings-modal").inert=
+!0,activeModelTag="all",openModelModal())}r(openSettingsModelPicker,"openSettingsModelPicker"),window.
+openSettingsModelPicker=openSettingsModelPicker;const modelListGroups=[];let modelListBanner=null,modelListEmpty=null,
+modelListBuilt=!1,modelListAnimated=!1,modelListRenderFrame=0;function isLlmModelForDisplay(e){const t=String(
+e&&e.id||"").toLowerCase();return!/(ocr|tts|transcri|realtime|voice-agent|native-audio|\blive\b|image|video|embedding|lyria|veo|omni-|ideogram|deep-research|antigravity|computer-use|robotics)/.
 test(t)}r(isLlmModelForDisplay,"isLlmModelForDisplay");function buildModelList(){const e=get("model-\
 list-container");if(!e||modelListBuilt)return;e.innerHTML="",modelListBanner=document.createElement(
 "div"),modelListBanner.className="model-banner hidden",e.appendChild(modelListBanner);const t=new Map;

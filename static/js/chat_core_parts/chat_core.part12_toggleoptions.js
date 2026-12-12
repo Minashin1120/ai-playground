@@ -464,8 +464,8 @@
                 });
             }
             if (get('gpt-image-format')) get('gpt-image-format').addEventListener('change', () => updateGptImageUi());
-            ['gemini-image-size', 'gemini-image-task', 'gemini-image-background', 'gemini-image-format', 'modal-gemini-image-size', 'modal-gemini-image-task', 'modal-gemini-image-background', 'modal-gemini-image-format'].forEach(id => {
-                if (get(id)) get(id).addEventListener('change', () => updateGeminiImageUi());
+            ['gemini-image-size', 'gemini-image-task', 'gemini-image-background', 'gemini-image-format', 'gemini-image-custom-size', 'gemini-image-search', 'modal-gemini-image-size', 'modal-gemini-image-task', 'modal-gemini-image-background', 'modal-gemini-image-format', 'modal-gemini-image-custom-size', 'modal-gemini-image-search'].forEach(id => {
+                if (get(id)) get(id).addEventListener(id.includes('custom-size') ? 'input' : 'change', () => updateGeminiImageUi());
             });
             if (get('tts-speed') && get('tts-speed-label')) {
                 get('tts-speed').addEventListener('input', () => {

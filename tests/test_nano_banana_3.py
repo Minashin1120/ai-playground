@@ -40,12 +40,17 @@ class NanoBanana3RegressionTests(unittest.TestCase):
             'id="gemini-image-task"',
             'id="gemini-image-background"',
             'id="gemini-image-format"',
+            'id="gemini-image-custom-size"',
+            'id="gemini-image-search"',
             'id="modal-gemini-image-task"',
             'id="modal-gemini-image-background"',
             'id="modal-gemini-image-format"',
+            'id="modal-gemini-image-custom-size"',
+            'id="modal-gemini-image-search"',
         ):
             self.assertIn(elem_id, CHAT_HTML)
         self.assertIn('<option value="8K" data-nb3-only="1">8K</option>', CHAT_HTML)
+        self.assertIn('<option value="custom" data-nb3-only="1">Custom (WxH)</option>', CHAT_HTML)
         self.assertIn('<option value="transparent">Transparent (PNG)</option>', CHAT_HTML)
         self.assertIn('<option value="upscale">Upscale (2K/4K/8K)</option>', CHAT_HTML)
         self.assertIn('<option value="svg_layering">Layered SVG</option>', CHAT_HTML)
@@ -58,6 +63,11 @@ class NanoBanana3RegressionTests(unittest.TestCase):
         self.assertIn('"referenceType": "MASK"', APP_SOURCE)
         self.assertIn('nb3_task == "UPSCALE"', APP_SOURCE)
         self.assertIn('nb3_task == "SVG_LAYERING"', APP_SOURCE)
+        self.assertIn('gemini_image_custom_size', APP_SOURCE)
+        self.assertIn('re.fullmatch(r"(\\d{2,5})\\s*[xX×]\\s*(\\d{2,5})", custom_raw)', APP_SOURCE)
+        self.assertIn('types.SearchTypes(', APP_SOURCE)
+        self.assertIn('types.ImageSearch()', APP_SOURCE)
+        self.assertIn('8KへのDirect Upsamplingには2K以上の入力画像が必要です', APP_SOURCE)
         self.assertIn("resolution=(img_res if img_res in ('1k', '2k', '4k', '8k') else '1k')", APP_SOURCE)
         # Nano Banana 3 must NOT collapse multi-layer / multi-object / SVG+PNG outputs.
         self.assertIn(
@@ -73,10 +83,15 @@ class NanoBanana3RegressionTests(unittest.TestCase):
         direct = (APP_ROOT / "android/app/src/main/java/com/minashin1120/aiplayground/data/direct/GeminiDirect.kt").read_text(encoding="utf-8")
         gen_opts = (APP_ROOT / "android/app/src/main/java/com/minashin1120/aiplayground/data/GenerationOptions.kt").read_text(encoding="utf-8")
         rules = (APP_ROOT / "android/app/src/main/java/com/minashin1120/aiplayground/data/ComposerRules.kt").read_text(encoding="utf-8")
-        for token in ('NANO_BANANA_3 = "gemini-nano-banana-3"', '"8K"', '"BASE_IMAGE"', '"MASK"', '"UPSCALE"', '"SVG_LAYERING"', '"image/svg+xml" -> "svg"'):
+        for token in ('NANO_BANANA_3 = "gemini-nano-banana-3"', '"8K"', '"BASE_IMAGE"', '"MASK"', '"UPSCALE"', '"SVG_LAYERING"', '"image/svg+xml" -> "svg"',
+                      'gemini_image_custom_size', 'nb3CustomSize', '"searchTypes"', '"imageSearch"'):
             self.assertIn(token, direct)
-        for token in ('"gemini_image_task"', '"gemini_image_background"', '"gemini_image_format"', '"8K"', 'Nano Banana 3 入力目安'):
+        for token in ('"gemini_image_task"', '"gemini_image_background"', '"gemini_image_format"', '"8K"', 'Nano Banana 3 入力目安',
+                      'gemini_image_custom_size', 'gemini_image_search', 'Custom (WxH)'):
             self.assertIn(token, gen_opts)
+        compression = (APP_ROOT / "android/app/src/main/java/com/minashin1120/aiplayground/ui/CompressionDialog.kt").read_text(encoding="utf-8")
+        for token in ('gemini_image_custom_size', 'gemini_image_search', 'Custom (WxH)', 'Image search grounding'):
+            self.assertIn(token, compression)
         self.assertIn('val isNb3 = ml == "gemini-nano-banana-3"', rules)
 
 

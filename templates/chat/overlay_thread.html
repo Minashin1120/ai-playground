@@ -226,7 +226,12 @@
                                 <option value="2K">2K</option>
                                 <option value="4K">4K</option>
                                 <option value="8K" data-nb3-only="1">8K</option>
+                                <option value="custom" data-nb3-only="1">Custom (WxH)</option>
                             </select>
+                        </div>
+                        <div id="modal-gemini-image-custom-wrap" class="hidden">
+                            <label class="text-xs text-gray-400 block mb-1">Custom WxH (16-2048px / 0.26-4.2MP)</label>
+                            <input id="modal-gemini-image-custom-size" type="text" inputmode="numeric" value="1536x1024" placeholder="1536x1024" class="w-full bg-gray-900 border border-gray-600 rounded p-2 text-sm text-white outline-none">
                         </div>
                         <div id="modal-gemini-image-background-wrap" class="hidden">
                             <label class="text-xs text-gray-400 block mb-1">Background</label>
@@ -243,6 +248,12 @@
                                 <option value="image/png">PNG</option>
                                 <option value="image/jpeg">JPEG</option>
                             </select>
+                        </div>
+                        <div id="modal-gemini-image-search-wrap" class="hidden col-span-2">
+                            <label class="flex items-center gap-2 text-sm text-gray-300 cursor-pointer">
+                                <input id="modal-gemini-image-search" type="checkbox" class="accent-purple-500">
+                                <span>Image search grounding (Nano Banana 3 / 2.1 / 3.1 Flash)</span>
+                            </label>
                         </div>
                     </div>
                 </div>

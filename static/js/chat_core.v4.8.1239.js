@@ -909,6 +909,7 @@
             sync('gemini-image-size', 'modal-gemini-image-size');
             sync('gemini-image-background', 'modal-gemini-image-background');
             sync('gemini-image-format', 'modal-gemini-image-format');
+            sync('gemini-image-custom-size', 'modal-gemini-image-custom-size');
             sync('grok-image-aspect', 'modal-grok-image-aspect');
             sync('grok-image-resolution', 'modal-grok-image-resolution');
             sync('grok-image-quality', 'modal-grok-image-quality');
@@ -922,6 +923,7 @@
             syncChk('ocr-extract-footer', 'modal-ocr-extract-footer');
             syncChk('ocr-include-blocks', 'modal-ocr-include-blocks');
             syncChk('ocr-include-images', 'modal-ocr-include-images');
+            syncChk('gemini-image-search', 'modal-gemini-image-search');
 
             // Hide/Show sections based on current model support
             const model = get('model-select').value;
@@ -5744,6 +5746,7 @@
             image_frame_count: 'gpt-image-frame-count', image_frame_duration_ms: 'gpt-image-frame-duration',
             gemini_image_aspect: 'gemini-image-aspect', gemini_image_size: 'gemini-image-size',
             gemini_image_background: 'gemini-image-background', gemini_image_format: 'gemini-image-format', gemini_image_task: 'gemini-image-task',
+            gemini_image_custom_size: 'gemini-image-custom-size', gemini_image_search: 'gemini-image-search',
             grok_image_aspect: 'grok-image-aspect', grok_image_resolution: 'grok-image-resolution',
             grok_image_quality: 'grok-image-quality', grok_image_format: 'grok-image-format',
             grok_image_count: 'grok-image-count', ideogram_operation: 'ideogram-image-operation', ideogram_aspect: 'ideogram-image-aspect',
@@ -7773,7 +7776,7 @@
                 icon: "fas fa-image text-pink-400",
                 description: "Gemini image generation models",
                 items: [
-                    { id: "gemini-nano-banana-3", implementedAt: "2026-12-10", implementedRank: 12010, quickEmoji: "🍌", name: "Nano Banana 3", desc: "Image generation & editing with 1K/2K/4K/8K output, native alpha transparency, layer decomposition, object segmentation, direct upsampling, layered SVG, hard mask editing, and video input.", price: "In $1.50/1M; Text/Thinking Out $7.50/1M; Image Out $30/1M ($0.0336/1K, $0.0504/2K, $0.113/4K, $0.3402/8K)" },
+                    { id: "gemini-nano-banana-3", implementedAt: "2026-12-10", implementedRank: 12010, quickEmoji: "🍌", name: "Nano Banana 3", desc: "Image generation & editing with 1K/2K/4K/8K and custom WxH output, native alpha transparency, layer decomposition, object segmentation, promptable dense visual perception, direct upsampling, layered SVG, hard mask editing, video/PDF input, and Image Search grounding.", price: "In $1.50/1M; Text/Thinking Out $7.50/1M; Image Out $30/1M ($0.0336/1K, $0.0504/2K, $0.113/4K, $0.3402/8K)" },
                     { id: "gemini-2.5-flash-image", implementedAt: "2026-01-20", implementedRank: 120, quickEmoji: "🍌", name: "Nano Banana", desc: "Fast image generation.", price: "In $0.30/1M, Out $0.039/image" },
                     { id: "gemini-nano-banana-2.1", implementedAt: "2026-10-06", implementedRank: 9810, quickEmoji: "🍌", name: "Nano Banana 2.1", desc: "High-efficiency image generation and editing with 1K/2K/4K output, video input, and up to 14 reference images.", price: "In $1.50/1M; Text/Thinking Out $7.50/1M; Image Out $30/1M ($0.0336/1K, $0.0504/2K, $0.113/4K image)" },
                     { id: "gemini-3.1-flash-image", implementedAt: "2026-08-25", implementedRank: 8526, quickEmoji: "🍌", name: "Nano Banana 2", desc: "High-efficiency image generation and editing (stable).", price: "In $0.50/1M; Text/Thinking Out $3.00/1M; Image Out $60.00/1M ($0.067/1K image)" },
@@ -8732,6 +8735,11 @@
             return { arch, style, scale, noise };
         }
         const isNanoBanana3Model = (model) => String(model || (get('model-select') && get('model-select').value) || '').toLowerCase() === 'gemini-nano-banana-3';
+        const isGeminiImageSearchModel = (model) => {
+            const m = String(model || (get('model-select') && get('model-select').value) || '').toLowerCase();
+            return m === 'gemini-nano-banana-3' || m === 'gemini-nano-banana-2.1'
+                || (m.includes('gemini-3.1-flash-image') && !m.includes('gemini-3.1-flash-lite-image'));
+        };
         const isNanoBanana3Upscale = (model) => isNanoBanana3Model(model)
             && get('gemini-image-task')?.value === 'upscale';
         const isNanoBanana3SvgLayering = (model) => isNanoBanana3Model(model)
@@ -10011,7 +10019,7 @@
                 add('image generation', 'image editing');
             }
             if (model === 'gemini-nano-banana-3') {
-                add('thinking', '思考', 'minimal', 'medium', 'high', 'thinking level', 'video input', '8k', 'alpha', 'transparent', '透過', '透明', 'layer decomposition', 'レイヤー分解', 'segmentation', 'セグメンテーション', 'upscale', 'アップスケール', 'svg', 'layered svg', 'mask', 'マスク編集');
+                add('thinking', '思考', 'minimal', 'medium', 'high', 'thinking level', 'video input', '8k', 'alpha', 'transparent', '透過', '透明', 'layer decomposition', 'レイヤー分解', 'segmentation', 'セグメンテーション', 'upscale', 'アップスケール', 'svg', 'layered svg', 'mask', 'マスク編集', 'custom size', 'custom wxh', 'カスタムサイズ', 'image search', '画像検索', 'depth map', '深度マップ', 'normal map', '法線マップ', 'dense visual perception', '知覚');
             } else if (model === 'gemini-nano-banana-2.1') {
                 add('thinking', '思考', 'minimal', 'medium', 'high', 'thinking level', 'video input');
             } else if (model === 'gemini-3.1-flash-lite-image') {
@@ -10860,24 +10868,30 @@
                 const model = (get('model-select')?.value || '').toLowerCase();
                 const isLite = model.includes('gemini-3.1-flash-lite-image');
                 const isNb3 = model === 'gemini-nano-banana-3';
+                const supportsImageSearch = isNb3 || model === 'gemini-nano-banana-2.1'
+                    || (model.includes('gemini-3.1-flash-image') && !isLite);
                 const syncPair = (p) => {
                     const g = (s) => get(`${p}gemini-image-${s}`);
                     const task = isNb3 && g('task') ? g('task').value : 'auto';
                     const up = isNb3 && task === 'upscale', svg = isNb3 && task === 'svg_layering';
                     const bg = isNb3 && !up && !svg && g('background') ? g('background').value : 'auto';
+                    const custom = isNb3 && !up && !svg && g('size') && g('size').value === 'custom';
                     g('task-wrap')?.classList.toggle('hidden', !isNb3);
-                    g('aspect-wrap')?.classList.toggle('hidden', up);
+                    g('aspect-wrap')?.classList.toggle('hidden', up || custom);
+                    g('custom-wrap')?.classList.toggle('hidden', !custom);
                     g('background-wrap')?.classList.toggle('hidden', !isNb3 || up || svg);
                     g('format-wrap')?.classList.toggle('hidden', !isNb3 || svg);
                     const sz = g('size');
                     if (sz) {
                         Array.from(sz.options).forEach(o => {
-                            o.disabled = isLite ? o.value !== '1K' : up ? o.value === '1K' : !isNb3 && o.value === '8K';
+                            o.disabled = isLite ? o.value !== '1K'
+                                : up ? (o.value === '1K' || o.value === 'custom')
+                                : !isNb3 && (o.value === '8K' || o.value === 'custom');
                             if (o.hasAttribute('data-nb3-only')) o.hidden = !isNb3;
                         });
                         if (isLite && sz.value !== '1K') sz.value = '1K';
-                        else if (up && sz.value === '1K') sz.value = '2K';
-                        else if (!isNb3 && sz.value === '8K') sz.value = '4K';
+                        else if (up && (sz.value === '1K' || sz.value === 'custom')) sz.value = '2K';
+                        else if (!isNb3 && (sz.value === '8K' || sz.value === 'custom')) sz.value = '4K';
                     }
                     const fm = g('format');
                     if (fm) {
@@ -10885,7 +10899,14 @@
                         Array.from(fm.options).forEach(o => { if (o.value === 'image/jpeg') o.disabled = forcePng; });
                         if (forcePng && fm.value === 'image/jpeg') fm.value = 'image/png';
                     }
-                    return { up, svg };
+                    const searchWrap = g('search-wrap');
+                    if (searchWrap) searchWrap.classList.toggle('hidden', !supportsImageSearch || up || svg);
+                    const imageSearch = g('image-search');
+                    if (imageSearch) {
+                        imageSearch.disabled = !supportsImageSearch || up || svg;
+                        if (imageSearch.disabled) imageSearch.checked = false;
+                    }
+                    return { up, svg, custom };
                 };
                 const st = syncPair('');
                 syncPair('modal-');
@@ -10895,9 +10916,13 @@
                         ? '※ Direct Upsampling: 1〜14枚の画像のみ入力（指示文不要 / 8Kは2K以上の入力が必要 / アスペクト比維持）'
                         : st.svg
                             ? '※ Layered SVG: 編集可能なSVGとPNGプレビューを同時生成（単一ターン・検索無効）'
-                            : isNb3
-                                ? '※ Nano Banana 3: 1K〜8K・透過PNG・レイヤー分解・マスク編集・動画入力対応'
-                                : '※ Nano Banana 系のみ有効';
+                            : st.custom
+                                ? '※ Custom WxH: 16〜2048px / 0.26〜4.2MP / アスペクト比1:8〜8:1（Aspectとは併用不可）'
+                                : isNb3
+                                    ? '※ Nano Banana 3: 1K〜8K・カスタムWxH・透過PNG・レイヤー分解・マスク編集・動画入力・Image検索対応'
+                                    : supportsImageSearch
+                                        ? '※ Nano Banana: Image検索グラウンディング対応'
+                                        : '※ Nano Banana 系のみ有効';
                 }
                 if (isNb3) {
                     const noSearch = st.up || st.svg, sChk = get('enable-search'), sCont = get('search-container');
@@ -11230,8 +11255,9 @@
                 } else if (model === 'gemini-nano-banana-3') {
                     html = [
                         '<div class="font-bold text-gray-300 mb-1">Nano Banana 3 入力目安</div>',
-                        '<div>画像生成・編集 / 1K・2K・4K・8K出力 / 最大14枚の参照画像・動画入力に対応</div>',
-                        '<div>透過PNG・レイヤー分解・オブジェクト切り抜き・Direct Upsampling・Layered SVG・マスク編集に対応します</div>'
+                        '<div>画像生成・編集 / 1K・2K・4K・8K・カスタムWxH出力 / 最大14枚の参照画像・動画・PDF入力に対応</div>',
+                        '<div>透過PNG・レイヤー分解・オブジェクト切り抜き・Direct Upsampling・Layered SVG・マスク編集・Image検索に対応します</div>',
+                        '<div>プロンプトで物体セグメンテーション・深度マップ・法線マップ（Dense Visual Perception）も生成できます</div>'
                     ].join('');
                 } else if (model === 'gemini-nano-banana-2.1') {
                     html = [
@@ -11761,8 +11787,8 @@
                 });
             }
             if (get('gpt-image-format')) get('gpt-image-format').addEventListener('change', () => updateGptImageUi());
-            ['gemini-image-size', 'gemini-image-task', 'gemini-image-background', 'gemini-image-format', 'modal-gemini-image-size', 'modal-gemini-image-task', 'modal-gemini-image-background', 'modal-gemini-image-format'].forEach(id => {
-                if (get(id)) get(id).addEventListener('change', () => updateGeminiImageUi());
+            ['gemini-image-size', 'gemini-image-task', 'gemini-image-background', 'gemini-image-format', 'gemini-image-custom-size', 'gemini-image-search', 'modal-gemini-image-size', 'modal-gemini-image-task', 'modal-gemini-image-background', 'modal-gemini-image-format', 'modal-gemini-image-custom-size', 'modal-gemini-image-search'].forEach(id => {
+                if (get(id)) get(id).addEventListener(id.includes('custom-size') ? 'input' : 'change', () => updateGeminiImageUi());
             });
             if (get('tts-speed') && get('tts-speed-label')) {
                 get('tts-speed').addEventListener('input', () => {
@@ -24622,6 +24648,8 @@
                 gemini_image_background: isNanoBanana3Model() && get('gemini-image-background') ? get('gemini-image-background').value : null,
                 gemini_image_format: isNanoBanana3Model() && get('gemini-image-format') ? get('gemini-image-format').value : null,
                 gemini_image_task: isNanoBanana3Model() && get('gemini-image-task') ? get('gemini-image-task').value : null,
+                gemini_image_custom_size: isNanoBanana3Model() && get('gemini-image-custom-size') ? get('gemini-image-custom-size').value : null,
+                gemini_image_search: isGeminiImageSearchModel() && get('gemini-image-search') ? get('gemini-image-search').checked : false,
                 grok_image_aspect: isGrokImageModel() && get('grok-image-aspect') ? get('grok-image-aspect').value : null,
                 grok_image_resolution: isGrokImageModel() && get('grok-image-resolution') ? get('grok-image-resolution').value : null,
                 grok_image_quality: isGrokImageModel() && get('grok-image-quality') ? get('grok-image-quality').value : null,
@@ -26959,6 +26987,7 @@
             syncBack('modal-gemini-image-size', 'gemini-image-size');
             syncBack('modal-gemini-image-background', 'gemini-image-background');
             syncBack('modal-gemini-image-format', 'gemini-image-format');
+            syncBack('modal-gemini-image-custom-size', 'gemini-image-custom-size');
             syncBack('modal-grok-image-aspect', 'grok-image-aspect');
             syncBack('modal-grok-image-resolution', 'grok-image-resolution');
             syncBack('modal-grok-image-quality', 'grok-image-quality');
@@ -26972,6 +27001,7 @@
             syncBackChk('modal-ocr-extract-footer', 'ocr-extract-footer');
             syncBackChk('modal-ocr-include-blocks', 'ocr-include-blocks');
             syncBackChk('modal-ocr-include-images', 'ocr-include-images');
+            syncBackChk('modal-gemini-image-search', 'gemini-image-search');
 
             if (typeof updateGeminiImageUi === 'function') updateGeminiImageUi();
             window.closeCompressionModal();

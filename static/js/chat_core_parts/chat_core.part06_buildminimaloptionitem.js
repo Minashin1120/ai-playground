@@ -617,6 +617,7 @@
             image_frame_count: 'gpt-image-frame-count', image_frame_duration_ms: 'gpt-image-frame-duration',
             gemini_image_aspect: 'gemini-image-aspect', gemini_image_size: 'gemini-image-size',
             gemini_image_background: 'gemini-image-background', gemini_image_format: 'gemini-image-format', gemini_image_task: 'gemini-image-task',
+            gemini_image_custom_size: 'gemini-image-custom-size', gemini_image_search: 'gemini-image-search',
             grok_image_aspect: 'grok-image-aspect', grok_image_resolution: 'grok-image-resolution',
             grok_image_quality: 'grok-image-quality', grok_image_format: 'grok-image-format',
             grok_image_count: 'grok-image-count', ideogram_operation: 'ideogram-image-operation', ideogram_aspect: 'ideogram-image-aspect',

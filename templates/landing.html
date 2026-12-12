@@ -211,7 +211,7 @@
                     <div class="feature-card p-6 rounded-xl text-left ld-reveal ld-reveal-delay-2">
                         <div class="feature-icon bg-amber-500/15 text-amber-300"><i class="fas fa-shield-alt"></i></div>
                         <h3 class="text-xl font-bold mb-2">BYOK & プライバシー</h3>
-                        <p class="text-slate-400 text-sm leading-relaxed">Bring Your Own Key方式。APIキーは暗号化され、チャットデータはあなたの管理下に。E2EEにも対応し、第三者の閲覧から保護します。</p>
+                        <p class="text-slate-400 text-sm leading-relaxed">Bring Your Own Key方式。APIキーは暗号化され、チャットデータはあなたの管理下に。保存時の暗号化にも対応し、データベースやバックアップからの漏えいリスクを下げます。通信はHTTPSで保護されます。</p>
                     </div>
                     <div class="feature-card p-6 rounded-xl text-left ld-reveal ld-reveal-delay-3">
                         <div class="feature-icon bg-emerald-500/15 text-emerald-300"><i class="fas fa-file-upload"></i></div>
@@ -283,8 +283,8 @@
                         <div class="ld-stat-label">最大コンテキスト</div>
                     </div>
                     <div class="ld-stat ld-reveal ld-reveal-delay-4">
-                        <div class="ld-stat-value">E2EE</div>
-                        <div class="ld-stat-label">暗号化サポート</div>
+                        <div class="ld-stat-value">HTTPS</div>
+                        <div class="ld-stat-label">通信の暗号化</div>
                     </div>
                 </div>
             </div>
@@ -304,7 +304,7 @@
                     </details>
                     <details class="ld-faq ld-reveal ld-reveal-delay-2">
                         <summary>チャット履歴やデータはどこに保存されますか？</summary>
-                        <div class="ld-faq-body">チャット履歴・設定・アップロードファイルはアプリのデータベースとサーバーストレージに保存されます。E2EE（エンドツーエンド暗号化）を有効にすると、メッセージとファイルはサーバー上で復号できない形で暗号化して保存されます。</div>
+                        <div class="ld-faq-body">チャット履歴・設定・アップロードファイルはアプリのデータベースとサーバーストレージに保存されます。保存時暗号化（サーバー鍵）を有効にすると、メッセージとファイルはサーバー上の鍵で暗号化して保存されます。表示時にサーバーが復号するため、運営者やサーバー侵害からは保護されません。通信はHTTPSで保護されます。</div>
                     </details>
                     <details class="ld-faq ld-reveal ld-reveal-delay-3">
                         <summary>どのモデルが使えますか？</summary>
@@ -316,7 +316,7 @@
                     </details>
                     <details class="ld-faq ld-reveal ld-reveal-delay-2">
                         <summary>セキュリティはどうなっていますか？</summary>
-                        <div class="ld-faq-body">パスワードはハッシュ化して保存、二段階認証（2FA）、ボット検出、不正ログイン対策、E2EE暗号化を備えています。またAPIキーは表示されることなく暗号化状態で保存され、サーバー内でのみ使用されます。</div>
+                        <div class="ld-faq-body">パスワードはハッシュ化して保存、二段階認証（2FA）、ボット検出、不正ログイン対策、保存時の暗号化を備えています。またAPIキーは表示されることなく暗号化状態で保存され、サーバー内でのみ使用されます。</div>
                     </details>
                 </div>
             </div>

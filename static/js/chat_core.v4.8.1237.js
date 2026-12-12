@@ -22710,8 +22710,8 @@
                 if (title) title.innerText = '暗号化されています';
                 if (body) {
                     body.innerText = isAdminUser
-                        ? 'このメッセージはE2EEで暗号化されています。管理者は下のボタンでこのチャット全体を復号化できます。'
-                        : 'このメッセージはE2EEで暗号化されています。';
+                        ? 'このメッセージは保存時に暗号化されています。管理者は下のボタンでこのチャット全体を復号化できます。'
+                        : 'このメッセージは保存時に暗号化されています。';
                 }
             } else {
                 if (title) title.innerText = '暗号化されていません';
@@ -25521,25 +25521,43 @@
             });
         }
 
+        let pendingThreadSearchReload = false;
+        let threadSearchRetryTimer = null;
+        let threadSearchRetryCount = 0;
+
         async function loadThreads(append=false) {
             if(threadLoading) {
-                snapshotSidebarHistory('loadThreads-skipped-busy append=' + !!append);
+                pendingThreadSearchReload = true;
+                snapshotSidebarHistory('loadThreads-queued append=' + !!append);
                 return;
             }
             threadLoading = true;
+            clearTimeout(threadSearchRetryTimer);
+            threadSearchRetryTimer = null;
+            const searchEl = get('search-box');
+            const requestedQuery = searchEl ? searchEl.value : '';
             snapshotSidebarHistory('loadThreads-start append=' + !!append);
             try {
                 if(!append) {
                     threadPage = 1;
                     hasMoreThreads = true;
                 }
-                const searchEl = get('search-box');
-                const q = searchEl ? searchEl.value : '';
                 if (!append && isSettingsModalOpen()) {
                     snapshotSidebarHistory('loadThreads-skipped-settings-open');
                     return;
                 }
-                const r = await apiFetch(`${CHAT_CONFIG.urls.handleThreads}?q=${encodeURIComponent(q)}&page=${threadPage}`);
+                const r = await apiFetch(`${CHAT_CONFIG.urls.handleThreads}?q=${encodeURIComponent(requestedQuery)}&page=${threadPage}`);
+                if (r.status === 429) {
+                    snapshotSidebarHistory('loadThreads-search-busy');
+                    if (threadSearchRetryCount++ < 2) {
+                        threadSearchRetryTimer = setTimeout(
+                            () => loadThreads(false),
+                            Math.max(1, parseInt(r.headers.get('Retry-After') || '2', 10) || 2) * 1000
+                        );
+                    }
+                    return;
+                }
+                threadSearchRetryCount = 0;
                 const d = await r.json();
                 const l = get('thread-list');
                 if (!l) return;
@@ -25551,7 +25569,7 @@
                     }
                     const incomingCount = (d && Array.isArray(d.threads)) ? d.threads.length : -1;
                     const existingCount = l.querySelectorAll('[data-thread-id]').length;
-                    if (incomingCount === 0 && existingCount > 0 && String(q || '').trim()) {
+                    if (incomingCount === 0 && existingCount > 0 && String(requestedQuery || '').trim()) {
                         snapshotSidebarHistory('loadThreads-keep-existing-empty-search');
                         return;
                     }
@@ -25609,7 +25627,15 @@
             } finally {
                 threadLoading = false;
                 updateThreadHighlighting();
+                const reloadQueued = pendingThreadSearchReload;
+                pendingThreadSearchReload = false;
                 snapshotSidebarHistory('loadThreads-finally');
+                const latestSearchEl = get('search-box');
+                const latestQuery = latestSearchEl ? latestSearchEl.value : '';
+                if ((reloadQueued || latestQuery !== requestedQuery) && !isSettingsModalOpen()) {
+                    snapshotSidebarHistory('loadThreads-reload-queued');
+                    loadThreads(false);
+                }
             }
         }
 

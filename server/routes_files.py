@@ -1,3 +1,91 @@
+_THREAD_SEARCH_LOCK_KEY = 'ai_chat:thread_content_search'
+_THREAD_SEARCH_LOCK_TTL_SECONDS = 60
+_THREAD_SEARCH_WAIT_SECONDS = 10.0
+_THREAD_SEARCH_POLL_INITIAL_SECONDS = 0.05
+_THREAD_SEARCH_POLL_MAX_SECONDS = 0.2
+_THREAD_SEARCH_FALLBACK_LOCK = threading.Lock()
+
+
+def _acquire_thread_search_slot(wait_seconds=None):
+    """Serialize content searches, waiting briefly instead of failing immediately.
+
+    Redis provides a server-wide slot; a process-local lock keeps searches
+    serialized within one worker when Redis is unavailable.
+    """
+    wait = _THREAD_SEARCH_WAIT_SECONDS if wait_seconds is None else max(0.0, float(wait_seconds))
+    deadline = time.monotonic() + wait
+    token = secrets.token_urlsafe(24)
+    delay = _THREAD_SEARCH_POLL_INITIAL_SECONDS
+    while True:
+        try:
+            if redis_conn.set(_THREAD_SEARCH_LOCK_KEY, token, nx=True, ex=_THREAD_SEARCH_LOCK_TTL_SECONDS):
+                return ('redis', token)
+        except Exception as exc:
+            log_force(f"DEBUG: thread_search redis lock unavailable: {type(exc).__name__}")
+            remaining = max(0.0, deadline - time.monotonic())
+            if _THREAD_SEARCH_FALLBACK_LOCK.acquire(timeout=remaining):
+                return ('local', None)
+            return None
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return None
+        time.sleep(min(delay, remaining))
+        delay = min(_THREAD_SEARCH_POLL_MAX_SECONDS, delay * 2)
+
+
+def _release_thread_search_slot(slot):
+    if not slot:
+        return
+    kind, token = slot
+    if kind == 'local':
+        try:
+            _THREAD_SEARCH_FALLBACK_LOCK.release()
+        except Exception:
+            pass
+        return
+    try:
+        current = redis_conn.get(_THREAD_SEARCH_LOCK_KEY)
+        if current in (token, token.encode('utf-8')):
+            redis_conn.delete(_THREAD_SEARCH_LOCK_KEY)
+    except Exception:
+        pass
+
+
+def _search_thread_ids_in_content(user_id, query):
+    """Return thread ids whose message text contains ``query``.
+
+    Encrypted messages are decrypted in memory only; found text is not
+    persisted or returned to the client. Unreadable payloads are skipped.
+    """
+    needle = (query or '').strip().casefold()
+    if not needle:
+        return set()
+    matched = set()
+    scanned = 0
+    started = time.perf_counter()
+    try:
+        rows = (
+            db.session.query(Message.thread_id, Message.content, Message.is_encrypted)
+            .join(Thread, Thread.id == Message.thread_id)
+            .filter(Thread.user_id == user_id, ~Thread.title.startswith('[LIBRARY]'))
+            .yield_per(500)
+        )
+        for thread_id, content, is_encrypted in rows:
+            scanned += 1
+            if not content:
+                continue
+            try:
+                text = decrypt_val(content) if is_encrypted else content
+            except Exception:
+                continue
+            if isinstance(text, str) and needle in text.casefold():
+                matched.add(thread_id)
+    finally:
+        elapsed_ms = int((time.perf_counter() - started) * 1000)
+        log_force(f"DEBUG: thread_search content scanned={scanned} matched={len(matched)} ms={elapsed_ms}")
+    return matched
+
+
 @app.route('/files/thumb/<path:filename>')
 @login_required
 def serve_file_thumb(filename):
@@ -125,7 +213,21 @@ def handle_threads():
         exclude_project_ref = (request.args.get('exclude_project_id') or '').strip()
         sort_mode = (request.args.get('sort') or '').strip().lower()
         per_page = 20
-        log_force(f"DEBUG: handle_threads query q={q}, page={page}, exclude_project={exclude_project_ref}, sort={sort_mode}")
+        log_force(f"DEBUG: handle_threads query q_len={len(q)}, page={page}, exclude_project={exclude_project_ref}, sort={sort_mode}")
+        search_slot = None
+        search_wait_started = time.perf_counter() if q else None
+        if q:
+            search_slot = _acquire_thread_search_slot()
+            if not search_slot:
+                log_force("DEBUG: handle_threads search_busy")
+                busy = jsonify({'error': 'search_busy', 'retry_after': 2})
+                busy.status_code = 429
+                busy.headers['Retry-After'] = '2'
+                busy.headers['Cache-Control'] = 'no-store'
+                return busy
+            waited_ms = int((time.perf_counter() - search_wait_started) * 1000)
+            if waited_ms >= 50:
+                log_force(f"DEBUG: handle_threads search_waited ms={waited_ms}")
         try:
             query = Thread.query.filter_by(user_id=current_user.id).filter(~Thread.title.startswith("[LIBRARY]"))
             if project_filter_ref:
@@ -142,9 +244,15 @@ def handle_threads():
                 excl_proj = resolve_project_for_user(exclude_project_ref, current_user.id)
                 if excl_proj:
                     query = query.filter(or_(Thread.project_id.is_(None), Thread.project_id != excl_proj.id))
-            if q: 
-                if current_user.enable_e2ee: query = query.filter(Thread.title.contains(q))
-                else: query = query.join(Message).filter(or_(Thread.title.contains(q), Message.content.contains(q))).distinct()
+            if q:
+                if current_user.enable_e2ee:
+                    matched_ids = _search_thread_ids_in_content(current_user.id, q)
+                    if matched_ids:
+                        query = query.filter(or_(Thread.title.contains(q), Thread.id.in_(matched_ids)))
+                    else:
+                        query = query.filter(Thread.title.contains(q))
+                else:
+                    query = query.join(Message).filter(or_(Thread.title.contains(q), Message.content.contains(q))).distinct()
             
             if sort_mode in ('updated', 'updated_desc'):
                 order_cols = (Thread.updated_at.desc(), Thread.id.desc())
@@ -178,6 +286,8 @@ def handle_threads():
         except Exception as e:
             log_force(f"DEBUG: handle_threads GET failed: {e}")
             raise e
+        finally:
+            _release_thread_search_slot(search_slot)
     
     # POST logic
     try:

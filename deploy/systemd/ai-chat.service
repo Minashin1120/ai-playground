@@ -16,7 +16,8 @@ Environment="PATH=/opt/ai-playground/venv/bin:/usr/local/bin:/usr/bin:/bin"
 # swapped-out worker pages were stalling requests for 10-15 s (swap_readpage).
 # --max-requests recycles workers periodically so per-worker RSS cannot grow
 # without bound and get the process swapped out again.
-ExecStart=/opt/ai-playground/venv/bin/gunicorn --timeout 600 --graceful-timeout 10 --workers 2 --max-requests 2000 --max-requests-jitter 300 --worker-class gthread --threads 8 --bind 127.0.0.1:3111 app:app --access-logfile - --error-logfile -
+# %%(U)s is the path without the query string; search terms must not reach access logs.
+ExecStart=/opt/ai-playground/venv/bin/gunicorn --timeout 600 --graceful-timeout 10 --workers 2 --max-requests 2000 --max-requests-jitter 300 --worker-class gthread --threads 8 --bind 127.0.0.1:3111 app:app --access-logfile - --access-logformat '%%(h)s %%l %%u %%t "%%(m)s %%(U)s %%(H)s" %%(s)s %%(b)s "%%(f)s" "%%(a)s"' --error-logfile -
 Restart=always
 RestartSec=5
 TimeoutStopSec=30

@@ -201,12 +201,12 @@ internal fun securityCards(state: ChatState, form: SettingsForm, ctx: AccountSet
                 Box(Modifier.fillMaxHeight().fillMaxWidth(if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f).background(Tw.blue400.copy(alpha = 0.8f)))
             }
         })
-        add(SettingsCardSpec(SettingsTab.Security, "e2ee", null, "E2EE (End-to-End Encryption) チャット履歴とファイルを暗号化します。") {
+        add(SettingsCardSpec(SettingsTab.Security, "e2ee", null, "保存時暗号化（サーバー鍵） チャット履歴とファイルをサーバー上の鍵で暗号化して保存します。表示時にサーバーが復号するため、運営者やサーバー侵害からは保護されません。通信はHTTPSで保護されます。") {
             val web = LocalWebPalette.current
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("E2EE (End-to-End Encryption)", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (web.isLight) web.text else Color.White)
-                    Text("チャット履歴とファイルを暗号化します。", fontSize = 12.sp, color = if (web.isLight) Color(92, 103, 121) else Tw.gray500)
+                    Text("保存時暗号化（サーバー鍵）", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (web.isLight) web.text else Color.White)
+                    Text("チャット履歴とファイルをサーバー上の鍵で暗号化して保存します。表示時にサーバーが復号するため、運営者やサーバー侵害からは保護されません。通信はHTTPSで保護されます。", fontSize = 12.sp, color = if (web.isLight) Color(92, 103, 121) else Tw.gray500)
                 }
                 WebToggle(form.e2ee, { form.e2ee = it }, activeColor = Tw.green600)
             }

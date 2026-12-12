@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token }}">
-    <meta name="description" content="AI Chat Playground のヘルプ。高速モード（ブラウザ直接送信）、マルチモデル対応、Thinking可視化、画像生成、データ移行、E2EEなど、全機能の解説。ログイン不要で閲覧できます。">
+    <meta name="description" content="AI Chat Playground のヘルプ。高速モード（ブラウザ直接送信）、マルチモデル対応、Thinking可視化、画像生成、データ移行、保存時暗号化など、全機能の解説。ログイン不要で閲覧できます。">
     {% include 'pwa_meta.html' %}
     <title>ヘルプ - AI Chat Playground</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/chat.tailwind.' ~ (system_version | lower) ~ '.css') }}?v={{ app_version }}">
@@ -660,8 +660,8 @@
                         </div>
                         <div class="help-card">
                             <span class="card-ico bg-amber-500/15 text-amber-300"><i class="fas fa-database"></i></span>
-                            <h4>E2EE 連携</h4>
-                            <p>E2EE 有効化前にインポートしたデータは、完了後に自動で再暗号化されます。</p>
+                            <h4>保存時暗号化 連携</h4>
+                            <p>保存時暗号化を有効化する前にインポートしたデータは、完了後に自動で再暗号化されます。</p>
                         </div>
                         <div class="help-card">
                             <span class="card-ico bg-red-500/15 text-red-300"><i class="fas fa-shield-halved"></i></span>
@@ -675,7 +675,7 @@
                 <section class="help-section" id="security">
                     <h2><span class="h2-ico bg-green-500/15 text-green-300"><i class="fas fa-lock"></i></span>セキュリティとプライバシー</h2>
                     <ul>
-                        <li><strong>E2EE（エンドツーエンド暗号化）</strong> — 有効にすると、メッセージとファイルはサーバー上で復号できない形で暗号化して保存されます。</li>
+                        <li><strong>保存時暗号化（サーバー鍵）</strong> — 有効にすると、メッセージとファイルはサーバー上の鍵で暗号化して保存されます。表示時にサーバーが復号するため、運営者やサーバー侵害からは保護されません。通信はHTTPSで保護されます。</li>
                         <li><strong>パスワードのハッシュ化</strong> — 平文では保存されません。</li>
                         <li><strong>二段階認証（2FA）</strong> — ワンタイムパスワードとパスキー（WebAuthn）によるログインに対応。</li>
                         <li><strong>ボット検出</strong> — Cloudflare Turnstile による不正アクセス対策。</li>
@@ -739,7 +739,7 @@
                         </details>
                         <details class="ld-faq">
                             <summary>チャット履歴はサーバーに保存されますか？</summary>
-                            <div class="ld-faq-body">チャット履歴・設定・ファイルはアプリのデータベースとストレージに保存されます。E2EE を有効にすると、サーバー上で復号できない形で暗号化して保存されます。</div>
+                            <div class="ld-faq-body">チャット履歴・設定・ファイルはアプリのデータベースとストレージに保存されます。保存時暗号化（サーバー鍵）を有効にすると、サーバー上の鍵で暗号化して保存されます。表示時にサーバーが復号するため、運営者やサーバー侵害からは保護されません。通信はHTTPSで保護されます。</div>
                         </details>
                         <details class="ld-faq">
                             <summary>データを別の環境へ移行できますか？</summary>

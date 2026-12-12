@@ -870,8 +870,8 @@ class _StaticAssetSessionInterface(SecureCookieSessionInterface):
         return super().save_session(flask_app, session_obj, response)
 
 app.session_interface = _StaticAssetSessionInterface()
-app.config['APP_VERSION'] = os.getenv('APP_VERSION', '2026-12-11-001')
-app.config['SYSTEM_VERSION'] = 'V4.8.1236'
+app.config['APP_VERSION'] = os.getenv('APP_VERSION', '2026-12-12-001')
+app.config['SYSTEM_VERSION'] = 'V4.8.1237'
 app.config['SESSION_COOKIE_SECURE'] = True
 app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'

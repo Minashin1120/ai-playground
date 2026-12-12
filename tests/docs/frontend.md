@@ -35,6 +35,7 @@
 | [test_settings_tabs_regressions.py](../test_settings_tabs_regressions.py) | settings / tabs |
 | [test_slash_settings_mode_regressions.py](../test_slash_settings_mode_regressions.py) | slash / settings / mode |
 | [test_thread_pull_to_refresh_regressions.py](../test_thread_pull_to_refresh_regressions.py) | thread / pull / to / refresh |
+| [test_thread_search_queue_frontend.py](../test_thread_search_queue_frontend.py) | 履歴検索の待機キュー（最新クエリの再実行）と429時の再試行 |
 | [test_ui_design_refresh_regressions.py](../test_ui_design_refresh_regressions.py) | ui / design / refresh |
 | [test_welcome_quick_start_regressions.py](../test_welcome_quick_start_regressions.py) | welcome / quick / start |
 

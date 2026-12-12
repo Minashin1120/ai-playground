@@ -277,38 +277,59 @@ def handle_project_threads(project_uuid):
     q = (request.args.get('q') or '').strip()
     page = max(1, request.args.get('page', 1, type=int) or 1)
     per_page = 20
-    query = (
-        Thread.query
-        .filter_by(user_id=current_user.id, project_id=project.id)
-        .filter(~Thread.title.startswith("[LIBRARY]"))
-    )
+    search_slot = None
+    search_wait_started = time.perf_counter() if q else None
     if q:
-        if current_user.enable_e2ee:
-            query = query.filter(Thread.title.contains(q))
-        else:
-            query = query.join(Message).filter(or_(Thread.title.contains(q), Message.content.contains(q))).distinct()
-    pagination = query.order_by(
-        Thread.is_bookmarked.desc(), Thread.bookmarked_at.desc(), Thread.updated_at.desc()
-    ).paginate(page=page, per_page=per_page, error_out=False)
-    threads = [
-        {
-            'id': t.public_id or t.id,
-            'title': t.title,
-            'is_bookmarked': bool(t.is_bookmarked),
-            'last_model': t.last_model,
-            'is_temporary': bool(getattr(t, 'is_temporary', False)),
-            'project_id': project.uuid,
-            'project_name': project.name,
-            'updated_at': t.updated_at.isoformat() + 'Z' if getattr(t, 'updated_at', None) else None,
-        }
-        for t in pagination.items
-    ]
-    return jsonify({
-        'project': _project_response(project, current_user, include_files=False),
-        'threads': threads,
-        'has_next': pagination.has_next,
-        'next_page': pagination.next_num,
-    })
+        search_slot = _acquire_thread_search_slot()
+        if not search_slot:
+            log_force("DEBUG: handle_project_threads search_busy")
+            busy = jsonify({'error': 'search_busy', 'retry_after': 2})
+            busy.status_code = 429
+            busy.headers['Retry-After'] = '2'
+            busy.headers['Cache-Control'] = 'no-store'
+            return busy
+        waited_ms = int((time.perf_counter() - search_wait_started) * 1000)
+        if waited_ms >= 50:
+            log_force(f"DEBUG: handle_project_threads search_waited ms={waited_ms}")
+    try:
+        query = (
+            Thread.query
+            .filter_by(user_id=current_user.id, project_id=project.id)
+            .filter(~Thread.title.startswith("[LIBRARY]"))
+        )
+        if q:
+            if current_user.enable_e2ee:
+                matched_ids = _search_thread_ids_in_content(current_user.id, q)
+                if matched_ids:
+                    query = query.filter(or_(Thread.title.contains(q), Thread.id.in_(matched_ids)))
+                else:
+                    query = query.filter(Thread.title.contains(q))
+            else:
+                query = query.join(Message).filter(or_(Thread.title.contains(q), Message.content.contains(q))).distinct()
+        pagination = query.order_by(
+            Thread.is_bookmarked.desc(), Thread.bookmarked_at.desc(), Thread.updated_at.desc()
+        ).paginate(page=page, per_page=per_page, error_out=False)
+        threads = [
+            {
+                'id': t.public_id or t.id,
+                'title': t.title,
+                'is_bookmarked': bool(t.is_bookmarked),
+                'last_model': t.last_model,
+                'is_temporary': bool(getattr(t, 'is_temporary', False)),
+                'project_id': project.uuid,
+                'project_name': project.name,
+                'updated_at': t.updated_at.isoformat() + 'Z' if getattr(t, 'updated_at', None) else None,
+            }
+            for t in pagination.items
+        ]
+        return jsonify({
+            'project': _project_response(project, current_user, include_files=False),
+            'threads': threads,
+            'has_next': pagination.has_next,
+            'next_page': pagination.next_num,
+        })
+    finally:
+        _release_thread_search_slot(search_slot)
 
 
 @app.route('/api/projects/<string:project_uuid>/files', methods=['GET', 'POST'])

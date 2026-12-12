@@ -17,5 +17,6 @@
 | [test_request_timing_regressions.py](../test_request_timing_regressions.py) | request / timing |
 | [test_stream_late_subscriber_regressions.py](../test_stream_late_subscriber_regressions.py) | stream / late / subscriber |
 | [test_stream_transport_regressions.py](../test_stream_transport_regressions.py) | stream / transport |
+| [test_thread_content_search.py](../test_thread_content_search.py) | 履歴の本文検索（保存時暗号化の復号照合）・検索の直列化と待機／429・検索語をログに残さない |
 
 実行・失敗時の手順は [workflow.md](workflow.md) を参照してください。

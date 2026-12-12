@@ -479,7 +479,7 @@ internal fun SetupScreen(state: ChatState, model: ChatViewModel, onWeb: (String)
                 Checkbox(checked = e2ee, onCheckedChange = { e2ee = it })
                 Column(Modifier.weight(1f)) {
                     Text("保存データを暗号化する")
-                    Text("既存データがある場合はバックグラウンドで移行します。", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    Text("チャット履歴とファイルをサーバー上の鍵で暗号化して保存します。表示時にサーバーが復号するため、運営者やサーバー侵害からは保護されません。既存データがある場合はバックグラウンドで移行します。通信はHTTPSで保護されます。", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }
             }
         }

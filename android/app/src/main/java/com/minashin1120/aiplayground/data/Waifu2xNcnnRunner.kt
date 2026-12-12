@@ -347,7 +347,8 @@ internal class Waifu2xNcnnRunner(
         internal fun markAccelTierVerified(stateFile: File?, tier: Int) {
             if (stateFile == null) return
             val clamped = tier.coerceIn(ACCEL_SAFE, ACCEL_FP16_ARITH)
-            Log.i(TAG, "ncnn accel tier=$clamped verified for this install")
+            // android.util.Log is not available in local JVM unit tests; logging must not break them.
+            runCatching { Log.i(TAG, "ncnn accel tier=$clamped verified for this install") }
             writeAccelStateSync(stateFile, clamped, clamped, -1)
         }
 

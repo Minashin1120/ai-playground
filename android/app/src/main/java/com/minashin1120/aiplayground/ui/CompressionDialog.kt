@@ -76,13 +76,16 @@ internal fun CompressionDialog(state: ChatState, model: ChatViewModel, onDismiss
                 val task = if (nb3) v("gemini_image_task", "auto") else "auto"
                 val isUpscale = nb3 && task == "upscale"
                 val isSvg = nb3 && task == "svg_layering"
+                val preset = nb3 && task in setOf("segmentation", "layer_decomposition", "instance_segmentation", "depth_map", "normal_map")
                 val sizeOptions = if (nb3) {
                     if (isUpscale) webOptions("2K" to "2K", "4K" to "4K", "8K" to "8K")
                     else webOptions("1K" to "1K", "2K" to "2K", "4K" to "4K", "8K" to "8K", "custom" to "Custom (WxH)")
                 } else webOptions("1K" to "1K", "2K" to "2K", "4K" to "4K")
                 if (nb3) {
                     ModalField("Task") {
-                        ModalSelect(task, webOptions("auto" to "生成・編集 (Auto)", "upscale" to "Upscale (2K/4K/8K)", "svg_layering" to "Layered SVG")) {
+                        ModalSelect(task, webOptions("auto" to "生成・編集 (Auto)", "segmentation" to "Object cutout (transparent)", "layer_decomposition" to "Layer decomposition",
+                            "instance_segmentation" to "Instance segmentation map", "depth_map" to "Depth map", "normal_map" to "Normal map",
+                            "upscale" to "Upscale (2K/4K/8K)", "svg_layering" to "Layered SVG")) {
                             values["gemini_image_task"] = it
                             if (it == "upscale" && v("gemini_image_size", "1K") == "1K") values["gemini_image_size"] = "2K"
                         }
@@ -98,11 +101,18 @@ internal fun CompressionDialog(state: ChatState, model: ChatViewModel, onDismiss
                         SettingsTextField(v("gemini_image_custom_size", "1536x1024"), { values["gemini_image_custom_size"] = it }, Modifier.fillMaxWidth(), deep = true)
                     }
                 }
-                if (nb3 || modelId == "gemini-nano-banana-2.1" || (modelId.contains("gemini-3.1-flash-image") && !modelId.contains("flash-lite-image"))) {
+                if (!preset && (nb3 || modelId == "gemini-nano-banana-2.1" || (modelId.contains("gemini-3.1-flash-image") && !modelId.contains("flash-lite-image")))) {
                     SettingsCheck("Image search grounding", v("gemini_image_search", "false") == "true",
                         { values["gemini_image_search"] = it.toString() }, boxSize = 14.dp)
                 }
-                if (nb3 && !isSvg) {
+                if (nb3 && !isUpscale && !isSvg) {
+                    ModalField("People (Vertex AI)") {
+                        ModalSelect(v("gemini_person_generation", "auto"), webOptions("auto" to "Auto", "allow_all" to "Allow all", "allow_adult" to "Allow adult", "allow_none" to "None")) {
+                            values["gemini_person_generation"] = it
+                        }
+                    }
+                }
+                if (nb3 && !isSvg && !preset) {
                     TwoColumns(
                         {
                             if (!isUpscale) ModalField("Background") {

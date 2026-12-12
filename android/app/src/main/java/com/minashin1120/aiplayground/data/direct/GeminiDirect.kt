@@ -210,6 +210,8 @@ class GeminiDirect(
         val model = request.model
         val isNb3 = model.equals(NANO_BANANA_3, ignoreCase = true)
         val nb3Task = if (isNb3) nb3TaskName(request.options) else null
+        val nb3Preset = isNb3 && request.options.optString("gemini_image_task").lowercase() in
+            setOf("segmentation", "layer_decomposition", "instance_segmentation", "depth_map", "normal_map")
         val started = System.currentTimeMillis()
         if (nb3Task == "UPSCALE") {
             val hasImage = request.turns.any { turn -> (turn.attachments + turn.generated).any { it.bytes != null && it.mime.startsWith("image/") } }
@@ -229,7 +231,7 @@ class GeminiDirect(
         val url = vertex?.modelUrl(URLEncoder.encode(model, "UTF-8"), "generateContent")
             ?: "$baseUrl/v1beta/models/${URLEncoder.encode(model, "UTF-8")}:generateContent"
         val headers = if (vertex != null) mapOf("Authorization" to "Bearer ${vertex.token()}") else mapOf("x-goog-api-key" to request.apiKey)
-        val searchEnabled = request.options.flag("enable_search") && nb3Task !in setOf("UPSCALE", "SVG_LAYERING")
+        val searchEnabled = request.options.flag("enable_search") && nb3Task !in setOf("UPSCALE", "SVG_LAYERING") && !nb3Preset
         emit(event("status", "Geminiへ直接送信中..."))
         if (searchEnabled) emit(event("search_status", "searching"))
         val response = http.postJson(url, headers, payload)
@@ -392,20 +394,31 @@ class GeminiDirect(
         val options = request.options
         val model = request.model.lowercase()
         val isNb3 = model == NANO_BANANA_3
+        val nb3TaskRaw = if (isNb3) options.optString("gemini_image_task").lowercase() else ""
+        val nb3Preset = nb3TaskRaw in setOf("segmentation", "layer_decomposition", "instance_segmentation", "depth_map", "normal_map")
         val nb3Task = if (isNb3) nb3TaskName(options) else null
-        val nb3Bg = if (isNb3 && nb3Task == null) when (options.optString("gemini_image_background").lowercase()) {
-            "transparent" -> "TRANSPARENT"
-            "opaque" -> "OPAQUE"
-            "auto" -> "AUTO"
-            else -> null
+        val nb3Bg = if (isNb3 && nb3Task == null) when {
+            nb3TaskRaw == "segmentation" -> "TRANSPARENT"
+            nb3TaskRaw == "layer_decomposition" -> "AUTO"
+            nb3Preset -> null
+            else -> when (options.optString("gemini_image_background").lowercase()) {
+                "transparent" -> "TRANSPARENT"
+                "opaque" -> "OPAQUE"
+                "auto" -> "AUTO"
+                else -> null
+            }
         } else null
         val nb3FmtRaw = if (isNb3 && nb3Task != "SVG_LAYERING") when (options.optString("gemini_image_format").lowercase()) {
             "image/png", "png" -> "IMAGE_PNG"
             "image/jpeg", "jpeg", "jpg" -> "IMAGE_JPEG"
             else -> null
         } else null
-        val nb3Fmt = if (nb3Bg == "TRANSPARENT" && nb3FmtRaw == "IMAGE_JPEG") "IMAGE_PNG" else nb3FmtRaw
-        val nb3MaskBytes = if (isNb3 && nb3Task == null) request.maskImage?.bytes else null
+        val nb3Fmt = when {
+            nb3Preset -> "IMAGE_PNG"
+            nb3Bg == "TRANSPARENT" && nb3FmtRaw == "IMAGE_JPEG" -> "IMAGE_PNG"
+            else -> nb3FmtRaw
+        }
+        val nb3MaskBytes = if (isNb3 && nb3Task == null && !nb3Preset) request.maskImage?.bytes else null
         val contents = JSONArray()
         request.turns.forEachIndexed { turnIndex, turn ->
             val parts = JSONArray()
@@ -467,6 +480,13 @@ class GeminiDirect(
             else if (supportsSize) size.takeIf { it in allowedSizes }?.let { imageConfig.put("imageSize", it) }
             nb3Bg?.let { imageConfig.put("background", it) }
             nb3Task?.let { imageConfig.put("task", it) }
+            if (isNb3 && vertex != null) {
+                when (options.optString("gemini_person_generation").lowercase()) {
+                    "allow_all" -> imageConfig.put("personGeneration", "ALLOW_ALL")
+                    "allow_adult" -> imageConfig.put("personGeneration", "ALLOW_ADULT")
+                    "allow_none" -> imageConfig.put("personGeneration", "ALLOW_NONE")
+                }
+            }
             if (imageConfig.length() > 0) generation.put("imageConfig", imageConfig)
             nb3Fmt?.let { generation.put("responseFormat", JSONObject().put("image", JSONObject().put("mimeType", it))) }
         }
@@ -477,7 +497,7 @@ class GeminiDirect(
         val webSearch = options.flag("enable_search")
         val imageSearch = options.flag("gemini_image_search") &&
             (isNb3 || model == NANO_BANANA_21 || (model.contains("gemini-3.1-flash-image") && !model.contains("flash-lite-image")))
-        if (searchableImageModel && (webSearch || imageSearch) && nb3Task !in setOf("UPSCALE", "SVG_LAYERING")) {
+        if (searchableImageModel && (webSearch || imageSearch) && nb3Task !in setOf("UPSCALE", "SVG_LAYERING") && !nb3Preset) {
             val searchTypes = JSONObject()
             if (webSearch) searchTypes.put("webSearch", JSONObject())
             if (imageSearch) searchTypes.put("imageSearch", JSONObject())

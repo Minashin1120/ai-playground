@@ -206,6 +206,7 @@
                 gemini_image_task: isNanoBanana3Model() && get('gemini-image-task') ? get('gemini-image-task').value : null,
                 gemini_image_custom_size: isNanoBanana3Model() && get('gemini-image-custom-size') ? get('gemini-image-custom-size').value : null,
                 gemini_image_search: isGeminiImageSearchModel() && get('gemini-image-search') ? get('gemini-image-search').checked : false,
+                gemini_person_generation: isNanoBanana3Model() && get('gemini-image-person-generation') ? get('gemini-image-person-generation').value : null,
                 grok_image_aspect: isGrokImageModel() && get('grok-image-aspect') ? get('grok-image-aspect').value : null,
                 grok_image_resolution: isGrokImageModel() && get('grok-image-resolution') ? get('grok-image-resolution').value : null,
                 grok_image_quality: isGrokImageModel() && get('grok-image-quality') ? get('grok-image-quality').value : null,

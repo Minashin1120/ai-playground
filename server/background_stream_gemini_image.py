@@ -136,13 +136,26 @@ def background_stream_gemini_image(local):
             else "SVG_LAYERING" if nb3_task_raw == "svg_layering"
             else None
         )
-        nb3_bg_raw = str(options.get('gemini_image_background') or '').strip().lower() if (is_nb3 and not nb3_task) else ''
+        # Prompt-driven NB3 workflows. The API has no task enum for them; their
+        # instructions are auto system prompt notices (user-editable).
+        nb3_prompt_tasks = {
+            "segmentation", "layer_decomposition", "instance_segmentation",
+            "depth_map", "normal_map",
+        }
+        nb3_preset_task = nb3_task_raw if nb3_task_raw in nb3_prompt_tasks else None
+        nb3_bg_raw = str(options.get('gemini_image_background') or '').strip().lower() if (is_nb3 and not nb3_task and not nb3_preset_task) else ''
         nb3_background = (
             "TRANSPARENT" if nb3_bg_raw == "transparent"
             else "OPAQUE" if nb3_bg_raw == "opaque"
             else "AUTO" if nb3_bg_raw == "auto"
             else None
         )
+        if nb3_preset_task == "segmentation":
+            nb3_background = "TRANSPARENT"
+        elif nb3_preset_task == "layer_decomposition":
+            nb3_background = "AUTO"
+        elif nb3_preset_task:
+            nb3_background = None
         nb3_fmt_raw = str(options.get('gemini_image_format') or '').strip().lower() if (is_nb3 and nb3_task != "SVG_LAYERING") else ''
         nb3_format = (
             "IMAGE_PNG" if nb3_fmt_raw in ("image/png", "png")
@@ -150,6 +163,9 @@ def background_stream_gemini_image(local):
             else None
         )
         if nb3_background == "TRANSPARENT" and nb3_format == "IMAGE_JPEG":
+            nb3_format = "IMAGE_PNG"
+        if nb3_preset_task:
+            # Segmentation, layer decomposition and dense maps need lossless PNG.
             nb3_format = "IMAGE_PNG"
 
         if nb3_task == "SVG_LAYERING":
@@ -211,6 +227,12 @@ def background_stream_gemini_image(local):
                 or img_model in ("gemini-3.1-flash-image", "gemini-nano-banana-2.1", "gemini-nano-banana-3")
             ):
                 image_cfg_kwargs["image_size"] = size_val
+        if is_nb3 and gemini_backend_mode == "vertex_ai":
+            # personGeneration is a Vertex AI ImageConfig field; the Gemini API
+            # generateContent endpoint rejects it with 400 INVALID_ARGUMENT.
+            person_gen = str(options.get('gemini_person_generation') or '').strip().lower()
+            if person_gen in ("allow_all", "allow_adult", "allow_none"):
+                image_cfg_kwargs["person_generation"] = person_gen.upper()
         config_kwargs = {
             "candidate_count": 1,
             "response_modalities": ["TEXT", "IMAGE"],
@@ -286,7 +308,7 @@ def background_stream_gemini_image(local):
                 )
             # Google Search grounding is supported by Nano Banana 2/2.1/3,
             # but unsupported by Nano Banana 2 Lite and NB3 upscale/svg_layering tasks.
-            if img_model != "gemini-3.1-flash-lite-image" and options.get('enable_search') and nb3_task not in ("UPSCALE", "SVG_LAYERING"):
+            if img_model != "gemini-3.1-flash-lite-image" and options.get('enable_search') and nb3_task not in ("UPSCALE", "SVG_LAYERING") and not nb3_preset_task:
                 config_kwargs["tools"] = [types.Tool(google_search=types.GoogleSearch())]
             # NB3, NB2.1 and 3.1 Flash Image also support Google Image Search grounding.
             image_search = (
@@ -296,7 +318,7 @@ def background_stream_gemini_image(local):
                     or "gemini-3.1-flash-image" in img_model
                 )
             )
-            if image_search and nb3_task not in ("UPSCALE", "SVG_LAYERING"):
+            if image_search and nb3_task not in ("UPSCALE", "SVG_LAYERING") and not nb3_preset_task:
                 image_search_types = types.SearchTypes(
                     web_search=types.WebSearch() if options.get('enable_search') else None,
                     image_search=types.ImageSearch(),
@@ -417,7 +439,7 @@ def background_stream_gemini_image(local):
             if nb3_extra_gen_cfg:
                 nb3_extra_body["generationConfig"] = nb3_extra_gen_cfg
 
-            mask_name = options.get('image_mask') if not nb3_task else None
+            mask_name = options.get('image_mask') if (not nb3_task and not nb3_preset_task) else None
             if mask_name:
                 base_rec = next((r for r in nb3_part_records if r["kind"] == "image"), None)
                 if not base_rec:
@@ -461,7 +483,7 @@ def background_stream_gemini_image(local):
                 nb3_http_kwargs["extra_body"] = nb3_extra_body
             config_kwargs["http_options"] = types.HttpOptions(**nb3_http_kwargs)
             log_force(
-                f"Nano Banana 3 request job={job_id} task={nb3_task or 'auto'} "
+                f"Nano Banana 3 request job={job_id} task={nb3_task or nb3_preset_task or 'auto'} "
                 f"size={image_cfg_kwargs.get('image_size') or '1K'} bg={nb3_background or 'auto'} "
                 f"fmt={nb3_format or 'auto'} mask={bool(mask_name)} inputs={len(gemini_image_parts)} "
                 f"image_search={image_search}"

@@ -54,6 +54,11 @@
                         <span class="text-gray-400">Task</span>
                         <select id="gemini-image-task" class="bg-gray-700 border border-gray-600 rounded px-2 py-1 text-[10px] text-white outline-none">
                             <option value="auto" selected>生成・編集 (Auto)</option>
+                            <option value="segmentation">Object cutout (transparent)</option>
+                            <option value="layer_decomposition">Layer decomposition</option>
+                            <option value="instance_segmentation">Instance segmentation map</option>
+                            <option value="depth_map">Depth map</option>
+                            <option value="normal_map">Normal map</option>
                             <option value="upscale">Upscale (2K/4K/8K)</option>
                             <option value="svg_layering">Layered SVG</option>
                         </select>
@@ -113,6 +118,16 @@
                         <input id="gemini-image-search" type="checkbox" class="accent-purple-500">
                         <span class="text-gray-400">Image search</span>
                     </label>
+                    <div id="gemini-image-person-wrap" class="hidden flex items-center gap-2">
+                        <span class="text-gray-400">People</span>
+                        <select id="gemini-image-person-generation" class="bg-gray-700 border border-gray-600 rounded px-2 py-1 text-[10px] text-white outline-none">
+                            <option value="auto" selected>Auto</option>
+                            <option value="allow_all">Allow all</option>
+                            <option value="allow_adult">Allow adult</option>
+                            <option value="allow_none">None</option>
+                        </select>
+                        <span class="text-gray-500">Vertex AI</span>
+                    </div>
                     <span id="gemini-image-note" class="text-gray-500">※ Nano Banana 系のみ有効</span>
                 </div>
                 <div id="grok-image-options" class="hidden mt-2 px-3 py-2 bg-gray-800/70 border border-gray-700 rounded-lg text-[10px] text-gray-300 flex flex-wrap items-center gap-3">

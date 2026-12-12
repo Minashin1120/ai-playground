@@ -291,28 +291,29 @@ n"),a("gpt-image-frame-count","modal-gpt-image-frame-count"),a("gpt-image-frame-
 -image-frame-duration"),a("gemini-image-task","modal-gemini-image-task"),a("gemini-image-aspect","mo\
 dal-gemini-image-aspect"),a("gemini-image-size","modal-gemini-image-size"),a("gemini-image-backgroun\
 d","modal-gemini-image-background"),a("gemini-image-format","modal-gemini-image-format"),a("gemini-i\
-mage-custom-size","modal-gemini-image-custom-size"),a("grok-image-aspect","modal-grok-image-aspect"),
-a("grok-image-resolution","modal-grok-image-resolution"),a("grok-image-quality","modal-grok-image-qu\
-ality"),IDEOGRAM_IMAGE_FIELDS.forEach(b=>a(`ideogram-image-${b}`,`modal-ideogram-image-${b}`)),a("oc\
-r-table-format","modal-ocr-table-format"),a("ocr-pages","modal-ocr-pages");const o=r((b,y)=>{get(b)&&
-get(y)&&(get(y).checked=get(b).checked)},"syncChk");o("ocr-extract-header","modal-ocr-extract-header"),
-o("ocr-extract-footer","modal-ocr-extract-footer"),o("ocr-include-blocks","modal-ocr-include-blocks"),
-o("ocr-include-images","modal-ocr-include-images"),o("gemini-image-search","modal-gemini-image-searc\
-h");const l=get("model-select").value,c=isGptImageModel(l),d=isGeminiImageModel(l),m=isGrokImageModel(
-l);get("modal-gpt-image-options")&&get("modal-gpt-image-options").classList.toggle("hidden",!c);const g=c&&
-String(l).toLowerCase().includes("gpt-image-2.6");get("modal-gpt-image-complexity-wrap")&&get("modal\
--gpt-image-complexity-wrap").classList.toggle("hidden",!g),get("modal-gpt-image-format")&&Array.from(
-get("modal-gpt-image-format").options).forEach(b=>{b.hasAttribute("data-gpt-image-26")&&(b.hidden=!g)}),
-get("modal-gpt-image-gif-wrap")&&get("modal-gpt-image-gif-wrap").classList.toggle("hidden",!(g&&get(
-"modal-gpt-image-format")&&get("modal-gpt-image-format").value==="gif")),get("modal-gpt-image-frame-\
-duration-wrap")&&get("modal-gpt-image-frame-duration-wrap").classList.toggle("hidden",!(g&&get("moda\
-l-gpt-image-format")&&get("modal-gpt-image-format").value==="gif")),get("modal-gemini-image-options")&&
-get("modal-gemini-image-options").classList.toggle("hidden",!d),typeof updateGeminiImageUi=="functio\
-n"&&updateGeminiImageUi(),get("modal-grok-image-options")&&get("modal-grok-image-options").classList.
-toggle("hidden",!m),get("modal-ideogram-image-options")&&get("modal-ideogram-image-options").classList.
-toggle("hidden",!isIdeogramModel(l)),typeof updateIdeogramImageUi=="function"&&updateIdeogramImageUi(),
-get("modal-mistral-ocr-options")&&get("modal-mistral-ocr-options").classList.toggle("hidden",!isMistralOcrModel(
-l))},"syncCompressionSettingsUi"),isGeminiLocalPyDialogEnabled=r(()=>{const e=localStorage.getItem(GEMINI_LOCAL_PY_DIALOG_KEY);
+mage-custom-size","modal-gemini-image-custom-size"),a("gemini-image-person-generation","modal-gemini\
+-image-person-generation"),a("grok-image-aspect","modal-grok-image-aspect"),a("grok-image-resolution",
+"modal-grok-image-resolution"),a("grok-image-quality","modal-grok-image-quality"),IDEOGRAM_IMAGE_FIELDS.
+forEach(b=>a(`ideogram-image-${b}`,`modal-ideogram-image-${b}`)),a("ocr-table-format","modal-ocr-tab\
+le-format"),a("ocr-pages","modal-ocr-pages");const o=r((b,y)=>{get(b)&&get(y)&&(get(y).checked=get(b).
+checked)},"syncChk");o("ocr-extract-header","modal-ocr-extract-header"),o("ocr-extract-footer","moda\
+l-ocr-extract-footer"),o("ocr-include-blocks","modal-ocr-include-blocks"),o("ocr-include-images","mo\
+dal-ocr-include-images"),o("gemini-image-search","modal-gemini-image-search");const l=get("model-sel\
+ect").value,c=isGptImageModel(l),d=isGeminiImageModel(l),m=isGrokImageModel(l);get("modal-gpt-image-\
+options")&&get("modal-gpt-image-options").classList.toggle("hidden",!c);const g=c&&String(l).toLowerCase().
+includes("gpt-image-2.6");get("modal-gpt-image-complexity-wrap")&&get("modal-gpt-image-complexity-wr\
+ap").classList.toggle("hidden",!g),get("modal-gpt-image-format")&&Array.from(get("modal-gpt-image-fo\
+rmat").options).forEach(b=>{b.hasAttribute("data-gpt-image-26")&&(b.hidden=!g)}),get("modal-gpt-imag\
+e-gif-wrap")&&get("modal-gpt-image-gif-wrap").classList.toggle("hidden",!(g&&get("modal-gpt-image-fo\
+rmat")&&get("modal-gpt-image-format").value==="gif")),get("modal-gpt-image-frame-duration-wrap")&&get(
+"modal-gpt-image-frame-duration-wrap").classList.toggle("hidden",!(g&&get("modal-gpt-image-format")&&
+get("modal-gpt-image-format").value==="gif")),get("modal-gemini-image-options")&&get("modal-gemini-i\
+mage-options").classList.toggle("hidden",!d),typeof updateGeminiImageUi=="function"&&updateGeminiImageUi(),
+get("modal-grok-image-options")&&get("modal-grok-image-options").classList.toggle("hidden",!m),get("\
+modal-ideogram-image-options")&&get("modal-ideogram-image-options").classList.toggle("hidden",!isIdeogramModel(
+l)),typeof updateIdeogramImageUi=="function"&&updateIdeogramImageUi(),get("modal-mistral-ocr-options")&&
+get("modal-mistral-ocr-options").classList.toggle("hidden",!isMistralOcrModel(l))},"syncCompressionS\
+ettingsUi"),isGeminiLocalPyDialogEnabled=r(()=>{const e=localStorage.getItem(GEMINI_LOCAL_PY_DIALOG_KEY);
 return e===null?!0:e==="1"||e==="true"},"isGeminiLocalPyDialogEnabled"),setGeminiLocalPyDialogEnabled=r(
 e=>{localStorage.setItem(GEMINI_LOCAL_PY_DIALOG_KEY,e?"1":"0")},"setGeminiLocalPyDialogEnabled"),syncGeminiLocalPyDialogSetting=r(
 ()=>{const e=get("set-gemini-local-python-dialog");e&&(e.checked=isGeminiLocalPyDialogEnabled())},"s\
@@ -1861,15 +1862,15 @@ gpt-image-format",image_compression:"gpt-image-compression",image_frame_count:"g
 image_frame_duration_ms:"gpt-image-frame-duration",gemini_image_aspect:"gemini-image-aspect",gemini_image_size:"\
 gemini-image-size",gemini_image_background:"gemini-image-background",gemini_image_format:"gemini-ima\
 ge-format",gemini_image_task:"gemini-image-task",gemini_image_custom_size:"gemini-image-custom-size",
-gemini_image_search:"gemini-image-search",grok_image_aspect:"grok-image-aspect",grok_image_resolution:"\
-grok-image-resolution",grok_image_quality:"grok-image-quality",grok_image_format:"grok-image-format",
-grok_image_count:"grok-image-count",ideogram_operation:"ideogram-image-operation",ideogram_aspect:"i\
-deogram-image-aspect",ideogram_resolution:"ideogram-image-resolution",ideogram_quality:"ideogram-ima\
-ge-quality",ideogram_speed:"ideogram-image-speed",ideogram_magic_prompt:"ideogram-image-magic",ideogram_style_type:"\
-ideogram-image-style",ideogram_count:"ideogram-image-count",ideogram_seed:"ideogram-image-seed",xai_temperature:"\
-xai-temperature",xai_top_p:"xai-top-p",xai_max_completion_tokens:"xai-max-completion-tokens",xai_seed:"\
-xai-seed",xai_presence_penalty:"xai-presence-penalty",xai_frequency_penalty:"xai-frequency-penalty",
-xai_response_format:"xai-response-format",xai_tool_choice:"xai-tool-choice",xai_parallel_tool_calls:"\
+gemini_image_search:"gemini-image-search",gemini_person_generation:"gemini-image-person-generation",
+grok_image_aspect:"grok-image-aspect",grok_image_resolution:"grok-image-resolution",grok_image_quality:"\
+grok-image-quality",grok_image_format:"grok-image-format",grok_image_count:"grok-image-count",ideogram_operation:"\
+ideogram-image-operation",ideogram_aspect:"ideogram-image-aspect",ideogram_resolution:"ideogram-imag\
+e-resolution",ideogram_quality:"ideogram-image-quality",ideogram_speed:"ideogram-image-speed",ideogram_magic_prompt:"\
+ideogram-image-magic",ideogram_style_type:"ideogram-image-style",ideogram_count:"ideogram-image-coun\
+t",ideogram_seed:"ideogram-image-seed",xai_temperature:"xai-temperature",xai_top_p:"xai-top-p",xai_max_completion_tokens:"\
+xai-max-completion-tokens",xai_seed:"xai-seed",xai_presence_penalty:"xai-presence-penalty",xai_frequency_penalty:"\
+xai-frequency-penalty",xai_response_format:"xai-response-format",xai_tool_choice:"xai-tool-choice",xai_parallel_tool_calls:"\
 xai-parallel-tool-calls",xai_logprobs:"xai-logprobs",xai_top_logprobs:"xai-top-logprobs",grok_video_duration:"\
 grok-video-duration",grok_video_aspect:"grok-video-aspect",grok_video_resolution:"grok-video-resolut\
 ion",gemini_video_duration:"gemini-video-duration",gemini_video_aspect:"gemini-video-aspect",gemini_video_resolution:"\
@@ -2452,60 +2453,60 @@ Gemini 2.5 model.",price:"In $0.10/1M, Out $0.40/1M"},{id:"gemini-2.5-flash",imp
 t $2.50/1M"}]},{category:"Gemini Image (Banana)",icon:"fas fa-image text-pink-400",description:"Gemi\
 ni image generation models",items:[{id:"gemini-nano-banana-3",implementedAt:"2026-12-10",implementedRank:12010,
 quickEmoji:"\u{1F34C}",name:"Nano Banana 3",desc:"Image generation & editing with 1K/2K/4K/8K and cu\
-stom WxH output, native alpha transparency, layer decomposition, object segmentation, promptable den\
-se visual perception, direct upsampling, layered SVG, hard mask editing, video/PDF input, and Image \
-Search grounding.",price:"In $1.50/1M; Text/Thinking Out $7.50/1M; Image Out $30/1M ($0.0336/1K, $0.\
-0504/2K, $0.113/4K, $0.3402/8K)"},{id:"gemini-2.5-flash-image",implementedAt:"2026-01-20",implementedRank:120,
-quickEmoji:"\u{1F34C}",name:"Nano Banana",desc:"Fast image generation.",price:"In $0.30/1M, Out $0.0\
-39/image"},{id:"gemini-nano-banana-2.1",implementedAt:"2026-10-06",implementedRank:9810,quickEmoji:"\
-\u{1F34C}",name:"Nano Banana 2.1",desc:"High-efficiency image generation and editing with 1K/2K/4K o\
-utput, video input, and up to 14 reference images.",price:"In $1.50/1M; Text/Thinking Out $7.50/1M; \
-Image Out $30/1M ($0.0336/1K, $0.0504/2K, $0.113/4K image)"},{id:"gemini-3.1-flash-image",implementedAt:"\
-2026-08-25",implementedRank:8526,quickEmoji:"\u{1F34C}",name:"Nano Banana 2",desc:"High-efficiency i\
-mage generation and editing (stable).",price:"In $0.50/1M; Text/Thinking Out $3.00/1M; Image Out $60\
-.00/1M ($0.067/1K image)"},{id:"gemini-3.1-flash-image-preview",implementedAt:"2026-02-26",implementedRank:2860,
-name:"Nano Banana 2 (Preview)",desc:"Retired preview retained for chat history compatibility. Use ge\
-mini-3.1-flash-image.",price:"In $0.50/1M, Out $0.067/1K image ($60/1M img tokens)",deprecated:!0},{
-id:"gemini-3.1-flash-lite-image",implementedAt:"2026-07-01",implementedRank:6020,quickEmoji:"\u{1F34C}",
-name:"Nano Banana 2 Lite",desc:"Low-latency Gemini image generation and editing with 1K output.",price:"\
-In $0.25/1M; Text/Thinking Out $1.50/1M; Image Out $30/1M ($0.0336/1K image)"},{id:"gemini-3-pro-ima\
-ge",implementedAt:"2026-08-25",implementedRank:8525,quickEmoji:"\u{1F34C}",name:"Nano Banana Pro",desc:"\
-Professional image generation and editing with 4K output (stable).",price:"In $2.00/1M; Text/Thinkin\
-g Out $12.00/1M; Image Out $120.00/1M ($0.134/1K-2K, $0.24/4K)"},{id:"gemini-3-pro-image-preview",implementedAt:"\
-2026-01-25",implementedRank:130,name:"Nano Banana Pro (Preview)",desc:"Retired preview retained for \
-chat history compatibility. Use gemini-3-pro-image.",price:"In $2.00/1M, Out $0.134 (1K/2K) or $0.24\
- (4K)",deprecated:!0}]},{category:"Gemini Video Generation",icon:"fas fa-clapperboard text-cyan-400",
-description:"Gemini video generation models (Veo 3.1 / Omni Flash)",items:[{id:"gemini-omni-1.1-flas\
-h",implementedAt:"2026-09-02",implementedRank:9010,quickEmoji:"\u{1F3AC}",name:"Gemini Omni 1.1 Flas\
-h",desc:"Fastest multimodal video generation and conversational editing from text, images, video, an\
-d audio (native audio in output).",price:"In $1.50/1M (text/image/video/audio); Text Out $9.00/1M; V\
-ideo $17.50/1M (\u2248$0.10/sec)"},{id:"gemini-omni-flash",implementedAt:"2026-08-25",implementedRank:8522,
-quickEmoji:"\u{1F3AC}",name:"Gemini Omni Flash",desc:"Fast conversational video generation and editi\
-ng from text and images.",price:"In $1.50/1M; Text Out $9.00/1M; Video \u2248$0.10/sec"},{id:"veo-3.\
-1-generate-preview",implementedAt:"2026-08-25",implementedRank:8521,quickEmoji:"\u{1F3A5}",name:"Veo\
- 3.1",desc:"Cinematic video generation with native audio and 4K output.",price:"$0.40/sec (720p/1080\
-p), $0.60/sec (4K)"},{id:"veo-3.1-fast-generate-preview",implementedAt:"2026-08-25",implementedRank:8520,
-name:"Veo 3.1 Fast",desc:"Low-cost, fast video generation from the Veo 3.1 family.",price:"$0.10/sec\
- (720p), $0.12/sec (1080p)"},{id:"veo-3.1-lite-generate-preview",implementedAt:"2026-08-25",implementedRank:8519,
-name:"Veo 3.1 Lite",desc:"High-efficiency, developer-first video generation (no 4K).",price:"$0.05/s\
-ec (720p), $0.08/sec (1080p)"}]},{category:"Gemini Music Generation",icon:"fas fa-music text-fuchsia\
--400",description:"Lyria music generation models",items:[{id:"lyria-3.5",implementedAt:"2026-09-05",
-implementedRank:9050,quickEmoji:"\u{1F3BC}",name:"Lyria 3.5",desc:"Full-length song generation from \
-text or images with vocals, lyrics, and structured arrangements.",price:"See Google AI pricing"},{id:"\
-lyria-3-pro-preview",implementedAt:"2026-08-25",implementedRank:8518,quickEmoji:"\u{1F3B5}",name:"Ly\
-ria 3 Pro",desc:"Flagship music generation for full-length songs with structural coherence.",price:"\
-$0.08 / song"},{id:"lyria-3-clip-preview",implementedAt:"2026-08-25",implementedRank:8517,quickEmoji:"\
-\u{1F3B6}",name:"Lyria 3 Clip",desc:"Short musical clips, loops, and previews (30 seconds).",price:"\
-$0.04 / song"},{id:"lyria-realtime-exp",implementedAt:"2026-08-25",implementedRank:8516,name:"Lyria \
-RealTime",desc:"Experimental realtime music generation with deep melodic control.",price:"Experiment\
-al (no vocals)"}]},{category:"Gemini Transcription",icon:"fas fa-microphone text-teal-400",description:"\
-Gemini speech-to-text transcription models",items:[{id:"gemini-3.5-transcribe",implementedAt:"2026-0\
-8-27",implementedRank:8621,quickEmoji:"\u{1F399}\uFE0F",name:"Gemini 3.5 Transcribe",desc:"Audio-fil\
-e speech-to-text with language detection, speaker diarization, word timestamps, and smart formatting\
- (audio file up to 1 hour).",price:"In $2.00/1M (audio), Out $12.00/1M (text)"},{id:"gemini-3.5-tran\
-scribe-live",implementedAt:"2026-08-27",implementedRank:8622,quickEmoji:"\u{1F534}",name:"Gemini 3.5\
- Transcribe Live",desc:"Real-time low-latency streaming speech-to-text over the Live API (microphone\
- input, sessions up to 10 minutes).",price:"In $3.50/1M (audio), Out $21.00/1M (text)"}]},{category:"\
+stom WxH output, native alpha transparency, task presets for object cutout, layer decomposition, ins\
+tance segmentation, depth and normal maps, direct upsampling, layered SVG, hard mask editing, video/\
+PDF input, and Image Search grounding.",price:"In $1.50/1M; Text/Thinking Out $7.50/1M; Image Out $3\
+0/1M ($0.0336/1K, $0.0504/2K, $0.113/4K, $0.3402/8K)"},{id:"gemini-2.5-flash-image",implementedAt:"2\
+026-01-20",implementedRank:120,quickEmoji:"\u{1F34C}",name:"Nano Banana",desc:"Fast image generation\
+.",price:"In $0.30/1M, Out $0.039/image"},{id:"gemini-nano-banana-2.1",implementedAt:"2026-10-06",implementedRank:9810,
+quickEmoji:"\u{1F34C}",name:"Nano Banana 2.1",desc:"High-efficiency image generation and editing wit\
+h 1K/2K/4K output, video input, and up to 14 reference images.",price:"In $1.50/1M; Text/Thinking Ou\
+t $7.50/1M; Image Out $30/1M ($0.0336/1K, $0.0504/2K, $0.113/4K image)"},{id:"gemini-3.1-flash-image",
+implementedAt:"2026-08-25",implementedRank:8526,quickEmoji:"\u{1F34C}",name:"Nano Banana 2",desc:"Hi\
+gh-efficiency image generation and editing (stable).",price:"In $0.50/1M; Text/Thinking Out $3.00/1M\
+; Image Out $60.00/1M ($0.067/1K image)"},{id:"gemini-3.1-flash-image-preview",implementedAt:"2026-0\
+2-26",implementedRank:2860,name:"Nano Banana 2 (Preview)",desc:"Retired preview retained for chat hi\
+story compatibility. Use gemini-3.1-flash-image.",price:"In $0.50/1M, Out $0.067/1K image ($60/1M im\
+g tokens)",deprecated:!0},{id:"gemini-3.1-flash-lite-image",implementedAt:"2026-07-01",implementedRank:6020,
+quickEmoji:"\u{1F34C}",name:"Nano Banana 2 Lite",desc:"Low-latency Gemini image generation and editi\
+ng with 1K output.",price:"In $0.25/1M; Text/Thinking Out $1.50/1M; Image Out $30/1M ($0.0336/1K ima\
+ge)"},{id:"gemini-3-pro-image",implementedAt:"2026-08-25",implementedRank:8525,quickEmoji:"\u{1F34C}",
+name:"Nano Banana Pro",desc:"Professional image generation and editing with 4K output (stable).",price:"\
+In $2.00/1M; Text/Thinking Out $12.00/1M; Image Out $120.00/1M ($0.134/1K-2K, $0.24/4K)"},{id:"gemin\
+i-3-pro-image-preview",implementedAt:"2026-01-25",implementedRank:130,name:"Nano Banana Pro (Preview\
+)",desc:"Retired preview retained for chat history compatibility. Use gemini-3-pro-image.",price:"In\
+ $2.00/1M, Out $0.134 (1K/2K) or $0.24 (4K)",deprecated:!0}]},{category:"Gemini Video Generation",icon:"\
+fas fa-clapperboard text-cyan-400",description:"Gemini video generation models (Veo 3.1 / Omni Flash\
+)",items:[{id:"gemini-omni-1.1-flash",implementedAt:"2026-09-02",implementedRank:9010,quickEmoji:"\u{1F3AC}",
+name:"Gemini Omni 1.1 Flash",desc:"Fastest multimodal video generation and conversational editing fr\
+om text, images, video, and audio (native audio in output).",price:"In $1.50/1M (text/image/video/au\
+dio); Text Out $9.00/1M; Video $17.50/1M (\u2248$0.10/sec)"},{id:"gemini-omni-flash",implementedAt:"\
+2026-08-25",implementedRank:8522,quickEmoji:"\u{1F3AC}",name:"Gemini Omni Flash",desc:"Fast conversa\
+tional video generation and editing from text and images.",price:"In $1.50/1M; Text Out $9.00/1M; Vi\
+deo \u2248$0.10/sec"},{id:"veo-3.1-generate-preview",implementedAt:"2026-08-25",implementedRank:8521,
+quickEmoji:"\u{1F3A5}",name:"Veo 3.1",desc:"Cinematic video generation with native audio and 4K outp\
+ut.",price:"$0.40/sec (720p/1080p), $0.60/sec (4K)"},{id:"veo-3.1-fast-generate-preview",implementedAt:"\
+2026-08-25",implementedRank:8520,name:"Veo 3.1 Fast",desc:"Low-cost, fast video generation from the \
+Veo 3.1 family.",price:"$0.10/sec (720p), $0.12/sec (1080p)"},{id:"veo-3.1-lite-generate-preview",implementedAt:"\
+2026-08-25",implementedRank:8519,name:"Veo 3.1 Lite",desc:"High-efficiency, developer-first video ge\
+neration (no 4K).",price:"$0.05/sec (720p), $0.08/sec (1080p)"}]},{category:"Gemini Music Generation",
+icon:"fas fa-music text-fuchsia-400",description:"Lyria music generation models",items:[{id:"lyria-3\
+.5",implementedAt:"2026-09-05",implementedRank:9050,quickEmoji:"\u{1F3BC}",name:"Lyria 3.5",desc:"Fu\
+ll-length song generation from text or images with vocals, lyrics, and structured arrangements.",price:"\
+See Google AI pricing"},{id:"lyria-3-pro-preview",implementedAt:"2026-08-25",implementedRank:8518,quickEmoji:"\
+\u{1F3B5}",name:"Lyria 3 Pro",desc:"Flagship music generation for full-length songs with structural \
+coherence.",price:"$0.08 / song"},{id:"lyria-3-clip-preview",implementedAt:"2026-08-25",implementedRank:8517,
+quickEmoji:"\u{1F3B6}",name:"Lyria 3 Clip",desc:"Short musical clips, loops, and previews (30 second\
+s).",price:"$0.04 / song"},{id:"lyria-realtime-exp",implementedAt:"2026-08-25",implementedRank:8516,
+name:"Lyria RealTime",desc:"Experimental realtime music generation with deep melodic control.",price:"\
+Experimental (no vocals)"}]},{category:"Gemini Transcription",icon:"fas fa-microphone text-teal-400",
+description:"Gemini speech-to-text transcription models",items:[{id:"gemini-3.5-transcribe",implementedAt:"\
+2026-08-27",implementedRank:8621,quickEmoji:"\u{1F399}\uFE0F",name:"Gemini 3.5 Transcribe",desc:"Aud\
+io-file speech-to-text with language detection, speaker diarization, word timestamps, and smart form\
+atting (audio file up to 1 hour).",price:"In $2.00/1M (audio), Out $12.00/1M (text)"},{id:"gemini-3.\
+5-transcribe-live",implementedAt:"2026-08-27",implementedRank:8622,quickEmoji:"\u{1F534}",name:"Gemi\
+ni 3.5 Transcribe Live",desc:"Real-time low-latency streaming speech-to-text over the Live API (micr\
+ophone input, sessions up to 10 minutes).",price:"In $3.50/1M (audio), Out $21.00/1M (text)"}]},{category:"\
 OpenAI Image Gen",icon:"fas fa-paint-brush text-purple-400",description:"GPT Image models",items:[{id:"\
 gpt-image-2.6-sunburst",implementedAt:"2026-11-07",implementedRank:11550,quickEmoji:"\u{1F305}",name:"\
 GPT-Image-2.6 Sunburst",desc:"Detailed visual work with complexity control and animated GIF output.",
@@ -3568,6 +3569,7 @@ b,b.replace(/-/g," "))),"add");if((t==="gemini-nano-banana-3"||t==="gemini-nano-
 d("image generation","image editing"),t==="gemini-nano-banana-3"?d("thinking","\u601D\u8003","minima\
 l","medium","high","thinking level","video input","8k","alpha","transparent","\u900F\u904E","\u900F\u660E",
 "layer decomposition","\u30EC\u30A4\u30E4\u30FC\u5206\u89E3","segmentation","\u30BB\u30B0\u30E1\u30F3\u30C6\u30FC\u30B7\u30E7\u30F3",
+"object cutout","\u7269\u4F53\u5207\u308A\u629C\u304D","instance segmentation","\u30A4\u30F3\u30B9\u30BF\u30F3\u30B9\u5206\u5272",
 "upscale","\u30A2\u30C3\u30D7\u30B9\u30B1\u30FC\u30EB","svg","layered svg","mask","\u30DE\u30B9\u30AF\u7DE8\u96C6",
 "custom size","custom wxh","\u30AB\u30B9\u30BF\u30E0\u30B5\u30A4\u30BA","image search","\u753B\u50CF\u691C\u7D22",
 "depth map","\u6DF1\u5EA6\u30DE\u30C3\u30D7","normal map","\u6CD5\u7DDA\u30DE\u30C3\u30D7","dense vi\

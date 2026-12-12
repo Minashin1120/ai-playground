@@ -193,9 +193,13 @@ fun generationPanels(modelId: String, values: Map<String, String> = emptyMap()):
     if (isGeminiImageModel(m)) {
         val lite = m.contains("gemini-3.1-flash-lite-image")
         val nb3 = m == "gemini-nano-banana-3"
-        val task = if (nb3) values["gemini_image_task"]?.takeIf { it in setOf("auto", "upscale", "svg_layering") } ?: "auto" else "auto"
+        val nb3Tasks = setOf("auto", "segmentation", "layer_decomposition", "instance_segmentation", "depth_map", "normal_map", "upscale", "svg_layering")
+        val task = if (nb3) values["gemini_image_task"]?.takeIf { it in nb3Tasks } ?: "auto" else "auto"
         val isUpscale = nb3 && task == "upscale"
         val isSvg = nb3 && task == "svg_layering"
+        val preset = nb3 && task in setOf("segmentation", "layer_decomposition", "instance_segmentation", "depth_map", "normal_map")
+        val isSegment = preset && task == "segmentation"
+        val isLayer = preset && task == "layer_decomposition"
         val bg = if (nb3 && !isUpscale && !isSvg) values["gemini_image_background"]?.takeIf { it in setOf("auto", "transparent", "opaque") } ?: "auto" else "auto"
         val size = if (isUpscale) "2K" else values["gemini_image_size"] ?: "1K"
         val custom = nb3 && !isUpscale && !isSvg && size == "custom"
@@ -213,20 +217,24 @@ fun generationPanels(modelId: String, values: Map<String, String> = emptyMap()):
         val note = when {
             isUpscale -> "※ Direct Upsampling: 1〜14枚の画像のみ入力（指示文不要 / 8Kは2K以上の入力が必要 / アスペクト比維持）"
             isSvg -> "※ Layered SVG: 編集可能なSVGとPNGプレビューを同時生成（単一ターン・検索無効）"
+            isSegment -> "※ Object cutout: 透過PNGで切り抜き（対象はプロンプトで指定 / 自動でPNG・透過）"
+            isLayer -> "※ Layer decomposition: 3〜6枚の透過PNGレイヤー（背景を自動生成 / 自動でPNG）"
+            preset -> "※ Dense Visual Perception: PNGマップを生成（対象はプロンプトで指定 / 自動でPNG）"
             custom -> "※ Custom WxH: 16〜2048px / 0.26〜4.2MP / アスペクト比1:8〜8:1（Aspectとは併用不可）"
             nb3 -> "※ Nano Banana 3: 1K〜8K・カスタムWxH・透過PNG・レイヤー分解・マスク編集・動画入力・Image検索対応"
             imageSearchModel -> "※ Nano Banana: Image検索グラウンディング対応"
             else -> "※ Nano Banana 系のみ有効"
         }
         add(GenPanel("gemini-image", listOfNotNull(
-            if (nb3) select("gemini_image_task", "Task", "auto", "auto" to "生成・編集 (Auto)", "upscale" to "Upscale (2K/4K/8K)", "svg_layering" to "Layered SVG") else null,
+            if (nb3) select("gemini_image_task", "Task", "auto", "auto" to "生成・編集 (Auto)", "segmentation" to "Object cutout (transparent)", "layer_decomposition" to "Layer decomposition", "instance_segmentation" to "Instance segmentation map", "depth_map" to "Depth map", "normal_map" to "Normal map", "upscale" to "Upscale (2K/4K/8K)", "svg_layering" to "Layered SVG") else null,
             select("gemini_image_aspect", "Aspect", "1:1", "1:1" to "1:1", "auto" to "Auto", *plain("1:4", "1:8", "2:3", "3:2", "3:4", "4:1", "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9"), hidden = isUpscale || custom),
             select("gemini_image_size", "Size", if (isUpscale) "2K" else "1K", *sizeOptions, disabled = sizeDisabled),
             if (nb3) GenField("gemini_image_custom_size", "Custom WxH", GenField.Kind.Text, "1536x1024",
                 placeholder = "1536x1024", width = 112, hidden = !custom) else null,
-            if (nb3) select("gemini_image_background", "Background", "auto", "auto" to "Auto", "transparent" to "Transparent (PNG)", "opaque" to "Opaque", hidden = isUpscale || isSvg) else null,
-            if (nb3) select("gemini_image_format", "Format", "auto", "auto" to "Auto", "image/png" to "PNG", "image/jpeg" to "JPEG", hidden = isSvg, disabled = if (bg == "transparent") setOf("image/jpeg") else emptySet()) else null,
-            if (imageSearchModel) check("gemini_image_search", "Image search").copy(hidden = isUpscale || isSvg) else null,
+            if (nb3) select("gemini_image_background", "Background", "auto", "auto" to "Auto", "transparent" to "Transparent (PNG)", "opaque" to "Opaque", hidden = isUpscale || isSvg || preset) else null,
+            if (nb3) select("gemini_image_format", "Format", "auto", "auto" to "Auto", "image/png" to "PNG", "image/jpeg" to "JPEG", hidden = isSvg || preset, disabled = if (bg == "transparent") setOf("image/jpeg") else emptySet()) else null,
+            if (imageSearchModel) check("gemini_image_search", "Image search").copy(hidden = isUpscale || isSvg || preset) else null,
+            if (nb3) select("gemini_person_generation", "People (Vertex)", "auto", "auto" to "Auto", "allow_all" to "Allow all", "allow_adult" to "Allow adult", "allow_none" to "None", hidden = isUpscale || isSvg) else null,
         ), note))
     }
     if (isGrokImageModel(m)) {
@@ -488,7 +496,7 @@ fun imageInputLimits(model: String): Pair<String, List<String>>? {
             m == "gemini-nano-banana-3" -> "Nano Banana 3 入力目安" to listOf(
                 "画像生成・編集 / 1K・2K・4K・8K・カスタムWxH出力 / 最大14枚の参照画像・動画・PDF入力に対応",
                 "透過PNG・レイヤー分解・オブジェクト切り抜き・Direct Upsampling・Layered SVG・マスク編集・Image検索に対応します",
-                "プロンプトで物体セグメンテーション・深度マップ・法線マップ（Dense Visual Perception）も生成できます",
+                "Taskから物体切り抜き・レイヤー分解・インスタンス分割・深度マップ・法線マップを選択できます（対象はプロンプトで指定）",
             )
             m == "gemini-nano-banana-2.1" -> "Nano Banana 2.1 入力目安" to listOf(
                 "画像生成・編集 / 1K・2K・4K出力 / 最大14枚の参照画像に対応", "動画を参考にした画像生成にも対応します")

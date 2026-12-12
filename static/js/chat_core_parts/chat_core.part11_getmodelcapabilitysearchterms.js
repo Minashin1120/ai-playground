@@ -18,7 +18,7 @@
                 add('image generation', 'image editing');
             }
             if (model === 'gemini-nano-banana-3') {
-                add('thinking', '思考', 'minimal', 'medium', 'high', 'thinking level', 'video input', '8k', 'alpha', 'transparent', '透過', '透明', 'layer decomposition', 'レイヤー分解', 'segmentation', 'セグメンテーション', 'upscale', 'アップスケール', 'svg', 'layered svg', 'mask', 'マスク編集', 'custom size', 'custom wxh', 'カスタムサイズ', 'image search', '画像検索', 'depth map', '深度マップ', 'normal map', '法線マップ', 'dense visual perception', '知覚');
+                add('thinking', '思考', 'minimal', 'medium', 'high', 'thinking level', 'video input', '8k', 'alpha', 'transparent', '透過', '透明', 'layer decomposition', 'レイヤー分解', 'segmentation', 'セグメンテーション', 'object cutout', '物体切り抜き', 'instance segmentation', 'インスタンス分割', 'upscale', 'アップスケール', 'svg', 'layered svg', 'mask', 'マスク編集', 'custom size', 'custom wxh', 'カスタムサイズ', 'image search', '画像検索', 'depth map', '深度マップ', 'normal map', '法線マップ', 'dense visual perception', '知覚');
             } else if (model === 'gemini-nano-banana-2.1') {
                 add('thinking', '思考', 'minimal', 'medium', 'high', 'thinking level', 'video input');
             } else if (model === 'gemini-3.1-flash-lite-image') {
@@ -873,13 +873,18 @@
                     const g = (s) => get(`${p}gemini-image-${s}`);
                     const task = isNb3 && g('task') ? g('task').value : 'auto';
                     const up = isNb3 && task === 'upscale', svg = isNb3 && task === 'svg_layering';
+                    const preset = isNb3 && ['segmentation', 'layer_decomposition', 'instance_segmentation', 'depth_map', 'normal_map'].includes(task);
+                    const segment = preset && task === 'segmentation';
+                    const layer = preset && task === 'layer_decomposition';
+                    const perception = preset && !segment && !layer;
                     const bg = isNb3 && !up && !svg && g('background') ? g('background').value : 'auto';
                     const custom = isNb3 && !up && !svg && g('size') && g('size').value === 'custom';
                     g('task-wrap')?.classList.toggle('hidden', !isNb3);
                     g('aspect-wrap')?.classList.toggle('hidden', up || custom);
                     g('custom-wrap')?.classList.toggle('hidden', !custom);
-                    g('background-wrap')?.classList.toggle('hidden', !isNb3 || up || svg);
-                    g('format-wrap')?.classList.toggle('hidden', !isNb3 || svg);
+                    g('background-wrap')?.classList.toggle('hidden', !isNb3 || up || svg || preset);
+                    g('format-wrap')?.classList.toggle('hidden', !isNb3 || svg || preset);
+                    g('person-wrap')?.classList.toggle('hidden', !isNb3 || up || svg);
                     const sz = g('size');
                     if (sz) {
                         Array.from(sz.options).forEach(o => {
@@ -899,13 +904,13 @@
                         if (forcePng && fm.value === 'image/jpeg') fm.value = 'image/png';
                     }
                     const searchWrap = g('search-wrap');
-                    if (searchWrap) searchWrap.classList.toggle('hidden', !supportsImageSearch || up || svg);
+                    if (searchWrap) searchWrap.classList.toggle('hidden', !supportsImageSearch || up || svg || preset);
                     const imageSearch = g('image-search');
                     if (imageSearch) {
-                        imageSearch.disabled = !supportsImageSearch || up || svg;
+                        imageSearch.disabled = !supportsImageSearch || up || svg || preset;
                         if (imageSearch.disabled) imageSearch.checked = false;
                     }
-                    return { up, svg, custom };
+                    return { up, svg, custom, preset, segment, layer, perception };
                 };
                 const st = syncPair('');
                 syncPair('modal-');
@@ -915,16 +920,22 @@
                         ? '※ Direct Upsampling: 1〜14枚の画像のみ入力（指示文不要 / 8Kは2K以上の入力が必要 / アスペクト比維持）'
                         : st.svg
                             ? '※ Layered SVG: 編集可能なSVGとPNGプレビューを同時生成（単一ターン・検索無効）'
-                            : st.custom
-                                ? '※ Custom WxH: 16〜2048px / 0.26〜4.2MP / アスペクト比1:8〜8:1（Aspectとは併用不可）'
-                                : isNb3
-                                    ? '※ Nano Banana 3: 1K〜8K・カスタムWxH・透過PNG・レイヤー分解・マスク編集・動画入力・Image検索対応'
-                                    : supportsImageSearch
-                                        ? '※ Nano Banana: Image検索グラウンディング対応'
-                                        : '※ Nano Banana 系のみ有効';
+                            : st.segment
+                                ? '※ Object cutout: 透過PNGで切り抜き（対象はプロンプトで指定 / 自動でPNG・透過）'
+                                : st.layer
+                                    ? '※ Layer decomposition: 3〜6枚の透過PNGレイヤー（背景を自動生成 / 自動でPNG）'
+                                    : st.perception
+                                        ? '※ Dense Visual Perception: PNGマップを生成（対象はプロンプトで指定 / 自動でPNG）'
+                                        : st.custom
+                                            ? '※ Custom WxH: 16〜2048px / 0.26〜4.2MP / アスペクト比1:8〜8:1（Aspectとは併用不可）'
+                                            : isNb3
+                                                ? '※ Nano Banana 3: 1K〜8K・カスタムWxH・透過PNG・レイヤー分解・マスク編集・動画入力・Image検索対応'
+                                                : supportsImageSearch
+                                                    ? '※ Nano Banana: Image検索グラウンディング対応'
+                                                    : '※ Nano Banana 系のみ有効';
                 }
                 if (isNb3) {
-                    const noSearch = st.up || st.svg, sChk = get('enable-search'), sCont = get('search-container');
+                    const noSearch = st.up || st.svg || st.preset, sChk = get('enable-search'), sCont = get('search-container');
                     if (sChk) { if (noSearch) sChk.checked = false; sChk.disabled = noSearch; }
                     if (sCont) { sCont.classList.toggle('opacity-50', noSearch); sCont.classList.toggle('pointer-events-none', noSearch); }
                     const mBtn = get('mask-btn');
@@ -1256,7 +1267,7 @@
                         '<div class="font-bold text-gray-300 mb-1">Nano Banana 3 入力目安</div>',
                         '<div>画像生成・編集 / 1K・2K・4K・8K・カスタムWxH出力 / 最大14枚の参照画像・動画・PDF入力に対応</div>',
                         '<div>透過PNG・レイヤー分解・オブジェクト切り抜き・Direct Upsampling・Layered SVG・マスク編集・Image検索に対応します</div>',
-                        '<div>プロンプトで物体セグメンテーション・深度マップ・法線マップ（Dense Visual Perception）も生成できます</div>'
+                        '<div>Taskから物体切り抜き・レイヤー分解・インスタンス分割・深度マップ・法線マップを選択できます（対象はプロンプトで指定）</div>'
                     ].join('');
                 } else if (model === 'gemini-nano-banana-2.1') {
                     html = [

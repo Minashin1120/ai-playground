@@ -910,6 +910,7 @@
             sync('gemini-image-background', 'modal-gemini-image-background');
             sync('gemini-image-format', 'modal-gemini-image-format');
             sync('gemini-image-custom-size', 'modal-gemini-image-custom-size');
+            sync('gemini-image-person-generation', 'modal-gemini-image-person-generation');
             sync('grok-image-aspect', 'modal-grok-image-aspect');
             sync('grok-image-resolution', 'modal-grok-image-resolution');
             sync('grok-image-quality', 'modal-grok-image-quality');
@@ -5747,6 +5748,7 @@
             gemini_image_aspect: 'gemini-image-aspect', gemini_image_size: 'gemini-image-size',
             gemini_image_background: 'gemini-image-background', gemini_image_format: 'gemini-image-format', gemini_image_task: 'gemini-image-task',
             gemini_image_custom_size: 'gemini-image-custom-size', gemini_image_search: 'gemini-image-search',
+            gemini_person_generation: 'gemini-image-person-generation',
             grok_image_aspect: 'grok-image-aspect', grok_image_resolution: 'grok-image-resolution',
             grok_image_quality: 'grok-image-quality', grok_image_format: 'grok-image-format',
             grok_image_count: 'grok-image-count', ideogram_operation: 'ideogram-image-operation', ideogram_aspect: 'ideogram-image-aspect',
@@ -7776,7 +7778,7 @@
                 icon: "fas fa-image text-pink-400",
                 description: "Gemini image generation models",
                 items: [
-                    { id: "gemini-nano-banana-3", implementedAt: "2026-12-10", implementedRank: 12010, quickEmoji: "🍌", name: "Nano Banana 3", desc: "Image generation & editing with 1K/2K/4K/8K and custom WxH output, native alpha transparency, layer decomposition, object segmentation, promptable dense visual perception, direct upsampling, layered SVG, hard mask editing, video/PDF input, and Image Search grounding.", price: "In $1.50/1M; Text/Thinking Out $7.50/1M; Image Out $30/1M ($0.0336/1K, $0.0504/2K, $0.113/4K, $0.3402/8K)" },
+                    { id: "gemini-nano-banana-3", implementedAt: "2026-12-10", implementedRank: 12010, quickEmoji: "🍌", name: "Nano Banana 3", desc: "Image generation & editing with 1K/2K/4K/8K and custom WxH output, native alpha transparency, task presets for object cutout, layer decomposition, instance segmentation, depth and normal maps, direct upsampling, layered SVG, hard mask editing, video/PDF input, and Image Search grounding.", price: "In $1.50/1M; Text/Thinking Out $7.50/1M; Image Out $30/1M ($0.0336/1K, $0.0504/2K, $0.113/4K, $0.3402/8K)" },
                     { id: "gemini-2.5-flash-image", implementedAt: "2026-01-20", implementedRank: 120, quickEmoji: "🍌", name: "Nano Banana", desc: "Fast image generation.", price: "In $0.30/1M, Out $0.039/image" },
                     { id: "gemini-nano-banana-2.1", implementedAt: "2026-10-06", implementedRank: 9810, quickEmoji: "🍌", name: "Nano Banana 2.1", desc: "High-efficiency image generation and editing with 1K/2K/4K output, video input, and up to 14 reference images.", price: "In $1.50/1M; Text/Thinking Out $7.50/1M; Image Out $30/1M ($0.0336/1K, $0.0504/2K, $0.113/4K image)" },
                     { id: "gemini-3.1-flash-image", implementedAt: "2026-08-25", implementedRank: 8526, quickEmoji: "🍌", name: "Nano Banana 2", desc: "High-efficiency image generation and editing (stable).", price: "In $0.50/1M; Text/Thinking Out $3.00/1M; Image Out $60.00/1M ($0.067/1K image)" },
@@ -10019,7 +10021,7 @@
                 add('image generation', 'image editing');
             }
             if (model === 'gemini-nano-banana-3') {
-                add('thinking', '思考', 'minimal', 'medium', 'high', 'thinking level', 'video input', '8k', 'alpha', 'transparent', '透過', '透明', 'layer decomposition', 'レイヤー分解', 'segmentation', 'セグメンテーション', 'upscale', 'アップスケール', 'svg', 'layered svg', 'mask', 'マスク編集', 'custom size', 'custom wxh', 'カスタムサイズ', 'image search', '画像検索', 'depth map', '深度マップ', 'normal map', '法線マップ', 'dense visual perception', '知覚');
+                add('thinking', '思考', 'minimal', 'medium', 'high', 'thinking level', 'video input', '8k', 'alpha', 'transparent', '透過', '透明', 'layer decomposition', 'レイヤー分解', 'segmentation', 'セグメンテーション', 'object cutout', '物体切り抜き', 'instance segmentation', 'インスタンス分割', 'upscale', 'アップスケール', 'svg', 'layered svg', 'mask', 'マスク編集', 'custom size', 'custom wxh', 'カスタムサイズ', 'image search', '画像検索', 'depth map', '深度マップ', 'normal map', '法線マップ', 'dense visual perception', '知覚');
             } else if (model === 'gemini-nano-banana-2.1') {
                 add('thinking', '思考', 'minimal', 'medium', 'high', 'thinking level', 'video input');
             } else if (model === 'gemini-3.1-flash-lite-image') {
@@ -10874,13 +10876,18 @@
                     const g = (s) => get(`${p}gemini-image-${s}`);
                     const task = isNb3 && g('task') ? g('task').value : 'auto';
                     const up = isNb3 && task === 'upscale', svg = isNb3 && task === 'svg_layering';
+                    const preset = isNb3 && ['segmentation', 'layer_decomposition', 'instance_segmentation', 'depth_map', 'normal_map'].includes(task);
+                    const segment = preset && task === 'segmentation';
+                    const layer = preset && task === 'layer_decomposition';
+                    const perception = preset && !segment && !layer;
                     const bg = isNb3 && !up && !svg && g('background') ? g('background').value : 'auto';
                     const custom = isNb3 && !up && !svg && g('size') && g('size').value === 'custom';
                     g('task-wrap')?.classList.toggle('hidden', !isNb3);
                     g('aspect-wrap')?.classList.toggle('hidden', up || custom);
                     g('custom-wrap')?.classList.toggle('hidden', !custom);
-                    g('background-wrap')?.classList.toggle('hidden', !isNb3 || up || svg);
-                    g('format-wrap')?.classList.toggle('hidden', !isNb3 || svg);
+                    g('background-wrap')?.classList.toggle('hidden', !isNb3 || up || svg || preset);
+                    g('format-wrap')?.classList.toggle('hidden', !isNb3 || svg || preset);
+                    g('person-wrap')?.classList.toggle('hidden', !isNb3 || up || svg);
                     const sz = g('size');
                     if (sz) {
                         Array.from(sz.options).forEach(o => {
@@ -10900,13 +10907,13 @@
                         if (forcePng && fm.value === 'image/jpeg') fm.value = 'image/png';
                     }
                     const searchWrap = g('search-wrap');
-                    if (searchWrap) searchWrap.classList.toggle('hidden', !supportsImageSearch || up || svg);
+                    if (searchWrap) searchWrap.classList.toggle('hidden', !supportsImageSearch || up || svg || preset);
                     const imageSearch = g('image-search');
                     if (imageSearch) {
-                        imageSearch.disabled = !supportsImageSearch || up || svg;
+                        imageSearch.disabled = !supportsImageSearch || up || svg || preset;
                         if (imageSearch.disabled) imageSearch.checked = false;
                     }
-                    return { up, svg, custom };
+                    return { up, svg, custom, preset, segment, layer, perception };
                 };
                 const st = syncPair('');
                 syncPair('modal-');
@@ -10916,16 +10923,22 @@
                         ? '※ Direct Upsampling: 1〜14枚の画像のみ入力（指示文不要 / 8Kは2K以上の入力が必要 / アスペクト比維持）'
                         : st.svg
                             ? '※ Layered SVG: 編集可能なSVGとPNGプレビューを同時生成（単一ターン・検索無効）'
-                            : st.custom
-                                ? '※ Custom WxH: 16〜2048px / 0.26〜4.2MP / アスペクト比1:8〜8:1（Aspectとは併用不可）'
-                                : isNb3
-                                    ? '※ Nano Banana 3: 1K〜8K・カスタムWxH・透過PNG・レイヤー分解・マスク編集・動画入力・Image検索対応'
-                                    : supportsImageSearch
-                                        ? '※ Nano Banana: Image検索グラウンディング対応'
-                                        : '※ Nano Banana 系のみ有効';
+                            : st.segment
+                                ? '※ Object cutout: 透過PNGで切り抜き（対象はプロンプトで指定 / 自動でPNG・透過）'
+                                : st.layer
+                                    ? '※ Layer decomposition: 3〜6枚の透過PNGレイヤー（背景を自動生成 / 自動でPNG）'
+                                    : st.perception
+                                        ? '※ Dense Visual Perception: PNGマップを生成（対象はプロンプトで指定 / 自動でPNG）'
+                                        : st.custom
+                                            ? '※ Custom WxH: 16〜2048px / 0.26〜4.2MP / アスペクト比1:8〜8:1（Aspectとは併用不可）'
+                                            : isNb3
+                                                ? '※ Nano Banana 3: 1K〜8K・カスタムWxH・透過PNG・レイヤー分解・マスク編集・動画入力・Image検索対応'
+                                                : supportsImageSearch
+                                                    ? '※ Nano Banana: Image検索グラウンディング対応'
+                                                    : '※ Nano Banana 系のみ有効';
                 }
                 if (isNb3) {
-                    const noSearch = st.up || st.svg, sChk = get('enable-search'), sCont = get('search-container');
+                    const noSearch = st.up || st.svg || st.preset, sChk = get('enable-search'), sCont = get('search-container');
                     if (sChk) { if (noSearch) sChk.checked = false; sChk.disabled = noSearch; }
                     if (sCont) { sCont.classList.toggle('opacity-50', noSearch); sCont.classList.toggle('pointer-events-none', noSearch); }
                     const mBtn = get('mask-btn');
@@ -11257,7 +11270,7 @@
                         '<div class="font-bold text-gray-300 mb-1">Nano Banana 3 入力目安</div>',
                         '<div>画像生成・編集 / 1K・2K・4K・8K・カスタムWxH出力 / 最大14枚の参照画像・動画・PDF入力に対応</div>',
                         '<div>透過PNG・レイヤー分解・オブジェクト切り抜き・Direct Upsampling・Layered SVG・マスク編集・Image検索に対応します</div>',
-                        '<div>プロンプトで物体セグメンテーション・深度マップ・法線マップ（Dense Visual Perception）も生成できます</div>'
+                        '<div>Taskから物体切り抜き・レイヤー分解・インスタンス分割・深度マップ・法線マップを選択できます（対象はプロンプトで指定）</div>'
                     ].join('');
                 } else if (model === 'gemini-nano-banana-2.1') {
                     html = [
@@ -11787,7 +11800,7 @@
                 });
             }
             if (get('gpt-image-format')) get('gpt-image-format').addEventListener('change', () => updateGptImageUi());
-            ['gemini-image-size', 'gemini-image-task', 'gemini-image-background', 'gemini-image-format', 'gemini-image-custom-size', 'gemini-image-search', 'modal-gemini-image-size', 'modal-gemini-image-task', 'modal-gemini-image-background', 'modal-gemini-image-format', 'modal-gemini-image-custom-size', 'modal-gemini-image-search'].forEach(id => {
+            ['gemini-image-size', 'gemini-image-task', 'gemini-image-background', 'gemini-image-format', 'gemini-image-custom-size', 'gemini-image-search', 'gemini-image-person-generation', 'modal-gemini-image-size', 'modal-gemini-image-task', 'modal-gemini-image-background', 'modal-gemini-image-format', 'modal-gemini-image-custom-size', 'modal-gemini-image-search', 'modal-gemini-image-person-generation'].forEach(id => {
                 if (get(id)) get(id).addEventListener(id.includes('custom-size') ? 'input' : 'change', () => updateGeminiImageUi());
             });
             if (get('tts-speed') && get('tts-speed-label')) {
@@ -13288,6 +13301,11 @@
                 { key: 'quote_source', label: '引用元（引用して送信時）', hint: '利用可能変数: {{quote_source}}（引用元の発言者と会話内の番号が入ります）' },
                 { key: 'mathjax', label: 'MathJax（LaTeX数式）' },
                 { key: 'image_analysis', label: '画像解析（Vision Model指示文）' },
+                { key: 'nano_banana_segmentation', label: 'Nano Banana 3 物体セグメンテーション' },
+                { key: 'nano_banana_layer_decomposition', label: 'Nano Banana 3 レイヤー分解' },
+                { key: 'nano_banana_instance_segmentation', label: 'Nano Banana 3 インスタンスセグメンテーション' },
+                { key: 'nano_banana_depth_map', label: 'Nano Banana 3 深度マップ' },
+                { key: 'nano_banana_normal_map', label: 'Nano Banana 3 法線マップ' },
                 { key: 'mcp', label: 'MCP（外部ツール接続）', hint: '利用可能変数: {{mcp_tools}}（接続中のMCPツール一覧が入ります）', barLocked: true, barLabel: 'MCP' },
                 { key: 'skills', label: 'Skills（保存した指示の利用）', hint: '利用可能変数: {{skills}} / {{skill_count}}', barLocked: true, barLabel: 'Skills' },
                 { key: 'project_files', label: 'プロジェクト共有ファイル（参照案内）', hint: '利用可能変数: {{project_name}} / {{project_files}} / {{project_file_count}}' }
@@ -24650,6 +24668,7 @@
                 gemini_image_task: isNanoBanana3Model() && get('gemini-image-task') ? get('gemini-image-task').value : null,
                 gemini_image_custom_size: isNanoBanana3Model() && get('gemini-image-custom-size') ? get('gemini-image-custom-size').value : null,
                 gemini_image_search: isGeminiImageSearchModel() && get('gemini-image-search') ? get('gemini-image-search').checked : false,
+                gemini_person_generation: isNanoBanana3Model() && get('gemini-image-person-generation') ? get('gemini-image-person-generation').value : null,
                 grok_image_aspect: isGrokImageModel() && get('grok-image-aspect') ? get('grok-image-aspect').value : null,
                 grok_image_resolution: isGrokImageModel() && get('grok-image-resolution') ? get('grok-image-resolution').value : null,
                 grok_image_quality: isGrokImageModel() && get('grok-image-quality') ? get('grok-image-quality').value : null,
@@ -26988,6 +27007,7 @@
             syncBack('modal-gemini-image-background', 'gemini-image-background');
             syncBack('modal-gemini-image-format', 'gemini-image-format');
             syncBack('modal-gemini-image-custom-size', 'gemini-image-custom-size');
+            syncBack('modal-gemini-image-person-generation', 'gemini-image-person-generation');
             syncBack('modal-grok-image-aspect', 'grok-image-aspect');
             syncBack('modal-grok-image-resolution', 'grok-image-resolution');
             syncBack('modal-grok-image-quality', 'grok-image-quality');

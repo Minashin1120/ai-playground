@@ -103,6 +103,18 @@ object SystemPromptBuilder {
             val text = notices.text("mathjax")
             combined = if (combined.isBlank()) text else "$combined\n\n$text"
         }
+        val nb3TaskNotice = if (body.optString("model").lowercase() == "gemini-nano-banana-3") when (body.optString("gemini_image_task").lowercase()) {
+            "segmentation" -> "nano_banana_segmentation"
+            "layer_decomposition" -> "nano_banana_layer_decomposition"
+            "instance_segmentation" -> "nano_banana_instance_segmentation"
+            "depth_map" -> "nano_banana_depth_map"
+            "normal_map" -> "nano_banana_normal_map"
+            else -> null
+        } else null
+        if (nb3TaskNotice != null && notices.enabled(nb3TaskNotice)) {
+            val text = notices.text(nb3TaskNotice)
+            combined = if (combined.isBlank()) text else "$combined\n\n$text"
+        }
         if (body.flag("enable_search")) {
             val key = when (provider) { "xai" -> "grok_search"; "openai" -> "openai_search"; else -> null }
             if (key != null && notices.enabled(key)) {

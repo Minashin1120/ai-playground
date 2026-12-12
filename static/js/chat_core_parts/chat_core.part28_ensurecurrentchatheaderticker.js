@@ -388,6 +388,7 @@
             syncBack('modal-gemini-image-background', 'gemini-image-background');
             syncBack('modal-gemini-image-format', 'gemini-image-format');
             syncBack('modal-gemini-image-custom-size', 'gemini-image-custom-size');
+            syncBack('modal-gemini-image-person-generation', 'gemini-image-person-generation');
             syncBack('modal-grok-image-aspect', 'grok-image-aspect');
             syncBack('modal-grok-image-resolution', 'grok-image-resolution');
             syncBack('modal-grok-image-quality', 'grok-image-quality');

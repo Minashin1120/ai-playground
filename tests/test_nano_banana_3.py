@@ -42,11 +42,13 @@ class NanoBanana3RegressionTests(unittest.TestCase):
             'id="gemini-image-format"',
             'id="gemini-image-custom-size"',
             'id="gemini-image-search"',
+            'id="gemini-image-person-generation"',
             'id="modal-gemini-image-task"',
             'id="modal-gemini-image-background"',
             'id="modal-gemini-image-format"',
             'id="modal-gemini-image-custom-size"',
             'id="modal-gemini-image-search"',
+            'id="modal-gemini-image-person-generation"',
         ):
             self.assertIn(elem_id, CHAT_HTML)
         self.assertIn('<option value="8K" data-nb3-only="1">8K</option>', CHAT_HTML)
@@ -54,6 +56,9 @@ class NanoBanana3RegressionTests(unittest.TestCase):
         self.assertIn('<option value="transparent">Transparent (PNG)</option>', CHAT_HTML)
         self.assertIn('<option value="upscale">Upscale (2K/4K/8K)</option>', CHAT_HTML)
         self.assertIn('<option value="svg_layering">Layered SVG</option>', CHAT_HTML)
+        for task in ('segmentation', 'layer_decomposition', 'instance_segmentation', 'depth_map', 'normal_map'):
+            self.assertIn(f'<option value="{task}">', CHAT_HTML)
+        self.assertIn('<option value="allow_adult">Allow adult</option>', CHAT_HTML)
 
     def test_server_supports_nb3_features_and_keeps_multi_image_outputs(self):
         self.assertIn('if mk_lower == "gemini-nano-banana-3":', APP_SOURCE)
@@ -68,6 +73,14 @@ class NanoBanana3RegressionTests(unittest.TestCase):
         self.assertIn('types.SearchTypes(', APP_SOURCE)
         self.assertIn('types.ImageSearch()', APP_SOURCE)
         self.assertIn('8KへのDirect Upsamplingには2K以上の入力画像が必要です', APP_SOURCE)
+        self.assertIn('nb3_preset_task', APP_SOURCE)
+        self.assertIn('"segmentation", "layer_decomposition", "instance_segmentation"', APP_SOURCE)
+        self.assertIn('person_generation', APP_SOURCE)
+        for notice in ('nano_banana_segmentation', 'nano_banana_layer_decomposition',
+                       'nano_banana_instance_segmentation', 'nano_banana_depth_map', 'nano_banana_normal_map'):
+            self.assertIn(notice, APP_SOURCE)
+        self.assertIn('Segment and extract only the object', APP_SOURCE)
+        self.assertIn('monocular metric depth map', APP_SOURCE)
         self.assertIn("resolution=(img_res if img_res in ('1k', '2k', '4k', '8k') else '1k')", APP_SOURCE)
         # Nano Banana 3 must NOT collapse multi-layer / multi-object / SVG+PNG outputs.
         self.assertIn(
@@ -84,14 +97,24 @@ class NanoBanana3RegressionTests(unittest.TestCase):
         gen_opts = (APP_ROOT / "android/app/src/main/java/com/minashin1120/aiplayground/data/GenerationOptions.kt").read_text(encoding="utf-8")
         rules = (APP_ROOT / "android/app/src/main/java/com/minashin1120/aiplayground/data/ComposerRules.kt").read_text(encoding="utf-8")
         for token in ('NANO_BANANA_3 = "gemini-nano-banana-3"', '"8K"', '"BASE_IMAGE"', '"MASK"', '"UPSCALE"', '"SVG_LAYERING"', '"image/svg+xml" -> "svg"',
-                      'gemini_image_custom_size', 'nb3CustomSize', '"searchTypes"', '"imageSearch"'):
+                      'gemini_image_custom_size', 'nb3CustomSize', '"searchTypes"', '"imageSearch"',
+                      'nb3Preset', '"personGeneration"', '"TRANSPARENT"'):
             self.assertIn(token, direct)
         for token in ('"gemini_image_task"', '"gemini_image_background"', '"gemini_image_format"', '"8K"', 'Nano Banana 3 入力目安',
-                      'gemini_image_custom_size', 'gemini_image_search', 'Custom (WxH)'):
+                      'gemini_image_custom_size', 'gemini_image_search', 'Custom (WxH)',
+                      'gemini_person_generation', 'Object cutout (transparent)', 'Depth map', 'Normal map'):
             self.assertIn(token, gen_opts)
         compression = (APP_ROOT / "android/app/src/main/java/com/minashin1120/aiplayground/ui/CompressionDialog.kt").read_text(encoding="utf-8")
-        for token in ('gemini_image_custom_size', 'gemini_image_search', 'Custom (WxH)', 'Image search grounding'):
+        for token in ('gemini_image_custom_size', 'gemini_image_search', 'Custom (WxH)', 'Image search grounding',
+                      'gemini_person_generation', 'Object cutout (transparent)', 'Depth map', 'Normal map'):
             self.assertIn(token, compression)
+        prompt_builder = (APP_ROOT / "android/app/src/main/java/com/minashin1120/aiplayground/data/direct/SystemPromptBuilder.kt").read_text(encoding="utf-8")
+        for token in ('nano_banana_segmentation', 'nano_banana_layer_decomposition',
+                      'nano_banana_instance_segmentation', 'nano_banana_depth_map', 'nano_banana_normal_map'):
+            self.assertIn(token, prompt_builder)
+        models = (APP_ROOT / "android/app/src/main/java/com/minashin1120/aiplayground/data/Models.kt").read_text(encoding="utf-8")
+        for token in ('nano_banana_segmentation', 'nano_banana_depth_map', 'gemini_person_generation'):
+            self.assertIn(token, models)
         self.assertIn('val isNb3 = ml == "gemini-nano-banana-3"', rules)
 
 

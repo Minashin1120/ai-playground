@@ -910,6 +910,7 @@
             sync('gemini-image-background', 'modal-gemini-image-background');
             sync('gemini-image-format', 'modal-gemini-image-format');
             sync('gemini-image-custom-size', 'modal-gemini-image-custom-size');
+            sync('gemini-image-person-generation', 'modal-gemini-image-person-generation');
             sync('grok-image-aspect', 'modal-grok-image-aspect');
             sync('grok-image-resolution', 'modal-grok-image-resolution');
             sync('grok-image-quality', 'modal-grok-image-quality');

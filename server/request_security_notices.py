@@ -85,6 +85,58 @@ AUTO_SYSTEM_PROMPT_NOTICE_IMAGE_ANALYSIS = (
     "and any subtle details that might be important. "
     "Do not summarize or omit anything. Be exhaustive and precise."
 )
+AUTO_SYSTEM_PROMPT_NOTICE_NANO_BANANA_SEGMENTATION = (
+    "Segment and extract only the object or objects explicitly requested by the user from the input image "
+    "onto transparent backgrounds. Keep every object at its original canvas position, scale, lighting, and "
+    "edge detail, including fine edges such as hair, fur, foliage, and glass. Remove all other objects, "
+    "shadows cast on surfaces, and the background. If the user requests multiple objects, return one "
+    "full-canvas transparent PNG cutout per object in the requested order."
+)
+AUTO_SYSTEM_PROMPT_NOTICE_NANO_BANANA_LAYER_DECOMPOSITION = (
+    "Decompose the input image into 3 to 6 separate full-canvas registered layers, keeping every element at "
+    "its exact original pixel coordinates and scale. Return the clean, fully inpainted background as the first "
+    "image, then each foreground subject, prop, graphic element, and text element isolated on its own "
+    "full-canvas transparent PNG. Do not re-center, enlarge, crop, or restyle any layer."
+)
+AUTO_SYSTEM_PROMPT_NOTICE_NANO_BANANA_INSTANCE_SEGMENTATION = (
+    "Generate a pixel-aligned instance segmentation map for the input image. Assign each distinct object "
+    "instance a different solid color, keep boundaries sharp, and make all other pixels solid black. Do not add "
+    "gradients, outlines, borders, lighting, shadows, textures, or text. Return a lossless PNG at the same "
+    "aspect ratio as the input image."
+)
+AUTO_SYSTEM_PROMPT_NOTICE_NANO_BANANA_DEPTH_MAP = (
+    "Generate a pixel-aligned monocular metric depth map for the input image. Encode depth as a smooth "
+    "grayscale image where nearer surfaces are brighter and farther surfaces are darker, preserving object "
+    "boundaries and 3D geometry. Remove lighting, shadows, textures, and color. Return a lossless PNG at the "
+    "same aspect ratio as the input image."
+)
+AUTO_SYSTEM_PROMPT_NOTICE_NANO_BANANA_NORMAL_MAP = (
+    "Generate a camera-space 3D surface normal map aligned 1:1 with every pixel of the input image. Encode "
+    "R = (1 - nx) / 2 * 255, G = (1 + ny) / 2 * 255, and B = (1 + nz) / 2 * 255, with +x right, +y up, and "
+    "+z toward the viewer. Camera-facing surfaces are light blue, left-facing surfaces pinkish red, "
+    "right-facing surfaces teal, upward surfaces light green, and downward surfaces purple. Remove lighting, "
+    "shadows, and textures. Return a lossless PNG at the same aspect ratio as the input image."
+)
+
+NANO_BANANA_3_MODEL_KEY = "gemini-nano-banana-3"
+NANO_BANANA_TASK_NOTICE_KEYS = {
+    "segmentation": "nano_banana_segmentation",
+    "layer_decomposition": "nano_banana_layer_decomposition",
+    "instance_segmentation": "nano_banana_instance_segmentation",
+    "depth_map": "nano_banana_depth_map",
+    "normal_map": "nano_banana_normal_map",
+}
+
+
+def apply_nano_banana_task_notice(options, model_key, enabled, text):
+    """Append the selected NB3 task instruction as an auto system prompt notice."""
+    task_key = str(options.get("gemini_image_task") or "").strip().lower()
+    notice_key = NANO_BANANA_TASK_NOTICE_KEYS.get(task_key)
+    if not notice_key or str(model_key or "").strip().lower() != NANO_BANANA_3_MODEL_KEY or not enabled(notice_key):
+        return
+    notice = text(notice_key)
+    current = options.get("system_prompt") or ""
+    options["system_prompt"] = f"{current}\n\n{notice}" if str(current).strip() else notice
 # MCP（外部ツール接続）の案内文。mcp_service/execution.py の既定案内文と文面を
 # 揃えること。{{mcp_tools}} は実行時に接続中ツールの一覧へ展開される。
 AUTO_SYSTEM_PROMPT_NOTICE_MCP = (
@@ -142,6 +194,11 @@ AUTO_SYSTEM_PROMPT_NOTICE_KEYS = (
     "quote_source",
     "mathjax",
     "image_analysis",
+    "nano_banana_segmentation",
+    "nano_banana_layer_decomposition",
+    "nano_banana_instance_segmentation",
+    "nano_banana_depth_map",
+    "nano_banana_normal_map",
     "mcp",
     "skills",
     "project_files",
@@ -160,6 +217,11 @@ AUTO_SYSTEM_PROMPT_NOTICE_LABELS = {
     "quote_source": "引用元 (引用して送信時)",
     "mathjax": "MathJax (LaTeX数式)",
     "image_analysis": "画像解析 (Vision Model指示文)",
+    "nano_banana_segmentation": "Nano Banana 3 物体セグメンテーション",
+    "nano_banana_layer_decomposition": "Nano Banana 3 レイヤー分解",
+    "nano_banana_instance_segmentation": "Nano Banana 3 インスタンスセグメンテーション",
+    "nano_banana_depth_map": "Nano Banana 3 深度マップ",
+    "nano_banana_normal_map": "Nano Banana 3 法線マップ",
     "mcp": "MCP (外部ツール接続)",
     "skills": "Skills (保存した指示の利用)",
     "project_files": "プロジェクト共有ファイル (参照案内)",
@@ -178,6 +240,11 @@ AUTO_SYSTEM_PROMPT_NOTICE_DEFAULTS = {
     "quote_source": AUTO_SYSTEM_PROMPT_NOTICE_QUOTE_SOURCE,
     "mathjax": AUTO_SYSTEM_PROMPT_NOTICE_MATHJAX,
     "image_analysis": AUTO_SYSTEM_PROMPT_NOTICE_IMAGE_ANALYSIS,
+    "nano_banana_segmentation": AUTO_SYSTEM_PROMPT_NOTICE_NANO_BANANA_SEGMENTATION,
+    "nano_banana_layer_decomposition": AUTO_SYSTEM_PROMPT_NOTICE_NANO_BANANA_LAYER_DECOMPOSITION,
+    "nano_banana_instance_segmentation": AUTO_SYSTEM_PROMPT_NOTICE_NANO_BANANA_INSTANCE_SEGMENTATION,
+    "nano_banana_depth_map": AUTO_SYSTEM_PROMPT_NOTICE_NANO_BANANA_DEPTH_MAP,
+    "nano_banana_normal_map": AUTO_SYSTEM_PROMPT_NOTICE_NANO_BANANA_NORMAL_MAP,
     "mcp": AUTO_SYSTEM_PROMPT_NOTICE_MCP,
     "skills": AUTO_SYSTEM_PROMPT_NOTICE_SKILLS,
     "project_files": AUTO_SYSTEM_PROMPT_NOTICE_PROJECT_FILES,

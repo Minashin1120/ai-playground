@@ -920,6 +920,11 @@
                 { key: 'quote_source', label: '引用元（引用して送信時）', hint: '利用可能変数: {{quote_source}}（引用元の発言者と会話内の番号が入ります）' },
                 { key: 'mathjax', label: 'MathJax（LaTeX数式）' },
                 { key: 'image_analysis', label: '画像解析（Vision Model指示文）' },
+                { key: 'nano_banana_segmentation', label: 'Nano Banana 3 物体セグメンテーション' },
+                { key: 'nano_banana_layer_decomposition', label: 'Nano Banana 3 レイヤー分解' },
+                { key: 'nano_banana_instance_segmentation', label: 'Nano Banana 3 インスタンスセグメンテーション' },
+                { key: 'nano_banana_depth_map', label: 'Nano Banana 3 深度マップ' },
+                { key: 'nano_banana_normal_map', label: 'Nano Banana 3 法線マップ' },
                 { key: 'mcp', label: 'MCP（外部ツール接続）', hint: '利用可能変数: {{mcp_tools}}（接続中のMCPツール一覧が入ります）', barLocked: true, barLabel: 'MCP' },
                 { key: 'skills', label: 'Skills（保存した指示の利用）', hint: '利用可能変数: {{skills}} / {{skill_count}}', barLocked: true, barLabel: 'Skills' },
                 { key: 'project_files', label: 'プロジェクト共有ファイル（参照案内）', hint: '利用可能変数: {{project_name}} / {{project_files}} / {{project_file_count}}' }

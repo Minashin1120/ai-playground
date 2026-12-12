@@ -255,21 +255,34 @@ fun generationPanels(modelId: String, values: Map<String, String> = emptyMap()):
         else "※ Ideogram: テキストからの生成のみ（画像編集は Ideogram 4.6 / 4.5 のみ）"))
     }
     if (isWaifu2xModel(m)) {
-        val arch = values["waifu2x_arch"]?.takeIf { it == "cunet" } ?: "swin_unet"
+        val arch = values["waifu2x_arch"]?.takeIf { it in setOf("cunet", Waifu2xCatalog.ARCH_UP_CONV7) } ?: "swin_unet"
         val isCunet = arch == "cunet"
+        val isUpconv7 = arch == Waifu2xCatalog.ARCH_UP_CONV7
         val scale = values["waifu2x_scale"]?.takeIf { it in setOf("1", "2", "4") } ?: "2"
         val is1x = scale == "1"
         add(GenPanel("waifu2x", listOf(
-            select("waifu2x_arch", "Arch", "swin_unet", "swin_unet" to "SwinUNet (高品質)", "cunet" to "CUNet (軽量 ~4.9MB)"),
+            select(
+                "waifu2x_arch", "Arch", "swin_unet",
+                "swin_unet" to "SwinUNet (高品質)", "cunet" to "CUNet (軽量 ~4.9MB)",
+                Waifu2xCatalog.ARCH_UP_CONV7 to "UpConv7 (高速 ~1.1MB)",
+            ),
             select(
                 "waifu2x_style", "Style", "art",
                 "art" to "イラスト (art)", "art_scan" to "スキャン・漫画 (art_scan)", "photo" to "写真 (photo)",
-                disabled = if (isCunet) setOf("art_scan", "photo") else emptySet(),
+                disabled = when {
+                    isCunet -> setOf("art_scan", "photo")
+                    isUpconv7 -> setOf("art_scan")
+                    else -> emptySet()
+                },
             ),
             select(
                 "waifu2x_scale", "Scale", "2",
                 "2" to "2x", "4" to "4x", "1" to "1x (ノイズ除去のみ)",
-                disabled = if (isCunet) setOf("4") else emptySet(),
+                disabled = when {
+                    isCunet -> setOf("4")
+                    isUpconv7 -> setOf("1", "4")
+                    else -> emptySet()
+                },
             ),
             select(
                 "waifu2x_noise", "Noise", "1",
@@ -280,6 +293,7 @@ fun generationPanels(modelId: String, values: Map<String, String> = emptyMap()):
                 "waifu2x_compute", "Mode", Waifu2xCatalog.COMPUTE_GPU_MAX,
                 Waifu2xCatalog.COMPUTE_GPU_MAX to "GPU最大 (Vulkan/NNAPI)",
                 Waifu2xCatalog.COMPUTE_STANDARD to "標準 (CPU)",
+                disabled = if (isUpconv7) setOf(Waifu2xCatalog.COMPUTE_STANDARD) else emptySet(),
             ),
         ), "※ 端末内ローカル処理（推論はサーバーへ送信されません・初回モデル取得 約5〜18MB。既定でVulkan GPU・静的形状最適化・大タイルバッチ・全コア並列で最大性能実行）"))
     }

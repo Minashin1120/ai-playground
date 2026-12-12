@@ -1,4 +1,4 @@
-// Native Tencent/ncnn Vulkan FP16 runner for Android Waifu2x (CUNet).
+// Native Tencent/ncnn Vulkan FP16 runner for Android Waifu2x (CUNet and UpConv7 fast models).
 // Streams completed horizontal output strips straight into StreamingPngEncoder while the GPU computes the next strip.
 package com.minashin1120.aiplayground.data
 

@@ -92,7 +92,11 @@ internal fun Waifu2xOverlayDialog(
                 ) {
                     Waifu2xChipRow(
                         label = "Arch",
-                        options = listOf("swin_unet" to "SwinUNet (高品質)", "cunet" to "CUNet (軽量)"),
+                        options = listOf(
+                            "swin_unet" to "SwinUNet (高品質)",
+                            "cunet" to "CUNet (軽量)",
+                            Waifu2xCatalog.ARCH_UP_CONV7 to "UpConv7 (高速)",
+                        ),
                         selected = opts.arch,
                         enabled = !state.running,
                         onSelect = { onOptionsChange(Waifu2xCatalog.normalizeOptions(opts.copy(arch = it))) },
@@ -102,7 +106,11 @@ internal fun Waifu2xOverlayDialog(
                         options = listOf("art" to "イラスト", "art_scan" to "スキャン", "photo" to "写真"),
                         selected = opts.style,
                         enabled = !state.running,
-                        disabledValues = if (opts.arch == "cunet") setOf("art_scan", "photo") else emptySet(),
+                        disabledValues = when (opts.arch) {
+                            "cunet" -> setOf("art_scan", "photo")
+                            Waifu2xCatalog.ARCH_UP_CONV7 -> setOf("art_scan")
+                            else -> emptySet()
+                        },
                         onSelect = { onOptionsChange(Waifu2xCatalog.normalizeOptions(opts.copy(style = it))) },
                     )
                     Waifu2xChipRow(
@@ -110,7 +118,11 @@ internal fun Waifu2xOverlayDialog(
                         options = listOf("2" to "2x", "4" to "4x", "1" to "1x"),
                         selected = opts.scale.toString(),
                         enabled = !state.running,
-                        disabledValues = if (opts.arch == "cunet") setOf("4") else emptySet(),
+                        disabledValues = when (opts.arch) {
+                            "cunet" -> setOf("4")
+                            Waifu2xCatalog.ARCH_UP_CONV7 -> setOf("1", "4")
+                            else -> emptySet()
+                        },
                         onSelect = { onOptionsChange(Waifu2xCatalog.normalizeOptions(opts.copy(scale = it.toInt()))) },
                     )
                     Waifu2xChipRow(
@@ -129,6 +141,11 @@ internal fun Waifu2xOverlayDialog(
                         ),
                         selected = opts.computeMode,
                         enabled = !state.running,
+                        disabledValues = if (opts.arch == Waifu2xCatalog.ARCH_UP_CONV7) {
+                            setOf(Waifu2xCatalog.COMPUTE_STANDARD)
+                        } else {
+                            emptySet()
+                        },
                         onSelect = { onOptionsChange(Waifu2xCatalog.normalizeOptions(opts.copy(computeMode = it))) },
                     )
                 }

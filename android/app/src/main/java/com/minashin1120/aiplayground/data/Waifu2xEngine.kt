@@ -208,6 +208,7 @@ class Waifu2xEngine(
         checkCancel()
         val norm = Waifu2xCatalog.normalizeOptions(options)
         val spec = Waifu2xCatalog.resolve(norm)
+        val isUpconv7Fast = norm.arch == Waifu2xCatalog.ARCH_UP_CONV7
         val gpuMax = norm.computeMode == Waifu2xCatalog.COMPUTE_GPU_MAX
         val vulkanHeapMb = Waifu2xNcnnNative.vulkanHeapBudgetMb()
         val maxStorageBufMb = Waifu2xNcnnNative.vulkanMaxStorageBufMb()
@@ -285,8 +286,23 @@ class Waifu2xEngine(
                 gpuVendor = gpuVendor,
             )
 
-            // Native Tencent/ncnn Vulkan FP16 fast path for CUNet (matches waifu2x-ncnn-vulkan speed)
+            // Native Tencent/ncnn Vulkan FP16 fast path for CUNet and the UpConv7 fast models
+            // (matches waifu2x-ncnn-vulkan speed).
             val ncnnSpec = if (gpuMax && fullOrigPixels != null) Waifu2xNcnnCatalog.resolve(spec.key) else null
+            if (isUpconv7Fast && ncnnSpec == null) {
+                throw Waifu2xException(
+                    if (regionDecoder != null) {
+                        "UpConv7（高速）は1677万画素を超える画像には対応していません。CUnet または SwinUNet を選んでください。"
+                    } else {
+                        "UpConv7（高速）を開始できませんでした。CUnet または SwinUNet を選んでください。"
+                    },
+                )
+            }
+            if (isUpconv7Fast && !Waifu2xNcnnNative.isVulkanAvailable()) {
+                throw Waifu2xException(
+                    "UpConv7（高速）は Vulkan GPU が必要です。CUnet または SwinUNet を選んでください。",
+                )
+            }
             if (ncnnSpec != null && Waifu2xNcnnNative.isVulkanAvailable()) {
                 // Release any cached ONNX Vulkan session before allocating ncnn Vulkan buffers.
                 closeOnnxSession()
@@ -352,7 +368,19 @@ class Waifu2xEngine(
                     Log.w(TAG, "ncnn Vulkan path failed for ${spec.key}; falling back to ONNX Runtime", t)
                     logWaifu2xFallback(op, "ncnn_vulkan_fp16", 0, 1, ncnnSubStage, t)
                     ncnnRunner.close()
+                    if (isUpconv7Fast) {
+                        throw Waifu2xException(
+                            "UpConv7（高速）の処理に失敗しました（$ncnnSubStage）。CUnet または SwinUNet を選んでください。",
+                            t,
+                        )
+                    }
                 }
+            }
+
+            if (isUpconv7Fast) {
+                throw Waifu2xException(
+                    "UpConv7（高速）の処理を開始できませんでした。CUnet または SwinUNet を選んでください。",
+                )
             }
 
             // Release any cached ncnn Vulkan session so ONNX Runtime gets the full GPU memory budget.

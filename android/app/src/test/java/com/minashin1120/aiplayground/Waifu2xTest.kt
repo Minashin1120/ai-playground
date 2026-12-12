@@ -65,6 +65,54 @@ class Waifu2xTest {
     }
 
     @Test
+    fun upconv7FastModelsNormalizeToVulkanTwoXAndHaveVerifiedNcnnEntries() {
+        // UpConv7 ships 2x only and runs exclusively through the native Vulkan path.
+        val upNorm = Waifu2xCatalog.normalizeOptions(
+            Waifu2xOptions(
+                arch = Waifu2xCatalog.ARCH_UP_CONV7,
+                style = "photo",
+                scale = 4,
+                noise = -1,
+                computeMode = Waifu2xCatalog.COMPUTE_STANDARD,
+            ),
+        )
+        assertEquals(Waifu2xCatalog.ARCH_UP_CONV7, upNorm.arch)
+        assertEquals("photo", upNorm.style)
+        assertEquals(2, upNorm.scale)
+        assertEquals(-1, upNorm.noise)
+        assertEquals(Waifu2xCatalog.COMPUTE_GPU_MAX, upNorm.computeMode)
+        assertEquals("upconv7/photo/2x/-1", Waifu2xCatalog.resolve(upNorm).key)
+
+        // art_scan is not part of the old model family; fall back to illustration.
+        val scanNorm = Waifu2xCatalog.normalizeOptions(
+            Waifu2xOptions(arch = Waifu2xCatalog.ARCH_UP_CONV7, style = "art_scan", scale = 2, noise = 0),
+        )
+        assertEquals("art", scanNorm.style)
+        assertEquals("upconv7/art/2x/0", Waifu2xCatalog.resolve(scanNorm).key)
+
+        val upKeys = Waifu2xNcnnCatalog.MODELS.keys.filter { it.startsWith("upconv7/") }.toSet()
+        assertEquals(10, upKeys.size)
+        assertEquals(Waifu2xCatalog.UP_CONV7_MODELS.keys, upKeys)
+        for (key in upKeys) {
+            val spec = Waifu2xNcnnCatalog.MODELS.getValue(key)
+            assertEquals(2, spec.scale)
+            assertEquals(7, spec.prepadding)
+            assertEquals(1047L, spec.paramSizeBytes)
+            assertEquals(1106248L, spec.binSizeBytes)
+            assertTrue("upconv7 URL should use the upstream models directory: ${spec.paramUrl}",
+                spec.paramUrl.contains("/models/models-upconv_7"))
+            assertTrue("upconv7 cache names should not collide with CUNet", spec.localParamName.startsWith("upconv7_"))
+        }
+
+        // prepadding 7 keeps the balanced 480px plan within the padded area budget.
+        val plan = Waifu2xTilePlanner.chooseBalancedNcnnTile(
+            maxSquareTile = 480, w = 1440, h = 1920, scale = 2, prepadding = 7, channels = 3,
+            maxStripBytes = 64L * 1024L * 1024L,
+        )
+        assertTrue((plan.tileX + 14L) * (plan.tileY + 14L) <= (480L + 14L) * (480L + 14L))
+    }
+
+    @Test
     fun seamConfigAndBlendFilterMatchNunifSpec() {
         val cfg = Waifu2xEngine.createSeamConfig(w = 256, h = 256, scale = 2, offset = 16, tileSize = 112, blendSize = 8)
         assertEquals(512, cfg.yW)
@@ -389,6 +437,18 @@ class Waifu2xTest {
         val computeValues = computeField.options.map { it.first }
         assertTrue(Waifu2xCatalog.COMPUTE_STANDARD in computeValues)
         assertTrue(Waifu2xCatalog.COMPUTE_GPU_MAX in computeValues)
+
+        val upPanels = generationPanels("waifu2x", mapOf("waifu2x_arch" to Waifu2xCatalog.ARCH_UP_CONV7))
+        val upPanel = upPanels.single()
+        val upArchField = upPanel.fields.first { it.key == "waifu2x_arch" }
+        assertTrue(Waifu2xCatalog.ARCH_UP_CONV7 in upArchField.options.map { it.first })
+        val upStyleField = upPanel.fields.first { it.key == "waifu2x_style" }
+        assertTrue("art_scan" in upStyleField.disabledValues)
+        assertTrue("photo" !in upStyleField.disabledValues)
+        val upScaleField = upPanel.fields.first { it.key == "waifu2x_scale" }
+        assertTrue("1" in upScaleField.disabledValues && "4" in upScaleField.disabledValues)
+        val upComputeField = upPanel.fields.first { it.key == "waifu2x_compute" }
+        assertTrue(Waifu2xCatalog.COMPUTE_STANDARD in upComputeField.disabledValues)
     }
 
     @Test
@@ -477,14 +537,24 @@ class Waifu2xTest {
     fun ncnnCatalogHasAll9CunetModelsAndOnnxFp16ConverterPreservesIo() {
         val cunetKeys = Waifu2xCatalog.MODELS.keys.filter { it.startsWith("cunet/") }.toSet()
         assertEquals(9, cunetKeys.size)
-        assertEquals(cunetKeys, Waifu2xNcnnCatalog.MODELS.keys)
+        assertTrue(Waifu2xNcnnCatalog.MODELS.keys.containsAll(cunetKeys))
         for ((key, spec) in Waifu2xNcnnCatalog.MODELS) {
             assertEquals(key, spec.key)
             assertTrue("param sha256 invalid for $key", spec.paramSha256.matches(Regex("^[0-9a-f]{64}$")))
             assertTrue("bin sha256 invalid for $key", spec.binSha256.matches(Regex("^[0-9a-f]{64}$")))
             assertTrue(spec.paramSizeBytes > 0L && spec.binSizeBytes > 0L)
-            assertEquals(if (spec.scale == 1) 28 else 18, spec.prepadding)
+            val expectedPad = if (key.startsWith("upconv7/")) 7 else if (spec.scale == 1) 28 else 18
+            assertEquals(expectedPad, spec.prepadding)
         }
+        // Model-family cache names must stay unique even though UpConv7 and CUNet share file names.
+        assertEquals(
+            Waifu2xNcnnCatalog.MODELS.size,
+            Waifu2xNcnnCatalog.MODELS.values.map { it.localParamName }.distinct().size,
+        )
+        assertEquals(
+            Waifu2xNcnnCatalog.MODELS.size,
+            Waifu2xNcnnCatalog.MODELS.values.map { it.localBinName }.distinct().size,
+        )
 
         // Verify RGB and RGBA byte packing & tile candidate step-down for ncnn JNI input
         val argb = intArrayOf((0x80 shl 24) or (10 shl 16) or (20 shl 8) or 30)

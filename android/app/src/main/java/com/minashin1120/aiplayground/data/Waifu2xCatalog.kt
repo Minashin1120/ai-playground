@@ -27,6 +27,7 @@ data class Waifu2xModelSpec(
 object Waifu2xCatalog {
     const val COMPUTE_STANDARD = "standard"
     const val COMPUTE_GPU_MAX = "gpu_max"
+    const val ARCH_UP_CONV7 = "upconv7"
     const val MODEL_BASE_URL = "https://huggingface.co/deepghs/waifu2x_onnx/resolve/main/20250502/onnx_models/"
 
     const val LICENSE_TEXT =
@@ -101,18 +102,56 @@ object Waifu2xCatalog {
         "swin_unet/photo/4x/-1" to Waifu2xModelSpec(key = "swin_unet/photo/4x/-1", arch = "swin_unet", style = "photo", scale = 4, noise = -1, relPath = "swin_unet/photo/scale4x.onnx", sizeBytes = 18905524L, sha256 = "2a14056c4e3af262d138e2676333ae522eec3dc22ed34699cbdcf45ffe2a829f", offset = 32, blendSize = 16),
     )
 
+    // Identity metadata for the ncnn-only UpConv7 fast models (2x, artwork/photo). These are not
+    // ONNX models: sizeBytes/offset/sha256 stay zero and downloads are handled by
+    // Waifu2xNcnnCatalog. The entry exists so logging, summaries and result metadata work uniformly.
+    private fun upconv7Spec(style: String, noise: Int): Waifu2xModelSpec = Waifu2xModelSpec(
+        key = "$ARCH_UP_CONV7/$style/2x/$noise",
+        arch = ARCH_UP_CONV7,
+        style = style,
+        scale = 2,
+        noise = noise,
+        relPath = "",
+        sizeBytes = 0L,
+        sha256 = "",
+        offset = 0,
+        blendSize = 0,
+    )
+
+    val UP_CONV7_MODELS: Map<String, Waifu2xModelSpec> = linkedMapOf<String, Waifu2xModelSpec>().apply {
+        for (style in listOf("art", "photo")) {
+            for (noise in listOf(-1, 0, 1, 2, 3)) {
+                put("$ARCH_UP_CONV7/$style/2x/$noise", upconv7Spec(style, noise))
+            }
+        }
+    }
+
     fun normalizeOptions(raw: Waifu2xOptions): Waifu2xOptions {
-        val arch = if (raw.arch == "cunet") "cunet" else "swin_unet"
+        val arch = when (raw.arch) {
+            "cunet" -> "cunet"
+            ARCH_UP_CONV7 -> ARCH_UP_CONV7
+            else -> "swin_unet"
+        }
         val style = when {
             arch == "cunet" -> "art"
+            arch == ARCH_UP_CONV7 -> if (raw.style == "photo") "photo" else "art"
             raw.style in setOf("art", "art_scan", "photo") -> raw.style
             else -> "art"
         }
         var scale = if (raw.scale in setOf(1, 2, 4)) raw.scale else 2
         if (arch == "cunet" && scale == 4) scale = 2
+        // UpConv7 only ships 2x models.
+        if (arch == ARCH_UP_CONV7) scale = 2
         var noise = if (raw.noise in setOf(-1, 0, 1, 2, 3)) raw.noise else 1
         if (scale == 1 && noise < 0) noise = 1
-        val computeMode = if (raw.computeMode == COMPUTE_STANDARD) COMPUTE_STANDARD else COMPUTE_GPU_MAX
+        // UpConv7 runs only on the native ncnn Vulkan path, so CPU mode is not offered.
+        val computeMode = if (arch == ARCH_UP_CONV7) {
+            COMPUTE_GPU_MAX
+        } else if (raw.computeMode == COMPUTE_STANDARD) {
+            COMPUTE_STANDARD
+        } else {
+            COMPUTE_GPU_MAX
+        }
         return Waifu2xOptions(
             arch = arch,
             style = style,
@@ -122,15 +161,29 @@ object Waifu2xCatalog {
         )
     }
 
+    fun keyOf(options: Waifu2xOptions): String {
+        val norm = normalizeOptions(options)
+        return "${norm.arch}/${norm.style}/${norm.scale}x/${norm.noise}"
+    }
+
     fun resolve(raw: Waifu2xOptions): Waifu2xModelSpec {
         val norm = normalizeOptions(raw)
-        val key = "${norm.arch}/${norm.style}/${norm.scale}x/${norm.noise}"
+        val key = keyOf(norm)
+        // UpConv7 is distributed only as ncnn param/bin, not ONNX. The specs below carry
+        // identity/scale for logging and result metadata; the engine routes it to Waifu2xNcnnCatalog.
+        if (norm.arch == ARCH_UP_CONV7) {
+            return UP_CONV7_MODELS[key] ?: throw IllegalArgumentException("未対応のWaifu2xモデル構成です: $key")
+        }
         return MODELS[key] ?: throw IllegalArgumentException("未対応のWaifu2xモデル構成です: $key")
     }
 
     fun formatSummary(raw: Waifu2xOptions): String {
         val o = normalizeOptions(raw)
-        val archLabel = if (o.arch == "cunet") "CUNet" else "SwinUNet"
+        val archLabel = when (o.arch) {
+            "cunet" -> "CUNet"
+            ARCH_UP_CONV7 -> "UpConv7"
+            else -> "SwinUNet"
+        }
         val styleLabel = when (o.style) {
             "photo" -> "写真"
             "art_scan" -> "スキャン"

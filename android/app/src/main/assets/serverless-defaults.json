@@ -794,6 +794,25 @@
   },
   {
    "capabilities": [
+    "chat",
+    "attachments",
+    "thinking",
+    "search",
+    "prompt_cache",
+    "python",
+    "mcp",
+    "batch"
+   ],
+   "deprecated": false,
+   "id": "gemini-4-neon",
+   "mode": "chat",
+   "name": "Gemini 4 Neon",
+   "provider": "gemini",
+   "provider_label": "Gemini",
+   "selectable": true
+  },
+  {
+   "capabilities": [
     "embedding"
    ],
    "deprecated": false,

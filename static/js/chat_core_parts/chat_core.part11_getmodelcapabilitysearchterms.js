@@ -27,7 +27,7 @@
                 add('thinking', '思考', 'minimal', 'high', 'thinking level');
             } else if (model.includes('gemini') && !isNonTextModel) {
                 add('thinking', '思考', 'thinking level');
-                if (model === 'gemini-4-hydrogen') {
+                if (model === 'gemini-4-hydrogen' || model === 'gemini-4-neon') {
                     add('low', 'medium', 'high', 'xhigh');
                 } else if (model === 'gemini-4-carbon' || model === 'gemini-4-argon' || model === 'gemini-3.8-flash' || model === 'gemini-3.7-flash') {
                     add('low', 'medium', 'high');
@@ -577,7 +577,7 @@
         // sync with GEMINI_FLEX_MODEL_KEYS in server/providers.py and the Android
         // ComposerRules.
         const GEMINI_FLEX_MODELS = new Set([
-            'gemini-4-carbon', 'gemini-4-argon', 'gemini-4-hydrogen',
+            'gemini-4-carbon', 'gemini-4-argon', 'gemini-4-hydrogen', 'gemini-4-neon',
             'gemini-3.8-flash', 'gemini-3.8-flash-cyber', 'gemini-3.6-flash',
             'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.1-pro-preview',
             'gemini-3-flash-preview', 'gemini-2.5-pro', 'gemini-2.5-flash',

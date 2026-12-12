@@ -1,5 +1,35 @@
 [
   {
+    "id": "gemini-4-neon",
+    "name": "Gemini 4 Neon",
+    "description": "Frontier-level Gemini 4 model for complex coding, analytical reasoning, and high-frequency enterprise workflows, with a 1M-token context window, long decodes, and thinking levels up to xhigh.",
+    "price": "In $3.00/1M, Out $15.00/1M",
+    "category": "Gemini 4 / 3.8 / 3.7 / 3.6 / 3.5",
+    "categoryIcon": "fas fa-star text-yellow-400",
+    "categoryDescription": "Google's latest multimodal models",
+    "apiId": "gemini-4-neon",
+    "agenticView": true,
+    "implementedAt": "2026-12-12",
+    "implementedRank": 12371,
+    "emoji": "🌃",
+    "deprecated": false,
+    "tags": [
+      "gemini",
+      "reasoning",
+      "agentic view"
+    ],
+    "searchTerms": [
+      "thinking",
+      "思考",
+      "thinking level",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "agentic view"
+    ]
+  },
+  {
     "id": "gemini-4-hydrogen",
     "name": "Gemini 4 Hydrogen",
     "description": "Fast, efficient Gemini 4 model for everyday coding, agentic workflows, and multimodal knowledge work, with a 1M-token context window, long decodes, and thinking levels up to xhigh.",

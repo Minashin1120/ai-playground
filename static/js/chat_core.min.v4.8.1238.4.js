@@ -158,7 +158,7 @@ max(...V):0,T=(costTokenNumber(t.input_images)||0)*(n.input_image_rate||0);c=C*O
 V.length>1&&(m=!0)}else if(V.length){const O=String(t.model||"").startsWith("grok-")?5:8;c=O*Math.min(
 ...V),d=O*Math.max(...V),m=!0}else{e.unpriced++;return}}}else{e.unpriced++;return}e.low+=c*l,e.high+=
 d*l,e.priced++,g&&(e.lowerBound=!0),m&&e.unpriced++}r(requestUnitCost,"requestUnitCost");function requestTokenCost(e,t,n,i,a=!1){
-var ye,Se,Le,Ie,se,dt,et,St,Be,it,Ve,Ct,At,Et,Je,yt,Fe,vt,ut,at,$t,zt,Nt,Pt,Ht,Vt,It,jt,Rt,Jt,ie,be,
+var ye,Se,Le,Ie,se,dt,et,St,Be,at,Ve,Ct,At,Et,Je,yt,Fe,vt,ut,st,$t,zt,Nt,Pt,Ht,Vt,It,jt,Rt,Jt,ie,be,
 Oe,He,mt,Ze,ft;const o=costTokenNumber(e.input_tokens),l=costTokenNumber(e.output_tokens);let c=o||0,
 d=l||0,m=!1;const g=costTokenNumber(e.audio_input_tokens),b=costTokenNumber(e.text_input_tokens),y=costTokenNumber(
 e.image_input_tokens),w=costTokenNumber(e.audio_output_tokens),x=costTokenNumber(e.image_output_tokens);
@@ -173,13 +173,13 @@ T=n?t.long_output:t.output,P=n&&(Le=t.long_cached_input)!=null?Le:t.cached_input
 D>0?q/D:1,G=Math.max(0,V-H.reduce((ve,De)=>ve+De,0)),K=Object.values(R);let U=!!e.pricing_incomplete||
 !!t.pricing_unlisted||C+V>c||!!e.explicit_cache;C&&P==null&&(U=!0);let W=0,ae=0;if(g!==null||b!==null||
 y!==null){const ve=costTokenNumber(e.cached_text_tokens),De=costTokenNumber(e.cached_image_tokens),Xe=costTokenNumber(
-e.cached_audio_tokens),qe=ve!==null||De!==null||Xe!==null,lt=Math.max(0,(b||0)-(ve||0)),xt=Math.max(
-0,(y||0)-(De||0)),Lt=Math.max(0,(g||0)-(Xe||0)),Tt=Math.max(0,O-lt-xt-Lt);W=lt*j+xt*((dt=t.image_input)!=
-null?dt:j)+Lt*((et=t.audio_input)!=null?et:j)+Tt*j,ae=lt*((St=t.max_input)!=null?St:j)+xt*((Be=t.image_input)!=
-null?Be:j)+Lt*((it=t.audio_input)!=null?it:j)+Tt*((Ve=t.max_input)!=null?Ve:j),qe?(W+=((ve||0)*(P!=null?
+e.cached_audio_tokens),qe=ve!==null||De!==null||Xe!==null,ct=Math.max(0,(b||0)-(ve||0)),xt=Math.max(
+0,(y||0)-(De||0)),Lt=Math.max(0,(g||0)-(Xe||0)),Tt=Math.max(0,O-ct-xt-Lt);W=ct*j+xt*((dt=t.image_input)!=
+null?dt:j)+Lt*((et=t.audio_input)!=null?et:j)+Tt*j,ae=ct*((St=t.max_input)!=null?St:j)+xt*((Be=t.image_input)!=
+null?Be:j)+Lt*((at=t.audio_input)!=null?at:j)+Tt*((Ve=t.max_input)!=null?Ve:j),qe?(W+=((ve||0)*(P!=null?
 P:j)+(De||0)*((Et=(At=(Ct=t.cached_image_input)!=null?Ct:P)!=null?At:t.image_input)!=null?Et:j)+(Xe||
 0)*((Fe=(yt=(Je=t.cached_audio_input)!=null?Je:P)!=null?yt:t.audio_input)!=null?Fe:j))*I,ae+=((ve||0)*
-(P!=null?P:j)+(De||0)*((at=(ut=(vt=t.cached_image_input)!=null?vt:P)!=null?ut:t.image_input)!=null?at:
+(P!=null?P:j)+(De||0)*((st=(ut=(vt=t.cached_image_input)!=null?vt:P)!=null?ut:t.image_input)!=null?st:
 j)+(Xe||0)*((Nt=(zt=($t=t.cached_audio_input)!=null?$t:P)!=null?zt:t.audio_input)!=null?Nt:j))*I):(W+=
 C*(P!=null?P:j)*I,ae+=C*((Ht=(Pt=t.max_cached_input)!=null?Pt:P)!=null?Ht:j)*I)}else if(k!==null)W=k*
 ((Vt=t.audio_input)!=null?Vt:j),ae=W;else{const ve=Math.max((It=t.max_input)!=null?It:j,...t.unit===
@@ -192,8 +192,8 @@ T+x*t.image_output,pe=ve*((be=t.max_output)!=null?be:T)+x*t.image_output}else if
 null){const ve=Math.max(0,d-w);Z=ve*T+w*t.audio_output,pe=ve*((Oe=t.max_output)!=null?Oe:T)+w*t.audio_output}else if(S!==
 null&&t.audio_output!=null)Z=S*t.audio_output,pe=Z;else if(t.image_per_image&&e.images!=null){const ve=costTokenNumber(
 e.images)||0,De=String(e.resolution||"").toLowerCase(),Xe=t.image_per_image,qe=(He=Xe[De])!=null?He:
-Xe.default,lt=Object.values(Xe).filter(Tt=>typeof Tt=="number"),xt=qe!=null?qe:lt.length?Math.min(...lt):
-0,Lt=qe!=null?qe:lt.length?Math.max(...lt):0;if(ve>0){m=!0,oe=ve*xt;const Tt=x!==null?Math.max(0,d-x):
+Xe.default,ct=Object.values(Xe).filter(Tt=>typeof Tt=="number"),xt=qe!=null?qe:ct.length?Math.min(...ct):
+0,Lt=qe!=null?qe:ct.length?Math.max(...ct):0;if(ve>0){m=!0,oe=ve*xt;const Tt=x!==null?Math.max(0,d-x):
 l!==null&&t.image_output!=null?0:d;Z=Tt*T,pe=Tt*((mt=t.max_output)!=null?mt:T)+ve*Math.max(0,Lt-xt)*
 1e6}}else t.image_output!=null&&d>0?(Z=d*T,pe=d*t.image_output,U=!0):(Z=d*T,pe=d*((Ze=t.max_output)!=
 null?Ze:T));const ne=D*(a?.5:1);let ue=((W+Z)/1e6+oe)*ne,re=((ae+pe)/1e6+oe)*ne,he=!1;const ke=t.tool_rates||

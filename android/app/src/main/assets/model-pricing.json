@@ -15,6 +15,7 @@
     "local": "https://github.com/nagadomi/nunif"
   },
   "aliases": {
+    "Gemini 4 Neon": "gemini-4-neon",
     "Gemini 4 Hydrogen": "gemini-4-hydrogen",
     "Gemini 4 Carbon": "gemini-4-carbon",
     "Gemini 4 Argon": "gemini-4-argon",
@@ -449,6 +450,16 @@
         "file_search": 0.0025,
         "container_session": 0.03,
         "container_session_minimum": 0.0075
+      }
+    },
+    "gemini-4-neon": {
+      "provider": "google",
+      "input": 3,
+      "output": 15,
+      "batch_multiplier": 0.5,
+      "cached_input": 0.15,
+      "tool_rates": {
+        "grounding_query": 0.014
       }
     },
     "gemini-4-hydrogen": {

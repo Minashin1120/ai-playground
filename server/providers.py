@@ -353,7 +353,7 @@ def is_gemini_transcribe_model_key(model_key):
 # Flex PayGo. Keep in sync with `GEMINI_FLEX_MODELS` in the Web chat core parts
 # and the Android ComposerRules.
 GEMINI_FLEX_MODEL_KEYS = frozenset({
-    "gemini-4-carbon", "gemini-4-argon", "gemini-4-hydrogen",
+    "gemini-4-neon", "gemini-4-carbon", "gemini-4-argon", "gemini-4-hydrogen",
     "gemini-3.8-flash", "gemini-3.8-flash-cyber", "gemini-3.6-flash",
     "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.1-pro-preview",
     "gemini-3-flash-preview", "gemini-2.5-pro", "gemini-2.5-flash",

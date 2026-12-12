@@ -24,7 +24,7 @@ add(Ie)})}if(i)try{const ye=JSON.parse(i);if(ye.length){const Se=[];if(ye.forEac
 unknown";if(Ie&&typeof Ie=="object"&&(se=normalizeAttachmentSource(Ie.source),Ie=Ie.filepath||Ie.path||
 Ie.url||Ie.file||""),Ie=normalizeAttachmentPath(Ie)||Ie,!Ie||!j&&ae.has(Ie))return;setAttachmentSourceForPath(
 Ie,se);const dt=Ie.replace(/^\d+\//,""),et=buildFileUrl(dt),St=buildAttachmentPreviewUrl(dt),Be=Ie.split(
-"/").pop(),it=Be.split(".").pop().toLowerCase();["jpg","jpeg","png","webp","gif"].includes(it)?Se.push(
+"/").pop(),at=Be.split(".").pop().toLowerCase();["jpg","jpeg","png","webp","gif"].includes(at)?Se.push(
 buildChatImageHtml(St,{viewerSrc:et,alt:Be,title:Be,filename:Be})):Se.push(`<div class="file-thumb b\
 g-gray-800 border border-gray-600 rounded flex flex-col items-center justify-center cursor-pointer h\
 over:bg-gray-700" onclick="window.open('${et}')" title="${Be}"><i class="fas fa-file text-2xl text-g\
@@ -599,8 +599,8 @@ const Be=await ze.json().catch(()=>({}));throw new Error(Be&&Be.error&&Be.error.
 `Gemini API HTTP ${ze.status}`)}window.ConnectionMonitor&&!X&&(X=!0,window.ConnectionMonitor.operationStarted()),
 ae&&ae.setPhase("waiting"),_e===0&&(C.accept(!1),(pe=window.ActivityLog)==null||pe.log("send.stream.\
 start"));const ye=ze.body.getReader(),Se=new TextDecoder;let Le="";const Ie=[],se=[],dt=r(Be=>{var At,
-Et;const it=Be.split(/\r?\n/).filter(Je=>Je.startsWith("data:")).map(Je=>Je.slice(5).trim()).join("");
-if(!it||it==="[DONE]")return;const Ve=JSON.parse(it);if(Number.isInteger((At=Ve.usageMetadata)==null?
+Et;const at=Be.split(/\r?\n/).filter(Je=>Je.startsWith("data:")).map(Je=>Je.slice(5).trim()).join("");
+if(!at||at==="[DONE]")return;const Ve=JSON.parse(at);if(Number.isInteger((At=Ve.usageMetadata)==null?
 void 0:At.promptTokenCount)){T=T||{};for(const Je of["promptTokenCount","candidatesTokenCount","thou\
 ghtsTokenCount","cachedContentTokenCount"])Number.isInteger(Ve.usageMetadata[Je])&&Ve.usageMetadata[Je]>=
 0&&(T[Je]=Ve.usageMetadata[Je])}for(const Je of Ve.candidates||[])for(const yt of((Et=Je.groundingMetadata)==
@@ -622,9 +622,9 @@ const ut=Fe.codeExecutionResult.output;O+=`
 \`\`\`
 ${ut}
 \`\`\`
-`;const at=U||`browserFastPy_${Date.now()}_${Math.random().toString(36).slice(2,8)}`;K.push({code:W||
-"",output:ut}),G[at]||(H.insertAdjacentHTML("afterbegin",browserFastPythonBoxHtml(at)),G[at]=H.querySelector(
-`[data-py-id="${at}"]`)),updateBrowserFastPythonBox(G[at],"output",ut);return}const vt=typeof Fe.text==
+`;const st=U||`browserFastPy_${Date.now()}_${Math.random().toString(36).slice(2,8)}`;K.push({code:W||
+"",output:ut}),G[st]||(H.insertAdjacentHTML("afterbegin",browserFastPythonBoxHtml(st)),G[st]=H.querySelector(
+`[data-py-id="${st}"]`)),updateBrowserFastPythonBox(G[st],"output",ut);return}const vt=typeof Fe.text==
 "string"?Fe.text:"";vt&&(Fe.thought===!0?j+=vt:O+=vt)})}),!I&&(O||j)){beginPendingToStreamTransition(
 H);const Je=H.querySelector(".content-area");Je&&Je.remove(),I=!0}j&&(q||(H.insertAdjacentHTML("afte\
 rbegin",'<div class="thought-container"><div class="thought-header" onclick="toggleThinking(this)"><\
@@ -632,18 +632,18 @@ i class="fas fa-brain text-purple-400"></i> Thinking Process</div><div class="th
 ></div>'),q=H.querySelector(".thought-content")),q.textContent=j),O&&(D||(D=document.createElement("\
 div"),D.className="content-area prose prose-invert text-sm break-words",H.appendChild(D)),renderAiMarkdownInto(
 D,O,{incrementalMath:!0,streaming:!0,mathSteps:{jobId:null,streaming:!0}})),scrollToBottom()},"consu\
-meEvent");for(;;){const{done:Be,value:it}=await ye.read();if(!Be&&!ne&&(ne=!0,(oe=window.ActivityLog)==
+meEvent");for(;;){const{done:Be,value:at}=await ye.read();if(!Be&&!ne&&(ne=!0,(oe=window.ActivityLog)==
 null||oe.log("send.stream.first")),Be)break;window.ConnectionMonitor&&window.ConnectionMonitor.reportActivity(),
-ae&&ae.setPhase("receiving"),Le+=Se.decode(it,{stream:!0});const Ve=Le.split(/\r?\n\r?\n/);Le=Ve.pop()||
+ae&&ae.setPhase("receiving"),Le+=Se.decode(at,{stream:!0});const Ve=Le.split(/\r?\n\r?\n/);Le=Ve.pop()||
 "",Ve.forEach(dt)}if(Le+=Se.decode(),Le.trim()&&dt(Le),!se.length||!i.project_uuid)break;d.contents.
 push({role:"model",parts:Ie});const et=[],St=String(window.CHAT_CONFIG&&window.CHAT_CONFIG.urls&&window.
 CHAT_CONFIG.urls.readProjectFileApi||"/api/projects/0/files/read").replace("/projects/0/","/projects\
-/"+encodeURIComponent(String(i.project_uuid))+"/");for(const Be of se){let it="Error reading project\
+/"+encodeURIComponent(String(i.project_uuid))+"/");for(const Be of se){let at="Error reading project\
  file.";try{const Ct=await(await apiFetch(St,{method:"POST",headers:{"Content-Type":"application/jso\
 n"},body:JSON.stringify({name:Be.args&&Be.args.name||"",offset:Be.args&&Be.args.offset||0,limit:Be.args&&
-Be.args.limit||2e4}),signal:abortController.signal})).json().catch(()=>({}));it=Ct.content||Ct.error||
-it}catch(Ve){it=`Error reading project file: ${Ve&&Ve.message?Ve.message:Ve}`}et.push({functionResponse:{
-name:"read_project_file",response:{response:it}}})}d.contents.push({role:"user",parts:et})}if(!O.trim())
+Be.args.limit||2e4}),signal:abortController.signal})).json().catch(()=>({}));at=Ct.content||Ct.error||
+at}catch(Ve){at=`Error reading project file: ${Ve&&Ve.message?Ve.message:Ve}`}et.push({functionResponse:{
+name:"read_project_file",response:{response:at}}})}d.contents.push({role:"user",parts:et})}if(!O.trim())
 throw new Error("Gemini\u304B\u3089\u56DE\u7B54\u672C\u6587\u304C\u8FD4\u3055\u308C\u307E\u305B\u3093\u3067\u3057\u305F");
 D&&renderAiMarkdownInto(D,O,{incrementalMath:!0,streaming:!1,mathSteps:{jobId:null,streaming:!1}}),q&&
 q.classList.add("collapsed"),K.length&&(O+=K.map(_e=>`
@@ -870,13 +870,13 @@ is)"><i class="fas fa-brain text-purple-400"></i> Thinking Process</div><div cla
 collapsed" data-placeholder="1"></div></div>'),et=se.querySelector(".thought-content")),et&&(et.setAttribute(
 "data-placeholder","1"),et.textContent=ie||"\u63A8\u8AD6\u30D7\u30ED\u30BB\u30B9\u3092\u6E96\u5099\u4E2D..."),
 et),"ensureThoughtPlaceholder");Le&&St("\u63A8\u8AD6\u30D7\u30ED\u30BB\u30B9\u3092\u6E96\u5099\u4E2D..."),
-abortController=new AbortController;const Be=currentThreadId,it=nowPerfMs(),Ve=Date.now();let Ct=!1,
+abortController=new AbortController;const Be=currentThreadId,at=nowPerfMs(),Ve=Date.now();let Ct=!1,
 At=!1,Et=!1,Je=null,yt=null,Fe=null,vt=currentThreadId!=null&&currentThreadId!==""?String(currentThreadId):
 null;const ut=r((ie,be)=>{if(!be||ie==="status"&&Ct||ie==="thought"&&At||ie==="content"&&Et)return;const Oe=Math.
-max(0,nowPerfMs()-it);ie==="status"?Je=Oe:ie==="thought"?yt=Oe:ie==="content"&&(Fe=Oe),reportFirstTokenLatency(
+max(0,nowPerfMs()-at);ie==="status"?Je=Oe:ie==="thought"?yt=Oe:ie==="content"&&(Fe=Oe),reportFirstTokenLatency(
 {latency_seconds:Oe/1e3,latency_ms:Oe,thread_id:vt||currentThreadId,job_id:currentJobId,model:he.model,
 first_event_type:ie,client_sent_at_ms:Ve}),ie==="status"?Ct=!0:ie==="thought"?At=!0:ie==="content"&&
-(Et=!0)},"maybeReportFirstEventLatency"),at=window.ProgressSpinner?window.ProgressSpinner.startFlow(
+(Et=!0)},"maybeReportFirstEventLatency"),st=window.ProgressSpinner?window.ProgressSpinner.startFlow(
 "chat"):null;let $t=!1,zt=!1,Nt=null,Pt=null,Ht=!1;try{he.thread_id&&activeSkill&&(threadSkillMap[he.
 thread_id]=activeSkill,pendingSkillForNewThread=null);const ie=await fetchChatStreamWithUnavailableRetry(
 CHAT_CONFIG.urls.chatStream,manualSpinnerRequestOptions({method:"POST",headers:{"Content-Type":"appl\
@@ -884,7 +884,7 @@ ication/json"},body:JSON.stringify(he),signal:abortController.signal}),se);if(se
 fo",`Prompt stream response status: ${ie.status}`),!ie.ok){const Ge=await ie.json().catch(()=>({})),
 We=new Error(Ge.error||`HTTP ${ie.status}`);throw We.serverCode=Ge.code||null,We.serverModel=Ge.model||
 he.model,We.acceptedJobId=Ge.job_id||null,We.acceptedThreadId=Ge.thread_id||null,We}$t=!0,window.ConnectionMonitor&&
-(Ht=!0,window.ConnectionMonitor.operationStarted()),at&&at.setPhase("waiting"),xe.accept(),codingModeEnabled&&
+(Ht=!0,window.ConnectionMonitor.operationStarted()),st&&st.setPhase("waiting"),xe.accept(),codingModeEnabled&&
 syncCodingModeUi(!0,{persist:!1});const be=r(()=>{if(!se)return;const Ge=se.querySelector(".content-\
 area");if(Ge&&Ge.getAttribute("data-api-accepted")!=="1"&&(Ge.setAttribute("data-api-accepted","1"),
 !updatePendingSkeletonStatus(se,"\u63A5\u7D9A\u3057\u307E\u3057\u305F\u3002\u5FDC\u7B54\u3092\u5F85\u3063\u3066\u3044\u307E\u3059...",
@@ -894,42 +894,42 @@ const We=se.querySelector(".content-area");We&&We.setAttribute("data-api-accepte
 se,"\u63A5\u7D9A\u3057\u307E\u3057\u305F\u3002\u5FDC\u7B54\u3092\u5F85\u3063\u3066\u3044\u307E\u3059...",
 "\u5FDC\u7B54\u958B\u59CB\u307E\u3067\u306E\u72B6\u6CC1\u3092\u8868\u793A\u3057\u3066\u3044\u307E\u3059")}},
 "markApiAccepted");be(),(It=window.ActivityLog)==null||It.log("send.stream.start");let Oe=!1;const He=ie.
-body.getReader(),mt=new TextDecoder;let Ze="",ft="",ve="",De=!0,Xe=null,qe=null,lt=null,xt=!1;const Lt={};
+body.getReader(),mt=new TextDecoder;let Ze="",ft="",ve="",De=!0,Xe=null,qe=null,ct=null,xt=!1;const Lt={};
 let Tt=0,vn=!1;for(;!vn;){const{done:Ge,value:We}=await He.read();if(!Ge&&!Oe&&(Oe=!0,(jt=window.ActivityLog)==
 null||jt.log("send.stream.first")),Ge&&((Rt=window.ActivityLog)==null||Rt.log("send.stream.done")),Ge)
-break;window.ConnectionMonitor&&window.ConnectionMonitor.reportActivity(),at&&at.setPhase("receiving"),
+break;window.ConnectionMonitor&&window.ConnectionMonitor.reportActivity(),st&&st.setPhase("receiving"),
 Ze+=mt.decode(We,{stream:!0});let wt=Ze.split(`
 `);Ze=wt.pop();let Ot=!1,wn=!1;for(let Kt of wt)if(Kt.trim())try{const Ee=JSON.parse(Kt);if(Ee.type===
 "thread_id"){be();const Ne=Ee.content!==null&&Ee.content!==void 0?String(Ee.content):Ee.content;if(Ne){
-if(vt=Ne,currentThreadId!==Ne){currentThreadId=Ne;const rt="/c/"+Ne;(location.pathname==="/"||location.
-pathname.startsWith("/c/"))&&location.pathname!==rt&&history.pushState({},"",rt)}activeSkill&&(threadSkillMap[Ne]=
+if(vt=Ne,currentThreadId!==Ne){currentThreadId=Ne;const lt="/c/"+Ne;(location.pathname==="/"||location.
+pathname.startsWith("/c/"))&&location.pathname!==lt&&history.pushState({},"",lt)}activeSkill&&(threadSkillMap[Ne]=
 activeSkill,pendingSkillForNewThread=null),ensureTemporaryChatHeartbeat(!0)}continue}if(Ee.type==="j\
 ob_id"){be(),currentJobId=Ee.content,se&&se.setAttribute("data-job-id",String(currentJobId||"")),l&&
-showToast("Batch\u767B\u9332","info");continue}if(Ee.type==="search_status"){lt=updateSearchBox(se,lt,
+showToast("Batch\u767B\u9332","info");continue}if(Ee.type==="search_status"){ct=updateSearchBox(se,ct,
 Ee.content);continue}if(Ee.type==="mcp"){handleMcpStreamEvent(se,Ee.content||{});continue}if(Ee.type===
 "mcp_decision_request"){openMcpDecisionModal(Ee.content||{});continue}if(Ee.type==="status"){be();const Ne=Ee.
-content===null||Ee.content===void 0?"":String(Ee.content);if(ut("status",!!Ne),De&&se){const rt=Ne||
-"\u30E2\u30C7\u30EB\u51E6\u7406\u4E2D...";if(!updatePendingSkeletonStatus(se,rt,"\u5FDC\u7B54\u958B\u59CB\u307E\u3067\u306E\u9032\u6357\u3092\u8868\u793A\u3057\u3066\u3044\u307E\u3059")){
-const pt=se.querySelector(".content-area");pt&&(pt.outerHTML=buildPendingSkeletonHtml(he.model,rt),updatePendingSkeletonStatus(
-se,rt,"\u5FDC\u7B54\u958B\u59CB\u307E\u3067\u306E\u9032\u6357\u3092\u8868\u793A\u3057\u3066\u3044\u307E\u3059"))}}
+content===null||Ee.content===void 0?"":String(Ee.content);if(ut("status",!!Ne),De&&se){const lt=Ne||
+"\u30E2\u30C7\u30EB\u51E6\u7406\u4E2D...";if(!updatePendingSkeletonStatus(se,lt,"\u5FDC\u7B54\u958B\u59CB\u307E\u3067\u306E\u9032\u6357\u3092\u8868\u793A\u3057\u3066\u3044\u307E\u3059")){
+const pt=se.querySelector(".content-area");pt&&(pt.outerHTML=buildPendingSkeletonHtml(he.model,lt),updatePendingSkeletonStatus(
+se,lt,"\u5FDC\u7B54\u958B\u59CB\u307E\u3067\u306E\u9032\u6357\u3092\u8868\u793A\u3057\u3066\u3044\u307E\u3059"))}}
 Le&&St(Ne||"\u63A8\u8AD6\u30D7\u30ED\u30BB\u30B9\u3092\u6E96\u5099\u4E2D...");continue}if(De){beginPendingToStreamTransition(
 se);const Ne=se.querySelector(".content-area");Ne&&(Ne.innerHTML=""),De=!1}if(Ee.type==="coding_diff")
 appendCodingLiveDiff(se,Ee.content||{}),ut("content",!0);else if(Ee.type==="thought"){if(Xe||(Xe=se.
 querySelector(".thought-content")),ve+=Ee.content,ut("thought",!!Ee.content),!Xe){const Ne='<div cla\
 ss="thought-container"><div class="thought-header" onclick="toggleThinking(this)"><i class="fas fa-b\
-rain text-purple-400"></i> Thinking Process</div><div class="thought-content"></div></div>';lt?lt.insertAdjacentHTML(
+rain text-purple-400"></i> Thinking Process</div><div class="thought-content"></div></div>';ct?ct.insertAdjacentHTML(
 "afterend",Ne):se.insertAdjacentHTML("afterbegin",Ne),Xe=se.querySelector(".thought-content")}if(Xe&&
 Xe.getAttribute("data-placeholder")==="1"){if(Xe.textContent="",Xe.removeAttribute("data-placeholder"),
 Xe){const Ne=Xe.parentElement.querySelector(".thought-header");Ne&&Ne.classList.remove("thinking-shi\
 mmer")}ve=Ee.content}Xe.classList.remove("collapsed"),wn=!0}else if(Ee.type==="image_analysis"){const Ne=Ee.
-content===null||Ee.content===void 0?"":String(Ee.content);if(!se)continue;let rt=se.querySelector(".\
-image-analysis-box");if(!rt){const st='<div class="image-analysis-box mb-2 p-2 bg-blue-900/20 border\
+content===null||Ee.content===void 0?"":String(Ee.content);if(!se)continue;let lt=se.querySelector(".\
+image-analysis-box");if(!lt){const ot='<div class="image-analysis-box mb-2 p-2 bg-blue-900/20 border\
  border-blue-500/30 rounded"><div class="text-[10px] text-blue-300 font-medium mb-1"><i class="fas f\
 a-image mr-1"></i>Image Analysis</div><div class="image-analysis-text text-[11px] text-gray-300"></d\
-iv></div>';lt?lt.insertAdjacentHTML("afterend",st):se.insertAdjacentHTML("afterbegin",st),rt=se.querySelector(
-".image-analysis-box")}const pt=rt.querySelector(".image-analysis-text");pt&&(pt.textContent=Ne)}else if(Ee.
-type==="python"){const Ne=Ee.content||{},rt=Ne.id||`py_${Date.now()}`;if(!Lt[rt]){const st=`<div cla\
-ss="code-wrapper python-box collapsed" data-py-id="${rt}" data-collapsed="true" data-code-key="${rt}\
+iv></div>';ct?ct.insertAdjacentHTML("afterend",ot):se.insertAdjacentHTML("afterbegin",ot),lt=se.querySelector(
+".image-analysis-box")}const pt=lt.querySelector(".image-analysis-text");pt&&(pt.textContent=Ne)}else if(Ee.
+type==="python"){const Ne=Ee.content||{},lt=Ne.id||`py_${Date.now()}`;if(!Lt[lt]){const ot=`<div cla\
+ss="code-wrapper python-box collapsed" data-py-id="${lt}" data-collapsed="true" data-code-key="${lt}\
 "><div class="code-header"><span class="code-lang"><i class="fas fa-terminal"></i> Python Execution<\
 /span><div class="code-actions"><button class="code-toggle" aria-expanded="false" title="\u5C55\u958B" aria-la\
 bel="\u5C55\u958B"><i class="fas fa-chevron-down"></i></button><button class="copy-btn" data-copy="code" data-\
@@ -938,14 +938,14 @@ code="" title="\u30B3\u30FC\u30C9\u3092\u30B3\u30D4\u30FC" aria-label="\u30B3\u3
 "></i></button></div></div><div class="code-body"><div class="python-section"><div class="python-lab\
 el">Code</div><pre><code class="hljs language-python python-code"></code></pre></div><div class="pyt\
 hon-section"><div class="python-label">Output</div><pre><code class="hljs language-plaintext python-\
-output"></code></pre></div></div></div>`;lt?lt.insertAdjacentHTML("afterend",st):se.insertAdjacentHTML(
-"afterbegin",st),Lt[rt]=se.querySelector(`[data-py-id="${rt}"]`)}const pt=Lt[rt];if(pt){if(Ne.code!==
-void 0){const st=Ne.code==null?"":String(Ne.code),Xt=pt.querySelector(".python-code");Xt&&(Xt.textContent=
-st,Xt.removeAttribute("data-highlighted"),queueHighlight(pt,st));const sn=pt.querySelector('.copy-bt\
-n[data-copy="code"]');sn&&sn.setAttribute("data-code",encodeURIComponent(st).replace(/'/g,"%27"))}if(Ne.
-output!==void 0){const st=Ne.output==null?"":String(Ne.output),Xt=pt.querySelector(".python-output");
-Xt&&(Xt.textContent=st);const sn=pt.querySelector('.copy-btn[data-copy="output"]');sn&&sn.setAttribute(
-"data-code",encodeURIComponent(st).replace(/'/g,"%27"))}}}else if(Ee.type==="content_replace")ft=Ee.
+output"></code></pre></div></div></div>`;ct?ct.insertAdjacentHTML("afterend",ot):se.insertAdjacentHTML(
+"afterbegin",ot),Lt[lt]=se.querySelector(`[data-py-id="${lt}"]`)}const pt=Lt[lt];if(pt){if(Ne.code!==
+void 0){const ot=Ne.code==null?"":String(Ne.code),Xt=pt.querySelector(".python-code");Xt&&(Xt.textContent=
+ot,Xt.removeAttribute("data-highlighted"),queueHighlight(pt,ot));const sn=pt.querySelector('.copy-bt\
+n[data-copy="code"]');sn&&sn.setAttribute("data-code",encodeURIComponent(ot).replace(/'/g,"%27"))}if(Ne.
+output!==void 0){const ot=Ne.output==null?"":String(Ne.output),Xt=pt.querySelector(".python-output");
+Xt&&(Xt.textContent=ot);const sn=pt.querySelector('.copy-btn[data-copy="output"]');sn&&sn.setAttribute(
+"data-code",encodeURIComponent(ot).replace(/'/g,"%27"))}}}else if(Ee.type==="content_replace")ft=Ee.
 content===null||Ee.content===void 0?"":String(Ee.content),qe||(qe=se.querySelector(".content-area")||
 document.createElement("div"),qe.className="prose prose-invert text-sm break-words",se.contains(qe)||
 se.appendChild(qe)),Ot=!0;else if(Ee.type==="content"){const Ne=Ee.content===null||Ee.content===void 0?
@@ -956,10 +956,10 @@ se.insertAdjacentHTML("beforeend",buildChatErrorBubbleHtml(Ee.content)),showToas
 wn error","error",!0);break}}catch{}if(wn&&Xe&&(Xe.textContent=ve,userAutoScroll&&(Xe.scrollTop=Xe.scrollHeight)),
 Ot&&qe){const Kt=Date.now();if(Kt-Tt>100){const Ee=snapshotCodeCollapse(qe);renderAiMarkdownInto(qe,
 ft,{incrementalMath:!0,streaming:!0,mathSteps:{jobId:currentJobId,streaming:!0}}),applyCodeCollapse(
-qe,Ee,!0),Tt=Kt}}scrollToBottom()}if(at&&at(),qe){const Ge=snapshotCodeCollapse(qe);renderAiMarkdownInto(
+qe,Ee,!0),Tt=Kt}}scrollToBottom()}if(st&&st(),qe){const Ge=snapshotCodeCollapse(qe);renderAiMarkdownInto(
 qe,ft,{incrementalMath:!0,streaming:!1,mathSteps:{jobId:currentJobId,streaming:!1}}),applyCodeCollapse(
 qe,Ge,!0)}if(scrollToBottom(),vibrateHelper([100,50,100]),se){queueHighlight(se,ft);const Ge=nowPerfMs()-
-it;enableLatencyMetrics&&reportFirstTokenLatency({is_total:!0,latency_seconds:Ge/1e3,latency_ms:Ge,thread_id:vt||
+at;enableLatencyMetrics&&reportFirstTokenLatency({is_total:!0,latency_seconds:Ge/1e3,latency_ms:Ge,thread_id:vt||
 currentThreadId,job_id:currentJobId,model:he.model,client_sent_at_ms:Ve,client_done_at_ms:Date.now()});
 let We=null;Je!==null&&(We=Je),yt!==null&&(We===null||yt<We)&&(We=yt),Fe!==null&&(We===null||Fe<We)&&
 (We=Fe);const wt={total_ms:Ge,first_response_ms:We,phases:We!==null?[{key:"generation",ms:Math.max(0,
@@ -992,7 +992,7 @@ He)} \u306EAPI\u30AD\u30FC\u304C\u8A2D\u5B9A\u3055\u308C\u3066\u3044\u307E\u305B
 name!=="AbortError"){const He="Connection Error: "+ie.message;showToast(He,"error",!0)}if(!$t){const He=P&&
 xe.canRetry()&&!editingMessageId;xe.restore(),He&&(editingMessageId=P,currentParentId=D,promptSettingsBeforeEdit=
 R,setEditUi(!0))}P&&!be&&K()}finally{dt&&dt(),Ht&&window.ConnectionMonitor&&window.ConnectionMonitor.
-operationEnded(),at&&at(),setSendBtnToSendMode(),updateFilePreview(),activeStreamingBubbleId===_e&&(activeStreamingBubbleId=
+operationEnded(),st&&st(),setSendBtnToSendMode(),updateFilePreview(),activeStreamingBubbleId===_e&&(activeStreamingBubbleId=
 null),abortController=null,currentJobId=null,setEditUi(!!editingMessageId)}if(Nt){const ie=currentThreadId!=
 null?String(currentThreadId):null;currentThreadId=Nt.thread_id;const be="/c/"+currentThreadId;return(ie!==
 currentThreadId||location.pathname!==be)&&(location.pathname==="/"||location.pathname.startsWith("/c\

@@ -195,6 +195,7 @@ def test_dates_are_from_saved_answer_and_not_wall_clock():
     assert estimate([answer('gemini-4-carbon', 1000000, 0)])['low'] == 2
     assert estimate([answer('gemini-4-carbon', 1000000, 0, created_at='2026-12-01T00:00:00Z')])['low'] == 4
     assert estimate([answer('gemini-4-hydrogen', 1000000, 0)])['low'] == pytest.approx(1.5)
+    assert estimate([answer('gemini-4-neon', 1000000, 0)])['low'] == pytest.approx(3)
     assert estimate([answer('Gemini 2.5 Pro', 300000, 0)])['low'] == pytest.approx(.75)
 
 

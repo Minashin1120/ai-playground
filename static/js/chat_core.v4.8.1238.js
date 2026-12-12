@@ -7734,6 +7734,7 @@
                 icon: "fas fa-star text-yellow-400",
                 description: "Google's latest multimodal models",
                 items: [
+                    { id: "gemini-4-neon", implementedAt: "2026-12-12", implementedRank: 12371, quickEmoji: "🌃", name: "Gemini 4 Neon", desc: "Frontier-level Gemini 4 model for complex coding, analytical reasoning, and high-frequency enterprise workflows, with a 1M-token context window, long decodes, and thinking levels up to xhigh.", price: "In $3.00/1M, Out $15.00/1M", agenticView: true },
                     { id: "gemini-4-hydrogen", implementedAt: "2026-11-13", implementedRank: 11652, quickEmoji: "💧", name: "Gemini 4 Hydrogen", desc: "Fast, efficient Gemini 4 model for everyday coding, agentic workflows, and multimodal knowledge work, with a 1M-token context window, long decodes, and thinking levels up to xhigh.", price: "In $1.50/1M, Out $7.50/1M", agenticView: true },
                     { id: "gemini-4-carbon", implementedAt: "2026-11-13", implementedRank: 11651, quickEmoji: "💠", name: "Gemini 4 Carbon", desc: "Strongest reasoning model for complex software engineering, multimodal knowledge work, scientific reasoning, and cybersecurity defense, with a 1M-token context window and long decodes.", price: "In $2.00/1M, Out $10.00/1M (through 2026-11-30)", agenticView: true },
                     { id: "gemini-4-argon", implementedAt: "2026-10-16", implementedRank: 10921, quickEmoji: "⚛️", name: "Gemini 4 Argon", desc: "Flagship reasoning model for complex coding, agentic workflows, and multimodal tasks, with a 1M-token context window and long decodes.", price: "In $2.00/1M, Out $10.00/1M (through 2026-11-30)", agenticView: true },
@@ -10019,7 +10020,7 @@
                 add('thinking', '思考', 'minimal', 'high', 'thinking level');
             } else if (model.includes('gemini') && !isNonTextModel) {
                 add('thinking', '思考', 'thinking level');
-                if (model === 'gemini-4-hydrogen') {
+                if (model === 'gemini-4-hydrogen' || model === 'gemini-4-neon') {
                     add('low', 'medium', 'high', 'xhigh');
                 } else if (model === 'gemini-4-carbon' || model === 'gemini-4-argon' || model === 'gemini-3.8-flash' || model === 'gemini-3.7-flash') {
                     add('low', 'medium', 'high');
@@ -10569,7 +10570,7 @@
         // sync with GEMINI_FLEX_MODEL_KEYS in server/providers.py and the Android
         // ComposerRules.
         const GEMINI_FLEX_MODELS = new Set([
-            'gemini-4-carbon', 'gemini-4-argon', 'gemini-4-hydrogen',
+            'gemini-4-carbon', 'gemini-4-argon', 'gemini-4-hydrogen', 'gemini-4-neon',
             'gemini-3.8-flash', 'gemini-3.8-flash-cyber', 'gemini-3.6-flash',
             'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.1-pro-preview',
             'gemini-3-flash-preview', 'gemini-2.5-pro', 'gemini-2.5-flash',
@@ -11507,8 +11508,9 @@
                     }
                     const isFlash = model.includes('flash');
                     const isHydrogen = model === 'gemini-4-hydrogen';
+                    const isNeon = model === 'gemini-4-neon';
                     Array.from(thinkLvl.options).forEach(opt => {
-                        if (isHydrogen) {
+                        if (isHydrogen || isNeon) {
                             opt.disabled = !['low', 'medium', 'high', 'xhigh'].includes(opt.value);
                         } else if (model === 'gemini-4-carbon' || model === 'gemini-4-argon' || model === 'gemini-3.8-flash' || model === 'gemini-3.7-flash') {
                             opt.disabled = !['low', 'medium', 'high'].includes(opt.value);
@@ -11524,7 +11526,7 @@
                             opt.disabled = false;
                         }
                     });
-                    if (isHydrogen && !['low', 'medium', 'high', 'xhigh'].includes(thinkLvl.value)) {
+                    if ((isHydrogen || isNeon) && !['low', 'medium', 'high', 'xhigh'].includes(thinkLvl.value)) {
                         thinkLvl.value = 'high';
                     } else if ((model === 'gemini-4-carbon' || model === 'gemini-4-argon' || model === 'gemini-3.8-flash' || model === 'gemini-3.7-flash') && !['low', 'medium', 'high'].includes(thinkLvl.value)) {
                         thinkLvl.value = 'medium';

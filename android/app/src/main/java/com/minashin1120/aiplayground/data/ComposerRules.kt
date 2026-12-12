@@ -118,7 +118,7 @@ fun isBatchModelKey(model: String): Boolean {
 
 /** Gemini Flex (`service_tier="flex"`) models; mirrors `GEMINI_FLEX_MODELS` in the Web chat core. */
 val GEMINI_FLEX_MODELS = setOf(
-    "gemini-4-carbon", "gemini-4-argon", "gemini-4-hydrogen",
+    "gemini-4-neon", "gemini-4-carbon", "gemini-4-argon", "gemini-4-hydrogen",
     "gemini-3.8-flash", "gemini-3.8-flash-cyber", "gemini-3.6-flash",
     "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.1-pro-preview",
     "gemini-3-flash-preview", "gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.5-flash-lite",
@@ -235,7 +235,7 @@ fun composerRules(model: String, mcpEnabledServer: Boolean, geminiBackend: Strin
             if (gemini3) { maps.visible = true; maps.dimmed = false } else { maps.off(); maps.visible = false; maps.dimmed = true }
             val flash = model.contains("flash")
             when (model) {
-                "gemini-4-hydrogen" -> { levels = mutableSetOf("low", "medium", "high", "xhigh"); fallback = "high" }
+                "gemini-4-hydrogen", "gemini-4-neon" -> { levels = mutableSetOf("low", "medium", "high", "xhigh"); fallback = "high" }
                 "gemini-4-carbon", "gemini-4-argon", "gemini-3.8-flash", "gemini-3.7-flash" -> { levels = mutableSetOf("low", "medium", "high"); fallback = "medium" }
                 "gemini-3.6-flash" -> { levels = mutableSetOf("medium", "high"); fallback = "medium" }
                 "gemini-3.5-flash-lite" -> { levels = mutableSetOf("minimal", "medium", "high"); fallback = "minimal" }

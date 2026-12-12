@@ -211,8 +211,9 @@
                     }
                     const isFlash = model.includes('flash');
                     const isHydrogen = model === 'gemini-4-hydrogen';
+                    const isNeon = model === 'gemini-4-neon';
                     Array.from(thinkLvl.options).forEach(opt => {
-                        if (isHydrogen) {
+                        if (isHydrogen || isNeon) {
                             opt.disabled = !['low', 'medium', 'high', 'xhigh'].includes(opt.value);
                         } else if (model === 'gemini-4-carbon' || model === 'gemini-4-argon' || model === 'gemini-3.8-flash' || model === 'gemini-3.7-flash') {
                             opt.disabled = !['low', 'medium', 'high'].includes(opt.value);
@@ -228,7 +229,7 @@
                             opt.disabled = false;
                         }
                     });
-                    if (isHydrogen && !['low', 'medium', 'high', 'xhigh'].includes(thinkLvl.value)) {
+                    if ((isHydrogen || isNeon) && !['low', 'medium', 'high', 'xhigh'].includes(thinkLvl.value)) {
                         thinkLvl.value = 'high';
                     } else if ((model === 'gemini-4-carbon' || model === 'gemini-4-argon' || model === 'gemini-3.8-flash' || model === 'gemini-3.7-flash') && !['low', 'medium', 'high'].includes(thinkLvl.value)) {
                         thinkLvl.value = 'medium';

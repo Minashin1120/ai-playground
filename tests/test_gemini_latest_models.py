@@ -17,6 +17,7 @@ class GeminiLatestModelsRegressionTests(unittest.TestCase):
     def test_latest_gemini_models_are_registered_across_ui_and_backend(self):
         self.assertIn('id="welcome-quick-start"', CHAT_HTML)
         for model_id in (
+            "gemini-4-neon",
             "gemini-4-hydrogen",
             "gemini-4-carbon",
             "gemini-4-argon",
@@ -35,6 +36,14 @@ class GeminiLatestModelsRegressionTests(unittest.TestCase):
         self.assertIn('or "gemini-4" in model_key', APP_SOURCE)
         self.assertIn("model.includes('gemini-4')", CHAT_JS)
         self.assertIn('elif "gemini-4-argon" in model_key', APP_SOURCE)
+
+    def test_gemini_4_neon_routes_to_its_own_model_id(self):
+        self.assertIn('elif "gemini-4-neon" in model_key', APP_SOURCE)
+        self.assertIn('rm = "gemini-4-neon"', APP_SOURCE)
+        self.assertIn(
+            'rm == "gemini-4-neon" and lvl not in ("low", "medium", "high", "xhigh")',
+            APP_SOURCE,
+        )
 
     def test_gemini_4_hydrogen_and_carbon_route_to_their_own_model_ids(self):
         for model_id in ("gemini-4-hydrogen", "gemini-4-carbon"):
@@ -63,7 +72,7 @@ class GeminiLatestModelsRegressionTests(unittest.TestCase):
             APP_SOURCE,
         )
         self.assertIn(
-            'rm in ("gemini-4-hydrogen", "gemini-4-carbon", "gemini-4-argon", "gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite")',
+            'rm in ("gemini-4-neon", "gemini-4-hydrogen", "gemini-4-carbon", "gemini-4-argon", "gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite")',
             APP_SOURCE,
         )
 
@@ -79,6 +88,7 @@ class GeminiLatestModelsRegressionTests(unittest.TestCase):
         self.assertIn("model === 'gemini-4-argon'", CHAT_JS)
         self.assertIn("model === 'gemini-4-carbon'", CHAT_JS)
         self.assertIn("model === 'gemini-4-hydrogen'", CHAT_JS)
+        self.assertIn("model === 'gemini-4-neon'", CHAT_JS)
         self.assertIn("'xhigh'", CHAT_JS)
         self.assertIn(
             'rm == "gemini-3.8-flash" and lvl not in ("low", "medium", "high")',
@@ -139,6 +149,7 @@ class GeminiLatestModelsRegressionTests(unittest.TestCase):
 
     def test_verified_models_show_agentic_view_badge(self):
         for model_id in (
+            "gemini-4-neon",
             "gemini-4-hydrogen",
             "gemini-4-carbon",
             "gemini-4-argon",

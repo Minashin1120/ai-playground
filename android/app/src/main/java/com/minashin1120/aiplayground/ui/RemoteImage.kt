@@ -42,6 +42,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -55,12 +56,23 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
+import com.minashin1120.aiplayground.data.Diagnostics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 
 /** Loads same-origin attachment bytes with the Android Bearer token, or null on failure. */
 typealias FileBytesLoader = suspend (reference: String, thumbnail: Boolean, limit: Long) -> ByteArray?
+
+/**
+ * Upper bound on the pixels of one decoded preview (ARGB_8888 needs four bytes per pixel).
+ * The image viewer decodes at the source resolution so zooming keeps the real detail; the budget only
+ * trims images that cannot fit in the heap. It never goes below the old "max 4096 px wide" ceiling.
+ */
+internal val PREVIEW_DECODE_PIXEL_BUDGET: Long = maxOf(
+    16_000_000L,
+    (Runtime.getRuntime().maxMemory() / 16L).coerceAtMost(40_000_000L),
+)
 
 /** The host resolves device/upload aliases and separates account and server caches. */
 internal val LocalImageCacheKey = androidx.compose.runtime.staticCompositionLocalOf<(String) -> String> { { it } }
@@ -178,17 +190,64 @@ internal object ImageOriginRegistry {
     }
 }
 
-private fun decodeScaled(bytes: ByteArray, maxWidth: Int): Bitmap? {
+/**
+ * Decodes [bytes] with an optional width cap. [maxWidth] <= 0 keeps the source resolution (the image
+ * viewer uses this so an enlarged image is never a downscaled copy); every decode stays inside
+ * [PREVIEW_DECODE_PIXEL_BUDGET] and is retried at half the size if the allocation fails.
+ */
+private fun decodeScaled(bytes: ByteArray, maxWidth: Int, logTag: String? = null): Bitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
     if (bounds.outWidth > 0 && bounds.outHeight > 0) {
-        var sample = 1
-        val width = bounds.outWidth
-        while (width / sample > maxWidth * 2) sample *= 2
-        val options = BitmapFactory.Options().apply { inSampleSize = sample }
-        return runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) }.getOrNull()
+        val sample = previewDecodeSample(bounds.outWidth, bounds.outHeight, maxWidth)
+        var current = sample
+        while (current <= 64) {
+            val options = BitmapFactory.Options().apply { inSampleSize = current }
+            val bitmap = try {
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+            } catch (e: OutOfMemoryError) {
+                null
+            } catch (e: Exception) {
+                null
+            }
+            if (bitmap != null) {
+                if (logTag != null) {
+                    Diagnostics.log(logTag, "src_w" to bounds.outWidth, "src_h" to bounds.outHeight,
+                        "w" to bitmap.width, "h" to bitmap.height, "sample" to current)
+                }
+                return bitmap
+            }
+            // A single bitmap can exceed even the budget on a small heap: halve it and try again.
+            if (current >= 64) return null
+            current *= 2
+        }
+        return null
     }
-    return decodeSvgBitmap(bytes, maxWidth)
+    return decodeSvgBitmap(bytes, if (maxWidth > 0) maxWidth else 2048)
+}
+
+/**
+ * Picks the `inSampleSize` for the decoded bitmap: the width cap first, then the pixel budget that keeps
+ * one preview inside the heap. [maxWidth] <= 0 keeps the source resolution (the image viewer).
+ */
+internal fun previewDecodeSample(
+    width: Int,
+    height: Int,
+    maxWidth: Int,
+    budgetPixels: Long = PREVIEW_DECODE_PIXEL_BUDGET,
+): Int {
+    var sample = 1
+    if (maxWidth > 0) {
+        while (width / sample > maxWidth * 2) sample *= 2
+    }
+    while (sample < 64 && decodedPixels(width, height, sample) > budgetPixels) sample *= 2
+    return sample
+}
+
+private fun decodedPixels(width: Int, height: Int, sample: Int): Long {
+    val scaledWidth = (width / sample).coerceAtLeast(1).toLong()
+    val scaledHeight = (height / sample).coerceAtLeast(1).toLong()
+    return scaledWidth * scaledHeight
 }
 
 internal fun isSvgImageBytes(bytes: ByteArray): Boolean {
@@ -230,7 +289,14 @@ fun ProtectedImage(
     thumbnail: Boolean = true,
     compact: Boolean = true,
     maxDecodeWidth: Int = 1280,
+    /**
+     * Decodes at the source resolution (bounded by [PREVIEW_DECODE_PIXEL_BUDGET]) instead of
+     * [maxDecodeWidth]. The image viewer uses this so the enlarged picture keeps the real detail.
+     */
+    fullResolution: Boolean = false,
     limitBytes: Long = 8L * 1024 * 1024,
+    /** Sampling quality when the image is shrunk to its frame (the viewer uses [FilterQuality.High]). */
+    filterQuality: FilterQuality = FilterQuality.Low,
     contentDescription: String? = null,
     shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(12.dp),
     contentScale: ContentScale = ContentScale.Fit,
@@ -252,7 +318,8 @@ fun ProtectedImage(
     registerOrigin: Boolean = true,
 ) {
     val identity = LocalImageCacheKey.current(reference)
-    val key = "$identity|${if (thumbnail) "t" else "f"}|$maxDecodeWidth"
+    val decodeWidth = if (fullResolution) 0 else maxDecodeWidth
+    val key = "$identity|${if (thumbnail) "t" else "f"}|$decodeWidth"
     val fallbackBitmap = remember(identity, thumbnail) {
         if (!thumbnail) ProtectedImageCache.get("$identity|t|1280") else null
     }
@@ -276,7 +343,11 @@ fun ProtectedImage(
         val bytes = try { loader(reference, thumbnail, limitBytes) }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) { null }
-        val decoded = bytes?.let { data -> withContext(Dispatchers.Default) { decodeScaled(data, maxDecodeWidth) } }
+        val decoded = bytes?.let { data ->
+            withContext(Dispatchers.Default) {
+                decodeScaled(data, decodeWidth, logTag = if (fullResolution) "image.viewer.decode" else null)
+            }
+        }
         if (decoded != null) {
             ProtectedImageCache.put(key, decoded)
             bitmap = decoded
@@ -286,6 +357,9 @@ fun ProtectedImage(
         }
     }
     val isCrop = contentScale == ContentScale.Crop
+    // The viewer decodes the original size; a failed load there must show the error instead of passing
+    // the small thumbnail off as the picture (a blurred stand-in is the bug this path fixes).
+    val frameFallback = if (fullResolution && failed) null else fallbackBitmap
     val currentImageSize = (bitmap ?: fallbackBitmap)
         ?.takeIf { it.width > 0 && it.height > 0 }
         ?.let { IntSize(it.width, it.height) }
@@ -348,18 +422,19 @@ fun ProtectedImage(
                 Modifier.width(width).heightIn(min = 120.dp)
             }
             ImageFrame(
-                frame.clip(shape).then(trackOrigin).then(hideModifier).then(click), shape, background, image, fallbackBitmap, failed, contentDescription,
+                frame.clip(shape).then(trackOrigin).then(hideModifier).then(click), shape, background, image, frameFallback, failed, contentDescription,
                 inner = Modifier.fillMaxSize(), imageModifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit,
-                loadingModifier = Modifier.fillMaxWidth().height(120.dp),
+                loadingModifier = Modifier.fillMaxWidth().height(120.dp), filterQuality = filterQuality,
             )
         }
     } else {
         ImageFrame(
-            modifier.clip(shape).then(trackOrigin).then(hideModifier).then(click), shape, background, bitmap, fallbackBitmap, failed, contentDescription,
+            modifier.clip(shape).then(trackOrigin).then(hideModifier).then(click), shape, background, bitmap, frameFallback, failed, contentDescription,
             inner = if (compact) Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 320.dp) else Modifier.fillMaxSize(),
             imageModifier = if (compact) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
             contentScale = contentScale,
             loadingModifier = if (compact) Modifier.fillMaxWidth().height(120.dp) else Modifier.fillMaxSize(),
+            filterQuality = filterQuality,
         )
     }
 }
@@ -391,6 +466,7 @@ private fun ImageFrame(
     imageModifier: Modifier,
     contentScale: ContentScale,
     loadingModifier: Modifier,
+    filterQuality: FilterQuality,
 ) {
     Surface(
         shape = shape,
@@ -408,7 +484,8 @@ private fun ImageFrame(
             Crossfade(phase, animationSpec = motionTween(LocalReduceMotion.current), label = "protected image") { shown ->
                 when (shown) {
                     ImageLoadPhase.Loaded -> shownBitmap?.let {
-                        Image(it.asImageBitmap(), contentDescription, modifier = imageModifier, contentScale = contentScale)
+                        Image(it.asImageBitmap(), contentDescription, modifier = imageModifier, contentScale = contentScale,
+                            filterQuality = filterQuality)
                     }
                     ImageLoadPhase.Failed -> Text(
                         "画像を読み込めませんでした", style = MaterialTheme.typography.labelSmall,

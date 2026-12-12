@@ -615,6 +615,19 @@ private fun ImagePreview(
     var imageSize by remember(reference) { mutableStateOf<IntSize?>(null) }
     var imageReady by remember(reference) { mutableStateOf(false) }
     var imageFailed by remember(reference) { mutableStateOf(false) }
+    // The pinch cap stays at the Web value (6×) and only grows when the picture is more than six
+    // times the stage wide, so zooming can always reach the image's real pixels (never shown as a
+    // downscaled copy). Zooming further would only stretch pixels, so the ceiling stops there.
+    val maxZoom = remember(viewport, imageSize) {
+        val img = imageSize
+        if (img != null && img.width > 0 && img.height > 0 && viewport.width > 0 && viewport.height > 0) {
+            val fit = minOf(viewport.width / img.width.toFloat(), viewport.height / img.height.toFloat())
+            if (fit > 0f) (1f / fit).coerceAtMost(16f).coerceAtLeast(6f) else 6f
+        } else 6f
+    }
+    LaunchedEffect(maxZoom) { if (scale > maxZoom) scale = maxZoom }
+    // pointerInput(reference) keeps its lambda across recompositions, so read the cap through state.
+    val currentMaxZoom by rememberUpdatedState(maxZoom)
     val loadStartedAt = remember(reference) { SystemClock.elapsedRealtime() }
     val currentAllowVerticalDismiss by rememberUpdatedState(allowVerticalDismiss)
     val currentOnVerticalDragStart by rememberUpdatedState(onVerticalDragStart)
@@ -702,7 +715,7 @@ private fun ImagePreview(
                             continue
                         }
                         val oldScale = scale
-                        val nextScale = (oldScale * event.calculateZoom()).coerceIn(1f, 6f)
+                        val nextScale = (oldScale * event.calculateZoom()).coerceIn(1f, currentMaxZoom)
                         val ratio = nextScale / oldScale
                         val center = Offset(viewport.width / 2f, viewport.height / 2f)
                         val focalPoint = event.calculateCentroid() - center
@@ -727,6 +740,7 @@ private fun ImagePreview(
                     ActivityLog.log("ui.viewer.zoom", "reference" to reference,
                         "from" to (scaleAtStart * 100).roundToInt() / 100f,
                         "to" to (scale * 100).roundToInt() / 100f,
+                        "max" to (currentMaxZoom * 100).roundToInt() / 100f,
                         "ms" to (SystemClock.elapsedRealtime() - gestureStartedAt))
                 }
             }
@@ -744,8 +758,9 @@ private fun ImagePreview(
                 },
                 thumbnail = false,
                 compact = false,
-                maxDecodeWidth = 2048,
-                limitBytes = 24L * 1024 * 1024,
+                fullResolution = true,
+                limitBytes = 64L * 1024 * 1024,
+                filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
                 contentDescription = "画像プレビュー",
                 shape = RectangleShape,
                 background = androidx.compose.ui.graphics.Color.Transparent,

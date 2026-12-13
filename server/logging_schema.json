@@ -36,6 +36,7 @@
     "fetch.error",
     "gemini.file_state",
     "gemini.first_chunk",
+    "gemini.flex_retry",
     "gemini.image_end",
     "gemini.payload",
     "gemini.stream_end",

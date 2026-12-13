@@ -106,6 +106,25 @@ class GeminiFlexRegressionTests(unittest.TestCase):
         self.assertIn("Gemini Flex busy before first chunk, retry", source)
         self.assertIn("Gemini Flex image busy, retry", source)
         self.assertIn('"503" in _exc_text or "429" in _exc_text', source)
+        self.assertIn("_is_flex_503 = gemini_flex_active and (", source)
+        self.assertIn("and (_is_flex_503 or _gemini_stream_attempts < _GEMINI_FLEX_RETRIES)", source)
+        self.assertIn("is_flex_503 = flex_image_active and (", source)
+        self.assertIn("if not retryable or (not is_flex_503 and attempt >= _GEMINI_FLEX_RETRIES):", source)
+        self.assertIn("Gemini Flexが混雑しています (503)", source)
+
+    def test_android_direct_gemini_flex_retries_503_indefinitely(self):
+        kt_path = os.path.join(
+            os.path.dirname(os.path.dirname(__file__)),
+            "android", "app", "src", "main", "java", "com", "minashin1120",
+            "aiplayground", "data", "direct", "GeminiDirect.kt",
+        )
+        with open(kt_path, encoding="utf-8") as fh:
+            kt_source = fh.read()
+        self.assertIn('val flexActive = request.options.flag("gemini_flex") && isGeminiFlexModel(model)', kt_source)
+        self.assertIn('val isFlex503 = flexActive && (e.status == 503 || e.message.contains("UNAVAILABLE", ignoreCase = true))', kt_source)
+        self.assertIn("if (!isFlex503 || receivedPayload) throw e", kt_source)
+        self.assertIn('Diagnostics.log("gemini.flex_retry"', kt_source)
+        self.assertIn("delay(delayMs)", kt_source)
 
 
 if __name__ == "__main__":

@@ -20,6 +20,7 @@ def background_stream_gemini_image(local):
     _persist_batch_failure = local.get("_persist_batch_failure")
     _submit_gemini_batch = local.get("_submit_gemini_batch")
     batch_mode = local.get("batch_mode")
+    check_stop = local.get("check_stop")
     final_message_text = local.get("final_message_text")
     full_res = local.get("full_res")
     g_client = local.get("g_client")
@@ -259,7 +260,7 @@ def background_stream_gemini_image(local):
             log_force(f"Gemini Flex tier enabled for image job={job_id} model={img_model}")
 
         def _gemini_image_generate(contents, cfg):
-            """Generate one image, retrying Flex shedable errors with backoff."""
+            """Generate one image, retrying Flex 503 indefinitely and other shedable errors with backoff."""
             attempt = 0
             while True:
                 try:
@@ -270,20 +271,34 @@ def background_stream_gemini_image(local):
                     )
                 except Exception as exc:
                     text = str(exc)
+                    is_flex_503 = flex_image_active and (
+                        "503" in text or "UNAVAILABLE" in text
+                    )
                     retryable = flex_image_active and (
                         "503" in text or "429" in text
                         or "UNAVAILABLE" in text or "RESOURCE_EXHAUSTED" in text
                         or "504" in text or "DEADLINE_EXCEEDED" in text
                     )
-                    if not retryable or attempt >= _GEMINI_FLEX_RETRIES:
+                    if not retryable or (not is_flex_503 and attempt >= _GEMINI_FLEX_RETRIES):
                         raise
+                    if check_stop and check_stop():
+                        raise InterruptedError("stopped") from exc
                     attempt += 1
-                    delay = min(30, 5 * (2 ** (attempt - 1)))
+                    delay = min(30, 5 * (2 ** min(attempt - 1, 3)))
+                    retry_limit = "∞" if is_flex_503 else str(_GEMINI_FLEX_RETRIES)
                     log_force(
-                        f"Gemini Flex image busy, retry {attempt}/{_GEMINI_FLEX_RETRIES} "
+                        f"Gemini Flex image busy, retry {attempt}/{retry_limit} "
                         f"in {delay}s for {job_id}: {text[:200]}"
                     )
-                    time.sleep(delay)
+                    if is_flex_503 and pub:
+                        pub("status", f"Gemini Flexが混雑しています (503)。{delay}秒後に自動再試行します（{attempt}回目）...")
+                    remaining = delay
+                    while remaining > 0 and not (check_stop and check_stop()):
+                        step = min(1.0, remaining)
+                        time.sleep(step)
+                        remaining -= step
+                    if check_stop and check_stop():
+                        raise InterruptedError("stopped") from exc
         if img_model in ("gemini-nano-banana-3", "gemini-nano-banana-2.1", "gemini-3.1-flash-image", "gemini-3.1-flash-image-preview", "gemini-3.1-flash-lite-image"):
             default_level = (
                 "medium" if img_model in ("gemini-nano-banana-3", "gemini-nano-banana-2.1")

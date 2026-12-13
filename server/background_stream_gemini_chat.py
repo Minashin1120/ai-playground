@@ -1071,6 +1071,8 @@ def background_stream_gemini_chat(local):
     # yet, so no user-visible content is duplicated).
     # region: Stream loop, citations, and final answer
     _gemini_stream_attempts = 0
+    _gemini_first_chunk = None
+    _gemini_stream_iter = ()
     while True:
         try:
             _gemini_stream = _gemini_mcp_aware_stream()
@@ -1082,6 +1084,9 @@ def background_stream_gemini_chat(local):
             _is_deadline = (
                 "504" in _exc_text or "DEADLINE_EXCEEDED" in _exc_text
             )
+            _is_flex_503 = gemini_flex_active and (
+                "503" in _exc_text or "UNAVAILABLE" in _exc_text
+            )
             _is_flex_retryable = gemini_flex_active and (
                 "503" in _exc_text or "429" in _exc_text
                 or "UNAVAILABLE" in _exc_text or "RESOURCE_EXHAUSTED" in _exc_text
@@ -1089,17 +1094,29 @@ def background_stream_gemini_chat(local):
             )
             if (
                 _is_flex_retryable
-                and _gemini_stream_attempts < _GEMINI_FLEX_RETRIES
+                and (_is_flex_503 or _gemini_stream_attempts < _GEMINI_FLEX_RETRIES)
                 and not check_stop()
             ):
                 _gemini_stream_attempts += 1
-                _flex_delay = min(30, 5 * (2 ** (_gemini_stream_attempts - 1)))
+                _flex_delay = min(30, 5 * (2 ** min(_gemini_stream_attempts - 1, 3)))
+                _retry_limit = "∞" if _is_flex_503 else str(_GEMINI_FLEX_RETRIES)
                 log_force(
                     f"STREAM-TRACE: Gemini Flex busy before first chunk, retry "
-                    f"{_gemini_stream_attempts}/{_GEMINI_FLEX_RETRIES} in {_flex_delay}s "
+                    f"{_gemini_stream_attempts}/{_retry_limit} in {_flex_delay}s "
                     f"for {job_id}: {_exc_text[:200]}"
                 )
-                time.sleep(_flex_delay)
+                if _is_flex_503 and pub:
+                    pub("status", f"Gemini Flexが混雑しています (503)。{_flex_delay}秒後に自動再試行します（{_gemini_stream_attempts}回目）...")
+                _flex_remaining = _flex_delay
+                while _flex_remaining > 0 and not check_stop():
+                    _flex_step = min(1.0, _flex_remaining)
+                    time.sleep(_flex_step)
+                    _flex_remaining -= _flex_step
+                if check_stop():
+                    log_force(f"STREAM-TRACE: Gemini Flex retry aborted due to stop for {job_id}")
+                    _gemini_first_chunk = None
+                    _gemini_stream_iter = ()
+                    break
                 continue
             if gemini_flex_active and _is_flex_retryable:
                 log_force(
@@ -1124,6 +1141,8 @@ def background_stream_gemini_chat(local):
     current_py_code = None
     final_usage_metadata = None
     log_force(f"STREAM-TRACE: Gemini stream loop start for {job_id}")
+    if _gemini_first_chunk is None:
+        return (full_res, thought_accumulated, final_usage_metadata)
     for chunk in itertools.chain([_gemini_first_chunk], _gemini_stream_iter):
         _latency_mark_once(job_id, "provider_first_chunk_ms")
         if check_stop():

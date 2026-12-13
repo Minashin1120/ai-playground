@@ -38,8 +38,8 @@ import kotlinx.coroutines.delay
 
 internal val LocalInAppNotices = compositionLocalOf<InAppNoticeState?> { null }
 
-private data class NoticeWindowLayout(val width: Dp, val padding: PaddingValues)
-private val LocalNoticeWindowLayout = compositionLocalOf { NoticeWindowLayout(0.dp, PaddingValues()) }
+private data class NoticeWindowLayout(val width: Dp, val topOffsetPx: Int, val padding: PaddingValues)
+private val LocalNoticeWindowLayout = compositionLocalOf { NoticeWindowLayout(0.dp, 0, PaddingValues()) }
 
 /** Read insets in the Activity: an AlertDialog's own inset values describe its small central panel. */
 @Composable
@@ -67,11 +67,12 @@ internal fun InAppNoticeProvider(
     val insets = WindowInsets.safeDrawing
     val left = with(density) { insets.getLeft(this, direction).toDp() }
     val right = with(density) { insets.getRight(this, direction).toDp() }
-    val top = with(density) { insets.getTop(this).toDp() }
+    val topOffsetPx = insets.getTop(density)
     val layout = NoticeWindowLayout(
         LocalConfiguration.current.screenWidthDp.dp,
+        topOffsetPx,
         PaddingValues(start = if (direction == LayoutDirection.Ltr) left else right,
-            top = top, end = if (direction == LayoutDirection.Ltr) right else left),
+            end = if (direction == LayoutDirection.Ltr) right else left),
     )
     // A window handover never restarts this timer. Elapsed realtime also ages messages while asleep.
     val deadline = state.nextDeadline
@@ -87,13 +88,19 @@ internal fun InAppNoticeProvider(
     }
 }
 
-private object NoticeTopPosition : PopupPositionProvider {
+internal const val NOTICE_POPUP_FLAGS =
+    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+        WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+        WindowManager.LayoutParams.FLAG_SPLIT_TOUCH or
+        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+
+internal class NoticeTopPosition(private val topOffsetPx: Int) : PopupPositionProvider {
     override fun calculatePosition(
         anchorBounds: IntRect,
         windowSize: IntSize,
         layoutDirection: LayoutDirection,
         popupContentSize: IntSize,
-    ) = IntOffset((windowSize.width - popupContentSize.width) / 2, 0)
+    ) = IntOffset((windowSize.width - popupContentSize.width) / 2, topOffsetPx)
 }
 
 /** Register once inside each window, outside the animated/blurred panel. Only the front window draws. */
@@ -116,11 +123,13 @@ internal fun NoticeWindowHost() {
         }
     }
     if (state.activeWindow === window && (state.notices.isNotEmpty() || state.progress != null)) {
+        val positionProvider = remember(layout.topOffsetPx) { NoticeTopPosition(layout.topOffsetPx) }
         Popup(
-            popupPositionProvider = NoticeTopPosition,
+            popupPositionProvider = positionProvider,
             properties = PopupProperties(
-                // Use screen coordinates even when the parent is a small, centred AlertDialog.
-                flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                // Use screen coordinates even when the parent is a small, centred AlertDialog,
+                // while explicitly allowing touches outside the banner window to pass through.
+                flags = NOTICE_POPUP_FLAGS,
                 dismissOnBackPress = false,
                 dismissOnClickOutside = false,
                 excludeFromSystemGesture = false,

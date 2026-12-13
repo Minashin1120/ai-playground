@@ -1,5 +1,6 @@
 package com.minashin1120.aiplayground.ui
 
+import android.view.WindowManager
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,6 +33,10 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
@@ -225,5 +230,22 @@ class InAppNoticeUiTest {
             assertEquals(original.id, state.notices.single().id)
             assertEquals(original.expiresAtMillis, state.notices.single().expiresAtMillis)
         }
+    }
+
+    @Test
+    fun noticePopupFlagsAllowOutsideAndSplitTouchesAndPositionUsesTopOffset() {
+        assertTrue((NOTICE_POPUP_FLAGS and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) != 0)
+        assertTrue((NOTICE_POPUP_FLAGS and WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL) != 0)
+        assertTrue((NOTICE_POPUP_FLAGS and WindowManager.LayoutParams.FLAG_SPLIT_TOUCH) != 0)
+        assertTrue((NOTICE_POPUP_FLAGS and WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN) != 0)
+        assertTrue((NOTICE_POPUP_FLAGS and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) == 0)
+
+        val offset = NoticeTopPosition(topOffsetPx = 96).calculatePosition(
+            anchorBounds = IntRect(0, 0, 1080, 2400),
+            windowSize = IntSize(1080, 2400),
+            layoutDirection = LayoutDirection.Ltr,
+            popupContentSize = IntSize(1080, 140),
+        )
+        assertEquals(IntOffset(0, 96), offset)
     }
 }

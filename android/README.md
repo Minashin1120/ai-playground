@@ -214,7 +214,9 @@
 | `app/src/main/java/com/minashin1120/aiplayground/ui/MarkdownColors.kt` | 回答本文の色（本文・引用・リンク・インラインコード・コードブロック・表・区切り線・highlight.js のテーマ色） | 回答本文の配色を変更するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/SvgAnimation.kt` | アニメーション付きSVG（SMIL・CSS `@keyframes`）の検出と安全確認、スクリプト・外部参照を止めたWebViewでの再生（Webと同じ `<img>` のデータURI）、アニメーション設定・視差効果を減らす設定への追従 | SVGのアニメーション表示を編集するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/InlineAudioPlayer.kt` | 回答内の `<audio controls src>`（TTS・音楽・Lyriaの出力）を再生するインラインプレーヤー（初回タップで取得、再生・シーク・再生速度の切り替え。Web版の専用プレーヤーと同じ見た目）と、画面が渡す添付ダウンローダー `LocalAttachmentDownloader` | 回答内の音声の再生を変更するとき |
-| `app/src/main/java/com/minashin1120/aiplayground/ui/MessageBubble.kt` | Webの `.message-bubble`（吹き出し、タップで出る操作ボタン、引用、Thinking、添付グリッドとObject Removerマスク画像、分岐切替、フッター、回答処理時間と内訳）、合計・入力見積トークン帯、トークン詳細・暗号化モーダル、Welcome、一番下へ、数学ステップの表示切替 | メッセージの見た目を編集するとき |
+| `app/src/main/java/com/minashin1120/aiplayground/ui/MessageBubble.kt` | Webの `.message-bubble`（吹き出し、タップで出る操作ボタン、引用、Thinking、添付グリッドとObject Removerマスク画像、分岐切替、フッター、Batchカード、数学ステップの表示切替） | メッセージの見た目を編集するとき |
+| `app/src/main/java/com/minashin1120/aiplayground/ui/MessageInfoModals.kt` | 合計・入力見積トークン帯、回答処理時間・トークン詳細・暗号化状態のモーダル（`TotalTokenBar`, `ProcessingTimeDialog`, `TokenDetailDialog`, `EncryptionStatusDialog`, `SmallInfoModal`） | トークン帯やメッセージ詳細モーダルを編集するとき |
+| `app/src/main/java/com/minashin1120/aiplayground/ui/WelcomeScreen.kt` | Welcome画面（クイックモデル・プリセット選択）と「一番下へ」ピル | 新規チャットの初期画面や「一番下へ」ボタンを編集するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/MessageBubbleSegments.kt` | 長文の回答バブルをサイズ上限内のLazyColumnセグメントへ分割する計算と描画（ヘッダー・フッター・脚注マップの引き継ぎ） | 長文回答バブルのセグメント分割を変更するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/MathJaxRenderer.kt` | 同梱MathJaxを画面に出さないWebViewで動かしてTeXをSVGへ組版、キャッシュ、文中・独立行の数式の配置と描画 | 数式の組版・配置を編集するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/MathSteps.kt` | 「数学ステップ解説」の1ステップ表示（見出し・本文・次へ／前へ／最初から／完了・もっとやさしく）、プロンプトバーの歯車ダイアログ、設定の5項目 | ステップの表示・操作・設定画面を編集するとき |

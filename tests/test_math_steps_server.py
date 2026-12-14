@@ -118,6 +118,18 @@ class MathStepsServerTests(unittest.TestCase):
             self.assertIn("ノートの確認から始める", built)
         self.assertNotIn("{{math_", prompt)
 
+    def test_prompt_does_not_assume_user_read_model_answer_in_image(self):
+        for basics in (False, True):
+            prompt = target.build_math_steps_system_prompt({"basics": basics})
+            for phrase in (
+                "学習者がその模範解答を見ている・理解している前提で話さない",
+                "画像内の模範解答を参照・引用して説明を進めたり",
+                "問題文だけを見てステップ1からゼロベースで丁寧に解き直して説明する",
+                "印刷された模範解答・解説は学習者のノートではない",
+            ):
+                self.assertIn(phrase, prompt)
+        self.assertNotIn("{{math_", prompt)
+
     def test_prompt_answers_a_quoted_step_without_restarting_from_basics(self):
         for basics in (False, True):
             prompt = target.build_math_steps_system_prompt({"basics": basics})

@@ -167,7 +167,121 @@ class DeepSeekPythonToolTests(unittest.TestCase):
         self._assert_python_rounds(1)
 
     def test_tool_budget_leaves_one_request_to_write_the_final_answer(self):
-        self._assert_python_rounds(8)
+        self._assert_python_rounds(20)
+
+    def test_split_deepseek_dsml_stream_buffer_preserves_normal_angle_brackets(self):
+        emit, buf, started = target.split_deepseek_dsml_stream_buffer("x < y and <div>ok</div>")
+        self.assertEqual((emit, buf, started), ("x < y and <div>ok</div>", "", False))
+
+        emit, buf, started = target.split_deepseek_dsml_stream_buffer("hello <｜｜")
+        self.assertEqual((emit, buf, started), ("hello ", "<｜｜", False))
+
+        emit, buf, started = target.split_deepseek_dsml_stream_buffer(buf + "DSML｜｜ calls>")
+        self.assertEqual((emit, buf, started), ("", "", True))
+
+    def test_dsml_stream_suppresses_raw_markup_and_emits_fallback_at_budget(self):
+        events, requests, ctx = self._run_dsml_scenario(
+            rounds_before_dsml=20,
+            dsml_chunks=[
+                "\n\n<｜｜DS",
+                "ML｜｜ calls>\n<｜｜DSML｜｜ invoke name=\"execute_python\">\n",
+                "<｜｜DSML｜｜ parameter name=\"code\" string=\"true\">print(123)</｜｜DSML｜｜ parameter>\n",
+                "</｜｜DSML｜｜ invoke>\n</｜｜DSML｜｜ calls>",
+            ],
+        )
+        content_text = "".join(payload for kind, payload in events if kind == "content")
+        self.assertNotIn("DSML", content_text)
+        self.assertNotIn("execute_python", content_text)
+        self.assertIn("ツール実行回数の上限に達したため", content_text)
+        self.assertEqual(requests[-1]["tool_choice"], "none")
+        self.assertNotIn("DSML", ctx[-1]["content"])
+
+    def test_dsml_markup_before_budget_recovers_and_executes_python_tool(self):
+        events, requests, ctx = self._run_dsml_scenario(
+            rounds_before_dsml=0,
+            dsml_chunks=[
+                "Checking image...\n<｜｜DSML｜｜ calls>\n",
+                "<｜｜DSML｜｜ invoke name=\"execute_python\">\n",
+                "<｜｜DSML｜｜ parameter name=\"code\" string=\"true\">print(6 * 7)</｜｜DSML｜｜ parameter>\n",
+                "</｜｜DSML｜｜ invoke>\n</｜｜DSML｜｜ calls>",
+            ],
+            follow_up_text="The recovered result is 42.",
+        )
+        content_text = "".join(payload for kind, payload in events if kind == "content")
+        self.assertNotIn("DSML", content_text)
+        self.assertIn("Checking image...", content_text)
+        self.assertIn("The recovered result is 42.", content_text)
+        self.assertEqual(len(requests), 2)
+        self.assertEqual(requests[1]["messages"][-1]["role"], "tool")
+        self.assertEqual(requests[1]["messages"][-1]["content"], "42\n")
+
+    def _run_dsml_scenario(self, rounds_before_dsml, dsml_chunks, follow_up_text=None):
+        source = (APP_ROOT / "server/background_stream_deepseek.py").read_text(encoding="utf-8")
+        start = source.index('    log_force("Routing: DeepSeek V4 Branch (Chat Completions)")')
+        end = source.index('    return (full_res, m, search_used,', start)
+        branch = textwrap.dedent(source[start:end])
+        module = ast.parse("def run_branch():\n    global thought_accumulated\n    full_res = ''\n" + textwrap.indent(branch, "    "))
+        requests = []
+        events = []
+        ctx = []
+        execute = Mock(return_value="42\n")
+
+        def chunk(content=None, reasoning=None, calls=None):
+            return SimpleNamespace(usage=None, choices=[SimpleNamespace(delta=SimpleNamespace(
+                content=content, reasoning_content=reasoning, tool_calls=calls))])
+
+        def create(**kwargs):
+            requests.append(copy.deepcopy(kwargs))
+            req_idx = len(requests)
+            if req_idx <= rounds_before_dsml:
+                return iter([chunk(reasoning="step"), chunk(calls=[SimpleNamespace(
+                    index=0, id=f"call_{req_idx}", type="function", function=SimpleNamespace(
+                        name="execute_python", arguments=json.dumps({"code": "print(6 * 7)"})))])])
+            if req_idx == rounds_before_dsml + 1:
+                return iter([chunk(content=c) for c in dsml_chunks])
+            return iter([chunk(content=follow_up_text or "Done.")])
+
+        namespace = dict(
+            time=time,
+            log_force=lambda *a: None, check_stop=lambda: False,
+            o_client=SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create))),
+            options={"enable_python": True, "enable_thinking": True},
+            model_key="deepseek-v4.1-flash", model_key_l="deepseek-v4.1-flash",
+            history=[], quote_text="", message_text="Inspect image",
+            loaded_files=[], req_reasoning_effort="high", user_id=7,
+            _auto_notice_enabled=lambda key: True,
+            _auto_notice_text=lambda key: target.AUTO_SYSTEM_PROMPT_NOTICE_DEFAULTS[key],
+            _ensure_mcp_env=lambda: None, _deepseek_api_model_id=target._deepseek_api_model_id,
+            _deepseek_reasoning_effort=lambda: "high", _mark_provider_request_started=lambda: None,
+            _latency_mark_once=lambda *a: None, job_id="test", _refresh_pending_job=lambda: None,
+            final_message_text="Inspect image",
+            thought_accumulated="", full_res="", deepseek_tool_context=ctx,
+            BACKGROUND_STREAM_EARLY_RETURN=object(),
+            accumulate_deepseek_tool_call_deltas=target.accumulate_deepseek_tool_call_deltas,
+            split_deepseek_dsml_stream_buffer=target.split_deepseek_dsml_stream_buffer,
+            strip_deepseek_dsml_blocks=target.strip_deepseek_dsml_blocks,
+            extract_deepseek_dsml_tool_calls=target.extract_deepseek_dsml_tool_calls,
+            _DEEPSEEK_DSML_START_RE=target._DEEPSEEK_DSML_START_RE,
+            safe_execute_python=execute, _markdown_fence_for_code=target._markdown_fence_for_code,
+            _build_list_branch_images_tool_schema=target._build_list_branch_images_tool_schema,
+            _build_import_branch_images_tool_schema=target._build_import_branch_images_tool_schema,
+            _skills_tool_enabled=False,
+            _project_files_tool_enabled=False,
+            PROJECT_FILE_TOOL_NAME=getattr(target, "PROJECT_FILE_TOOL_NAME", "read_project_file"),
+            build_project_file_tool_openai_chat=getattr(target, "build_project_file_tool_openai_chat", lambda: {}),
+            _execute_project_file_tool=lambda *a, **kw: "",
+            PROJECT_FILE_READ_DEFAULT_LIMIT=getattr(target, "PROJECT_FILE_READ_DEFAULT_LIMIT", 50),
+            SKILL_TOOL_NAME=target.SKILL_TOOL_NAME,
+            build_skill_tool_openai_chat=target.build_skill_tool_openai_chat,
+            _execute_skill_tool=lambda name: "",
+            _execute_list_branch_images=target._execute_list_branch_images,
+            _execute_import_branch_images=target._execute_import_branch_images,
+            _guess_image_extension=target._guess_image_extension,
+            json=json, pub=lambda *a: events.append(a),
+        )
+        exec(compile(module, "deepseek-dsml-test", "exec"), namespace)
+        namespace["run_branch"]()
+        return events, requests, ctx
 
     def _assert_python_rounds(self, rounds):
         # Run the production provider branch without a database, Redis, or API key.
@@ -209,6 +323,10 @@ class DeepSeekPythonToolTests(unittest.TestCase):
             thought_accumulated="", full_res="", deepseek_tool_context=[],
             BACKGROUND_STREAM_EARLY_RETURN=object(),
             accumulate_deepseek_tool_call_deltas=target.accumulate_deepseek_tool_call_deltas,
+            split_deepseek_dsml_stream_buffer=target.split_deepseek_dsml_stream_buffer,
+            strip_deepseek_dsml_blocks=target.strip_deepseek_dsml_blocks,
+            extract_deepseek_dsml_tool_calls=target.extract_deepseek_dsml_tool_calls,
+            _DEEPSEEK_DSML_START_RE=target._DEEPSEEK_DSML_START_RE,
             safe_execute_python=execute, _markdown_fence_for_code=target._markdown_fence_for_code,
             _build_list_branch_images_tool_schema=target._build_list_branch_images_tool_schema,
             _build_import_branch_images_tool_schema=target._build_import_branch_images_tool_schema,
@@ -234,7 +352,7 @@ class DeepSeekPythonToolTests(unittest.TestCase):
         self.assertTrue(callable(execute.call_args.kwargs["on_image"]))
         self.assertEqual(execute.call_args.kwargs["input_images"], [])
         self.assertEqual(len(requests), rounds + 1)
-        self.assertEqual(requests[-1]["tool_choice"], "none" if rounds == 8 else "auto")
+        self.assertEqual(requests[-1]["tool_choice"], "none" if rounds == 20 else "auto")
         self.assertEqual(requests[0]["tools"][0]["function"]["name"], "execute_python")
         self.assertTrue(any("call execute_python" in m.get("content", "")
                             for m in requests[0]["messages"] if m["role"] == "system"))
@@ -260,7 +378,7 @@ class DeepSeekPythonToolTests(unittest.TestCase):
         self.assertIn('deepseek_kwargs["tools"] = python_tools', deepseek_branch)
         self.assertIn('assistant_tool_message["reasoning_content"] = round_reasoning', deepseek_branch)
         self.assertIn("safe_execute_python(code, on_image=publish_python_image, input_images=image_files)", deepseek_branch)
-        self.assertIn("max_tool_rounds = 8", deepseek_branch)
+        self.assertIn("max_tool_rounds = 20", deepseek_branch)
         self.assertIn('"deepseek_tool_context"', app_source)
 
 

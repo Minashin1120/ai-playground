@@ -14,6 +14,78 @@ into one module.
 # Returned to background_chat_task when this branch ended the whole task.
 BACKGROUND_STREAM_EARLY_RETURN = object()
 
+_DEEPSEEK_DSML_START_RE = re.compile(r"<\s*[｜|]+\s*DSML\s*[｜|]+", re.IGNORECASE)
+_DEEPSEEK_DSML_CALLS_BLOCK_RE = re.compile(
+    r"<\s*[｜|]+\s*DSML\s*[｜|]+\s*calls\b[\s\S]*?(?:</\s*[｜|]+\s*DSML\s*[｜|]+\s*calls\s*>|$)",
+    re.IGNORECASE,
+)
+_DEEPSEEK_DSML_ANY_TAIL_RE = re.compile(r"<\s*[｜|]+\s*DSML\s*[｜|]+[\s\S]*$", re.IGNORECASE)
+_DEEPSEEK_DSML_PREFIX_TAIL_RE = re.compile(
+    r"<\s*[｜|]*(?:\s*(?:D(?:S(?:M(?:L(?:\s*[｜|]*)?)?)?)?)?)?$",
+    re.IGNORECASE,
+)
+_DEEPSEEK_DSML_INVOKE_RE = re.compile(
+    r"<\s*[｜|]+\s*DSML\s*[｜|]+\s*invoke\s+name=([\"'])(.*?)\1[^>]*>([\s\S]*?)</\s*[｜|]+\s*DSML\s*[｜|]+\s*invoke\s*>",
+    re.IGNORECASE,
+)
+_DEEPSEEK_DSML_PARAM_RE = re.compile(
+    r"<\s*[｜|]+\s*DSML\s*[｜|]+\s*parameter\s+name=([\"'])(.*?)\1([^>]*)>([\s\S]*?)</\s*[｜|]+\s*DSML\s*[｜|]+\s*parameter\s*>",
+    re.IGNORECASE,
+)
+
+
+def split_deepseek_dsml_stream_buffer(buffer_text):
+    """Split safe streamed content from a possible raw DSML tag prefix."""
+    if not buffer_text:
+        return "", "", False
+    start_match = _DEEPSEEK_DSML_START_RE.search(buffer_text)
+    if start_match:
+        return buffer_text[:start_match.start()], "", True
+    lt_idx = buffer_text.rfind("<")
+    if lt_idx != -1 and _DEEPSEEK_DSML_PREFIX_TAIL_RE.match(buffer_text[lt_idx:]):
+        return buffer_text[:lt_idx], buffer_text[lt_idx:], False
+    return buffer_text, "", False
+
+
+def strip_deepseek_dsml_blocks(text):
+    """Remove raw DSML tool-call markup leaked into DeepSeek text content."""
+    if not text or not _DEEPSEEK_DSML_START_RE.search(text):
+        return text, False
+    cleaned = _DEEPSEEK_DSML_CALLS_BLOCK_RE.sub("", text)
+    cleaned = _DEEPSEEK_DSML_ANY_TAIL_RE.sub("", cleaned)
+    return cleaned.rstrip(), True
+
+
+def extract_deepseek_dsml_tool_calls(text):
+    """Parse raw DSML <invoke> blocks into DeepSeek tool call dicts when possible."""
+    if not text or not _DEEPSEEK_DSML_START_RE.search(text):
+        return []
+    parsed_calls = []
+    for idx, invoke_match in enumerate(_DEEPSEEK_DSML_INVOKE_RE.finditer(text)):
+        tool_name = (invoke_match.group(2) or "").strip()
+        if not tool_name:
+            continue
+        invoke_body = invoke_match.group(3) or ""
+        params = {}
+        for param_match in _DEEPSEEK_DSML_PARAM_RE.finditer(invoke_body):
+            param_name = (param_match.group(2) or "").strip()
+            if not param_name:
+                continue
+            param_attrs = param_match.group(3) or ""
+            param_val = param_match.group(4) or ""
+            if re.search(r'string\s*=\s*["\']false["\']', param_attrs, re.IGNORECASE):
+                try:
+                    param_val = json.loads(param_val.strip())
+                except Exception:
+                    pass
+            params[param_name] = param_val
+        parsed_calls.append({
+            "id": "",
+            "name": tool_name,
+            "arguments": json.dumps(params, ensure_ascii=False),
+        })
+    return parsed_calls
+
 
 def background_stream_deepseek(local):
     """Run the DeepSeek branch and report the values the stream tail needs."""
@@ -347,7 +419,7 @@ def background_stream_deepseek(local):
         }
         saw_deepseek_usage = False
         # region: tool rounds and streaming
-        max_tool_rounds = 8
+        max_tool_rounds = 20
         for tool_round in range(max_tool_rounds + 1):
             if tool_round == max_tool_rounds:
                 pub("status", "ツールの実行結果から回答を生成中...")
@@ -387,6 +459,8 @@ def background_stream_deepseek(local):
             chunk_count = 0
             round_reasoning = ""
             round_content = ""
+            dsml_pending_buffer = ""
+            dsml_suppressed = False
             streamed_tool_calls = {}
             round_server_tool_calls = None
             round_annotations = []
@@ -450,8 +524,16 @@ def background_stream_deepseek(local):
                 c_content = getattr(delta, 'content', None)
                 if c_content:
                     round_content += c_content
-                    full_res += c_content
-                    pub("content", c_content)
+                    if not dsml_suppressed:
+                        dsml_pending_buffer += c_content
+                        emit_text, dsml_pending_buffer, dsml_started = split_deepseek_dsml_stream_buffer(
+                            dsml_pending_buffer
+                        )
+                        if emit_text:
+                            full_res += emit_text
+                            pub("content", emit_text)
+                        if dsml_started:
+                            dsml_suppressed = True
 
                 accumulate_deepseek_tool_call_deltas(
                     streamed_tool_calls,
@@ -471,6 +553,38 @@ def background_stream_deepseek(local):
                             search_used = True
                     round_server_tool_calls = delta_extra.get("server_tool_calls", round_server_tool_calls)
                     round_annotations = delta_extra.get("annotations", round_annotations) or []
+
+            if not dsml_suppressed and dsml_pending_buffer:
+                full_res += dsml_pending_buffer
+                pub("content", dsml_pending_buffer)
+                dsml_pending_buffer = ""
+
+            if not streamed_tool_calls and (dsml_suppressed or _DEEPSEEK_DSML_START_RE.search(round_content)):
+                clean_round_content, _ = strip_deepseek_dsml_blocks(round_content)
+                if tool_round < max_tool_rounds:
+                    recovered_calls = extract_deepseek_dsml_tool_calls(round_content)
+                    if recovered_calls:
+                        log_force(
+                            f"DeepSeek recovered {len(recovered_calls)} raw DSML tool call(s) at round {tool_round}"
+                        )
+                        for idx, recovered_call in enumerate(recovered_calls):
+                            streamed_tool_calls[idx] = recovered_call
+                        round_content = clean_round_content
+                if not streamed_tool_calls:
+                    log_force(
+                        f"DeepSeek suppressed raw DSML output at round {tool_round} "
+                        f"(clean_len={len(clean_round_content.strip())})"
+                    )
+                    round_content = clean_round_content
+                    if not round_content.strip():
+                        fallback_note = (
+                            "\n\n（ツール実行回数の上限に達したため、ここで回答を終了しました。）"
+                            if tool_round == max_tool_rounds
+                            else "\n\n（ツール呼び出しの解析に失敗したため、ここで回答を終了しました。）"
+                        )
+                        round_content = fallback_note.strip()
+                        full_res += fallback_note
+                        pub("content", fallback_note)
 
             if not streamed_tool_calls:
                 if round_refused:

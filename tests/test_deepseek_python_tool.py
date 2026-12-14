@@ -86,6 +86,12 @@ class DeepSeekPythonToolTests(unittest.TestCase):
         self.assertNotIn("/home/ai-chat-minashin1120/app/venv/bin/python3", command)
         self.assertIn("--nproc=256", command)
         self.assertNotIn("--nproc=64", command)
+        self.assertIn("/opt/pydeps", command)
+        self.assertIn("PYTHONPATH", command)
+
+    def test_python_sandbox_can_import_pillow(self):
+        result = target.safe_execute_python("from PIL import Image; print(Image.__name__)")
+        self.assertEqual(result.strip(), "PIL.Image")
 
     def test_python_sandbox_does_not_inherit_service_environment(self):
         with patch.dict(os.environ, {"SANDBOX_LEAK_CHECK_SECRET": "must-not-leak"}), \

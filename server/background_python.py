@@ -69,6 +69,12 @@ def safe_execute_python(code, on_image=None, input_images=()):
         for p in ["/lib", "/lib64"]:
             if os.path.exists(p):
                 binds.append(("--ro-bind", p, p))
+        import sysconfig
+        venv_site = sysconfig.get_path("purelib")
+        extra_env = []
+        if venv_site and os.path.isdir(venv_site):
+            binds.append(("--ro-bind", venv_site, "/opt/pydeps"))
+            extra_env.extend(["--setenv", "PYTHONPATH", "/opt/pydeps"])
         cmd = [
             prlimit,
             "--cpu=15",
@@ -92,6 +98,7 @@ def safe_execute_python(code, on_image=None, input_images=()):
             "--setenv", "LANG", "C.UTF-8",
             "--setenv", "PYTHONIOENCODING", "utf-8",
             "--setenv", "PYTHONDONTWRITEBYTECODE", "1",
+            *extra_env,
             "--new-session",
             "--unshare-net",
             "--unshare-uts",
@@ -103,7 +110,6 @@ def safe_execute_python(code, on_image=None, input_images=()):
             "--tmpfs", "/home",
             "--tmpfs", "/var",
             "--dir", "/tmp",  # nosec B108 - private path inside the bwrap mount namespace
-            "--chdir", "/tmp",  # nosec B108 - private path inside the bwrap mount namespace
         ]
         for b in binds:
             cmd.extend(list(b))

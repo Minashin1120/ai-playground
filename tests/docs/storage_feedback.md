@@ -13,6 +13,7 @@
 | [test_feedback_generation_fixes.py](../test_feedback_generation_fixes.py) | feedback / generation / fixes |
 | [test_feedback_images_regressions.py](../test_feedback_images_regressions.py) | feedback / images |
 | [test_feedback_new_regressions.py](../test_feedback_new_regressions.py) | feedback / new |
+| [test_feedback_payload_limits.py](../test_feedback_payload_limits.py) | feedback / payload / limits |
 | [test_feedback_replies_regressions.py](../test_feedback_replies_regressions.py) | feedback / replies |
 | [test_image_load_fallback_regressions.py](../test_image_load_fallback_regressions.py) | image / load / fallback |
 | [test_image_only_send_regressions.py](../test_image_only_send_regressions.py) | image / only / send |

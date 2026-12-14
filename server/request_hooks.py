@@ -58,13 +58,18 @@ def _apply_per_user_upload_limits():
     endpoint = request.endpoint or ''
     global_limit = app.config.get('MAX_CONTENT_LENGTH')
     if endpoint not in ('upload', 'upload_chunk', 'import_account_data', 'account_import_upload_chunk'):
+        if endpoint == 'feedback_chat_file':
+            request.max_content_length = global_limit
+            return
         endpoint_limit = 4 * 1024 * 1024
         if endpoint in {'transcribe', 'speech_to_speech', 'save_sts_direct'}:
             endpoint_limit = 32 * 1024 * 1024
         elif endpoint == 'speedtest_upload':
             endpoint_limit = 33 * 1024 * 1024
-        elif endpoint == 'feedback_images':
+        elif endpoint in {'feedback_images', 'feedback_reply_images'}:
             endpoint_limit = 22 * 1024 * 1024
+        elif endpoint in {'feedback', 'feedback_reply'}:
+            endpoint_limit = 64 * 1024 * 1024
         request.max_content_length = min(global_limit, endpoint_limit) if global_limit else endpoint_limit
         return
     try:

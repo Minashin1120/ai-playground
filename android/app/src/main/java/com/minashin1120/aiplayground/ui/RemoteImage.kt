@@ -331,8 +331,7 @@ fun ProtectedImage(
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val originId = remember { Any() }
-    var lastScreenBounds by remember(reference) { mutableStateOf<Rect?>(null) }
-    var lastOriginCorners by remember(reference) { mutableStateOf(ImageOriginCorners()) }
+    val originBounds = remember(reference) { OriginBoundsHolder() }
     LaunchedEffect(key) {
         if (bitmap != null) return@LaunchedEffect
         if (loader == null) {
@@ -364,18 +363,18 @@ fun ProtectedImage(
         ?.takeIf { it.width > 0 && it.height > 0 }
         ?.let { IntSize(it.width, it.height) }
     val latestImageSize by rememberUpdatedState(currentImageSize)
-    LaunchedEffect(registerOrigin, reference, currentImageSize, lastScreenBounds, lastOriginCorners) {
+    LaunchedEffect(registerOrigin, reference, currentImageSize) {
         if (!registerOrigin) return@LaunchedEffect
-        val bounds = lastScreenBounds ?: return@LaunchedEffect
+        val bounds = originBounds.bounds ?: return@LaunchedEffect
         if (currentImageSize != null) {
-            ImageOriginRegistry.update(reference, bounds, originId, isCrop, lastOriginCorners, currentImageSize)
+            ImageOriginRegistry.update(reference, bounds, originId, isCrop, originBounds.corners, currentImageSize)
         }
     }
     val trackOrigin = if (registerOrigin) {
         Modifier.onGloballyPositioned { coords ->
             val win = coords.boundsInWindow()
             if (win.width >= 4f && win.height >= 4f) {
-                val loc = IntArray(2)
+                val loc = originBounds.rootLocation
                 view.rootView.getLocationOnScreen(loc)
                 val screenRect = win.translate(loc[0].toFloat(), loc[1].toFloat())
                 val corners = if (shape is CornerBasedShape) {
@@ -392,8 +391,8 @@ fun ProtectedImage(
                 } else {
                     ImageOriginCorners()
                 }
-                lastScreenBounds = screenRect
-                lastOriginCorners = corners
+                originBounds.bounds = screenRect
+                originBounds.corners = corners
                 ImageOriginRegistry.update(reference, screenRect, originId, isCrop, corners, latestImageSize)
             }
         }
@@ -403,8 +402,8 @@ fun ProtectedImage(
     } else Modifier
     val click = if (onOpen != null) {
         Modifier.clickable {
-            lastScreenBounds?.let {
-                ImageOriginRegistry.recordTap(reference, it, originId, isCrop, lastOriginCorners, currentImageSize)
+            originBounds.bounds?.let {
+                ImageOriginRegistry.recordTap(reference, it, originId, isCrop, originBounds.corners, currentImageSize)
             }
             onOpen(reference)
         }
@@ -484,7 +483,8 @@ private fun ImageFrame(
             Crossfade(phase, animationSpec = motionTween(LocalReduceMotion.current), label = "protected image") { shown ->
                 when (shown) {
                     ImageLoadPhase.Loaded -> shownBitmap?.let {
-                        Image(it.asImageBitmap(), contentDescription, modifier = imageModifier, contentScale = contentScale,
+                        val imageBitmap = remember(it) { it.asImageBitmap() }
+                        Image(imageBitmap, contentDescription, modifier = imageModifier, contentScale = contentScale,
                             filterQuality = filterQuality)
                     }
                     ImageLoadPhase.Failed -> Text(
@@ -496,6 +496,12 @@ private fun ImageFrame(
             }
         }
     }
+}
+
+private class OriginBoundsHolder {
+    var bounds: Rect? = null
+    var corners: ImageOriginCorners = ImageOriginCorners()
+    val rootLocation = IntArray(2)
 }
 
 private enum class ImageLoadPhase { Loading, Loaded, Failed }

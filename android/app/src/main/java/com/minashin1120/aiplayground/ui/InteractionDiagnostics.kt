@@ -89,6 +89,7 @@ internal fun rememberInteractionTrace(element: String): InteractionTrace {
 /** Observes Initial/Final passes without consuming or changing any input event. */
 internal fun Modifier.observeInteraction(trace: InteractionTrace, scroll: ScrollState? = null): Modifier =
     onGloballyPositioned { coordinates ->
+        if (!ActivityLog.enabled) return@onGloballyPositioned
         val bounds = coordinates.boundsInRoot()
         trace.attached = coordinates.isAttached
         val position = coordinates.positionInRoot()

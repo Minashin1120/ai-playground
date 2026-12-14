@@ -438,10 +438,9 @@ internal fun InlineRichText(
     onQuoteLocated: ((Float) -> Unit)? = null,
 ) {
     var textLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
-    var windowTop by remember { mutableFloatStateOf(Float.NaN) }
     val density = LocalDensity.current
     val hasMath = source.math.isNotEmpty()
-    var availableWidth by remember { mutableIntStateOf(Constraints.Infinity) }
+    var shrinkWidth by remember { mutableIntStateOf(Constraints.Infinity) }
     val mathStates = source.math.map { item -> key(item.id, item.tex) { rememberMathState(item.tex, item.display) } }
     val ready = source.math.filterIndexed { index, _ -> mathStates[index] is MathState.Ready }.map { it.id }.toSet()
     val parsed = remember(source, ready) { source.withMathTokens(ready) }
@@ -463,31 +462,35 @@ internal fun InlineRichText(
     // that holds the formula; without the fixed height the placeholder's metrics expand just that line.
     val tallestMathPx = shownMath.foldIndexed(0f) { index, tallest, item ->
         val svg = (mathStates[index] as? MathState.Ready)?.svg ?: return@foldIndexed tallest
-        val scale = fittedMathScale(svg.widthEm, availableWidth, fontPx)
+        val scale = fittedMathScale(svg.widthEm, shrinkWidth, fontPx)
         maxOf(tallest, inlineMathHeightEm(svg, scale, item.display) * fontPx)
     }
     val lineHeightPx = if (style.lineHeight.isSpecified && style.lineHeight.isSp) with(density) { style.lineHeight.toPx() } else 0f
     val bodyStyle = if (lineHeightPx > 0f && tallestMathPx > lineHeightPx) {
         style.copy(lineHeight = TextUnit.Unspecified)
     } else style
-    val inline = remember(shownMath, mathStates, mathColor, availableWidth, fontPx) {
+    val inline = remember(shownMath, mathStates, mathColor, shrinkWidth, fontPx) {
         val map = HashMap<String, InlineTextContent>()
         map[CODE_PAD] = InlineTextContent(Placeholder(6.4.sp, 1.sp, PlaceholderVerticalAlign.TextCenter)) {}
         shownMath.forEachIndexed { index, item ->
             val svg = (mathStates[index] as? MathState.Ready)?.svg ?: return@forEachIndexed
-            map[item.id] = inlineMathContent(item, svg, mathColor, availableWidth, fontPx) { textLayout }
+            map[item.id] = inlineMathContent(item, svg, mathColor, shrinkWidth, fontPx) { textLayout }
         }
         map
     }
     val chipHeight = with(density) { 24.dp.toPx() }
     val radius = with(density) { 6.4.dp.toPx() }
+    val needsQuoteLocate = shownQuote != null && onQuoteLocated != null
+    var windowTop by remember { mutableFloatStateOf(Float.NaN) }
     // Quote jump: once this block is laid out, tell the conversation where its quoted range starts.
-    LaunchedEffect(textLayout, windowTop, shownQuote, onQuoteLocated) {
-        val layout = textLayout ?: return@LaunchedEffect
-        val range = shownQuote ?: return@LaunchedEffect
-        val report = onQuoteLocated ?: return@LaunchedEffect
-        if (!windowTop.isFinite() || range.first < 0 || range.first >= layout.layoutInput.text.length) return@LaunchedEffect
-        report(windowTop + layout.getBoundingBox(range.first).top)
+    if (needsQuoteLocate) {
+        LaunchedEffect(textLayout, windowTop, shownQuote, onQuoteLocated) {
+            val layout = textLayout ?: return@LaunchedEffect
+            val range = shownQuote ?: return@LaunchedEffect
+            val report = onQuoteLocated ?: return@LaunchedEffect
+            if (!windowTop.isFinite() || range.first < 0 || range.first >= layout.layoutInput.text.length) return@LaunchedEffect
+            report(windowTop + layout.getBoundingBox(range.first).top)
+        }
     }
     val body: @Composable () -> Unit = {
         Text(
@@ -498,14 +501,21 @@ internal fun InlineRichText(
             maxLines = maxLines,
             overflow = overflow,
             modifier = modifier
-                .onGloballyPositioned { windowTop = it.positionInWindow().y }
+                .then(if (needsQuoteLocate) Modifier.onGloballyPositioned { windowTop = it.positionInWindow().y } else Modifier)
                 // Screen readers get the approximations, not the formula tokens.
                 .then(if (parsed === source) Modifier else Modifier.semantics { contentDescription = source.text.text })
                 .then(
                     if (!hasMath) Modifier
-                    // Formulas wider than the bubble shrink to fit, so remember the width they get.
+                    // Formulas wider than the bubble shrink to fit, so only recompose when a formula's fitted scale actually changes.
                     else Modifier.layout { measurable, constraints ->
-                        if (constraints.maxWidth != availableWidth) availableWidth = constraints.maxWidth
+                        val maxW = constraints.maxWidth
+                        if (maxW != shrinkWidth) {
+                            val scaleChanges = shownMath.indices.any { index ->
+                                val svg = (mathStates[index] as? MathState.Ready)?.svg ?: return@any false
+                                fittedMathScale(svg.widthEm, shrinkWidth, fontPx) != fittedMathScale(svg.widthEm, maxW, fontPx)
+                            }
+                            if (scaleChanges) shrinkWidth = maxW
+                        }
                         val placeable = measurable.measure(constraints)
                         layout(placeable.width, placeable.height) { placeable.place(0, 0) }
                     },

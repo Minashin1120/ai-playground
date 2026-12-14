@@ -67,6 +67,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
@@ -76,6 +77,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -249,9 +251,8 @@ internal fun MessageBubble(
             if (!reduceQuoteFlash && index == 0) delay(100)
         }
     }
-    BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = if (user) Alignment.TopEnd else Alignment.TopStart) {
-        val maxBubble = maxWidth * (if (maxWidth >= PlaygroundDimens.breakpoint) 0.8f else 0.9f)
-        Box(Modifier.widthIn(max = maxBubble)) {
+    BubbleWidthBox(alignEnd = user) {
+        Box {
             Column(
                 sendMotion
                     .then(if (user) Modifier else Modifier.shadow(14.dp, shape,
@@ -420,6 +421,42 @@ internal fun MessageBubble(
                 actions = actions,
                 modifier = Modifier.align(Alignment.TopEnd),
             )
+        }
+    }
+}
+
+/**
+ * Sizes a message bubble to at most 80% of the viewport width on tablet+ or 90% on phones
+ * without introducing a SubcomposeLayout ([BoxWithConstraints]) inside [LazyColumn] items.
+ */
+@Composable
+internal fun BubbleWidthBox(
+    alignEnd: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val density = LocalDensity.current
+    val breakpointPx = with(density) { PlaygroundDimens.breakpoint.roundToPx() }
+    Layout(
+        content = content,
+        modifier = modifier.fillMaxWidth(),
+    ) { measurables, constraints ->
+        val maxW = constraints.maxWidth
+        val childMaxW = if (maxW == Constraints.Infinity) {
+            Constraints.Infinity
+        } else {
+            val ratio = if (maxW >= breakpointPx) 0.8f else 0.9f
+            (maxW * ratio).toInt().coerceAtLeast(0)
+        }
+        val childConstraints = constraints.copy(minWidth = 0, maxWidth = childMaxW)
+        val placeables = measurables.map { it.measure(childConstraints) }
+        val width = if (constraints.hasBoundedWidth) constraints.maxWidth else (placeables.maxOfOrNull { it.width } ?: 0)
+        val height = (placeables.maxOfOrNull { it.height } ?: 0).coerceIn(constraints.minHeight, constraints.maxHeight)
+        layout(width, height) {
+            placeables.forEach { placeable ->
+                val x = if (alignEnd) (width - placeable.width).coerceAtLeast(0) else 0
+                placeable.placeRelative(x, 0)
+            }
         }
     }
 }

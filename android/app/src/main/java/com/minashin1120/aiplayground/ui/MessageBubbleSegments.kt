@@ -7,11 +7,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -257,9 +255,7 @@ internal fun AssistantMessageSegmentBubble(
         }
     }
 
-    BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopStart) {
-        val maxBubble = maxWidth * (if (maxWidth >= PlaygroundDimens.breakpoint) 0.8f else 0.9f)
-        Box(Modifier.widthIn(max = maxBubble)) {
+    BubbleWidthBox(alignEnd = false) {
             Column(
                 Modifier
                     .clip(shape)
@@ -312,7 +308,6 @@ internal fun AssistantMessageSegmentBubble(
                     }
                 }
             }
-        }
     }
 }
 

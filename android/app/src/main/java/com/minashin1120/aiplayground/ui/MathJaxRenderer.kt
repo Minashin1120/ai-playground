@@ -2,6 +2,7 @@ package com.minashin1120.aiplayground.ui
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Picture
 import android.os.Handler
 import android.os.Looper
 import android.util.LruCache
@@ -90,6 +91,10 @@ internal const val TEXT_CENTER_EM = (1.160f - 0.288f) / 2f
 private const val MAX_SVG_LENGTH = 400_000
 private const val MAX_TEX_LENGTH = 20_000
 
+internal data class MathPicture(val picture: Picture, val recordedWidth: Float, val recordedHeight: Float)
+
+private data class MathDrawingKey(val markup: String, val argb: Int)
+
 /**
  * Typesets TeX with the MathJax 3 bundled in `assets/mathjax` (the version Web loads from its CDN),
  * running in one off-screen WebView that never shows HTML or reaches the network. Results are cached
@@ -105,6 +110,8 @@ internal object MathJaxRenderer {
 
     private val main = Handler(Looper.getMainLooper())
     private val cache = LruCache<String, MathSvg>(512)
+    private val drawingCache = LruCache<MathDrawingKey, SVG>(512)
+    private val pictureCache = LruCache<MathDrawingKey, MathPicture>(512)
     private val failed = LruCache<String, Boolean>(256)
     private val waiting = HashMap<String, MutableList<(MathSvg?) -> Unit>>()
     private val queued = ArrayList<String>()
@@ -116,6 +123,36 @@ internal object MathJaxRenderer {
     private fun key(tex: String, display: Boolean) = (if (display) "D:" else "I:") + tex
 
     fun cached(tex: String, display: Boolean): MathSvg? = cache.get(key(tex, display))
+
+    /** Returns a cached parsed [SVG] for [svg] tinted to [color], parsing at most once per LRU entry. */
+    fun drawing(svg: MathSvg, color: Color): SVG? {
+        val cacheKey = MathDrawingKey(svg.markup, color.toArgb())
+        drawingCache.get(cacheKey)?.let { return it }
+        val parsed = runCatching { SVG.getFromString(mathSvgForDrawing(svg.markup, color)) }.getOrNull() ?: return null
+        drawingCache.put(cacheKey, parsed)
+        return parsed
+    }
+
+    /** Records [drawing] into a reusable [Picture] so scroll frames replay display commands instead of walking the SVG DOM. */
+    fun picture(svg: MathSvg, color: Color, drawing: SVG): MathPicture? {
+        val cacheKey = MathDrawingKey(svg.markup, color.toArgb())
+        pictureCache.get(cacheKey)?.let { return it }
+        if (svg.widthEm <= 0f || svg.heightEm <= 0f) return null
+        val recScale = minOf(64f, 4096f / maxOf(svg.widthEm, svg.heightEm, 1f))
+        val recW = svg.widthEm * recScale
+        val recH = svg.heightEm * recScale
+        val picW = ceil(recW).toInt().coerceAtLeast(1)
+        val picH = ceil(recH).toInt().coerceAtLeast(1)
+        val recorded = runCatching {
+            val pic = Picture()
+            val canvas = pic.beginRecording(picW, picH)
+            drawing.renderToCanvas(canvas, android.graphics.RectF(0f, 0f, recW, recH))
+            pic.endRecording()
+            MathPicture(pic, recW, recH)
+        }.getOrNull() ?: return null
+        pictureCache.put(cacheKey, recorded)
+        return recorded
+    }
 
     fun hasFailed(tex: String, display: Boolean): Boolean =
         unavailable || failed.get(key(tex, display)) == true || tex.isBlank() || tex.length > MAX_TEX_LENGTH
@@ -269,21 +306,42 @@ internal fun mathSvgForDrawing(markup: String, color: Color): String {
     return sized.replace("currentColor", hex)
 }
 
-/** Parses the SVG once per color. */
+/** Parses the SVG once per color and reuses the process-wide LRU cache across scroll recycling. */
 @Composable
 internal fun rememberMathDrawing(svg: MathSvg, color: Color): SVG? = remember(svg, color) {
-    runCatching { SVG.getFromString(mathSvgForDrawing(svg.markup, color)) }.getOrNull()
+    MathJaxRenderer.drawing(svg, color)
 }
 
-/** Draws [drawing] with its top-left corner at ([left], [top]) and 1em = [emPx] (TeX font em). */
-internal fun DrawScope.drawMath(drawing: SVG, svg: MathSvg, emPx: Float, left: Float, top: Float, alpha: Float) {
+/** Records the SVG into a [Picture] once per color for fast vector replay during scrolling. */
+@Composable
+internal fun rememberMathPicture(svg: MathSvg, color: Color, drawing: SVG): MathPicture? = remember(svg, color, drawing) {
+    MathJaxRenderer.picture(svg, color, drawing)
+}
+
+/** Draws [drawing] (or its recorded [picture]) with its top-left corner at ([left], [top]) and 1em = [emPx] (TeX font em). */
+internal fun DrawScope.drawMath(
+    drawing: SVG,
+    svg: MathSvg,
+    emPx: Float,
+    left: Float,
+    top: Float,
+    alpha: Float,
+    picture: MathPicture? = null,
+) {
     val width = svg.widthEm * emPx
     val height = svg.heightEm * emPx
     if (width <= 0f || height <= 0f) return
     translate(left, top) {
         val canvas = drawContext.canvas.nativeCanvas
         val layer = if (alpha < 1f) canvas.saveLayerAlpha(0f, 0f, width, height, (alpha * 255).toInt()) else canvas.save()
-        runCatching { drawing.renderToCanvas(canvas, android.graphics.RectF(0f, 0f, width, height)) }
+        runCatching {
+            if (picture != null && picture.recordedWidth > 0f && picture.recordedHeight > 0f) {
+                canvas.scale(width / picture.recordedWidth, height / picture.recordedHeight)
+                canvas.drawPicture(picture.picture)
+            } else {
+                drawing.renderToCanvas(canvas, android.graphics.RectF(0f, 0f, width, height))
+            }
+        }
         canvas.restoreToCount(layer)
     }
 }
@@ -305,11 +363,12 @@ private class PlaceholderSpot {
 @Composable
 internal fun MathDisplayText(svg: MathSvg, drawing: SVG, alternate: String, color: Color, style: TextStyle, modifier: Modifier = Modifier) {
     val text = remember(alternate) { displayMathText(alternate) }
-    val inline = remember(svg, drawing, color) {
+    val picture = rememberMathPicture(svg, color, drawing)
+    val inline = remember(svg, drawing, picture, color) {
         val placeholder = Placeholder((svg.widthEm * WEB_MATH_SCALE).em, (svg.heightEm * WEB_MATH_SCALE).em, PlaceholderVerticalAlign.TextCenter)
         mapOf(
             DISPLAY_MATH_ID to InlineTextContent(placeholder) {
-                Canvas(Modifier.fillMaxSize()) { drawMath(drawing, svg, size.width / svg.widthEm, 0f, 0f, color.alpha) }
+                Canvas(Modifier.fillMaxSize()) { drawMath(drawing, svg, size.width / svg.widthEm, 0f, 0f, color.alpha, picture) }
             },
         )
     }
@@ -438,6 +497,7 @@ internal fun inlineMathContent(
 @Composable
 private fun InlineMathDrawing(svg: MathSvg, color: Color, scale: Float, start: Int, textLayout: () -> TextLayoutResult?, modifier: Modifier) {
     val drawing = rememberMathDrawing(svg, color) ?: return
+    val picture = rememberMathPicture(svg, color, drawing)
     var top by remember { mutableFloatStateOf(Float.NaN) }
     Canvas(modifier.fillMaxSize().onPlaced { top = it.positionInParent().y }) {
         val mathEm = size.width / svg.widthEm
@@ -447,6 +507,6 @@ private fun InlineMathDrawing(svg: MathSvg, color: Color, scale: Float, start: I
         val baseline = if (result != null && !top.isNaN() && start < result.layoutInput.text.length) {
             (result.getLineBaseline(result.getLineForOffset(start)) - top).takeIf { abs(it - estimated) < size.height / 2f }
         } else null
-        drawMath(drawing, svg, mathEm, 0f, (baseline ?: estimated) - svg.ascentEm * mathEm, color.alpha)
+        drawMath(drawing, svg, mathEm, 0f, (baseline ?: estimated) - svg.ascentEm * mathEm, color.alpha, picture)
     }
 }

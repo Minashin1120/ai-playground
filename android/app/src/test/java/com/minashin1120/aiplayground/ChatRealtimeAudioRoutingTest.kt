@@ -6,6 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Base64
 
 class ChatRealtimeAudioRoutingTest {
     @Test
@@ -63,11 +64,25 @@ class ChatRealtimeAudioRoutingTest {
             usageMetadata = null,
         )
         val turns = payload.getJSONArray("turns")
-        assertEquals(4, turns.length())
-        assertEquals("user", turns.getJSONObject(0).getString("role"))
-        assertEquals("hello", turns.getJSONObject(0).getString("text"))
-        assertEquals("assistant", turns.getJSONObject(1).getString("role"))
-        assertTrue(turns.getJSONObject(1).getString("audio_base64").isNotBlank())
-        assertEquals("thinking", turns.getJSONObject(3).getString("thought"))
+        assertEquals("expected 4 turns in payload, actual=$turns", 4, turns.length())
+        assertEquals("turn[0] role mismatch: ${turns.getJSONObject(0)}", "user", turns.getJSONObject(0).getString("role"))
+        assertEquals("turn[0] text mismatch: ${turns.getJSONObject(0)}", "hello", turns.getJSONObject(0).getString("text"))
+        assertEquals("turn[1] role mismatch: ${turns.getJSONObject(1)}", "assistant", turns.getJSONObject(1).getString("role"))
+        assertEquals(
+            "turn[1] audio_base64 mismatch: ${turns.getJSONObject(1)}",
+            Base64.getEncoder().encodeToString(byteArrayOf(1, 2)),
+            turns.getJSONObject(1).getString("audio_base64"),
+        )
+        assertEquals("turn[3] thought mismatch: ${turns.getJSONObject(3)}", "thinking", turns.getJSONObject(3).getString("thought"))
+        assertEquals(
+            "turn[3] audio_base64 mismatch: ${turns.getJSONObject(3)}",
+            Base64.getEncoder().encodeToString(byteArrayOf(3, 4)),
+            turns.getJSONObject(3).getString("audio_base64"),
+        )
+        assertEquals(
+            "top-level audio_base64 mismatch: $payload",
+            Base64.getEncoder().encodeToString(byteArrayOf(1, 2, 3, 4)),
+            payload.getString("audio_base64"),
+        )
     }
 }

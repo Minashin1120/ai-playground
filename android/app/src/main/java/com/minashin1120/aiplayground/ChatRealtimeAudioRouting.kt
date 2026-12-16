@@ -7,7 +7,7 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.AudioTrack
 import android.os.Build
-import android.util.Base64
+import java.util.Base64
 import android.util.Log
 import com.minashin1120.aiplayground.data.RealtimeState
 import com.minashin1120.aiplayground.data.RealtimeTurn
@@ -342,7 +342,7 @@ internal fun buildDirectGeminiSavePayload(
                     .put("text", t.text.trim())
                     .apply {
                         if (t.role == "assistant" && t.thought.isNotBlank()) put("thought", t.thought.trim())
-                        if (audio != null && audio.isNotEmpty()) put("audio_base64", Base64.encodeToString(audio, Base64.NO_WRAP))
+                        if (audio != null && audio.isNotEmpty()) put("audio_base64", Base64.getEncoder().encodeToString(audio))
                     })
             }
         }
@@ -355,7 +355,7 @@ internal fun buildDirectGeminiSavePayload(
         .put("audio_in_ms", audioInMs)
         .apply {
             threadId?.let { put("thread_id", it) }
-            if (audioBytes.isNotEmpty()) put("audio_base64", Base64.encodeToString(audioBytes, Base64.NO_WRAP))
+            if (audioBytes.isNotEmpty()) put("audio_base64", Base64.getEncoder().encodeToString(audioBytes))
             if (turnsJson != null && turnsJson.length() > 0) put("turns", turnsJson)
             usageMetadata?.let { put("usage_metadata", it) }
         }

@@ -1,5 +1,12 @@
 package com.minashin1120.aiplayground.data
 
+data class RealtimeTurn(
+    val id: String,
+    val role: String,
+    val text: String = "",
+    val thought: String = "",
+)
+
 data class RealtimeState(
     val active: Boolean = false,
     val model: String = "",
@@ -8,6 +15,9 @@ data class RealtimeState(
     val userText: String = "",
     val assistantText: String = "",
     val thoughtText: String = "",
+    val turns: List<RealtimeTurn> = emptyList(),
+    val fullDuplex: Boolean = false,
+    val micMuted: Boolean = false,
     val audioBytes: Long = 0L,
     val error: String? = null,
 )

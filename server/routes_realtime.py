@@ -182,6 +182,7 @@ def realtime_start():
         'rate_in': session.rate_in,
         'rate_out': session.rate_out,
         'provider': provider,
+        'full_duplex': _rt_is_full_duplex_model(model_key),
     })
 
 
@@ -270,6 +271,20 @@ def realtime_text():
         f"Realtime text accepted sid={meta['session_id']} model={model_key} user={current_user.id} chars={len(text)}"
     )
     return jsonify({'status': 'ok'})
+
+
+@app.route('/api/realtime/mute', methods=['POST'])
+@login_required
+def realtime_mute():
+    data = request.get_json(silent=True) or {}
+    meta = _rt_get_session(data.get('session_id'))
+    if not meta:
+        return jsonify({'error': 'Session not found'}), 404
+    if meta.get('status') in ("closed", "error", "stopped"):
+        return jsonify({'error': 'セッションは終了しています'}), 400
+    muted = bool(data.get('muted'))
+    _rt_send_command(meta['session_id'], b"M1" if muted else b"M0")
+    return jsonify({'status': 'ok', 'muted': muted})
 
 
 @app.route('/api/realtime/commit', methods=['POST'])
@@ -404,6 +419,140 @@ def save_sts_direct():
     for text_value in (user_text, assistant_text, assistant_thought):
         if text_value is not None and len(str(text_value)) > 500_000:
             return jsonify({'error': 'Transcript is too large'}), 413
+
+    raw_turns = data.get('turns')
+    if (
+        isinstance(raw_turns, list)
+        and raw_turns
+        and model_key not in GEMINI_LIVE_TRANSCRIBE_MODELS
+    ):
+        if len(raw_turns) > 200:
+            return jsonify({'error': 'Too many turns'}), 400
+        total_chars = 0
+        normalized_turns = []
+        for item in raw_turns:
+            if not isinstance(item, dict):
+                continue
+            role = str(item.get('role') or '').strip().lower()
+            if role not in ('user', 'assistant'):
+                continue
+            t_text = str(item.get('text') or '').strip()
+            t_thought = str(item.get('thought') or '').strip() if role == 'assistant' else ''
+            t_audio_b64 = str(item.get('audio_base64') or '').strip() if role == 'assistant' else ''
+            t_user_audio_b64 = str(item.get('user_audio_base64') or '').strip() if role == 'user' else ''
+            total_chars += len(t_text) + len(t_thought)
+            if total_chars > 500_000:
+                return jsonify({'error': 'Transcript is too large'}), 413
+            if role == 'user' and not t_text and not t_user_audio_b64:
+                continue
+            if role == 'assistant' and not t_text and not t_thought and not t_audio_b64:
+                continue
+            normalized_turns.append({
+                'role': role,
+                'text': t_text,
+                'thought': t_thought,
+                'audio_base64': t_audio_b64,
+                'user_audio_base64': t_user_audio_b64,
+            })
+
+        if normalized_turns:
+            total_audio_in_ms = _usage_value(data, 'audio_in_ms') or 0
+            total_audio_out_ms = 0
+            total_decoded_bytes = 0
+            last_assistant_idx = max(
+                (idx for idx, item in enumerate(normalized_turns) if item['role'] == 'assistant'),
+                default=-1,
+            )
+            direct_call = ModelUsageCall(model_key, 'google')
+            client_usage = data.get('usage_metadata') or data.get('usage')
+            if isinstance(client_usage, dict):
+                direct_call.update_usage(client_usage)
+            try:
+                parent_id = None
+                last_msg = Message.query.filter_by(thread_id=thread_db_id).order_by(Message.id.desc()).first()
+                if last_msg:
+                    parent_id = last_msg.id
+                saved_turns = 0
+                for idx, item in enumerate(normalized_turns):
+                    if item['role'] == 'user':
+                        turn_in_fname = None
+                        if item['user_audio_base64']:
+                            try:
+                                u_bytes = _decode_base64_limited(item['user_audio_base64'], _AUDIO_INPUT_MAX_BYTES - total_decoded_bytes)
+                                total_decoded_bytes += len(u_bytes)
+                                if not total_audio_in_ms:
+                                    total_audio_in_ms += _probe_duration_ms(u_bytes, "webm") or 0
+                                turn_in_fname, _ = _save_user_audio(current_user.id, u_bytes, ".webm", current_user.enable_e2ee)
+                            except Exception as e:
+                                logger.error(f"Failed to save per-turn direct user audio: {e}")
+                        u_display = item['text'] or "Voice message"
+                        u_content = encrypt_val(u_display) if current_user.enable_e2ee else u_display
+                        u_tokens = count_tokens_for_display(u_display, model_key)
+                        msg = Message(
+                            thread_id=thread_db_id,
+                            role='user',
+                            content=u_content,
+                            image_url=json.dumps([f"{current_user.id}/{turn_in_fname}"]) if turn_in_fname else None,
+                            is_encrypted=current_user.enable_e2ee,
+                            parent_id=parent_id,
+                            model=model_key,
+                            tokens_in=u_tokens,
+                            tokens=sum_token_counts(u_tokens, None),
+                        )
+                    else:
+                        turn_audio_url = None
+                        if item['audio_base64']:
+                            try:
+                                a_bytes = _decode_base64_limited(item['audio_base64'], _AUDIO_INPUT_MAX_BYTES - total_decoded_bytes)
+                                total_decoded_bytes += len(a_bytes)
+                                total_audio_out_ms += _pcm_duration_ms(a_bytes, rate=24000)
+                                wav_bytes = _pcm_to_wav_bytes(a_bytes, rate=24000)
+                                out_fname, _ = _save_user_audio(current_user.id, wav_bytes, ".wav", current_user.enable_e2ee)
+                                turn_audio_url = f"/files/{current_user.id}/{out_fname}"
+                            except Exception as e:
+                                logger.error(f"Failed to save per-turn direct assistant audio: {e}")
+                        thought_tag = f"<thought>\n{item['thought']}\n</thought>\n" if item['thought'] else ""
+                        audio_tag = f'\n<audio controls src="{turn_audio_url}" class="w-full mt-2"></audio>\n' if turn_audio_url else ""
+                        a_raw = thought_tag + (item['text'] + "\n" if item['text'] else "") + audio_tag
+                        a_content = encrypt_val(a_raw) if current_user.enable_e2ee else a_raw
+                        a_tokens = count_tokens_for_display(item['text'], model_key)
+                        if item['thought']:
+                            a_tokens += count_tokens_for_display(item['thought'], model_key)
+                        sts_thought_data = None
+                        if idx == last_assistant_idx:
+                            direct_dur_ms = _usage_value(data, 'duration_ms') or max(total_audio_in_ms + total_audio_out_ms, total_audio_out_ms)
+                            if total_audio_in_ms:
+                                direct_call.record['audio_in_ms'] = total_audio_in_ms
+                            if total_audio_out_ms:
+                                direct_call.record['audio_out_ms'] = total_audio_out_ms
+                            if direct_dur_ms:
+                                direct_call.record['duration_ms'] = direct_dur_ms
+                            direct_call.finished = True
+                            sts_thought_data = _encode_usage_thought_data([direct_call.snapshot()], current_user.enable_e2ee)
+                        msg = Message(
+                            thread_id=thread_db_id,
+                            role='assistant',
+                            content=a_content,
+                            model=model_key,
+                            is_encrypted=current_user.enable_e2ee,
+                            parent_id=parent_id,
+                            thought_data=sts_thought_data,
+                            tokens_out=a_tokens,
+                            tokens=sum_token_counts(None, a_tokens),
+                        )
+                    db.session.add(msg)
+                    safe_db_commit()
+                    parent_id = msg.id
+                    saved_turns += 1
+                logger.info(f"Direct Gemini STS saved per-turn model={model_key} turns={saved_turns}")
+                return jsonify({'status': 'ok', 'thread_id': t.public_id, 'saved_turns': saved_turns})
+            except Exception as e:
+                logger.error(f"Failed to save per-turn STS messages: {e}")
+                try:
+                    db.session.rollback()
+                except Exception:
+                    pass
+                return jsonify({'error': str(e)}), 500
 
     # Save Assistant Audio (Gemini returns PCM 24kHz)
     audio_url = None

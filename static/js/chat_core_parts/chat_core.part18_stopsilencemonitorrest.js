@@ -48,17 +48,56 @@
                     }
                 }
 
+                _readyStatusLabel() {
+                    if (this.micMuted) return 'マイクミュート中';
+                    return this.fullDuplex ? '会話中（聞きながら話せます）' : '話してください...';
+                }
+
+                _syncMuteUi() {
+                    const btn = get('sts-mute-btn');
+                    if (!btn) return;
+                    btn.classList.toggle('is-muted', !!this.micMuted);
+                    btn.setAttribute('aria-pressed', this.micMuted ? 'true' : 'false');
+                    btn.title = this.micMuted ? 'マイクのミュートを解除' : 'マイクをミュート';
+                    btn.innerHTML = this.micMuted
+                        ? '<i class="fas fa-microphone-slash"></i>'
+                        : '<i class="fas fa-microphone"></i>';
+                }
+
+                toggleMicMute() {
+                    if (!this.active) return;
+                    this.micMuted = !this.micMuted;
+                    this._syncMuteUi();
+                    if (!this.stopping) {
+                        setStsStatus(this._readyStatusLabel(), true);
+                    }
+                    if (!this.direct && this.sessionId && this.fullDuplex) {
+                        apiFetch('/api/realtime/mute', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ session_id: this.sessionId, muted: this.micMuted })
+                        }).catch(() => {});
+                    }
+                }
+
                 _handleEvent(ev) {
                     if (!ev) return;
                     switch (ev.type) {
                         case 'audio':
+                            if (typeof ev.gen === 'number' && ev.gen < this.audioGen) break;
                             this.lastAudioAt = Date.now();
                             if (stsOpt('sts-auto-play')) {
                                 if (!this.rtPlayer) {
-                                    this.rtPlayer = new RealTimeAudioPlayer(this.rateOut || 24000);
+                                    this.rtPlayer = new RealTimeAudioPlayer(this.rateOut || 24000, () => {
+                                        if (this.active && !this.stopping) {
+                                            setStsStatus(this._readyStatusLabel(), true);
+                                        }
+                                    });
                                     currentRtPlayer = this.rtPlayer;
                                 }
-                                setStsStatus('再生中...', true);
+                                if (!this.stopping) {
+                                    setStsStatus(this.fullDuplex ? '応答中（同時発話可）' : '再生中...', true);
+                                }
                                 this.rtPlayer.addChunk(ev.data);
                             }
                             break;
@@ -69,36 +108,55 @@
                                 } else {
                                     this.userTranscript += ev.delta;
                                 }
-                                if (window.VoiceStudio) window.VoiceStudio.log('user', this.userTranscript);
+                                if (ev.turn_id && window.LiveChatTranscript && window.LiveChatTranscript.upsertTurn) {
+                                    window.LiveChatTranscript.upsertTurn(ev.turn_id, 'user', ev.turn_text != null ? ev.turn_text : ev.delta);
+                                } else if (window.VoiceStudio) {
+                                    window.VoiceStudio.log('user', this.userTranscript);
+                                }
                             } else if (ev.role === 'assistant') {
                                 this.assistantTranscript += ev.delta;
-                                if (window.VoiceStudio) window.VoiceStudio.log('assistant', this.assistantTranscript);
+                                if (ev.turn_id && window.LiveChatTranscript && window.LiveChatTranscript.upsertTurn) {
+                                    window.LiveChatTranscript.upsertTurn(ev.turn_id, 'assistant', ev.turn_text != null ? ev.turn_text : this.assistantTranscript);
+                                } else if (window.VoiceStudio) {
+                                    window.VoiceStudio.log('assistant', this.assistantTranscript);
+                                }
                             } else if (ev.role === 'thought') {
                                 this.assistantThought += ev.delta;
-                                if (window.LiveChatTranscript) window.LiveChatTranscript.logThought(this.assistantThought);
+                                if (ev.turn_id && window.LiveChatTranscript && window.LiveChatTranscript.upsertThought) {
+                                    window.LiveChatTranscript.upsertThought(ev.turn_id, ev.turn_thought != null ? ev.turn_thought : this.assistantThought);
+                                } else if (window.LiveChatTranscript) {
+                                    window.LiveChatTranscript.logThought(this.assistantThought);
+                                }
                             }
                             break;
                         case 'speech_started':
                             this.speechActive = true;
-                            this._stopPlayback();
-                            setStsStatus('聞き取り中...', true);
+                            this.audioGen = Math.max(this.audioGen + 1, Number(ev.gen) || 0);
+                            this._flushPlayback();
+                            if (!this.stopping) setStsStatus('聞き取り中...', true);
                             break;
                         case 'speech_stopped':
                             this.speechActive = false;
-                            setStsStatus('応答待ち...', true);
+                            if (!this.stopping) setStsStatus('応答待ち...', true);
                             break;
                         case 'interrupted':
-                            this._stopPlayback();
+                            this.audioGen = Math.max(this.audioGen + 1, Number(ev.gen) || 0);
+                            this._flushPlayback();
                             break;
                         case 'response_done':
                         case 'turn_complete':
                             this.responseDoneCount += 1;
+                            if (this.active && !this.stopping && (!this.rtPlayer || !this.rtPlayer.isPlaying())) {
+                                setStsStatus(this._readyStatusLabel(), true);
+                            }
                             break;
                         case 'status':
-                            if (ev.status === 'ready' && this.active) setStsStatus('話してください...', true);
+                            if (ev.status === 'ready' && this.active && !this.stopping) setStsStatus(this._readyStatusLabel(), true);
+                            else if (ev.status === 'muted' && this.active && !this.stopping) setStsStatus('マイクミュート中', true);
+                            else if (ev.status === 'paused' && this.active && !this.stopping) setStsStatus('待機中...', true);
                             break;
                         case 'interaction_status':
-                            if (this.active) setStsStatus(ev.status === 'IN_PROGRESS' ? '考え中...' : '話してください...', true);
+                            if (this.active && !this.stopping) setStsStatus(ev.status === 'IN_PROGRESS' ? '考え中...' : this._readyStatusLabel(), true);
                             break;
                         case 'notice':
                             // Recoverable provider error: the session stays open.
@@ -114,6 +172,14 @@
                                 this._save();
                             }
                             break;
+                    }
+                }
+
+                _flushPlayback() {
+                    if (this.rtPlayer && typeof this.rtPlayer.flush === 'function') {
+                        try { this.rtPlayer.flush(); } catch (e) {}
+                    } else {
+                        this._stopPlayback();
                     }
                 }
 
@@ -154,14 +220,17 @@
                         const bufSize = 4096;
                         this.processor = this.audioCtx.createScriptProcessor(bufSize, 1, 1);
                         this.processor.onaudioprocess = (e) => {
-                            if (!this.active || !this.capturing) return;
+                            if (!this.active || !this.capturing || this.micMuted) return;
                             const input = e.inputBuffer.getChannelData(0);
                             const pcm = pcm16FromFloat32(input, ctxRate, targetRate);
                             if (!pcm || !pcm.byteLength) return;
                             this._sendAudio(pcm);
                         };
                         source.connect(this.processor);
-                        this.processor.connect(this.audioCtx.destination);
+                        const silentSink = this.audioCtx.createGain();
+                        silentSink.gain.value = 0;
+                        this.processor.connect(silentSink);
+                        silentSink.connect(this.audioCtx.destination);
                     });
                 }
 
@@ -185,6 +254,9 @@
                     // One request at a time: parallel POSTs can reach the server
                     // out of order and scramble the audio stream.
                     this.audioQueue.push(new Uint8Array(pcmBytes));
+                    if (this.audioQueue.length > 24) {
+                        this.audioQueue.splice(0, this.audioQueue.length - 24);
+                    }
                     if (!this.audioFlush) this.audioFlush = this._flushAudio();
                 }
 
@@ -268,7 +340,14 @@
                                 }
                             }));
                             this.userTranscript += (this.userTranscript ? '\n' : '') + clean;
-                            if (window.LiveChatTranscript) window.LiveChatTranscript.log('user', this.userTranscript);
+                            if (!this.directTranscribe && window.LiveChatTranscript && window.LiveChatTranscript.upsertTurn) {
+                                const turn = this._ensureDirectTurn('user', true);
+                                turn.text = clean;
+                                this.activeDirectUserTurnId = null;
+                                window.LiveChatTranscript.upsertTurn(turn.id, 'user', clean);
+                            } else if (window.LiveChatTranscript) {
+                                window.LiveChatTranscript.log('user', this.userTranscript);
+                            }
                             setStsStatus('応答待ち...', true);
                             return true;
                         } catch (e) {
@@ -389,6 +468,23 @@
                     const userB64 = this.userAudioChunks.length
                         ? await blobToBase64(new Blob(this.userAudioChunks))
                         : '';
+                    const turnsPayload = (!this.directTranscribe && this.liveTurns.length)
+                        ? this.liveTurns.map((t) => {
+                            const entry = { role: t.role, text: (t.text || '').trim() };
+                            if (t.role === 'assistant') {
+                                if (t.thought && t.thought.trim()) entry.thought = t.thought.trim();
+                                const chunks = this.directTurnAudioChunks.get(t.id) || [];
+                                if (chunks.length) {
+                                    const total = chunks.reduce((n, c) => n + c.byteLength, 0);
+                                    const merged = new Uint8Array(total);
+                                    let offset = 0;
+                                    chunks.forEach((c) => { merged.set(c, offset); offset += c.byteLength; });
+                                    entry.audio_base64 = bytesToBase64(merged);
+                                }
+                            }
+                            return entry;
+                        }).filter((t) => t.text || t.thought || t.audio_base64)
+                        : null;
                     const resp = await apiFetch('/api/gemini/save_sts', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
@@ -400,6 +496,7 @@
                             assistant_thought: this.assistantThought,
                             audio_base64: assistantB64,
                             user_audio_base64: userB64,
+                            turns: turnsPayload && turnsPayload.length ? turnsPayload : null,
                             usage_metadata: this.usageMetadata || null,
                             duration_ms: this.directStartedAt ? Math.max(0, Date.now() - this.directStartedAt) : null
                         })
@@ -430,6 +527,15 @@
                     this.active = false;
                     this.capturing = false;
                     this.stopping = false;
+                    this.fullDuplex = false;
+                    this.micMuted = false;
+                    this.audioGen = 0;
+                    this.liveTurns = [];
+                    this.liveTurnMap = new Map();
+                    this.directTurnAudioChunks = new Map();
+                    this.activeDirectUserTurnId = null;
+                    this.activeDirectAssistantTurnId = null;
+                    this._syncMuteUi();
                     this.audioQueue = [];
                     if (this.ws) { try { this.ws.close(1000); } catch (e) {} this.ws = null; }
                     this.direct = false;

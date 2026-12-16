@@ -46,6 +46,7 @@ import com.minashin1120.aiplayground.ChatViewModel
 import com.minashin1120.aiplayground.data.LyriaPrompt
 import com.minashin1120.aiplayground.data.ModelInfo
 import com.minashin1120.aiplayground.data.RealtimeState
+import com.minashin1120.aiplayground.data.RealtimeTurn
 import org.json.JSONObject
 
 private const val REALTIME_AUDIO_MODE = "realtime_audio"
@@ -141,8 +142,13 @@ internal fun AudioComposerBar(
     }
     val summary = when (mode) {
         AudioUiMode.LIVE_HYBRID, AudioUiMode.VOICE_ONLY -> {
-            if (isRealtimeTranslation(modelId)) "→ ${options.targetLanguage}"
-            else "${resolvedRealtimeVoice(modelId, options)} · ${"%.2fx".format(options.speed)}"
+            when {
+                isRealtimeTranslation(modelId) -> "→ ${options.targetLanguage}"
+                isRealtimeTranscription(modelId) -> if (modelId == "gemini-3.5-transcribe-live") options.transcriptionMode else "音声入力"
+                isOpenAiLive(modelId) -> "${resolvedRealtimeVoice(modelId, options)} · 同時発話"
+                modelId.contains("gpt-realtime") -> "${resolvedRealtimeVoice(modelId, options)} · ${"%.2fx".format(options.speed)}"
+                else -> resolvedRealtimeVoice(modelId, options)
+            }
         }
         AudioUiMode.TTS -> state.generationValues["tts_voice"].orEmpty().ifBlank { "設定" }
         AudioUiMode.ASR -> state.generationValues["sarashina_asr_format"].orEmpty().ifBlank { "verbose_json" }
@@ -155,52 +161,107 @@ internal fun AudioComposerBar(
         animationSpec = tween(220, easing = FastOutSlowInEasing),
         label = "audio settings icon rotation",
     )
-    Row(
+    Column(
         Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Box(
-            Modifier.size(32.dp).clip(CircleShape)
-                .background(if (popoverOpen) web.theme.rgb(0.24f) else Color.White.copy(alpha = 0.06f))
-                .border(1.dp, if (popoverOpen) web.theme.rgb(0.7f) else web.lineStrong, CircleShape)
-                .clickable(role = Role.Button, onClick = onTogglePopover)
-                .semantics { contentDescription = "音声・音楽設定を開く" },
-            contentAlignment = Alignment.Center,
-        ) {
-            FaIcon(R.drawable.fa_solid_sliders_h, null, size = 13.dp, tint = web.text, modifier = Modifier.rotate(triggerRotation))
-        }
         Row(
-            Modifier.clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.04f))
-                .border(1.dp, web.lineSoft, CircleShape)
-                .clickable(role = Role.Button, onClick = onTogglePopover)
-                .padding(horizontal = 10.dp, vertical = 4.dp),
+            Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(badge, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Tw.cyan300, maxLines = 1)
-            Text(summary, fontSize = 11.sp, color = web.twText(Tw.gray300), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Box(
+                Modifier.size(32.dp).clip(CircleShape)
+                    .background(if (popoverOpen) web.theme.rgb(0.24f) else Color.White.copy(alpha = 0.06f))
+                    .border(1.dp, if (popoverOpen) web.theme.rgb(0.7f) else web.lineStrong, CircleShape)
+                    .clickable(role = Role.Button, onClick = onTogglePopover)
+                    .semantics { contentDescription = "音声・音楽設定を開く" },
+                contentAlignment = Alignment.Center,
+            ) {
+                FaIcon(R.drawable.fa_solid_sliders_h, null, size = 13.dp, tint = web.text, modifier = Modifier.rotate(triggerRotation))
+            }
+            Row(
+                Modifier.weight(1f, fill = false).clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.04f))
+                    .border(1.dp, web.lineSoft, CircleShape)
+                    .clickable(role = Role.Button, onClick = onTogglePopover)
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(badge, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Tw.cyan300, maxLines = 1, softWrap = false)
+                Text(summary, fontSize = 11.sp, color = web.twText(Tw.gray300), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (mode == AudioUiMode.LYRIA_REALTIME) {
+                Spacer(Modifier.weight(1f))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(lyria.status.ifBlank { "準備完了" }, fontSize = 11.sp, color = web.twText(Tw.gray300), maxLines = 1)
+                    if (lyria.active) {
+                        Text(
+                            if (lyria.kind == "paused") "再開" else "一時停止", fontSize = 10.sp, color = Color.White,
+                            maxLines = 1, softWrap = false,
+                            modifier = Modifier.clip(CircleShape).background(web.twBg(Tw.gray700))
+                                .clickable(role = Role.Button) { model.lyriaControl(if (lyria.kind == "paused") "PLAY" else "PAUSE") }
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                        Text(
+                            "停止", fontSize = 10.sp, color = Color.White,
+                            maxLines = 1, softWrap = false,
+                            modifier = Modifier.clip(CircleShape).background(web.twBg(Tw.gray700))
+                                .clickable(role = Role.Button) { model.lyriaControl("STOP") }
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                        Text(
+                            "保存", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+                            maxLines = 1, softWrap = false,
+                            modifier = Modifier.clip(CircleShape).background(Color(0xFF9333EA))
+                                .clickable(role = Role.Button) { model.lyriaSave {} }
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
+                }
+            }
         }
-        Spacer(Modifier.weight(1f))
         if ((mode == AudioUiMode.LIVE_HYBRID || mode == AudioUiMode.VOICE_ONLY) && realtime.active) {
             Row(
-                Modifier.weight(1f, fill = false),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                    .background(web.twBg(Tw.gray900, 0.92f))
+                    .border(1.dp, if (realtime.fullDuplex) Tw.cyan300.copy(alpha = 0.35f) else web.lineStrong, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(Tw.red600))
+                Box(Modifier.size(8.dp).clip(CircleShape).background(if (realtime.micMuted) Tw.gray500 else Tw.red600))
                 Text(
                     realtime.status.ifBlank { "接続中..." },
                     fontSize = 11.sp,
                     color = web.twText(Tw.gray200),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
+                    modifier = Modifier.weight(1f),
                 )
                 if (mode == AudioUiMode.LIVE_HYBRID) {
+                    Row(
+                        Modifier.clip(CircleShape)
+                            .background(if (realtime.micMuted) Tw.red600.copy(alpha = 0.28f) else web.twBg(Tw.gray800))
+                            .border(1.dp, if (realtime.micMuted) Tw.red600.copy(alpha = 0.7f) else web.twBorder(Tw.gray700), CircleShape)
+                            .clickable(role = Role.Button) { model.toggleRealtimeMicMute() }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        FaIcon(R.drawable.fa_solid_microphone, null, size = 10.dp, tint = if (realtime.micMuted) Color(0xFFFCA5A5) else Tw.cyan300)
+                        Text(
+                            if (realtime.micMuted) "解除" else "ミュート",
+                            fontSize = 10.sp,
+                            color = if (realtime.micMuted) Color(0xFFFCA5A5) else web.twText(Tw.gray200),
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
                     Text(
                         "停止・保存", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+                        maxLines = 1, softWrap = false,
                         modifier = Modifier.clip(CircleShape).background(Tw.red600)
                             .clickable(role = Role.Button) { model.stopRealtime(save = true) }
                             .padding(horizontal = 10.dp, vertical = 4.dp),
@@ -208,36 +269,12 @@ internal fun AudioComposerBar(
                 }
                 Text(
                     "Cancel", fontSize = 10.sp, color = web.twText(Tw.gray300),
+                    maxLines = 1, softWrap = false,
                     modifier = Modifier.clip(CircleShape).background(web.twBg(Tw.gray800))
                         .border(1.dp, web.twBorder(Tw.gray700), CircleShape)
                         .clickable(role = Role.Button) { model.stopRealtime(save = false) }
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                 )
-            }
-        }
-        if (mode == AudioUiMode.LYRIA_REALTIME) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(lyria.status.ifBlank { "準備完了" }, fontSize = 11.sp, color = web.twText(Tw.gray300), maxLines = 1)
-                if (lyria.active) {
-                    Text(
-                        if (lyria.kind == "paused") "再開" else "一時停止", fontSize = 10.sp, color = Color.White,
-                        modifier = Modifier.clip(CircleShape).background(web.twBg(Tw.gray700))
-                            .clickable(role = Role.Button) { model.lyriaControl(if (lyria.kind == "paused") "PLAY" else "PAUSE") }
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
-                    )
-                    Text(
-                        "停止", fontSize = 10.sp, color = Color.White,
-                        modifier = Modifier.clip(CircleShape).background(web.twBg(Tw.gray700))
-                            .clickable(role = Role.Button) { model.lyriaControl("STOP") }
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
-                    )
-                    Text(
-                        "保存", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
-                        modifier = Modifier.clip(CircleShape).background(Color(0xFF9333EA))
-                            .clickable(role = Role.Button) { model.lyriaSave {} }
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
-                    )
-                }
             }
         }
     }
@@ -397,52 +434,87 @@ internal fun VoiceOnlyInputBar(
     }
 }
 
-/** Inline live transcript bubbles rendered directly at the bottom of the chat message list. */
+/** Single live transcript bubble matching native chat bubbles for per-turn rendering. */
 @Composable
-internal fun LiveRealtimeBubbles(realtime: RealtimeState) {
+internal fun LiveRealtimeTurnBubble(turn: RealtimeTurn, isLatest: Boolean) {
     val web = LocalWebPalette.current
-    if (!realtime.active && realtime.userText.isBlank() && realtime.assistantText.isBlank() && realtime.thoughtText.isBlank()) return
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        if (realtime.userText.isNotBlank()) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                Column(
-                    Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(16.dp))
-                        .background(web.theme.t600.copy(alpha = 0.85f))
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text("LIVE 発話", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Tw.cyan300)
-                    Text(realtime.userText, fontSize = 14.sp, color = Color.White)
+    val isUser = turn.role == "user"
+    if (isUser) {
+        if (turn.text.isBlank()) return
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.End) {
+            Column(
+                Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(18.dp))
+                    .background(web.theme.t600.copy(alpha = 0.9f))
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    if (isLatest) Box(Modifier.size(6.dp).clip(CircleShape).background(Tw.cyan300))
+                    Text(
+                        "LIVE 発話",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isLatest) Tw.cyan300 else Color.White.copy(alpha = 0.72f),
+                    )
+                }
+                Text(turn.text, fontSize = 14.sp, color = Color.White)
+            }
+        }
+    } else {
+        if (turn.text.isBlank() && turn.thought.isBlank()) return
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.Start) {
+            Column(
+                Modifier.widthIn(max = 340.dp).clip(RoundedCornerShape(18.dp))
+                    .background(web.twBg(Tw.gray800, 0.92f))
+                    .border(1.dp, web.twBorder(Tw.gray700), RoundedCornerShape(18.dp))
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    if (isLatest) Box(Modifier.size(6.dp).clip(CircleShape).background(Tw.cyan300))
+                    Text(
+                        "LIVE 応答",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isLatest) Tw.cyan300 else web.muted,
+                    )
+                }
+                if (turn.thought.isNotBlank()) {
+                    Text(
+                        turn.thought,
+                        fontSize = 11.sp,
+                        color = Color(0xFFD8B4FE),
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFF581C87).copy(alpha = 0.25f))
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                    )
+                }
+                if (turn.text.isNotBlank()) {
+                    Text(turn.text, fontSize = 14.sp, color = web.text)
                 }
             }
         }
-        if (realtime.assistantText.isNotBlank() || realtime.thoughtText.isNotBlank()) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
-                Column(
-                    Modifier.widthIn(max = 340.dp).clip(RoundedCornerShape(16.dp))
-                        .background(web.twBg(Tw.gray800, 0.9f))
-                        .border(1.dp, web.twBorder(Tw.gray700), RoundedCornerShape(16.dp))
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text("LIVE 応答", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Tw.cyan300)
-                    if (realtime.thoughtText.isNotBlank()) {
-                        Text(
-                            realtime.thoughtText,
-                            fontSize = 11.sp,
-                            color = Color(0xFFD8B4FE),
-                            modifier = Modifier.clip(RoundedCornerShape(8.dp))
-                                .background(Color(0xFF581C87).copy(alpha = 0.25f))
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
-                        )
-                    }
-                    if (realtime.assistantText.isNotBlank()) {
-                        Text(realtime.assistantText, fontSize = 14.sp, color = web.text)
-                    }
-                }
+    }
+}
+
+/** Inline live transcript bubbles rendered directly at the bottom of the chat message list. */
+@Composable
+internal fun LiveRealtimeBubbles(realtime: RealtimeState) {
+    if (!realtime.active && realtime.turns.isEmpty() && realtime.userText.isBlank() && realtime.assistantText.isBlank() && realtime.thoughtText.isBlank()) return
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (realtime.turns.isNotEmpty()) {
+            realtime.turns.forEachIndexed { idx, turn ->
+                LiveRealtimeTurnBubble(turn, isLatest = idx == realtime.turns.lastIndex && realtime.active)
+            }
+        } else {
+            if (realtime.userText.isNotBlank()) {
+                LiveRealtimeTurnBubble(RealtimeTurn("legacy-user", "user", realtime.userText), isLatest = realtime.active && realtime.assistantText.isBlank())
+            }
+            if (realtime.assistantText.isNotBlank() || realtime.thoughtText.isNotBlank()) {
+                LiveRealtimeTurnBubble(RealtimeTurn("legacy-assistant", "assistant", realtime.assistantText, realtime.thoughtText), isLatest = realtime.active)
             }
         }
     }

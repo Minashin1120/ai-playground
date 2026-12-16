@@ -222,12 +222,12 @@ private fun ConversationContent(
             currentCoroutineContext().ensureActive()
         }
     }
-    // Web ResizeObserver / MutationObserver: new rows, streamed text, opened thoughts and loaded images.
+    // Web ResizeObserver / MutationObserver: new rows, streamed text, composer height changes, opened thoughts and loaded images.
     LaunchedEffect(follow) {
         snapshotFlow {
             val info = scroll.layoutInfo
             val last = info.visibleItemsInfo.lastOrNull()
-            Triple(info.totalItemsCount, last?.index, last?.size)
+            listOf(info.totalItemsCount, last?.index, last?.size, info.afterContentPadding, info.viewportEndOffset)
         }.collect { if (follow.following) jumpToBottom() }
     }
     LaunchedEffect(follow) { snapshotFlow { distanceToBottom() }.collect { follow.onPosition(it) } }
@@ -615,7 +615,15 @@ private fun ConversationContent(
                     }
                 }
                 }
-                if (state.realtime.active || state.realtime.userText.isNotBlank() || state.realtime.assistantText.isNotBlank()) {
+                if (state.realtime.turns.isNotEmpty()) {
+                    val firstTopGap = if (hasPreviousItem) 20.dp else 0.dp
+                    hasPreviousItem = true
+                    itemsIndexed(state.realtime.turns, key = { _, turn -> "live-turn-${turn.id}" }) { idx, turn ->
+                        Box(Modifier.padding(top = if (idx == 0) firstTopGap else 12.dp)) {
+                            LiveRealtimeTurnBubble(turn, isLatest = idx == state.realtime.turns.lastIndex && state.realtime.active)
+                        }
+                    }
+                } else if (state.realtime.active || state.realtime.userText.isNotBlank() || state.realtime.assistantText.isNotBlank()) {
                     val topGap = if (hasPreviousItem) 20.dp else 0.dp
                     hasPreviousItem = true
                     item(key = "live-realtime-transcript") {

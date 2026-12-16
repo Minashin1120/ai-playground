@@ -356,9 +356,8 @@ internal fun MessageBubble(
                 liveBottom?.invoke()
                 val files = message.files.filterNot { !user && message.content.contains(it) }
                 val maskImage = if (user) message.promptOptions?.optString("image_mask").orEmpty() else ""
-                // An answer's audio file plays in place (ANDROID_ONLY §2); `.webm` may be video, so it stays a card.
-                val (audio, others) = if (user) emptyList<String>() to files
-                    else files.partition { isAudioPath(it) && !isVideoPath(it) && it !in message.missingFiles }
+                // Non-video audio attachments play in place on both user and assistant bubbles; `.webm` stays a card.
+                val (audio, others) = files.partition { isAudioPath(it) && !isVideoPath(it) && it !in message.missingFiles }
                 audio.forEach { InlineAudioPlayer(it, onFile) }
                 val (videos, cards) = if (user) emptyList<String>() to others
                     else others.partition { isVideoPath(it) && it !in message.missingFiles }

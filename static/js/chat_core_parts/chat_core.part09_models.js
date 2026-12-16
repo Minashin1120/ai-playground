@@ -1157,6 +1157,7 @@
             const liveBar = get('audio-live-status-bar');
             const cancelBtn = get('sts-cancel-btn');
             const stopBtn = get('sts-stop-btn');
+            const muteBtn = get('sts-mute-btn');
             const voCancel = get('voice-only-cancel-btn');
             const mode = getAudioUiMode();
             if (s && text) s.innerText = text;
@@ -1181,6 +1182,7 @@
                 const showLiveBar = (mode === 'live-hybrid' || mode === 'voice-only') && (recording || (text && text !== 'Tap to speak' && text !== 'マイクをタップして開始'));
                 liveBar.classList.toggle('hidden', !showLiveBar);
             }
+            if (muteBtn) muteBtn.classList.toggle('hidden', !recording || mode !== 'live-hybrid');
             if (cancelBtn) cancelBtn.classList.toggle('hidden', !recording);
             if (stopBtn) stopBtn.classList.toggle('hidden', !recording || mode !== 'live-hybrid');
             if (voCancel) voCancel.classList.toggle('hidden', !recording);

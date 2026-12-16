@@ -41,19 +41,27 @@
                 }, 200);
             }
             class RealTimeAudioPlayer {
-                constructor(sampleRate = 24000) {
+                constructor(sampleRate = 24000, onIdle = null) {
                     const AC = window.AudioContext || window.webkitAudioContext;
                     this.ctx = new AC({ sampleRate });
                     this.nextStartTime = 0;
-                    this.bufferDelay = 0.1; // 100ms jitter buffer
+                    this.bufferDelay = 0.06; // 60ms low-latency jitter buffer
                     this.started = false;
+                    this.sources = new Set();
+                    this.onIdle = typeof onIdle === 'function' ? onIdle : null;
+                    this._idleTimer = null;
+                }
+                isPlaying() {
+                    return this.sources.size > 0;
                 }
                 async addChunk(base64Data) {
                     if (!this.ctx) return;
+                    if (this._idleTimer) { clearTimeout(this._idleTimer); this._idleTimer = null; }
                     const binary = atob(base64Data);
                     const bytes = new Uint8Array(binary.length);
                     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
                     const pcm = new Int16Array(bytes.buffer);
+                    if (!pcm.length) return;
                     const float32 = new Float32Array(pcm.length);
                     for (let i = 0; i < pcm.length; i++) float32[i] = pcm[i] / 32768.0;
 
@@ -65,8 +73,19 @@
                     const source = this.ctx.createBufferSource();
                     source.buffer = buffer;
                     source.connect(this.ctx.destination);
+                    this.sources.add(source);
+                    source.onended = () => {
+                        this.sources.delete(source);
+                        if (this.sources.size === 0 && this.ctx && this.onIdle) {
+                            if (this._idleTimer) clearTimeout(this._idleTimer);
+                            this._idleTimer = setTimeout(() => {
+                                this._idleTimer = null;
+                                if (this.sources.size === 0 && this.ctx && this.onIdle) this.onIdle();
+                            }, 280);
+                        }
+                    };
 
-                    if (!this.started) {
+                    if (!this.started || this.nextStartTime < this.ctx.currentTime) {
                         this.nextStartTime = this.ctx.currentTime + this.bufferDelay;
                         this.started = true;
                     }
@@ -74,9 +93,19 @@
                     source.start(startTime);
                     this.nextStartTime = startTime + buffer.duration;
                 }
+                flush() {
+                    if (this._idleTimer) { clearTimeout(this._idleTimer); this._idleTimer = null; }
+                    this.sources.forEach((src) => {
+                        try { src.onended = null; src.stop(); src.disconnect(); } catch (e) {}
+                    });
+                    this.sources.clear();
+                    this.nextStartTime = 0;
+                    this.started = false;
+                }
                 stop() {
+                    this.flush();
                     if (this.ctx) {
-                        this.ctx.close();
+                        try { this.ctx.close(); } catch (e) {}
                         this.ctx = null;
                     }
                 }
@@ -139,6 +168,15 @@
                     this.assistantTurnBreak = false;
                     this.userInterim = '';
                     this.goAwayNotified = false;
+                    this.fullDuplex = false;
+                    this.micMuted = false;
+                    this.audioGen = 0;
+                    this.liveTurns = [];
+                    this.liveTurnMap = new Map();
+                    this.directTurnSeq = 0;
+                    this.activeDirectUserTurnId = null;
+                    this.activeDirectAssistantTurnId = null;
+                    this.directTurnAudioChunks = new Map();
                 }
 
                 isActive() {
@@ -213,6 +251,15 @@
                     this.userTurnBreak = false;
                     this.assistantTurnBreak = false;
                     this.userInterim = '';
+                    this.fullDuplex = typeof OPENAI_LIVE_STS_MODELS !== 'undefined' && OPENAI_LIVE_STS_MODELS.has(model);
+                    this.micMuted = false;
+                    this.audioGen = 0;
+                    this.liveTurns = [];
+                    this.liveTurnMap = new Map();
+                    this.directTurnSeq = 0;
+                    this.activeDirectUserTurnId = null;
+                    this.activeDirectAssistantTurnId = null;
+                    this.directTurnAudioChunks = new Map();
                     setStsStatus('接続中...', true);
                     let connected = false;
                     if (isGeminiLiveModel()) {
@@ -230,6 +277,7 @@
                             this.sessionId = data.session_id;
                             this.rateIn = data.rate_in || this.rateIn;
                             this.rateOut = data.rate_out || this.rateOut;
+                            if (typeof data.full_duplex === 'boolean') this.fullDuplex = data.full_duplex;
                         } catch (e) {
                             setStsStatus('接続エラー', false);
                             showToast('リアルタイムセッションを開始できませんでした: ' + e.message, 'error', true);
@@ -241,6 +289,7 @@
                     }
                     this.active = true;
                     this.capturing = false;
+                    if (typeof this._syncMuteUi === 'function') this._syncMuteUi();
 
                     if (!textOnly) {
                         // Start mic capture: direct models send PCM over the
@@ -258,7 +307,7 @@
                             get('mic-btn').classList.remove('bg-gray-700');
                             get('mic-btn').classList.add('bg-red-600', 'animate-pulse');
                         }
-                        setStsStatus('話してください...', true);
+                        setStsStatus(this.fullDuplex ? '会話中（聞きながら話せます）' : '話してください...', true);
                     } else {
                         setStsStatus('ライブ接続中（テキスト/音声）', true);
                     }
@@ -430,7 +479,15 @@
                                 if (p.text) {
                                     if (p.thought) {
                                         this.assistantThought += p.text;
-                                        if (window.LiveChatTranscript) window.LiveChatTranscript.logThought(this.assistantThought);
+                                        if (!this.directTranscribe) {
+                                            const turn = this._ensureDirectTurn('assistant');
+                                            turn.thought += p.text;
+                                            if (window.LiveChatTranscript && window.LiveChatTranscript.upsertThought) {
+                                                window.LiveChatTranscript.upsertThought(turn.id, turn.thought);
+                                            }
+                                        } else if (window.LiveChatTranscript) {
+                                            window.LiveChatTranscript.logThought(this.assistantThought);
+                                        }
                                     } else if (!this.directTranscribe) {
                                         this._appendDirectAssistant(p.text);
                                     }
@@ -450,29 +507,52 @@
                             }
                             this.userInterim = '';
                             this.userTurnBreak = false;
-                            if (window.VoiceStudio) window.VoiceStudio.log('user', this.userTranscript);
+                            if (!this.directTranscribe && window.LiveChatTranscript && window.LiveChatTranscript.upsertTurn) {
+                                const turn = this._ensureDirectTurn('user');
+                                turn.text += text;
+                                window.LiveChatTranscript.upsertTurn(turn.id, 'user', turn.text);
+                            } else if (window.VoiceStudio) {
+                                window.VoiceStudio.log('user', this.userTranscript);
+                            }
                         } else if (sc.interimInputTranscription && typeof sc.interimInputTranscription.text === 'string') {
                             this.userInterim = sc.interimInputTranscription.text;
-                            const shown = this.userInterim
-                                ? (this.userTranscript ? this.userTranscript + '\n' + this.userInterim : this.userInterim)
-                                : this.userTranscript;
-                            if (window.VoiceStudio) window.VoiceStudio.log('user', shown);
+                            if (!this.directTranscribe && window.LiveChatTranscript && window.LiveChatTranscript.upsertTurn) {
+                                const turn = this._ensureDirectTurn('user');
+                                const shownTurn = this.userInterim
+                                    ? (turn.text ? turn.text + ' ' + this.userInterim : this.userInterim)
+                                    : turn.text;
+                                if (shownTurn) window.LiveChatTranscript.upsertTurn(turn.id, 'user', shownTurn);
+                            } else {
+                                const shown = this.userInterim
+                                    ? (this.userTranscript ? this.userTranscript + '\n' + this.userInterim : this.userInterim)
+                                    : this.userTranscript;
+                                if (window.VoiceStudio) window.VoiceStudio.log('user', shown);
+                            }
                         }
                         if (sc.interrupted) {
-                            this._stopPlayback();
+                            this._flushPlayback();
                         }
                         if (sc.turnComplete) {
                             this.userTurnBreak = true;
                             this.assistantTurnBreak = true;
+                            this.activeDirectUserTurnId = null;
+                            this.activeDirectAssistantTurnId = null;
                             this.responseDoneCount += 1;
+                            if (this.active && (!this.rtPlayer || !this.rtPlayer.isPlaying())) {
+                                setStsStatus(this.micMuted ? 'マイクミュート中' : '話してください...', true);
+                            }
                         }
                     }
                     const interactionStatus = msg.interactionStatus
                         || (msg.serverContent && msg.serverContent.interactionStatus);
                     if (interactionStatus) {
                         const st = String(interactionStatus).toUpperCase();
-                        setStsStatus(st === 'IN_PROGRESS' ? '考え中...' : '話してください...', true);
-                        if (st === 'IDLE') this.responseDoneCount += 1;
+                        setStsStatus(st === 'IN_PROGRESS' ? '考え中...' : (this.micMuted ? 'マイクミュート中' : '話してください...'), true);
+                        if (st === 'IDLE') {
+                            this.activeDirectAssistantTurnId = null;
+                            this.assistantTurnBreak = true;
+                            this.responseDoneCount += 1;
+                        }
                     }
                     const update = msg.sessionResumptionUpdate;
                     if (update && update.resumable && update.newHandle) this.resumeHandle = update.newHandle;
@@ -486,12 +566,35 @@
                     }
                 }
 
+                _ensureDirectTurn(role, forceNew = false) {
+                    const activeId = role === 'user' ? this.activeDirectUserTurnId : this.activeDirectAssistantTurnId;
+                    if (!forceNew && activeId && this.liveTurnMap.has(activeId)) {
+                        return this.liveTurnMap.get(activeId);
+                    }
+                    this.directTurnSeq += 1;
+                    const id = (role === 'user' ? 'du' : 'da') + this.directTurnSeq;
+                    const turn = { id, role, text: '', thought: '' };
+                    this.liveTurns.push(turn);
+                    this.liveTurnMap.set(id, turn);
+                    if (role === 'user') this.activeDirectUserTurnId = id;
+                    else this.activeDirectAssistantTurnId = id;
+                    return turn;
+                }
+
                 _appendDirectAssistant(text) {
                     if (!text) return;
+                    const startNew = this.assistantTurnBreak || !this.activeDirectAssistantTurnId;
+                    const raw = String(text);
                     if (this.assistantTurnBreak && this.assistantTranscript && !this.assistantTranscript.endsWith('\n')) text = '\n' + text;
                     this.assistantTurnBreak = false;
                     this.assistantTranscript += text;
-                    if (window.VoiceStudio) window.VoiceStudio.log('assistant', this.assistantTranscript);
+                    if (!this.directTranscribe && window.LiveChatTranscript && window.LiveChatTranscript.upsertTurn) {
+                        const turn = this._ensureDirectTurn('assistant', startNew);
+                        turn.text += raw;
+                        window.LiveChatTranscript.upsertTurn(turn.id, 'assistant', turn.text);
+                    } else if (window.VoiceStudio) {
+                        window.VoiceStudio.log('assistant', this.assistantTranscript);
+                    }
                 }
 
                 _playDirectAudio(data) {
@@ -504,10 +607,20 @@
                     if (this.assistantAudioBytes + bytes.length <= 20 * 1024 * 1024) {
                         this.assistantAudioChunks.push(bytes);
                         this.assistantAudioBytes += bytes.length;
+                        if (!this.directTranscribe) {
+                            const turn = this._ensureDirectTurn('assistant', this.assistantTurnBreak && !this.activeDirectAssistantTurnId);
+                            let list = this.directTurnAudioChunks.get(turn.id);
+                            if (!list) { list = []; this.directTurnAudioChunks.set(turn.id, list); }
+                            list.push(bytes);
+                        }
                     }
                     if (!stsOpt('sts-auto-play')) return;
                     if (!this.rtPlayer) {
-                        this.rtPlayer = new RealTimeAudioPlayer(this.rateOut || 24000);
+                        this.rtPlayer = new RealTimeAudioPlayer(this.rateOut || 24000, () => {
+                            if (this.active && !this.stopping) {
+                                setStsStatus(this.micMuted ? 'マイクミュート中' : '話してください...', true);
+                            }
+                        });
                         currentRtPlayer = this.rtPlayer;
                     }
                     setStsStatus('再生中...', true);

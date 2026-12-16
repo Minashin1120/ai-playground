@@ -215,23 +215,139 @@ def _rt_error_message(error, default="Provider error"):
     return default
 
 
-def _rt_refresh_user_transcript(session):
-    """Recompute the whole user transcript and send it as one cumulative event."""
+def _rt_is_full_duplex_model(model_key):
+    """Return True for full-duplex models where user and model speak simultaneously."""
+    return str(model_key or "").strip() in OPENAI_LIVE_MODELS
+
+
+def _rt_new_turn(session, role, turn_id=None, source="voice"):
+    """Append and activate a chronological dialogue turn for live UI & DB save."""
+    session._turn_seq += 1
+    prefix = "u" if role == "user" else "a"
+    tid = str(turn_id or f"{prefix}{session._turn_seq}")
+    if tid in session.dialogue_turn_map:
+        return session.dialogue_turn_map[tid]
+    turn = {
+        "id": tid,
+        "role": role,
+        "text": "",
+        "thought": "",
+        "audio": bytearray(),
+        "source": source,
+    }
+    if role == "user" and source == "voice":
+        with session.user_lock:
+            if session._user_pre_roll:
+                turn["audio"] += session._user_pre_roll
+                session._user_pre_roll.clear()
+        session.active_user_turn_id = tid
+    elif role == "assistant":
+        session.active_assistant_turn_id = tid
+    session.dialogue_turns.append(turn)
+    session.dialogue_turn_map[tid] = turn
+    return turn
+
+
+def _rt_get_or_create_turn(session, role, turn_id=None, source="voice"):
+    if turn_id is not None:
+        tid = str(turn_id)
+        existing = session.dialogue_turn_map.get(tid)
+        if existing is not None:
+            return existing
+        return _rt_new_turn(session, role, turn_id=tid, source=source)
+    if role == "user" and session.active_user_turn_id:
+        existing = session.dialogue_turn_map.get(session.active_user_turn_id)
+        if existing is not None:
+            return existing
+    if role == "assistant" and session.active_assistant_turn_id:
+        existing = session.dialogue_turn_map.get(session.active_assistant_turn_id)
+        if existing is not None:
+            return existing
+    return _rt_new_turn(session, role, source=source)
+
+
+def _rt_append_user_audio_pcm(session, data):
+    """Buffer total user PCM and attach speech slices to the active user turn."""
+    if not data:
+        return
+    with session.user_lock:
+        if len(session.user_audio) + len(data) <= RT_PCM_CAP:
+            session.user_audio += data
+        if _rt_is_transcription_session(session):
+            return
+        pre_roll_cap = max(4096, int(session.rate_in * 2 * 1.5))
+        turn = session.dialogue_turn_map.get(session.active_user_turn_id) if session.active_user_turn_id else None
+        if (
+            turn is not None
+            and turn.get("source") == "voice"
+            and (session.speech_active or time.time() <= session._user_audio_tail_until)
+        ):
+            if len(turn["audio"]) + len(data) <= RT_PCM_CAP:
+                turn["audio"] += data
+        else:
+            session._user_pre_roll += data
+            overflow = len(session._user_pre_roll) - pre_roll_cap
+            if overflow > 0:
+                del session._user_pre_roll[:overflow]
+
+
+def _rt_refresh_user_transcript(session, turn_id=None, turn_text=None):
+    """Recompute the whole user transcript and send it with optional turn metadata."""
     parts = [t.strip() for t in session.user_turns + list(session.user_live.values()) if t and t.strip()]
     text = "\n".join(parts)
     session.user_transcript = text
     shown = _rt_join_transcript(text, session.user_interim) if session.user_interim else text
-    _rt_push_event(session, {"type": "transcript", "role": "user", "delta": shown, "cumulative": True})
+    ev = {"type": "transcript", "role": "user", "delta": shown, "cumulative": True}
+    if turn_id is not None:
+        ev["turn_id"] = str(turn_id)
+        ev["turn_text"] = str(turn_text if turn_text is not None else shown)
+    _rt_push_event(session, ev)
 
 
 def _rt_append_assistant_text(session, text):
     if not text:
         return
-    if session.assistant_turn_break and session.assistant_transcript and not session.assistant_transcript.endswith("\n"):
-        text = "\n" + text
+    raw_text = str(text)
+    if session.assistant_turn_break or not session.active_assistant_turn_id:
+        turn = _rt_new_turn(session, "assistant")
+    else:
+        turn = _rt_get_or_create_turn(session, "assistant")
+    need_break = session.assistant_turn_break or session._assistant_legacy_break
+    legacy_delta = raw_text
+    if need_break and session.assistant_transcript and not session.assistant_transcript.endswith("\n"):
+        legacy_delta = "\n" + raw_text
     session.assistant_turn_break = False
-    session.assistant_transcript += text
-    _rt_push_event(session, {"type": "transcript", "role": "assistant", "delta": text})
+    session._assistant_legacy_break = False
+    session.assistant_transcript += legacy_delta
+    turn["text"] += raw_text
+    _rt_push_event(session, {
+        "type": "transcript",
+        "role": "assistant",
+        "delta": legacy_delta,
+        "turn_id": turn["id"],
+        "turn_text": turn["text"],
+    })
+
+
+def _rt_append_assistant_thought(session, text):
+    if not text:
+        return
+    raw_text = str(text)
+    if session.assistant_turn_break or not session.active_assistant_turn_id:
+        turn = _rt_new_turn(session, "assistant")
+        session._assistant_legacy_break = True
+        session.assistant_turn_break = False
+    else:
+        turn = _rt_get_or_create_turn(session, "assistant")
+    session.assistant_thought += raw_text
+    turn["thought"] += raw_text
+    _rt_push_event(session, {
+        "type": "transcript",
+        "role": "thought",
+        "delta": raw_text,
+        "turn_id": turn["id"],
+        "turn_thought": turn["thought"],
+    })
 
 
 def _rt_append_assistant_audio(session, audio_b64):
@@ -246,7 +362,21 @@ def _rt_append_assistant_audio(session, audio_b64):
     with session.assistant_lock:
         if len(session.assistant_audio) + len(binary) <= RT_PCM_CAP:
             session.assistant_audio += binary
-    _rt_push_event(session, {"type": "audio", "data": audio_b64})
+        if session.assistant_turn_break and not _rt_is_full_duplex_model(session.model_key):
+            turn = _rt_new_turn(session, "assistant")
+            session._assistant_legacy_break = True
+            session.assistant_turn_break = False
+        else:
+            turn = _rt_get_or_create_turn(session, "assistant")
+        if len(turn["audio"]) + len(binary) <= RT_PCM_CAP:
+            turn["audio"] += binary
+    session.last_output_audio_at = time.time()
+    _rt_push_event(session, {
+        "type": "audio",
+        "data": audio_b64,
+        "gen": session._audio_gen,
+        "turn_id": turn["id"],
+    })
 
 
 def _rt_purge_old_sessions():
@@ -347,6 +477,7 @@ class RtSession:
         self.user_turn_index = 0
         self.assistant_transcript = ""
         self.assistant_turn_break = False
+        self._assistant_legacy_break = False
         self.live_last_speaker = None        # GPT-Live: "user" / "assistant"
         self.assistant_thought = ""
         self.speech_active = False
@@ -356,6 +487,18 @@ class RtSession:
         self.usage_calls = []
         self.gemini_usage_call = None
         self.text_input_turns = 0
+        self.dialogue_turns = []             # chronological per-turn records
+        self.dialogue_turn_map = {}          # turn_id -> record
+        self.active_user_turn_id = None
+        self.active_assistant_turn_id = None
+        self._turn_seq = 0
+        self._user_pre_roll = bytearray()
+        self._user_audio_tail_until = 0.0
+        self._audio_gen = 0
+        self.last_output_audio_at = 0.0
+        self._live_user_end_ms = None
+        self._live_assistant_end_ms = None
+        self.live_usage_seconds = None
 
 
 def _normalize_rt_params(provider, model_key, data):
@@ -521,7 +664,10 @@ def _rt_build_pricing_calls(session, user_pcm, assistant_pcm):
         if last.get('duration_ms') is None:
             last['duration_ms'] = max(in_ms, elapsed_ms) if _rt_is_transcription_session(session) else max(in_ms + out_ms, elapsed_ms)
         return calls
-    active_ms = in_ms if _rt_is_transcription_session(session) else max(1000, in_ms + out_ms)
+    if session.model_key in OPENAI_LIVE_MODELS and session.live_usage_seconds is not None:
+        active_ms = max(0, int(round(float(session.live_usage_seconds) * 1000.0)))
+    else:
+        active_ms = in_ms if _rt_is_transcription_session(session) else max(1000, in_ms + out_ms)
     row = {
         'model': session.model_key,
         'audio_in_ms': in_ms,
@@ -537,8 +683,32 @@ def _rt_build_pricing_calls(session, user_pcm, assistant_pcm):
     return [row]
 
 
+def _rt_collect_saveable_turns(session):
+    """Return chronological non-empty turns for conversational realtime sessions."""
+    if _rt_is_transcription_session(session):
+        return []
+    turns = []
+    with session.user_lock:
+        with session.assistant_lock:
+            for item in session.dialogue_turns:
+                role = item.get("role")
+                text = str(item.get("text") or "").strip()
+                thought = str(item.get("thought") or "").strip()
+                audio = bytes(item.get("audio") or b"")
+                source = item.get("source") or "voice"
+                if role == "user":
+                    if not text and len(audio) < 1024:
+                        continue
+                    turns.append({"role": "user", "text": text, "thought": "", "audio": audio, "source": source})
+                elif role == "assistant":
+                    if not text and not thought and len(audio) < 1024:
+                        continue
+                    turns.append({"role": "assistant", "text": text, "thought": thought, "audio": audio, "source": source})
+    return turns
+
+
 def _rt_save_session(session, thread_id):
-    """Persist the finished session as a user/assistant message pair.
+    """Persist the finished session as per-turn messages (or 1 pair for STT/fallback).
 
     Runs in the owning worker (it holds the audio) inside an app context.
     Returns (payload, http_status).
@@ -563,10 +733,113 @@ def _rt_save_session(session, thread_id):
         assistant_text = live_transcript
         user_text = "音声文字起こし" if live_transcript else ""
 
+    saveable_turns = _rt_collect_saveable_turns(session)
+
     # Nothing was captured — drop the empty session without saving a message.
-    if (len(assistant_pcm) < 1024 and len(user_pcm) < 1024
+    if (not saveable_turns and len(assistant_pcm) < 1024 and len(user_pcm) < 1024
             and not raw_user_text and not assistant_text.strip()):
         return {'status': 'empty'}, 200
+
+    t = resolve_thread_for_user(thread_id, session.user_id) if thread_id else None
+    if not t:
+        t = Thread(
+            user_id=session.user_id,
+            public_id=generate_thread_public_id(),
+            is_temporary=True,
+        )
+        db.session.add(t)
+        safe_db_commit()
+    thread_db_id = t.id
+
+    if saveable_turns:
+        pricing_calls = _rt_build_pricing_calls(session, user_pcm, assistant_pcm)
+        assistant_thought_data = _encode_usage_thought_data(pricing_calls, session.e2ee)
+        last_assistant_idx = max(
+            (idx for idx, item in enumerate(saveable_turns) if item["role"] == "assistant"),
+            default=-1,
+        )
+        last_audio_url = None
+        saved_count = 0
+        try:
+            parent_id = None
+            last_msg = Message.query.filter_by(thread_id=thread_db_id).order_by(Message.id.desc()).first()
+            if last_msg:
+                parent_id = last_msg.id
+            for idx, item in enumerate(saveable_turns):
+                role = item["role"]
+                t_text = item["text"]
+                t_thought = item["thought"]
+                t_audio = item["audio"]
+                if role == "user":
+                    in_fname = None
+                    if item.get("source") == "voice" and len(t_audio) >= 1024:
+                        try:
+                            u_wav = _pcm_to_wav_bytes(t_audio, rate=session.rate_in)
+                            in_fname, _ = _save_user_audio(session.user_id, u_wav, ".wav", session.e2ee)
+                        except Exception:
+                            logger.exception("Realtime STS per-turn user audio save error")
+                    display_user = t_text or "音声メッセージ"
+                    u_content = encrypt_val(display_user) if session.e2ee else display_user
+                    u_tokens = count_tokens_for_display(display_user, session.model_key)
+                    msg = Message(
+                        thread_id=thread_db_id,
+                        role='user',
+                        content=u_content,
+                        image_url=json.dumps([f"{session.user_id}/{in_fname}"]) if in_fname else None,
+                        is_encrypted=session.e2ee,
+                        parent_id=parent_id,
+                        model=session.model_key,
+                        tokens_in=u_tokens,
+                        tokens=sum_token_counts(u_tokens, None),
+                    )
+                else:
+                    turn_audio_url = None
+                    if len(t_audio) >= 1024:
+                        try:
+                            wav_bytes = _pcm_to_wav_bytes(t_audio, rate=session.rate_out)
+                            out_fname, _ = _save_user_audio(session.user_id, wav_bytes, ".wav", session.e2ee)
+                            turn_audio_url = f"/files/{session.user_id}/{out_fname}"
+                            last_audio_url = turn_audio_url
+                        except Exception:
+                            logger.exception("Realtime STS per-turn assistant audio save error")
+                    thought_tag = f"<thought>\n{t_thought}\n</thought>\n" if t_thought else ""
+                    audio_tag = f'\n<audio controls src="{turn_audio_url}" class="w-full mt-2"></audio>\n' if turn_audio_url else ""
+                    a_raw = thought_tag + (t_text + "\n" if t_text else "") + audio_tag
+                    a_content = encrypt_val(a_raw) if session.e2ee else a_raw
+                    a_tokens = count_tokens_for_display(t_text, session.model_key)
+                    if t_thought:
+                        a_tokens += count_tokens_for_display(t_thought, session.model_key)
+                    msg = Message(
+                        thread_id=thread_db_id,
+                        role='assistant',
+                        content=a_content,
+                        model=session.model_key,
+                        is_encrypted=session.e2ee,
+                        parent_id=parent_id,
+                        thought_data=assistant_thought_data if idx == last_assistant_idx else None,
+                        tokens_out=a_tokens,
+                        tokens=sum_token_counts(None, a_tokens),
+                    )
+                db.session.add(msg)
+                safe_db_commit()
+                parent_id = msg.id
+                saved_count += 1
+            logger.info(
+                f"Realtime STS saved per-turn sid={session.session_id} model={session.model_key} turns={saved_count}"
+            )
+            return {
+                'status': 'ok',
+                'audio_url': last_audio_url,
+                'thread_id': str(thread_db_id),
+                'saved_turns': saved_count,
+            }, 200
+        except Exception as exc:
+            logger.exception("Realtime STS per-turn message save error")
+            try:
+                db.session.rollback()
+            except Exception:
+                pass
+            return {'error': f'メッセージ保存に失敗しました: {exc}', 'audio_url': last_audio_url}, 500
 
     audio_url = None
     in_fname = None
@@ -580,17 +853,6 @@ def _rt_save_session(session, thread_id):
             in_fname, _ = _save_user_audio(session.user_id, u_wav, ".wav", session.e2ee)
     except Exception:
         logger.exception("Realtime STS audio save error")
-
-    t = resolve_thread_for_user(thread_id, session.user_id) if thread_id else None
-    if not t:
-        t = Thread(
-            user_id=session.user_id,
-            public_id=generate_thread_public_id(),
-            is_temporary=True,
-        )
-        db.session.add(t)
-        safe_db_commit()
-    thread_db_id = t.id
 
     thought_tag = f"<thought>\n{assistant_thought}\n</thought>\n" if assistant_thought else ""
     audio_tag = f'\n<audio controls src="{audio_url}" class="w-full mt-2"></audio>\n' if audio_url else ""
@@ -707,9 +969,7 @@ def _rt_input_pump(session):
                 data = payload[1:]
                 if not data or session.stop_event.is_set():
                     continue
-                with session.user_lock:
-                    if len(session.user_audio) + len(data) <= RT_PCM_CAP:
-                        session.user_audio += data
+                _rt_append_user_audio_pcm(session, data)
                 session.audio_in.put(("audio", data))
             elif kind == b"T":
                 text = payload[1:].decode("utf-8", "replace").strip()
@@ -719,12 +979,20 @@ def _rt_input_pump(session):
                     logger.warning(f"Realtime STS text rejected for audio-only model={session.model_key}")
                     continue
                 session.text_input_turns += 1
+                turn = _rt_new_turn(session, "user", source="text")
+                turn["text"] = text
+                session.active_user_turn_id = None
+                session.live_last_speaker = "user"
                 session.user_turns.append(text)
-                _rt_refresh_user_transcript(session)
+                _rt_refresh_user_transcript(session, turn_id=turn["id"], turn_text=turn["text"])
                 session.audio_in.put(("text", text))
                 logger.info(
                     f"Realtime STS text queued sid={session.session_id} model={session.model_key} chars={len(text)}"
                 )
+            elif kind == b"M":
+                muted = payload[1:2] == b"1"
+                if not session.stop_event.is_set():
+                    session.audio_in.put(("mute", muted))
             elif kind == b"C":
                 session.audio_in.put(("commit",))
             elif kind == b"X":

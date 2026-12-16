@@ -595,6 +595,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     fun sendRealtimeText(text: String) = realtimeSession.sendText(text)
     fun isRealtimeCapturing(): Boolean = realtimeSession.isCapturing()
     fun enableRealtimeMic() = realtimeSession.enableMicCapture()
+    fun toggleRealtimeMicMute() = realtimeSession.toggleMicMute()
     fun stopRealtime(save: Boolean) = realtimeSession.stop(save)
     fun startOneShotSts(modelId: String, fields: Map<String, String>, autoPlay: Boolean, autoRestart: Boolean) =
         realtimeSession.startOneShot(modelId, fields, autoPlay, autoRestart)

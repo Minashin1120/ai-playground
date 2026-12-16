@@ -12,11 +12,19 @@ internal fun newChatAudioTrack(rate: Int, stereo: Boolean, voiceCommunication: B
     val channels = if (stereo) AudioFormat.CHANNEL_OUT_STEREO else AudioFormat.CHANNEL_OUT_MONO
     val frameBytes = if (stereo) 4 else 2
     val min = AudioTrack.getMinBufferSize(rate, channels, AudioFormat.ENCODING_PCM_16BIT).coerceAtLeast(4096)
-    val bufferBytes = (min * 4).coerceAtLeast((rate / 2) * frameBytes)
+    val bufferBytes = if (voiceCommunication) {
+        (min * 2).coerceAtLeast((rate / 8) * frameBytes)
+    } else {
+        (min * 4).coerceAtLeast((rate / 2) * frameBytes)
+    }
     val usage = if (voiceCommunication) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_MEDIA
-    return AudioTrack.Builder().setAudioAttributes(AudioAttributes.Builder()
+    val builder = AudioTrack.Builder().setAudioAttributes(AudioAttributes.Builder()
         .setUsage(usage).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
         .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
             .setSampleRate(rate).setChannelMask(channels).build())
-        .setBufferSizeInBytes(bufferBytes).setTransferMode(AudioTrack.MODE_STREAM).build().also { it.play() }
+        .setBufferSizeInBytes(bufferBytes).setTransferMode(AudioTrack.MODE_STREAM)
+    if (voiceCommunication) {
+        builder.setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+    }
+    return builder.build().also { it.play() }
 }

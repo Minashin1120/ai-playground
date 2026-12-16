@@ -91,6 +91,8 @@
                     const imgs = JSON.parse(imgUrl);
                     if(imgs.length) {
                         const items = [];
+                        const audioItems = [];
+                        const inlineAudioExts = ['mp3','wav','aac','ogg','flac','aiff','aif','m4a','opus','oga','weba'];
                         imgs.forEach(u => {
                             let path = u;
                             let source = 'unknown';
@@ -109,6 +111,8 @@
                             const ext = fn.split('.').pop().toLowerCase();
                             if(['jpg','jpeg','png','webp','gif'].includes(ext)) {
                                 items.push(buildChatImageHtml(previewUrl, { viewerSrc: url, alt: fn, title: fn, filename: fn }));
+                            } else if (inlineAudioExts.includes(ext)) {
+                                audioItems.push(`<audio controls src="${escapeHtml(url)}" class="w-full mt-2"></audio>`);
                             } else {
                                 items.push(`<div class="file-thumb bg-gray-800 border border-gray-600 rounded flex flex-col items-center justify-center cursor-pointer hover:bg-gray-700" onclick="window.open('${url}')" title="${fn}"><i class="fas fa-file text-2xl text-gray-400 mb-1"></i><span class="text-[9px] truncate w-20 text-center">${fn}</span></div>`);
                             }
@@ -122,6 +126,9 @@
                             else if (items.length === 4) gridClass = 'grid-4';
 
                             at = `<div class="image-grid ${gridClass}">${items.join('')}</div>`;
+                        }
+                        if (audioItems.length > 0) {
+                            at += `<div class="mt-1 space-y-1">${audioItems.join('')}</div>`;
                         }
                     }
                 } catch(e){}

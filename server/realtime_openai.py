@@ -66,13 +66,18 @@ async def _rt_openai_xai_receive_loop(session, ws):
                     _rt_push_event(session, {"type": "status", "status": "ready"})
             elif mtype == "input_audio_buffer.speech_started":
                 session.speech_active = True
-                _rt_push_event(session, {"type": "speech_started"})
+                session._audio_gen += 1
+                session.active_user_turn_id = None
+                _rt_push_event(session, {"type": "speech_started", "gen": session._audio_gen})
             elif mtype == "input_audio_buffer.speech_stopped":
                 session.speech_active = False
+                session._user_audio_tail_until = time.time() + 0.5
                 _rt_push_event(session, {"type": "speech_stopped"})
             elif mtype == "input_audio_buffer.committed":
                 _rt_push_event(session, {"type": "committed"})
             elif mtype == "response.created":
+                session.active_assistant_turn_id = None
+                session.assistant_turn_break = True
                 _rt_push_event(session, {"type": "response_start"})
             elif mtype in ("response.output_audio.delta", "response.audio.delta"):
                 _rt_append_assistant_audio(session, msg.get("delta"))
@@ -84,24 +89,41 @@ async def _rt_openai_xai_receive_loop(session, ws):
                 if delta:
                     item_id = str(msg.get("item_id") or "current")
                     session.user_live[item_id] = session.user_live.get(item_id, "") + delta
-                    _rt_refresh_user_transcript(session)
+                    turn = _rt_get_or_create_turn(session, "user", turn_id=f"u_{item_id}", source="voice")
+                    turn["text"] = session.user_live[item_id]
+                    session._user_audio_tail_until = time.time() + 1.0
+                    _rt_refresh_user_transcript(session, turn_id=turn["id"], turn_text=turn["text"])
             elif mtype == "conversation.item.input_audio_transcription.updated":
                 # xAI emits the cumulative transcript of the item here.
                 text = str(msg.get("transcript") or "")
                 if text:
-                    session.user_live[str(msg.get("item_id") or "current")] = text
-                    _rt_refresh_user_transcript(session)
+                    item_id = str(msg.get("item_id") or "current")
+                    session.user_live[item_id] = text
+                    turn = _rt_get_or_create_turn(session, "user", turn_id=f"u_{item_id}", source="voice")
+                    turn["text"] = text
+                    session._user_audio_tail_until = time.time() + 1.0
+                    _rt_refresh_user_transcript(session, turn_id=turn["id"], turn_text=turn["text"])
             elif mtype == "conversation.item.input_audio_transcription.completed":
+                item_id = str(msg.get("item_id") or "current")
                 text = str(msg.get("transcript") or "").strip()
-                session.user_live.pop(str(msg.get("item_id") or "current"), None)
+                session.user_live.pop(item_id, None)
+                turn_id = None
+                turn_text = None
                 if text:
                     session.user_turns.append(text)
-                _rt_refresh_user_transcript(session)
+                    turn = _rt_get_or_create_turn(session, "user", turn_id=f"u_{item_id}", source="voice")
+                    turn["text"] = text
+                    turn_id = turn["id"]
+                    turn_text = text
+                if session.active_user_turn_id == f"u_{item_id}":
+                    session.active_user_turn_id = None
+                _rt_refresh_user_transcript(session, turn_id=turn_id, turn_text=turn_text)
             elif mtype == "conversation.item.input_audio_transcription.failed":
                 logger.warning(f"Realtime STS input transcription failed: {_rt_error_message(msg.get('error'))}")
             elif mtype == "response.done":
                 session.turn_count += 1
                 session.assistant_turn_break = True
+                session.active_assistant_turn_id = None
                 response = msg.get("response") or {}
                 if isinstance(response.get("usage"), dict):
                     _rt_record_ws_usage(session, response["usage"])
@@ -253,6 +275,7 @@ def _rt_openai_live_session_config(session):
 
 
 async def _rt_openai_live_send_loop(session, ws):
+    pending_byte = b""
     while not session.stop_event.is_set():
         item = await _rt_next_input(session)
         if item is None:
@@ -260,21 +283,26 @@ async def _rt_openai_live_send_loop(session, ws):
         try:
             if item[0] == "audio":
                 if item[1] and not session.input_closed:
-                    await ws.send(json.dumps({
-                        "type": "session.input_audio.append",
-                        "audio": base64.b64encode(item[1]).decode("ascii"),
-                    }))
+                    chunk = pending_byte + item[1]
+                    complete = len(chunk) - (len(chunk) % 2)
+                    pending_byte = chunk[complete:]
+                    if complete:
+                        await ws.send(json.dumps({
+                            "type": "session.input_audio.append",
+                            "audio": base64.b64encode(chunk[:complete]).decode("ascii"),
+                        }))
+            elif item[0] == "mute":
+                if not session.input_closed:
+                    ev_type = "session.input_audio.mute" if item[1] else "session.input_audio.unmute"
+                    await ws.send(json.dumps({"type": ev_type}))
             elif item[0] == "text":
                 if item[1] and not session.input_closed:
+                    # GPT-Live uses session.commentary.append for runtime context updates.
                     await ws.send(json.dumps({
-                        "type": "conversation.item.create",
-                        "item": {
-                            "type": "message",
-                            "role": "user",
-                            "content": [{"type": "input_text", "text": item[1]}],
-                        },
+                        "type": "session.commentary.append",
+                        "delegation_id": None,
+                        "content": item[1],
                     }))
-                    await ws.send(json.dumps({"type": "response.create"}))
             elif item[0] == "commit" and not session.input_closed:
                 # Graceful close: pending speech drains, then session.closed.
                 session.input_closed = True
@@ -284,28 +312,72 @@ async def _rt_openai_live_send_loop(session, ws):
             logger.error(f"GPT-Live send error: {exc}")
 
 
-def _rt_live_input_delta(session, delta):
-    """Full-duplex input transcript: a new user turn starts after assistant speech."""
+_LIVE_TURN_GAP_MS = 1500
+
+
+def _rt_live_ms(value):
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value)
+    return None
+
+
+def _rt_live_input_delta(session, delta, start_ms=None, end_ms=None):
+    """Full-duplex input transcript: group by user timeline gaps, keeping assistant speech independent."""
     if not delta:
         return
-    if session.live_last_speaker == "assistant":
+    start_val = _rt_live_ms(start_ms)
+    end_val = _rt_live_ms(end_ms)
+    if start_val is not None and session._live_user_end_ms is not None:
+        new_turn = (not session.active_user_turn_id) or ((start_val - session._live_user_end_ms) > _LIVE_TURN_GAP_MS)
+    else:
+        new_turn = (not session.active_user_turn_id) or (session.live_last_speaker == "assistant")
+    if new_turn:
         text = session.user_live.pop("source", "").strip()
         if text:
             session.user_turns.append(text)
+        turn = _rt_new_turn(session, "user", source="voice")
+    else:
+        turn = _rt_get_or_create_turn(session, "user", source="voice")
+    if end_val is not None:
+        session._live_user_end_ms = end_val
+    elif start_val is not None:
+        session._live_user_end_ms = start_val
     session.live_last_speaker = "user"
+    session._user_audio_tail_until = time.time() + 1.2
     session.user_live["source"] = session.user_live.get("source", "") + delta
-    _rt_refresh_user_transcript(session)
+    turn["text"] += delta
+    _rt_refresh_user_transcript(session, turn_id=turn["id"], turn_text=turn["text"])
 
 
-def _rt_live_output_delta(session, delta):
+def _rt_live_output_delta(session, delta, start_ms=None, end_ms=None):
+    """Full-duplex output transcript: group by assistant timeline gaps independently of user overlap."""
     if not delta:
         return
-    if session.live_last_speaker == "user":
+    start_val = _rt_live_ms(start_ms)
+    end_val = _rt_live_ms(end_ms)
+    if start_val is not None and session._live_assistant_end_ms is not None:
+        new_turn = (not session.active_assistant_turn_id) or ((start_val - session._live_assistant_end_ms) > _LIVE_TURN_GAP_MS)
+    else:
+        new_turn = (not session.active_assistant_turn_id) or (session.live_last_speaker == "user")
+    if new_turn:
         session.assistant_turn_break = True
+        session.active_assistant_turn_id = None
         session.turn_count += 1
         _rt_push_event(session, {"type": "response_start"})
+    if end_val is not None:
+        session._live_assistant_end_ms = end_val
+    elif start_val is not None:
+        session._live_assistant_end_ms = start_val
     session.live_last_speaker = "assistant"
     _rt_append_assistant_text(session, delta)
+
+
+def _rt_record_live_usage(session, usage):
+    if not isinstance(usage, dict):
+        return
+    sec = _rt_live_ms(usage.get("seconds"))
+    if sec is not None and sec >= 0:
+        session.live_usage_seconds = sec
 
 
 async def _rt_openai_live_receive_loop(session, ws):
@@ -319,10 +391,33 @@ async def _rt_openai_live_receive_loop(session, ws):
             if mtype == "session.output_audio.delta":
                 _rt_append_assistant_audio(session, msg.get("delta"))
             elif mtype == "session.output_transcript.delta":
-                _rt_live_output_delta(session, msg.get("delta") or "")
+                _rt_live_output_delta(
+                    session,
+                    msg.get("delta") or "",
+                    start_ms=msg.get("start_ms"),
+                    end_ms=msg.get("end_ms"),
+                )
             elif mtype == "session.input_transcript.delta":
-                _rt_live_input_delta(session, msg.get("delta") or "")
+                _rt_live_input_delta(
+                    session,
+                    msg.get("delta") or "",
+                    start_ms=msg.get("start_ms"),
+                    end_ms=msg.get("end_ms"),
+                )
+            elif mtype == "session.input_audio.muted":
+                _rt_push_event(session, {"type": "status", "status": "muted"})
+            elif mtype == "session.input_audio.unmuted":
+                _rt_push_event(session, {"type": "status", "status": "ready"})
+            elif mtype == "session.paused":
+                session.status = "paused"
+                _rt_push_event(session, {"type": "status", "status": "paused"})
+            elif mtype == "session.resumed":
+                session.status = "ready"
+                _rt_push_event(session, {"type": "status", "status": "ready"})
+            elif mtype == "session.usage.updated":
+                _rt_record_live_usage(session, msg.get("usage"))
             elif mtype == "session.closed":
+                _rt_record_live_usage(session, msg.get("usage"))
                 reason = str(msg.get("reason") or "")
                 if reason in ("expired", "content", "connection_lost"):
                     _rt_push_event(session, {"type": "notice", "message": f"GPT-Live session closed: {reason}"})

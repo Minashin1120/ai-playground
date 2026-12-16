@@ -1,13 +1,11 @@
 package com.minashin1120.aiplayground
 
 import android.app.Application
-import android.media.AudioManager
 import android.media.AudioTrack
 import android.util.Base64
 import com.minashin1120.aiplayground.data.*
 import com.minashin1120.aiplayground.data.backend.ChatBackend
 import kotlinx.coroutines.*
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -48,12 +46,13 @@ internal class ChatRealtimeSession(
 ) {
     private var realtimeStreamJob: Job? = null
     private var realtimeCaptureJob: Job? = null
-    private var realtimeTrack: AudioTrack? = null
-    private var realtimePlaybackQueue: Channel<Pair<Int, ByteArray>>? = null
-    private var realtimePlaybackJob: Job? = null
-    private val realtimePlaybackGen = AtomicInteger(0)
+    private val playback = RealtimeAudioPlayback(scope)
+    private var playbackIdleJob: Job? = null
+    private val realtimeAudioGen = AtomicInteger(0)
     private var realtimeVoiceCommunication = false
-    private var previousAudioMode: Int? = null
+    private val voiceRouter = RealtimeVoiceAudioRouter(application)
+    private var activeRateIn = 24000
+    private var activeFullDuplex = false
 
     private val directWsClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -81,6 +80,10 @@ internal class ChatRealtimeSession(
     private var directUserCommitted = ""
     private var directUserInterim = ""
     private val directAudioBuffer = ByteArrayOutputStream()
+    private val directTurnAudioBuffers = LinkedHashMap<String, ByteArrayOutputStream>()
+    private var directTurnSeq = 0
+    private var activeDirectUserTurnId: String? = null
+    private var activeDirectAssistantTurnId: String? = null
     private var directAudioInBytes = 0L
     private var directReady: CompletableDeferred<Unit>? = null
 
@@ -113,7 +116,7 @@ internal class ChatRealtimeSession(
             mutable.update { it.copy(realtime = RealtimeState(model = modelId, status = "接続中...")) }
             scope.launch {
                 try {
-                    val directStarted = if (isGeminiLiveModel(modelId)) {
+                    val directStarted = if (isGeminiLiveRealtimeModel(modelId)) {
                         tryStartDirect(
                             modelId = modelId,
                             voice = voice,
@@ -129,6 +132,7 @@ internal class ChatRealtimeSession(
                     val sessionId: String
                     val resolvedRateIn: Int
                     val resolvedRateOut: Int
+                    var serverFullDuplex = isFullDuplexRealtimeModel(modelId)
                     if (directStarted) {
                         sessionId = "direct-${UUID.randomUUID()}"
                         resolvedRateIn = directRateIn
@@ -152,18 +156,26 @@ internal class ChatRealtimeSession(
                         sessionId = started.getString("session_id")
                         resolvedRateOut = started.optInt("rate_out", 24000).coerceIn(8000, 48000)
                         resolvedRateIn = started.optInt("rate_in", resolvedRateOut).coerceIn(8000, 48000)
+                        if (started.has("full_duplex")) serverFullDuplex = started.optBoolean("full_duplex", serverFullDuplex)
                     }
+                    activeRateIn = resolvedRateIn
+                    activeFullDuplex = serverFullDuplex
+                    realtimeAudioGen.set(0)
+                    synchronized(directTurnAudioBuffers) { directTurnAudioBuffers.clear() }
+                    directTurnSeq = 0
+                    activeDirectUserTurnId = null
+                    activeDirectAssistantTurnId = null
                     val voiceComm = !isTranscriptionOnlyModel(modelId)
                     realtimeVoiceCommunication = voiceComm
-                    if (voiceComm) enterVoiceCommunicationMode()
-                    realtimeTrack = newChatAudioTrack(resolvedRateOut, stereo = false, voiceCommunication = voiceComm)
-                    startRealtimeAudioPlayback()
+                    if (voiceComm) voiceRouter.enter()
+                    playback.start(resolvedRateOut, voiceCommunication = voiceComm)
                     mutable.update {
                         it.copy(realtime = RealtimeState(
                             active = true,
                             model = modelId,
                             sessionId = sessionId,
-                            status = if (textOnly) "ライブ接続中（テキスト/音声）" else "話してください...",
+                            fullDuplex = serverFullDuplex,
+                            status = if (textOnly) "ライブ接続中（テキスト/音声）" else readyStatusLabel(muted = false),
                         ))
                     }
                     if (!textOnly) {
@@ -221,8 +233,19 @@ internal class ChatRealtimeSession(
                     directUserCommitted = if (directUserCommitted.isBlank()) clean else "$directUserCommitted\n$clean"
                     directUserInterim = ""
                     directUserTurnBreak = true
-                    mutable.update {
-                        it.copy(realtime = it.realtime.copy(userText = directUserCommitted, status = "応答待ち..."))
+                    val textTurnId = if (!directTranscribe) {
+                        activeDirectUserTurnId = null
+                        nextDirectTurnId("du")
+                    } else null
+                    mutable.update { current ->
+                        val nextTurns = if (textTurnId != null) {
+                            upsertRealtimeTurn(current.realtime.turns, textTurnId, "user", clean)
+                        } else current.realtime.turns
+                        current.copy(realtime = current.realtime.copy(
+                            userText = directUserCommitted,
+                            turns = nextTurns,
+                            status = "応答待ち...",
+                        ))
                     }
                 } else {
                     backend().post("/api/realtime/text", JSONObject()
@@ -240,15 +263,46 @@ internal class ChatRealtimeSession(
 
     fun isCapturing(): Boolean = realtimeCaptureJob?.isActive == true
 
-    fun enableMicCapture(rateIn: Int = 24000) {
+    private fun readyStatusLabel(muted: Boolean = state.value.realtime.micMuted): String = when {
+        muted -> "マイクミュート中"
+        activeFullDuplex -> "会話中（聞きながら話せます）"
+        else -> "話してください..."
+    }
+
+    fun toggleMicMute() {
+        val current = state.value.realtime
+        if (!current.active) return
+        val nextMuted = !current.micMuted
+        mutable.update {
+            it.copy(realtime = it.realtime.copy(
+                micMuted = nextMuted,
+                status = if (rtStopping) it.realtime.status else readyStatusLabel(nextMuted),
+            ))
+        }
+        if (!directMode && current.sessionId.isNotBlank() && activeFullDuplex) {
+            val sid = current.sessionId
+            scope.launch(Dispatchers.IO) {
+                runCatching {
+                    backend().post(
+                        "/api/realtime/mute",
+                        JSONObject().put("session_id", sid).put("muted", nextMuted),
+                        token(),
+                    )
+                }
+            }
+        }
+    }
+
+    fun enableMicCapture(rateIn: Int = activeRateIn) {
         val realtime = state.value.realtime
         if (!realtime.active || realtime.sessionId.isBlank() || isCapturing()) return
         val sid = realtime.sessionId
         val voiceComm = realtimeVoiceCommunication
+        val targetRate = rateIn.coerceIn(8000, 48000)
         realtimeCaptureJob = scope.launch(Dispatchers.IO) {
             try {
-                mutable.update { it.copy(realtime = it.realtime.copy(status = "話してください...")) }
-                captureRealtimeAudio(sid, rateIn.coerceIn(8000, 48000), voiceComm)
+                mutable.update { it.copy(realtime = it.realtime.copy(status = readyStatusLabel())) }
+                captureRealtimeAudio(sid, targetRate, voiceComm)
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 mutable.update { it.copy(realtime = it.realtime.copy(status = "マイクエラー", error = e.message)) }
@@ -258,50 +312,30 @@ internal class ChatRealtimeSession(
     }
 
     private suspend fun captureRealtimeAudio(sessionId: String, rate: Int, voiceCommunication: Boolean) {
-        val capture = if (voiceCommunication) {
-            openVoiceCommunicationAudioRecord(application, rate)
-        } else {
-            openBuiltInAudioRecord(application, rate)
-        }
-        try {
-            val frameSize = capture.channelCount * 2
-            val targetBytes = (rate / 5) * capture.channelCount
-            val bufferSize = ((targetBytes.coerceAtLeast(4096) + frameSize - 1) / frameSize) * frameSize
-            val buffer = ByteArray(bufferSize.coerceAtLeast(frameSize * 2))
-            val carry = ByteArray(frameSize)
-            var carryLen = 0
-            while (currentCoroutineContext().isActive && state.value.realtime.active && state.value.realtime.sessionId == sessionId) {
-                val read = capture.recorder.read(buffer, carryLen, buffer.size - carryLen)
-                if (read > 0) {
-                    val total = carryLen + read
-                    val aligned = total - (total % frameSize)
-                    if (aligned > 0) {
-                        val mono = downmixPcm16ToMono(buffer, aligned, capture.channelCount)
-                        if (directMode) {
-                            directAudioInBytes += mono.size
-                            val payload = JSONObject().put("realtimeInput", JSONObject()
-                                .put("audio", JSONObject()
-                                    .put("data", Base64.encodeToString(mono, Base64.NO_WRAP))
-                                    .put("mimeType", "audio/pcm;rate=$rate")))
-                            directWs?.send(payload.toString())
-                        } else {
-                            api().postBytes(
-                                "/api/realtime/audio?session_id=${URLEncoder.encode(sessionId, "UTF-8")}",
-                                mono,
-                                "audio/pcm",
-                                token(),
-                            )
-                        }
-                    }
-                    carryLen = total - aligned
-                    if (carryLen > 0) {
-                        System.arraycopy(buffer, aligned, carry, 0, carryLen)
-                        System.arraycopy(carry, 0, buffer, 0, carryLen)
-                    }
+        runDecoupledRealtimeCapture(
+            application = application,
+            rate = rate,
+            voiceCommunication = voiceCommunication,
+            isActiveCheck = { state.value.realtime.active && state.value.realtime.sessionId == sessionId },
+            isMutedCheck = { state.value.realtime.micMuted },
+        ) { chunk ->
+            if (directMode) {
+                directAudioInBytes += chunk.size
+                val payload = JSONObject().put("realtimeInput", JSONObject()
+                    .put("audio", JSONObject()
+                        .put("data", Base64.encodeToString(chunk, Base64.NO_WRAP))
+                        .put("mimeType", "audio/pcm;rate=$rate")))
+                directWs?.send(payload.toString())
+            } else {
+                runCatching {
+                    api().postBytes(
+                        "/api/realtime/audio?session_id=${URLEncoder.encode(sessionId, "UTF-8")}",
+                        chunk,
+                        "audio/pcm",
+                        token(),
+                    )
                 }
             }
-        } finally {
-            capture.release()
         }
     }
 
@@ -317,39 +351,67 @@ internal class ChatRealtimeSession(
     /** Web `RealtimeVoiceSession._handleEvent`. */
     private fun handleRealtimeEvent(event: JSONObject, rateOut: Int) {
         when (event.optString("type")) {
-            "status" -> if (event.optString("status") == "ready" && state.value.realtime.active && !rtStopping) setRealtimeStatus("話してください...")
+            "status" -> if (state.value.realtime.active && !rtStopping) {
+                when (event.optString("status")) {
+                    "ready" -> setRealtimeStatus(readyStatusLabel())
+                    "muted" -> setRealtimeStatus("マイクミュート中")
+                    "paused" -> setRealtimeStatus("待機中...")
+                }
+            }
             // Gemini 3.8 Extended Thinking: interaction_status replaces turnComplete for the UI state.
             "interaction_status" -> if (state.value.realtime.active && !rtStopping) {
-                setRealtimeStatus(if (event.optString("status") == "IN_PROGRESS") "考え中..." else "話してください...")
+                setRealtimeStatus(if (event.optString("status") == "IN_PROGRESS") "考え中..." else readyStatusLabel())
             }
             "audio" -> {
+                if (event.has("gen") && event.optInt("gen") < realtimeAudioGen.get()) return
                 rtLastAudioAt = System.currentTimeMillis()
                 if (!rtAutoPlay) return
                 val encoded = event.nullableString("data")
                 val bytes = runCatching { android.util.Base64.decode(encoded, android.util.Base64.DEFAULT) }.getOrNull() ?: ByteArray(0)
                 if (bytes.isNotEmpty()) {
-                    enqueueRealtimeAudio(bytes)
+                    playback.enqueue(bytes)
                     mutable.update { it.copy(realtime = it.realtime.copy(audioBytes = it.realtime.audioBytes + bytes.size,
-                        status = if (rtStopping) it.realtime.status else "再生中...")) }
+                        status = if (rtStopping) it.realtime.status else if (activeFullDuplex) "応答中（同時発話可）" else "再生中...")) }
+                    schedulePlaybackIdleReset()
                 }
             }
             "transcript" -> {
                 val role = event.optString("role")
                 val delta = event.nullableString("delta")
-                mutable.update { current -> current.copy(realtime = current.realtime.copy(
-                    userText = if (role == "user" && event.optBoolean("cumulative")) delta else if (role == "user") current.realtime.userText + delta else current.realtime.userText,
-                    assistantText = if (role == "assistant") current.realtime.assistantText + delta else current.realtime.assistantText,
-                    thoughtText = if (role == "thought") current.realtime.thoughtText + delta else current.realtime.thoughtText,
-                )) }
+                val turnId = event.nullableString("turn_id")
+                val turnText = event.nullableString("turn_text")
+                val turnThought = event.nullableString("turn_thought")
+                mutable.update { current ->
+                    val nextTurns = when {
+                        turnId.isBlank() -> current.realtime.turns
+                        role == "user" -> upsertRealtimeTurn(current.realtime.turns, turnId, "user", turnText.ifBlank { delta })
+                        role == "assistant" -> upsertRealtimeTurn(current.realtime.turns, turnId, "assistant", turnText.ifBlank { delta })
+                        role == "thought" -> upsertRealtimeThought(current.realtime.turns, turnId, turnThought.ifBlank { delta })
+                        else -> current.realtime.turns
+                    }
+                    current.copy(realtime = current.realtime.copy(
+                        userText = if (role == "user" && event.optBoolean("cumulative")) delta else if (role == "user") current.realtime.userText + delta else current.realtime.userText,
+                        assistantText = if (role == "assistant") current.realtime.assistantText + delta else current.realtime.assistantText,
+                        thoughtText = if (role == "thought") current.realtime.thoughtText + delta else current.realtime.thoughtText,
+                        turns = nextTurns,
+                    ))
+                }
             }
             "speech_started" -> {
                 rtSpeechActive = true
-                flushRealtimeAudio()
+                bumpAudioGen(event.optInt("gen", 0))
+                playback.flush()
                 if (!rtStopping) setRealtimeStatus("聞き取り中...")
             }
             "speech_stopped" -> { rtSpeechActive = false; if (!rtStopping) setRealtimeStatus("応答待ち...") }
-            "interrupted" -> flushRealtimeAudio()
-            "response_done", "turn_complete" -> rtResponseDone += 1
+            "interrupted" -> {
+                bumpAudioGen(event.optInt("gen", 0))
+                playback.flush()
+            }
+            "response_done", "turn_complete" -> {
+                rtResponseDone += 1
+                schedulePlaybackIdleReset()
+            }
             // Recoverable provider error: the session stays open (Web shows a warning toast).
             "notice" -> event.nullableString("message").takeIf { it.isNotBlank() }?.let { notify("リアルタイム音声: $it") }
             "error" -> {
@@ -357,6 +419,20 @@ internal class ChatRealtimeSession(
                 mutable.update { it.copy(realtime = it.realtime.copy(status = "エラー", error = rtStreamError)) }
             }
             "final" -> if (state.value.realtime.active && !rtStopping) stop(save = true)
+        }
+    }
+
+    private fun bumpAudioGen(serverGen: Int) {
+        realtimeAudioGen.updateAndGet { current -> maxOf(current + 1, serverGen) }
+    }
+
+    private fun schedulePlaybackIdleReset() {
+        playbackIdleJob?.cancel()
+        playbackIdleJob = scope.launch {
+            delay(450)
+            if (state.value.realtime.active && !rtStopping && System.currentTimeMillis() - rtLastAudioAt >= 400) {
+                setRealtimeStatus(readyStatusLabel())
+            }
         }
     }
 
@@ -533,10 +609,11 @@ internal class ChatRealtimeSession(
     private suspend fun finishRealtime(status: String, resetMillis: Long) {
         closeDirectWebSocket()
         directMode = false
-        stopRealtimeAudioPlayback()
-        realtimeTrack?.let { track -> runCatching { track.stop(); track.release() } }; realtimeTrack = null
+        playbackIdleJob?.cancel(); playbackIdleJob = null
+        playback.stop()
         realtimeVoiceCommunication = false
-        restoreAudioMode()
+        activeFullDuplex = false
+        voiceRouter.restore()
         rtStopping = false
         mutable.update { it.copy(realtime = RealtimeState(status = status)) }
         if (resetMillis > 0) {
@@ -556,10 +633,11 @@ internal class ChatRealtimeSession(
         realtimeStreamJob = null
         closeDirectWebSocket()
         directMode = false
-        stopRealtimeAudioPlayback()
-        realtimeTrack?.let { track -> runCatching { track.stop(); track.release() } }; realtimeTrack = null
+        playbackIdleJob?.cancel(); playbackIdleJob = null
+        playback.stop()
         realtimeVoiceCommunication = false
-        restoreAudioMode()
+        activeFullDuplex = false
+        voiceRouter.restore()
         stsRecorder?.cancel()
         stsRecorder = null
         stsFile?.delete(); stsFile = null
@@ -568,83 +646,7 @@ internal class ChatRealtimeSession(
     private fun isTranscriptionOnlyModel(model: String): Boolean =
         model == "gemini-3.5-transcribe-live" || model == "grok-voice-transcribe-2.0"
 
-    private fun enterVoiceCommunicationMode() {
-        val audioManager = application.getSystemService(AudioManager::class.java) ?: return
-        runCatching {
-            if (previousAudioMode == null) previousAudioMode = audioManager.mode
-            audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
-        }
-    }
-
-    private fun restoreAudioMode() {
-        val prev = previousAudioMode ?: return
-        previousAudioMode = null
-        val audioManager = application.getSystemService(AudioManager::class.java) ?: return
-        runCatching { audioManager.mode = prev }
-    }
-
-    private fun startRealtimeAudioPlayback() {
-        stopRealtimeAudioPlayback()
-        val channel = Channel<Pair<Int, ByteArray>>(Channel.UNLIMITED)
-        realtimePlaybackQueue = channel
-        realtimePlaybackJob = scope.launch(Dispatchers.IO) {
-            for ((gen, bytes) in channel) {
-                if (gen != realtimePlaybackGen.get()) continue
-                val track = realtimeTrack ?: continue
-                var offset = 0
-                while (offset < bytes.size && currentCoroutineContext().isActive && gen == realtimePlaybackGen.get()) {
-                    val written = runCatching {
-                        track.write(bytes, offset, bytes.size - offset, AudioTrack.WRITE_BLOCKING)
-                    }.getOrDefault(-1)
-                    if (written <= 0) break
-                    offset += written
-                }
-            }
-        }
-    }
-
-    private fun enqueueRealtimeAudio(bytes: ByteArray) {
-        if (bytes.isEmpty()) return
-        realtimePlaybackQueue?.trySend(realtimePlaybackGen.get() to bytes)
-    }
-
-    private fun flushRealtimeAudio() {
-        realtimePlaybackGen.incrementAndGet()
-        val channel = realtimePlaybackQueue
-        while (channel != null && channel.tryReceive().isSuccess) {
-            // Drain queued chunks from the interrupted turn.
-        }
-        realtimeTrack?.let { track -> runCatching { track.pause(); track.flush(); track.play() } }
-    }
-
-    private fun stopRealtimeAudioPlayback() {
-        realtimePlaybackGen.incrementAndGet()
-        realtimePlaybackQueue?.close()
-        realtimePlaybackQueue = null
-        realtimePlaybackJob?.cancel()
-        realtimePlaybackJob = null
-    }
-
     // region: Direct Gemini Live WebSocket (ephemeral token)
-
-    private fun isGeminiLiveModel(model: String): Boolean =
-        model == "gemini-2.5-flash-native-audio-preview-12-2025" ||
-            model.startsWith("gemini-3.1-flash-live") ||
-            model == "gemini-3.8-live" ||
-            model == "gemini-3.8-live-extended-thinking" ||
-            model == "gemini-3.5-live-translate-preview" ||
-            model == "gemini-3.5-transcribe-live"
-
-    private fun normalizeGeminiTargetLang(value: String): String {
-        val key = value.trim().lowercase()
-        val aliases = mapOf(
-            "zh" to "zh-Hans", "zh-cn" to "zh-Hans", "zh-hans" to "zh-Hans",
-            "zh-tw" to "zh-Hant", "zh-hant" to "zh-Hant",
-            "pt" to "pt-BR", "pt-br" to "pt-BR", "pt-pt" to "pt-PT",
-        )
-        aliases[key]?.let { return it }
-        return key.split('-', '_').firstOrNull()?.ifBlank { null } ?: "ja"
-    }
 
     private suspend fun tryStartDirect(
         modelId: String,
@@ -738,7 +740,7 @@ internal class ChatRealtimeSession(
                 generationConfig.put(
                     "translationConfig",
                     JSONObject()
-                        .put("targetLanguageCode", normalizeGeminiTargetLang(targetLanguage))
+                        .put("targetLanguageCode", normalizeGeminiLiveTargetLang(targetLanguage))
                         .put("echoTargetLanguage", false),
                 )
             } else if (voice.isNotBlank()) {
@@ -845,7 +847,17 @@ internal class ChatRealtimeSession(
                     val text = p.nullableString("text")
                     if (text.isNotEmpty()) {
                         if (p.optBoolean("thought")) {
-                            mutable.update { it.copy(realtime = it.realtime.copy(thoughtText = it.realtime.thoughtText + text)) }
+                            val turnId = if (!directTranscribe) ensureDirectAssistantTurnId() else null
+                            mutable.update { current ->
+                                val nextTurns = if (turnId != null) {
+                                    val prev = current.realtime.turns.firstOrNull { it.id == turnId }?.thought.orEmpty()
+                                    upsertRealtimeThought(current.realtime.turns, turnId, prev + text)
+                                } else current.realtime.turns
+                                current.copy(realtime = current.realtime.copy(
+                                    thoughtText = current.realtime.thoughtText + text,
+                                    turns = nextTurns,
+                                ))
+                            }
                         } else if (!directTranscribe) {
                             appendDirectAssistant(text)
                         }
@@ -866,26 +878,54 @@ internal class ChatRealtimeSession(
                 }
                 directUserInterim = ""
                 directUserTurnBreak = false
-                refreshDirectUserText()
+                if (!directTranscribe) {
+                    val turnId = ensureDirectUserTurnId()
+                    mutable.update { current ->
+                        val prev = current.realtime.turns.firstOrNull { it.id == turnId }?.text.orEmpty()
+                        current.copy(realtime = current.realtime.copy(
+                            userText = directUserCommitted,
+                            turns = upsertRealtimeTurn(current.realtime.turns, turnId, "user", prev + inputText),
+                        ))
+                    }
+                } else {
+                    refreshDirectUserText()
+                }
             } else if (interimObj != null && interimObj.has("text")) {
                 directUserInterim = interimObj.nullableString("text")
+                if (!directTranscribe && directUserInterim.isNotBlank()) {
+                    val turnId = ensureDirectUserTurnId()
+                    mutable.update { current ->
+                        val prev = current.realtime.turns.firstOrNull { it.id == turnId }?.text.orEmpty()
+                        val merged = if (prev.isBlank()) directUserInterim else "$prev $directUserInterim"
+                        current.copy(realtime = current.realtime.copy(
+                            turns = upsertRealtimeTurn(current.realtime.turns, turnId, "user", merged),
+                        ))
+                    }
+                }
                 refreshDirectUserText()
             }
             if (sc.optBoolean("turnComplete")) {
                 directUserTurnBreak = true
                 directAssistantTurnBreak = true
+                activeDirectUserTurnId = null
+                activeDirectAssistantTurnId = null
                 rtResponseDone += 1
+                schedulePlaybackIdleReset()
             }
             if (sc.optBoolean("interrupted")) {
-                flushRealtimeAudio()
+                playback.flush()
             }
         }
         val interactionStatus = msg.nullableString("interactionStatus")
             .ifBlank { msg.optJSONObject("serverContent")?.nullableString("interactionStatus").orEmpty() }
         if (interactionStatus.isNotBlank() && state.value.realtime.active && !rtStopping) {
             val upper = interactionStatus.uppercase()
-            setRealtimeStatus(if (upper == "IN_PROGRESS") "考え中..." else "話してください...")
-            if (upper == "IDLE") rtResponseDone += 1
+            setRealtimeStatus(if (upper == "IN_PROGRESS") "考え中..." else readyStatusLabel())
+            if (upper == "IDLE") {
+                activeDirectAssistantTurnId = null
+                directAssistantTurnBreak = true
+                rtResponseDone += 1
+            }
         }
         msg.optJSONObject("sessionResumptionUpdate")?.let { update ->
             val handle = update.nullableString("newHandle")
@@ -899,6 +939,19 @@ internal class ChatRealtimeSession(
             rtStreamError = err.nullableString("message").ifBlank { "Gemini Live エラー" }
             mutable.update { it.copy(realtime = it.realtime.copy(status = "エラー", error = rtStreamError)) }
         }
+    }
+
+    private fun nextDirectTurnId(prefix: String): String {
+        directTurnSeq += 1
+        return "$prefix$directTurnSeq"
+    }
+
+    private fun ensureDirectUserTurnId(): String =
+        activeDirectUserTurnId ?: nextDirectTurnId("du").also { activeDirectUserTurnId = it }
+
+    private fun ensureDirectAssistantTurnId(forceNew: Boolean = false): String {
+        if (!forceNew) activeDirectAssistantTurnId?.let { return it }
+        return nextDirectTurnId("da").also { activeDirectAssistantTurnId = it }
     }
 
     private fun refreshDirectUserText() {
@@ -915,11 +968,17 @@ internal class ChatRealtimeSession(
 
     private fun appendDirectAssistant(rawText: String) {
         if (rawText.isEmpty()) return
+        val startNew = directAssistantTurnBreak || activeDirectAssistantTurnId == null
+        val turnId = if (!directTranscribe) ensureDirectAssistantTurnId(startNew) else null
         mutable.update { current ->
             val prev = current.realtime.assistantText
             val prefix = if (directAssistantTurnBreak && prev.isNotEmpty() && !prev.endsWith('\n')) "\n" else ""
             directAssistantTurnBreak = false
-            current.copy(realtime = current.realtime.copy(assistantText = prev + prefix + rawText))
+            val nextTurns = if (turnId != null) {
+                val prevTurnText = current.realtime.turns.firstOrNull { it.id == turnId }?.text.orEmpty()
+                upsertRealtimeTurn(current.realtime.turns, turnId, "assistant", prevTurnText + rawText)
+            } else current.realtime.turns
+            current.copy(realtime = current.realtime.copy(assistantText = prev + prefix + rawText, turns = nextTurns))
         }
     }
 
@@ -927,19 +986,26 @@ internal class ChatRealtimeSession(
         rtLastAudioAt = System.currentTimeMillis()
         val bytes = runCatching { Base64.decode(encoded, Base64.DEFAULT) }.getOrNull() ?: return
         if (bytes.isEmpty()) return
+        val turnId = if (!directTranscribe) ensureDirectAssistantTurnId(directAssistantTurnBreak && activeDirectAssistantTurnId == null) else null
         synchronized(directAudioBuffer) {
             if (directAudioBuffer.size() + bytes.size <= 20 * 1024 * 1024) {
                 directAudioBuffer.write(bytes)
+                if (turnId != null) {
+                    synchronized(directTurnAudioBuffers) {
+                        directTurnAudioBuffers.getOrPut(turnId) { ByteArrayOutputStream() }.write(bytes)
+                    }
+                }
             }
         }
         if (!rtAutoPlay) return
-        enqueueRealtimeAudio(bytes)
+        playback.enqueue(bytes)
         mutable.update {
             it.copy(realtime = it.realtime.copy(
                 audioBytes = it.realtime.audioBytes + bytes.size,
                 status = if (rtStopping) it.realtime.status else "再生中...",
             ))
         }
+        schedulePlaybackIdleReset()
     }
 
     private fun closeDirectWebSocket() {
@@ -955,18 +1021,20 @@ internal class ChatRealtimeSession(
         val audioBytes = synchronized(directAudioBuffer) {
             directAudioBuffer.toByteArray().also { directAudioBuffer.reset() }
         }
+        val turnAudios = synchronized(directTurnAudioBuffers) {
+            directTurnAudioBuffers.mapValues { it.value.toByteArray() }.also { directTurnAudioBuffers.clear() }
+        }
         val audioInMs = if (directRateIn > 0) (directAudioInBytes * 1000L / (directRateIn * 2L)) else 0L
-        val payload = JSONObject()
-            .put("model", directModel)
-            .put("user_text", currentRt.userText)
-            .put("assistant_text", currentRt.assistantText)
-            .put("assistant_thought", currentRt.thoughtText)
-            .put("audio_in_ms", audioInMs)
-            .apply {
-                state.value.selected?.id?.let { put("thread_id", it) }
-                if (audioBytes.isNotEmpty()) put("audio_base64", Base64.encodeToString(audioBytes, Base64.NO_WRAP))
-                directUsageMetadata?.let { put("usage_metadata", it) }
-            }
+        val payload = buildDirectGeminiSavePayload(
+            model = directModel,
+            currentRt = currentRt,
+            threadId = state.value.selected?.id,
+            directTranscribe = directTranscribe,
+            audioBytes = audioBytes,
+            turnAudios = turnAudios,
+            audioInMs = audioInMs,
+            usageMetadata = directUsageMetadata,
+        )
         return backend().post("/api/gemini/save_sts", payload, token())
     }
 

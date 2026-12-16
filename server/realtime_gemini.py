@@ -47,6 +47,8 @@ def _rt_gemini_close_user_turn(session):
     text = session.user_live.pop(key, "")
     if text.strip():
         session.user_turns.append(text.strip())
+    if session.active_user_turn_id == f"u_{key}":
+        session.active_user_turn_id = None
     session.user_turn_index += 1
 
 
@@ -63,7 +65,15 @@ def _rt_gemini_store_final_input(session, text):
     )
     session.user_live[key] = str(text) if smart else session.user_live.get(key, "") + str(text)
     session.user_interim = ""
-    _rt_refresh_user_transcript(session)
+    turn_id = None
+    turn_text = None
+    if not _rt_is_transcription_session(session):
+        turn = _rt_get_or_create_turn(session, "user", turn_id=f"u_{key}", source="voice")
+        turn["text"] = session.user_live[key]
+        session._user_audio_tail_until = time.time() + 1.0
+        turn_id = turn["id"]
+        turn_text = turn["text"]
+    _rt_refresh_user_transcript(session, turn_id=turn_id, turn_text=turn_text)
 
 
 async def _rt_gemini_receive_loop(session, ws):
@@ -93,6 +103,8 @@ async def _rt_gemini_receive_loop(session, ws):
                     # Thinking sessions may not emit turnComplete; IDLE is the
                     # documented "ready for the next user turn" signal, so let
                     # the client's stop/save loop treat it as response done.
+                    session.assistant_turn_break = True
+                    session.active_assistant_turn_id = None
                     _rt_push_event(session, {"type": "response_done"})
             if msg.get("setupComplete") is not None:
                 session.status = "ready"
@@ -107,8 +119,7 @@ async def _rt_gemini_receive_loop(session, ws):
                         text = part.get("text")
                         if text:
                             if part.get("thought"):
-                                session.assistant_thought += text
-                                _rt_push_event(session, {"type": "transcript", "role": "thought", "delta": text})
+                                _rt_append_assistant_thought(session, text)
                             elif session.model_key not in GEMINI_LIVE_TRANSCRIBE_MODELS:
                                 _rt_append_assistant_text(session, text)
                 out_tr = sc.get("outputTranscription") or {}
@@ -120,12 +131,22 @@ async def _rt_gemini_receive_loop(session, ws):
                     _rt_gemini_store_final_input(session, in_tr["text"])
                 elif "text" in interim:
                     session.user_interim = str(interim.get("text") or "")
-                    _rt_refresh_user_transcript(session)
+                    turn_id = None
+                    turn_text = None
+                    if not _rt_is_transcription_session(session):
+                        key = f"turn{session.user_turn_index}"
+                        turn = _rt_get_or_create_turn(session, "user", turn_id=f"u_{key}", source="voice")
+                        session._user_audio_tail_until = time.time() + 1.0
+                        turn_id = turn["id"]
+                        turn_text = _rt_join_transcript(turn["text"], session.user_interim) if session.user_interim else turn["text"]
+                    _rt_refresh_user_transcript(session, turn_id=turn_id, turn_text=turn_text)
                 if sc.get("interrupted"):
-                    _rt_push_event(session, {"type": "interrupted"})
+                    session._audio_gen += 1
+                    _rt_push_event(session, {"type": "interrupted", "gen": session._audio_gen})
                 if sc.get("turnComplete"):
                     session.turn_count += 1
                     session.assistant_turn_break = True
+                    session.active_assistant_turn_id = None
                     if session.model_key not in GEMINI_LIVE_TRANSCRIBE_MODELS:
                         _rt_gemini_close_user_turn(session)
                     _rt_push_event(session, {"type": "turn_complete"})

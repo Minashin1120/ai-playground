@@ -361,6 +361,67 @@
                     if (box) box.remove();
                 }
 
+                function markLatestActive(box, activeRow) {
+                    if (!box) return;
+                    box.querySelectorAll('.live-chat-row.is-active').forEach((el) => {
+                        if (el !== activeRow) el.classList.remove('is-active');
+                    });
+                    if (activeRow) activeRow.classList.add('is-active');
+                }
+
+                function buildRow(role, turnId) {
+                    const row = document.createElement('div');
+                    row.dataset.liveRole = role;
+                    if (turnId) row.dataset.liveTurnId = String(turnId);
+                    row.className = role === 'user'
+                        ? 'live-chat-row flex justify-end'
+                        : 'live-chat-row flex justify-start';
+                    if (role === 'user') {
+                        row.innerHTML = `<div class="max-w-[85%] rounded-2xl px-4 py-2.5 bg-blue-600/85 text-white text-sm shadow"><div class="live-chat-badge"><span class="audio-live-dot"></span><span>Live 発話</span></div><div class="live-chat-text whitespace-pre-wrap break-words"></div></div>`;
+                    } else {
+                        row.innerHTML = `<div class="max-w-[90%] rounded-2xl px-4 py-3 bg-gray-800/85 border border-gray-700/80 text-gray-100 text-sm shadow"><div class="live-chat-badge"><span class="audio-live-dot"></span><span>Live 応答</span></div><div class="live-chat-thought hidden"></div><div class="live-chat-text whitespace-pre-wrap break-words"></div></div>`;
+                    }
+                    return row;
+                }
+
+                function findTurnRow(box, turnId) {
+                    const key = String(turnId);
+                    return Array.from(box.children).find((el) => el.dataset && el.dataset.liveTurnId === key) || null;
+                }
+
+                function upsertTurn(turnId, role, text) {
+                    if (!turnId || !text || !String(text).trim()) return;
+                    const box = ensureContainer();
+                    if (!box) return;
+                    let row = findTurnRow(box, turnId);
+                    if (!row) {
+                        row = buildRow(role === 'user' ? 'user' : 'assistant', turnId);
+                        box.appendChild(row);
+                    }
+                    const textEl = row.querySelector('.live-chat-text');
+                    if (textEl) textEl.textContent = String(text);
+                    markLatestActive(box, row);
+                    scrollChat();
+                }
+
+                function upsertThought(turnId, thoughtText) {
+                    if (!turnId || !thoughtText || !String(thoughtText).trim()) return;
+                    const box = ensureContainer();
+                    if (!box) return;
+                    let row = findTurnRow(box, turnId);
+                    if (!row) {
+                        row = buildRow('assistant', turnId);
+                        box.appendChild(row);
+                    }
+                    const thoughtEl = row.querySelector('.live-chat-thought');
+                    if (thoughtEl) {
+                        thoughtEl.textContent = String(thoughtText);
+                        thoughtEl.classList.remove('hidden');
+                    }
+                    markLatestActive(box, row);
+                    scrollChat();
+                }
+
                 function log(role, text) {
                     if (!text || !String(text).trim()) return;
                     const box = ensureContainer();
@@ -368,20 +429,12 @@
                     const selector = role === 'user' ? '[data-live-role="user"]' : '[data-live-role="assistant"]';
                     let row = box.querySelector(selector);
                     if (!row) {
-                        row = document.createElement('div');
-                        row.dataset.liveRole = role;
-                        row.className = role === 'user'
-                            ? 'flex justify-end'
-                            : 'flex justify-start';
-                        if (role === 'user') {
-                            row.innerHTML = `<div class="max-w-[85%] rounded-2xl px-4 py-2.5 bg-blue-600/80 text-white text-sm shadow"><div class="live-chat-badge"><span class="audio-live-dot"></span><span>Live 発話</span></div><div class="live-chat-text whitespace-pre-wrap break-words"></div></div>`;
-                        } else {
-                            row.innerHTML = `<div class="max-w-[90%] rounded-2xl px-4 py-3 bg-gray-800/85 border border-gray-700/80 text-gray-100 text-sm shadow"><div class="live-chat-badge"><span class="audio-live-dot"></span><span>Live 応答</span></div><div class="live-chat-thought hidden"></div><div class="live-chat-text whitespace-pre-wrap break-words"></div></div>`;
-                        }
+                        row = buildRow(role === 'user' ? 'user' : 'assistant', null);
                         box.appendChild(row);
                     }
                     const textEl = row.querySelector('.live-chat-text');
                     if (textEl) textEl.textContent = String(text);
+                    markLatestActive(box, row);
                     scrollChat();
                 }
 
@@ -403,8 +456,8 @@
                     scrollChat();
                 }
 
-                window.LiveChatTranscript = { reset, clear, log, logThought };
-                return { reset, clear, log, logThought };
+                window.LiveChatTranscript = { reset, clear, log, logThought, upsertTurn, upsertThought };
+                return { reset, clear, log, logThought, upsertTurn, upsertThought };
             })();
 
             // ===========================================================================
@@ -478,6 +531,9 @@
                         const speedEl = $('sts-speed');
                         if (speedWrap && !speedWrap.classList.contains('hidden') && speedEl) {
                             parts.push(`${Number(speedEl.value || 1).toFixed(2)}x`);
+                        }
+                        if (typeof OPENAI_LIVE_STS_MODELS !== 'undefined' && OPENAI_LIVE_STS_MODELS.has(model)) {
+                            parts.push('同時発話');
                         }
                     } else if (mode === 'tts') {
                         if (badge) badge.textContent = 'TTS';
@@ -583,11 +639,21 @@
             }
             function getMicCaptureConstraints() {
                 const stsMode = isStsModel();
-                if (stsMode) return { audio: true };
                 const supported = (navigator.mediaDevices && navigator.mediaDevices.getSupportedConstraints)
                     ? navigator.mediaDevices.getSupportedConstraints()
                     : {};
                 const audio = { channelCount: 1 };
+                const isLiveDuplex = stsMode
+                    && !isTranscriptionModel()
+                    && !isGeminiLiveTranscribeModel()
+                    && !isXaiLiveTranscribeModel();
+                if (isLiveDuplex) {
+                    if (supported.echoCancellation !== false) audio.echoCancellation = true;
+                    if (supported.noiseSuppression !== false) audio.noiseSuppression = true;
+                    if (supported.autoGainControl !== false) audio.autoGainControl = true;
+                    return { audio };
+                }
+                if (stsMode) return { audio: true };
                 if (supported.echoCancellation) audio.echoCancellation = false;
                 if (supported.noiseSuppression) audio.noiseSuppression = false;
                 if (supported.autoGainControl) audio.autoGainControl = false;

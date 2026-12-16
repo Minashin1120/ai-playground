@@ -39,6 +39,7 @@
 | [test_openai_code_interpreter_images.py](../test_openai_code_interpreter_images.py) | openai / code / interpreter / images |
 | [test_openai_transcription_models.py](../test_openai_transcription_models.py) | openai / transcription / models |
 | [test_realtime_provider_protocols.py](../test_realtime_provider_protocols.py) | realtime / provider / protocols |
+| [test_realtime_live_turns_and_duplex.py](../test_realtime_live_turns_and_duplex.py) | realtime / live turns / full duplex |
 | [test_realtime_sts_regressions.py](../test_realtime_sts_regressions.py) | realtime / sts |
 | [test_voice_studio_regressions.py](../test_voice_studio_regressions.py) | voice / studio |
 | [test_realtime_text_input_regressions.py](../test_realtime_text_input_regressions.py) | realtime / text input |

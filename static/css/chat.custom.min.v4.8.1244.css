@@ -6970,6 +6970,17 @@ body.minimal-prompt-mode #input-row.composer-mode-live-hybrid #mic-btn {
     flex-direction: column;
     gap: 0.75rem;
 }
+.live-chat-row:not(.is-active) .live-chat-badge .audio-live-dot {
+    display: none;
+}
+.live-chat-row:not(.is-active) .live-chat-badge {
+    opacity: 0.65;
+}
+#sts-mute-btn.is-muted {
+    background: rgba(220, 38, 38, 0.25);
+    border-color: rgba(248, 113, 113, 0.55);
+    color: #fca5a5;
+}
 .live-chat-badge {
     display: inline-flex;
     align-items: center;

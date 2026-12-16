@@ -13,7 +13,7 @@
 .fa-xs{font-size:.75em}
 .fa-sm{font-size:.875em}
 .fa-lg{font-size:1.25em;line-height:.05em;vertical-align:-.075em}
-@font-face{font-family:"Font Awesome 6 Free";font-style:normal;font-weight:900;font-display:swap;src:url(fa-solid-subset.woff2?h=b25781aa9f) format("woff2")}
+@font-face{font-family:"Font Awesome 6 Free";font-style:normal;font-weight:900;font-display:swap;src:url(fa-solid-subset.woff2?h=bb630e47f6) format("woff2")}
 @font-face{font-family:"Font Awesome 6 Free";font-style:normal;font-weight:400;font-display:swap;src:url(fa-regular-subset.woff2?h=3ae836fe40) format("woff2")}
 @font-face{font-family:"Font Awesome 6 Brands";font-style:normal;font-weight:400;font-display:swap;src:url(fa-brands-subset.woff2?h=1c2d4c8983) format("woff2")}
 .fa-align-left:before{content:"\f036"}
@@ -92,6 +92,7 @@
 .fa-map-location-dot:before{content:"\f5a0"}
 .fa-mask:before{content:"\f6fa"}
 .fa-microphone:before{content:"\f130"}
+.fa-microphone-slash:before{content:"\f131"}
 .fa-mobile-alt:before{content:"\f3cd"}
 .fa-mobile-screen:before{content:"\f3cf"}
 .fa-mouse-pointer:before{content:"\f245"}

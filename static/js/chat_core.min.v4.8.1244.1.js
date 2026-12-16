@@ -1,4 +1,4 @@
-var da=Object.defineProperty;var r=(e,t)=>da(e,"name",{value:t,configurable:!0});const get=r(e=>document.getElementById(e),"get"),nativeConsoleLog=typeof console.log=="function"?console.
+var ds=Object.defineProperty;var r=(e,t)=>ds(e,"name",{value:t,configurable:!0});const get=r(e=>document.getElementById(e),"get"),nativeConsoleLog=typeof console.log=="function"?console.
 log.bind(console):function(){},nativeConsoleInfo=typeof console.info=="function"?console.info.bind(console):
 nativeConsoleLog;let settingsModalLoaded=!1;const setSettingsSaveEnabled=r(e=>{["set-default-model-p\
 icker","set-default-vision-model-picker"].forEach(n=>{const i=get(n);i&&(i.disabled=!e)});const t=get(
@@ -978,13 +978,13 @@ nd); font-weight: bold; }
 {unit:"mm",format:"a4",orientation:"portrait",compress:!0}),w=y.internal.pageSize.getWidth(),x=y.internal.
 pageSize.getHeight(),k=794,S=Math.floor(x/w*k),C=b.scrollHeight||b.offsetHeight;let E=0,F=!0;const H=Math.
 ceil(C/S);let J=0;for(;E<C;){if(richPasteAbortController&&richPasteAbortController.signal.aborted)throw new DOMException(
-"Aborted","AbortError");const j=Math.min(S,C-E),P=(await new Promise((I,G)=>{const K=setTimeout(()=>G(
+"Aborted","AbortError");const j=Math.min(S,C-E),P=(await new Promise((I,G)=>{const X=setTimeout(()=>G(
 new Error("PDF chunk rendering timed out")),12e4);g(b,{scale:1,useCORS:!0,allowTaint:!1,backgroundColor:c.
 background,logging:!1,imageTimeout:5e3,x:0,y:E,width:k,height:j,windowWidth:k,scrollX:0,scrollY:0,signal:richPasteAbortController?
 richPasteAbortController.signal:void 0,onclone:r(U=>{prepareRichPastePdfClone(U,c);const V=U.querySelector(
 ".pdf-root-wrapper");V&&(V.style.position="relative",V.style.left="0",V.style.top="0")},"onclone")}).
-then(U=>{clearTimeout(K),I(U)}).catch(U=>{clearTimeout(K),G(U)})})).toDataURL("image/jpeg",.95),B=y.
-getImageProperties(P),D=Math.min(x,B.height*w/B.width);F||y.addPage(),y.addImage(P,"JPEG",0,0,w,D),F=
+then(U=>{clearTimeout(X),I(U)}).catch(U=>{clearTimeout(X),G(U)})})).toDataURL("image/jpeg",.95),R=y.
+getImageProperties(P),D=Math.min(x,R.height*w/R.width);F||y.addPage(),y.addImage(P,"JPEG",0,0,w,D),F=
 !1,E+=j,J++;const q=Math.min(100,15+Math.round(J/H*85));i(q),await new Promise(I=>setTimeout(I,100))}
 return i(100),{blob:y.output("blob"),fileName:buildRichPastePdfFilename()}}finally{e&&(e.classList.add(
 "hidden"),e.style.display="none"),b&&b.parentNode&&document.body.removeChild(b)}},"renderRichPastePd\
@@ -3138,30 +3138,31 @@ has(t)?supportsLiveTextInput(t)?"live-hybrid":"voice-only":t.toLowerCase().inclu
 "sarashina3.2-asr"?"asr":t==="lyria-realtime-exp"?"lyria-realtime":t==="lyria-3.5"||t==="lyria-3-pro\
 -preview"||t==="lyria-3-clip-preview"?"lyria":"none":"none"},"getAudioUiMode");function setStsStatus(e,t=!1){
 const n=get("sts-status"),i=get("voice-only-status"),a=get("sts-mic-btn"),o=get("mic-btn"),l=get("au\
-dio-live-status-bar"),c=get("sts-cancel-btn"),d=get("sts-stop-btn"),m=get("voice-only-cancel-btn"),g=getAudioUiMode();
-if(n&&e&&(n.innerText=e),i&&e&&(i.innerText=e),a&&(t?(a.classList.add("bg-red-600","animate-pulse"),
-a.classList.remove("bg-cyan-600")):(a.classList.remove("bg-red-600","animate-pulse"),a.classList.add(
-"bg-cyan-600"))),o&&g==="live-hybrid"&&(o.classList.toggle("is-live-active",!!t),t||(o.classList.remove(
-"bg-red-600","animate-pulse"),o.classList.add("bg-gray-700"))),l){const b=(g==="live-hybrid"||g==="v\
-oice-only")&&(t||e&&e!=="Tap to speak"&&e!=="\u30DE\u30A4\u30AF\u3092\u30BF\u30C3\u30D7\u3057\u3066\u958B\u59CB");
-l.classList.toggle("hidden",!b)}c&&c.classList.toggle("hidden",!t),d&&d.classList.toggle("hidden",!t||
-g!=="live-hybrid"),m&&m.classList.toggle("hidden",!t)}r(setStsStatus,"setStsStatus");function updateStsUi(){
-const e=get("model-select")?get("model-select").value:"",t=getAudioUiMode(e),n=get("input-row"),i=get(
-"prompt-input"),a=get("mic-btn"),o=get("audio-composer-wrap"),l=get("lyria-inline-controls"),c=get("\
-audio-live-status-bar"),d=["composer-mode-live-hybrid","composer-mode-voice-only","composer-mode-tts",
-"composer-mode-asr","composer-mode-lyria","composer-mode-lyria-realtime"];n&&(n.classList.remove("hi\
-dden",...d),t!=="none"&&n.classList.add(`composer-mode-${t}`)),o&&o.classList.toggle("hidden",t==="n\
-one"),l&&l.classList.toggle("hidden",t!=="lyria-realtime"),c&&t!=="live-hybrid"&&t!=="voice-only"&&c.
-classList.add("hidden"),Object.entries({"audio-settings-section-sts":t==="live-hybrid"||t==="voice-o\
-nly","audio-settings-section-tts":t==="tts","audio-settings-section-asr":t==="asr","audio-settings-s\
-ection-lyria":t==="lyria","audio-settings-section-lyria-realtime":t==="lyria-realtime"}).forEach(([b,
-y])=>{const w=get(b);w&&w.classList.toggle("hidden",!y)});const g=get("audio-settings-popover-title");
-if(g){const b={"live-hybrid":"\u30E9\u30A4\u30D6\u97F3\u58F0\u8A2D\u5B9A","voice-only":isGeminiLiveTranslateModel()||
-e==="gpt-realtime-translate"?"\u30EA\u30A2\u30EB\u30BF\u30A4\u30E0\u7FFB\u8A33\u8A2D\u5B9A":"\u97F3\u58F0\u6587\u5B57\u8D77\u3053\u3057\
-\u8A2D\u5B9A",tts:"\u97F3\u58F0\u5408\u6210 (TTS) \u8A2D\u5B9A",asr:"\u97F3\u58F0\u6587\u5B57\u8D77\u3053\u3057 (ASR) \u8A2D\u5B9A",
-lyria:"\u97F3\u697D\u751F\u6210\u8A2D\u5B9A","lyria-realtime":"Lyria RealTime \u97F3\u697D\u8A2D\u5B9A"};
-g.textContent=b[t]||"\u97F3\u58F0\u8A2D\u5B9A"}i&&(t==="live-hybrid"?i.placeholder="\u30C6\u30AD\u30B9\u30C8\u3092\u5165\u529B\u3001\u307E\u305F\u306F\u30DE\u30A4\u30AF\u3067\u30E9\
-\u30A4\u30D6\u4F1A\u8A71...":t==="tts"?i.placeholder="\u8AAD\u307F\u4E0A\u3052\u308B\u30C6\u30AD\u30B9\u30C8\u3092\u5165\u529B...":
+dio-live-status-bar"),c=get("sts-cancel-btn"),d=get("sts-stop-btn"),m=get("sts-mute-btn"),g=get("voi\
+ce-only-cancel-btn"),b=getAudioUiMode();if(n&&e&&(n.innerText=e),i&&e&&(i.innerText=e),a&&(t?(a.classList.
+add("bg-red-600","animate-pulse"),a.classList.remove("bg-cyan-600")):(a.classList.remove("bg-red-600",
+"animate-pulse"),a.classList.add("bg-cyan-600"))),o&&b==="live-hybrid"&&(o.classList.toggle("is-live\
+-active",!!t),t||(o.classList.remove("bg-red-600","animate-pulse"),o.classList.add("bg-gray-700"))),
+l){const y=(b==="live-hybrid"||b==="voice-only")&&(t||e&&e!=="Tap to speak"&&e!=="\u30DE\u30A4\u30AF\u3092\u30BF\u30C3\u30D7\u3057\u3066\u958B\u59CB");
+l.classList.toggle("hidden",!y)}m&&m.classList.toggle("hidden",!t||b!=="live-hybrid"),c&&c.classList.
+toggle("hidden",!t),d&&d.classList.toggle("hidden",!t||b!=="live-hybrid"),g&&g.classList.toggle("hid\
+den",!t)}r(setStsStatus,"setStsStatus");function updateStsUi(){const e=get("model-select")?get("mode\
+l-select").value:"",t=getAudioUiMode(e),n=get("input-row"),i=get("prompt-input"),a=get("mic-btn"),o=get(
+"audio-composer-wrap"),l=get("lyria-inline-controls"),c=get("audio-live-status-bar"),d=["composer-mo\
+de-live-hybrid","composer-mode-voice-only","composer-mode-tts","composer-mode-asr","composer-mode-ly\
+ria","composer-mode-lyria-realtime"];n&&(n.classList.remove("hidden",...d),t!=="none"&&n.classList.add(
+`composer-mode-${t}`)),o&&o.classList.toggle("hidden",t==="none"),l&&l.classList.toggle("hidden",t!==
+"lyria-realtime"),c&&t!=="live-hybrid"&&t!=="voice-only"&&c.classList.add("hidden"),Object.entries({
+"audio-settings-section-sts":t==="live-hybrid"||t==="voice-only","audio-settings-section-tts":t==="t\
+ts","audio-settings-section-asr":t==="asr","audio-settings-section-lyria":t==="lyria","audio-setting\
+s-section-lyria-realtime":t==="lyria-realtime"}).forEach(([b,y])=>{const w=get(b);w&&w.classList.toggle(
+"hidden",!y)});const g=get("audio-settings-popover-title");if(g){const b={"live-hybrid":"\u30E9\u30A4\u30D6\u97F3\u58F0\u8A2D\u5B9A",
+"voice-only":isGeminiLiveTranslateModel()||e==="gpt-realtime-translate"?"\u30EA\u30A2\u30EB\u30BF\u30A4\u30E0\u7FFB\u8A33\u8A2D\u5B9A":
+"\u97F3\u58F0\u6587\u5B57\u8D77\u3053\u3057\u8A2D\u5B9A",tts:"\u97F3\u58F0\u5408\u6210 (TTS) \u8A2D\u5B9A",
+asr:"\u97F3\u58F0\u6587\u5B57\u8D77\u3053\u3057 (ASR) \u8A2D\u5B9A",lyria:"\u97F3\u697D\u751F\u6210\u8A2D\u5B9A",
+"lyria-realtime":"Lyria RealTime \u97F3\u697D\u8A2D\u5B9A"};g.textContent=b[t]||"\u97F3\u58F0\u8A2D\u5B9A"}
+i&&(t==="live-hybrid"?i.placeholder="\u30C6\u30AD\u30B9\u30C8\u3092\u5165\u529B\u3001\u307E\u305F\u306F\u30DE\u30A4\u30AF\u3067\u30E9\u30A4\u30D6\u4F1A\u8A71...":
+t==="tts"?i.placeholder="\u8AAD\u307F\u4E0A\u3052\u308B\u30C6\u30AD\u30B9\u30C8\u3092\u5165\u529B...":
 t==="asr"||e==="gemini-3.5-transcribe"?i.placeholder="\u97F3\u58F0\u30D5\u30A1\u30A4\u30EB\u3092\u6DFB\u4ED8\uFF08\u4EFB\u610F\u3067\u88DC\u8DB3\u6307\u793A\u3092\u5165\u529B\uFF09...":
 t==="lyria-realtime"?i.placeholder="\u97F3\u697D\u30D7\u30ED\u30F3\u30D7\u30C8\u3092\u5165\u529B\u3057\u3066\u9001\u4FE1\uFF08\u518D\u751F\u4E2D\u3082\u30EA\u30A2\u30EB\u30BF\u30A4\u30E0\u5909\u66F4\uFF09...":
 i.placeholder=enterToSend?"Enter \u3067\u9001\u4FE1 (Shift+Enter\u3067\u6539\u884C)...":"Ctrl + Ente\

@@ -41,6 +41,7 @@
 | `app/src/main/java/com/minashin1120/aiplayground/AudioInputConfig.kt` | マイク入力の共通設定：ノイズキャンセル無効化（`UNPROCESSED`／`VOICE_RECOGNITION`・`NoiseSuppressor` 無効化）、端末内蔵マイク固定、指向性処理無効化、全内蔵マイクのマルチチャンネル録音とモノラル合成（PCM・1ch AAC `.m4a` 出力） | マイク録音・ノイズキャンセル・内蔵マイク選択を変えるとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ChatMicRecorder.kt` | チャット入力の音声録音と文字起こし（レベル表示・`/transcribe` 送信） | マイク入力や文字起こしを変えるとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ChatRealtimeSession.kt` | Web `RealtimeVoiceSession`：リアルタイム音声セッションの開始・停止、PCM音声の送受信、文字起こしと応答の反映、`/sts` の一回録音（文字起こし系モデル） | リアルタイム音声・`/sts` を変更するとき |
+| `app/src/main/java/com/minashin1120/aiplayground/ChatRealtimeAudioRouting.kt` | リアルタイム音声の音声経路（スピーカー／通話音声・オーディオフォーカス・`AudioTrack` 再生）、全二重判定・発話ターン／思考ログ更新・Gemini Live 直接保存ペイロード組み立て（テスト: `ChatRealtimeAudioRoutingTest.kt`） | リアルタイム音声の音声経路・再生・全二重・発話分割を変更するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ChatLyriaStudio.kt` | Web `LyriaRealtimeStudio`：重み付きプロンプト、音楽設定、再生・一時停止・停止・コンテキストリセット、音声のチャット保存 | Lyria RealTime スタジオを変更するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ChatAudioOutput.kt` | リアルタイム音声と Lyria が共有するPCM再生（`AudioTrack`）の作成 | 音声出力の形式・バッファを変更するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ChatSyncRunner.kt` | 端末モードの未送信分の同期：回答後・復帰時・接続回復時の予約、失敗時の再試行（30秒から10分）、「今すぐ同期」、進捗と結果の表示 | 同期のタイミング・再試行・表示を変更するとき |

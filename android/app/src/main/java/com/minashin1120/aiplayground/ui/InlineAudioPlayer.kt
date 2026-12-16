@@ -1,5 +1,6 @@
 package com.minashin1120.aiplayground.ui
 
+import android.media.AudioAttributes
 import android.media.MediaPlayer
 import com.minashin1120.aiplayground.data.Diagnostics
 import android.media.PlaybackParams
@@ -10,7 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -124,7 +125,14 @@ internal fun InlineAudioPlayer(reference: String, onOpen: (String) -> Unit) {
             val file = runCatching { fetch(reference).first }.getOrNull()
             ensureActive()
             if (file == null) { phase = AudioPhase.Failed; return@launch }
-            val player = MediaPlayer()
+            val player = MediaPlayer().apply {
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build(),
+                )
+            }
             holder.player = player
             player.setOnPreparedListener {
                 durationMs = it.duration.coerceAtLeast(0)
@@ -164,11 +172,11 @@ internal fun InlineAudioPlayer(reference: String, onOpen: (String) -> Unit) {
             .padding(top = 8.dp)
             .fillMaxWidth()
             .widthIn(max = 400.dp)
-            .height(54.dp)
+            .heightIn(min = 52.dp)
             .clip(shape)
             .background(web.panel2)
             .border(1.dp, web.line, shape)
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 12.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -186,6 +194,7 @@ internal fun InlineAudioPlayer(reference: String, onOpen: (String) -> Unit) {
             Text(
                 "${formatAudioTime(positionMs)} / ${formatAudioTime(durationMs)}",
                 color = web.muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace,
+                maxLines = 1, softWrap = false,
             )
             Slider(
                 value = positionMs.coerceIn(0, durationMs.coerceAtLeast(1)).toFloat(),
@@ -204,15 +213,15 @@ internal fun InlineAudioPlayer(reference: String, onOpen: (String) -> Unit) {
                 modifier = Modifier.weight(1f),
             )
             Box(
-                Modifier.height(24.dp).widthIn(min = 38.dp).clip(CircleShape).border(1.dp, web.lineStrong, CircleShape)
+                Modifier.heightIn(min = 24.dp).widthIn(min = 38.dp).clip(CircleShape).border(1.dp, web.lineStrong, CircleShape)
                     .clickable(onClickLabel = "再生速度", role = Role.Button) {
                         speedIndex = (speedIndex + 1) % AudioSpeeds.size
                         if (playing) holder.player?.let(::applySpeed)
                     }
-                    .padding(horizontal = 6.dp),
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(speedLabel(AudioSpeeds[speedIndex]), color = web.muted, fontSize = 11.sp)
+                Text(speedLabel(AudioSpeeds[speedIndex]), color = web.muted, fontSize = 11.sp, maxLines = 1, softWrap = false)
             }
         }
     }

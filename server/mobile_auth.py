@@ -100,7 +100,7 @@ MOBILE_ENDPOINT_METHODS = {
     'cancel_account_transfer': {'POST'},
     'account_dedupe_preview': {'POST'}, 'account_dedupe_execute': {'POST'},
     'realtime_start': {'POST'}, 'realtime_stream': {'GET'}, 'realtime_audio': {'POST'},
-    'realtime_text': {'POST'},
+    'realtime_text': {'POST'}, 'realtime_mute': {'POST'},
     'realtime_commit': {'POST'}, 'realtime_cancel': {'POST'}, 'realtime_save': {'POST'},
     'gemini_session': {'POST'}, 'save_sts_direct': {'POST'},
     'gemini_music_start': {'POST'}, 'gemini_music_stream': {'GET'},

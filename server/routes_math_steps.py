@@ -143,28 +143,66 @@ def _math_steps_message_content(message):
     return str(content)
 
 
-_MATH_STEPS_SIMPLIFY_QUESTION_LIMIT = 1_500
-_MATH_STEPS_SIMPLIFY_HISTORY_LIMIT = 4_000
+_MATH_STEPS_SIMPLIFY_QUESTION_LIMIT = 2_000
+_MATH_STEPS_SIMPLIFY_THREAD_LIMIT = 3_000
+_MATH_STEPS_SIMPLIFY_HISTORY_LIMIT = 8_000
+_MATH_STEPS_SIMPLIFY_AUTH_TLS = threading.local()
 
 
-def _build_math_steps_simplify_context(message, steps, state, step_index, part_index):
-    """Collect bounded preceding context (original user question + earlier steps) for simplify."""
+def _build_math_steps_simplify_context(
+    message, steps, state, step_index, part_index, use_existing_variants=True
+):
+    """Collect bounded preceding context (thread history + question + earlier steps) for simplify."""
     sections = []
     ctx_steps = 0
-    parent_id = getattr(message, "parent_id", None)
-    if parent_id:
-        parent = Message.query.filter_by(
-            id=parent_id, thread_id=message.thread_id, role="user"
+    ancestors = []
+    seen_ids = {getattr(message, "id", None)}
+    cursor_parent_id = getattr(message, "parent_id", None)
+    while cursor_parent_id and len(ancestors) < 6:
+        if cursor_parent_id in seen_ids:
+            break
+        seen_ids.add(cursor_parent_id)
+        ancestor = Message.query.filter_by(
+            id=cursor_parent_id, thread_id=message.thread_id
         ).first()
-        if parent is not None:
-            question_text = _math_steps_message_content(parent).strip()
-            if question_text:
-                sections.append(
-                    "元の質問（参考・書き直さない）:\n"
-                    + question_text[:_MATH_STEPS_SIMPLIFY_QUESTION_LIMIT]
-                )
-    expanded_map = state.get("expanded") if isinstance(state, dict) else {}
-    simplified_map = state.get("simplified") if isinstance(state, dict) else {}
+        if ancestor is None:
+            break
+        ancestors.append(ancestor)
+        cursor_parent_id = getattr(ancestor, "parent_id", None)
+
+    immediate_parent = ancestors[0] if ancestors and ancestors[0].role == "user" else None
+    earlier_turns = list(reversed(ancestors[1:] if immediate_parent is not None else ancestors))
+    if earlier_turns:
+        turn_chunks = []
+        used_turns = 0
+        for turn in earlier_turns:
+            text = _math_steps_message_content(turn).strip()
+            if not text:
+                continue
+            label = "学習者" if turn.role == "user" else "前の回答"
+            entry_text = f"{label}:\n{text}"
+            remaining = _MATH_STEPS_SIMPLIFY_THREAD_LIMIT - used_turns
+            if remaining <= 0:
+                break
+            if len(entry_text) > remaining:
+                entry_text = entry_text[:remaining].rstrip()
+            if not entry_text:
+                break
+            turn_chunks.append(entry_text)
+            used_turns += len(entry_text) + 2
+        if turn_chunks:
+            sections.append("それまでの会話（参考・書き直さない）:\n" + "\n\n".join(turn_chunks))
+
+    if immediate_parent is not None:
+        question_text = _math_steps_message_content(immediate_parent).strip()
+        if question_text:
+            sections.append(
+                "元の質問（参考・書き直さない）:\n"
+                + question_text[:_MATH_STEPS_SIMPLIFY_QUESTION_LIMIT]
+            )
+
+    expanded_map = (state.get("expanded") if isinstance(state, dict) else {}) if use_existing_variants else {}
+    simplified_map = (state.get("simplified") if isinstance(state, dict) else {}) if use_existing_variants else {}
     prior_entries = []
     for idx in range(step_index):
         key = str(idx)
@@ -185,7 +223,7 @@ def _build_math_steps_simplify_context(message, steps, state, step_index, part_i
             body = saved_body or str(steps[idx].get("body") or "").strip()
             if body:
                 prior_entries.append((title, body))
-    if part_index is not None and part_index > 0:
+    if use_existing_variants and part_index is not None and part_index > 0:
         cur_parts = expanded_map.get(str(step_index)) if isinstance(expanded_map, dict) else None
         if isinstance(cur_parts, list):
             for part in cur_parts[:part_index]:
@@ -215,11 +253,24 @@ def _build_math_steps_simplify_context(message, steps, state, step_index, part_i
 
 
 def _math_steps_prompt_options(message):
-    try:
-        value = json.loads(message.prompt_options) if message.prompt_options else None
-    except (TypeError, ValueError):
-        value = None
-    return value if isinstance(value, dict) else {}
+    for candidate in (message,):
+        try:
+            value = json.loads(candidate.prompt_options) if candidate.prompt_options else None
+        except (TypeError, ValueError):
+            value = None
+        if isinstance(value, dict) and value:
+            return value
+    parent_id = getattr(message, "parent_id", None)
+    if parent_id:
+        parent = Message.query.filter_by(id=parent_id, thread_id=message.thread_id).first()
+        if parent is not None and getattr(parent, "prompt_options", None):
+            try:
+                value = json.loads(parent.prompt_options)
+            except (TypeError, ValueError):
+                value = None
+            if isinstance(value, dict):
+                return value
+    return {}
 
 
 def _math_steps_usage_observe(call, usage):
@@ -253,9 +304,11 @@ def _append_math_steps_usage(message, call):
         logger.warning("math_steps usage record skipped: %s", exc)
 
 
-def _call_math_steps_simplify_model(user, model_key, prompt, gemini_free_tier=False, max_tokens=4096):
+def _call_math_steps_simplify_model(user, model_key, prompt, gemini_free_tier=False):
     """Call the message's model once and return (text, usage_call)."""
-    resolved = _resolve_chat_model_auth(user, model_key, gemini_free_tier=gemini_free_tier)
+    resolved = getattr(_MATH_STEPS_SIMPLIFY_AUTH_TLS, "resolved", None)
+    if resolved is None:
+        resolved = _resolve_chat_model_auth(user, model_key, gemini_free_tier=gemini_free_tier)
     if resolved.get("error_code"):
         raise RuntimeError(resolved.get("error") or "モデルの認証情報がありません")
     provider = resolved.get("provider")
@@ -285,7 +338,7 @@ def _call_math_steps_simplify_model(user, model_key, prompt, gemini_free_tier=Fa
             client = Anthropic(api_key=api_key)
             response = client.messages.create(
                 model=model_key,
-                max_tokens=max_tokens,
+                max_tokens=8192,
                 messages=[{"role": "user", "content": prompt}],
             )
             _math_steps_usage_observe(call, getattr(response, "usage", None))
@@ -308,11 +361,11 @@ def _call_math_steps_simplify_model(user, model_key, prompt, gemini_free_tier=Fa
             response = client.chat.completions.create(
                 model=_deepseek_api_model_id(model_key) if provider == "deepseek" else model_key,
                 messages=[{"role": "user", "content": prompt}],
-                max_tokens=max_tokens,
+                max_tokens=8192,
             )
             _math_steps_usage_observe(call, getattr(response, "usage", None))
             return str(getattr(response.choices[0].message, "content", None) or ""), call
-        response = client.responses.create(model=model_key, input=prompt, max_output_tokens=max_tokens, store=False)
+        response = client.responses.create(model=model_key, input=prompt, max_output_tokens=12000, store=False)
         _math_steps_usage_observe(call, getattr(response, "usage", None))
         return _extract_openai_response_text(response), call
     finally:
@@ -454,36 +507,71 @@ def math_steps_simplify():
     if all_steps:
         if len(content) > 100_000:
             return jsonify({'error': 'step_too_large'}), 413
-        context_text, _ = _build_math_steps_simplify_context(message, steps, state, 0, None)
-        prompt = build_math_steps_simplify_all_prompt(config, steps, context=context_text)
-        logger.info(
-            "math_steps simplify_all start user=%s message=%s steps=%s model=%s ctx_chars=%s",
-            current_user.id, message.id, len(steps), model_key, len(context_text),
-        )
-        try:
-            simplified, usage_call = _call_math_steps_simplify_model(
-                current_user,
-                model_key,
-                prompt,
-                gemini_free_tier=options.get('gemini_free_tier') is True,
-                max_tokens=8192,
-            )
-        except Exception as exc:
-            logger.warning(
-                "math_steps simplify_all failed user=%s message=%s error=%s",
-                current_user.id, message.id, type(exc).__name__,
-            )
-            return jsonify({'error': 'simplify_failed'}), 502
-        sections = parse_math_steps_simplify_all_result(simplified, steps)
-        existing = {}
+        use_free_tier = options.get('gemini_free_tier') is True
+        step_jobs = []
         for idx, step in enumerate(steps):
-            chunk = sections.get(idx)
-            if not chunk:
+            step_title = step.get('title', '')
+            step_body = step.get('body', '')
+            step_text = (str(step_title) + "\n" + str(step_body)).strip()
+            if not step_text:
                 continue
-            parts = _parse_math_steps_simplify_parts(chunk, step.get('title', ''))
+            ctx_text, _ = _build_math_steps_simplify_context(
+                message, steps, state, idx, None, use_existing_variants=False
+            )
+            step_prompt = build_math_steps_simplify_prompt(config, context=ctx_text) + step_text
+            step_jobs.append((idx, step_title, step_prompt))
+        if not step_jobs:
+            return jsonify({'error': 'empty_step'}), 400
+        logger.info(
+            "math_steps simplify_all start user=%s message=%s steps=%s model=%s",
+            current_user.id, message.id, len(step_jobs), model_key,
+        )
+        prefetched_auth = _resolve_chat_model_auth(
+            current_user, model_key, gemini_free_tier=use_free_tier
+        )
+        user_obj = (
+            current_user._get_current_object()
+            if hasattr(current_user, '_get_current_object')
+            else current_user
+        )
+        from concurrent.futures import ThreadPoolExecutor
+
+        def _run_one_step(job):
+            idx, step_title, step_prompt = job
+            _MATH_STEPS_SIMPLIFY_AUTH_TLS.resolved = prefetched_auth
+            try:
+                raw_text, call_usage = _call_math_steps_simplify_model(
+                    user_obj, model_key, step_prompt, gemini_free_tier=use_free_tier
+                )
+                return idx, step_title, raw_text, call_usage, None
+            except Exception as exc:
+                return idx, step_title, None, None, exc
+            finally:
+                _MATH_STEPS_SIMPLIFY_AUTH_TLS.resolved = None
+
+        max_workers = min(4, len(step_jobs))
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            results = list(pool.map(_run_one_step, step_jobs))
+
+        existing = {}
+        usage_calls = []
+        failed_steps = 0
+        for idx, step_title, raw_text, call_usage, exc in results:
+            if call_usage is not None:
+                usage_calls.append(call_usage)
+            if exc is not None:
+                failed_steps += 1
+                logger.warning(
+                    "math_steps simplify_all step failed user=%s message=%s step=%s error=%s",
+                    current_user.id, message.id, idx, type(exc).__name__,
+                )
+                continue
+            parts = _parse_math_steps_simplify_parts(raw_text, step_title)
             if parts:
                 existing[str(idx)] = parts
         if not existing:
+            if failed_steps:
+                return jsonify({'error': 'simplify_failed'}), 502
             return jsonify({'error': 'empty_result'}), 502
         if _math_steps_display_total(len(steps), existing) > MATH_STEPS_MAX_DISPLAY_STEPS:
             return jsonify({'error': 'too_many_steps'}), 409
@@ -495,11 +583,13 @@ def math_steps_simplify():
         state['expanded'] = existing
         state['simplified'] = {}
         _write_math_steps_state(message, state)
-        _append_math_steps_usage(message, usage_call)
+        for call_usage in usage_calls:
+            _append_math_steps_usage(message, call_usage)
         safe_db_commit()
         logger.info(
-            "math_steps simplify_all done user=%s message=%s expanded_steps=%s chars=%s",
-            current_user.id, message.id, len(existing), new_total,
+            "math_steps simplify_all done user=%s message=%s expanded_steps=%s failed_steps=%s total_parts=%s chars=%s",
+            current_user.id, message.id, len(existing), failed_steps,
+            sum(len(items) for items in existing.values()), new_total,
         )
         return jsonify({
             'status': 'ok',

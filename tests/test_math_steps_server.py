@@ -193,12 +193,17 @@ class MathStepsServerTests(unittest.TestCase):
     def test_simplify_prompt_explains_known_values_and_direction(self):
         prompt = target.build_math_steps_simplify_prompt(target.MATH_STEPS_DEFAULTS)
         for phrase in (
-            "短く・軽く・見やすく書く",
-            "文字の塊（長い段落）にしない",
-            "形式的な見出しや、前置き・総括は書かない",
-            "毎回説明し直さない",
-            "式を1行ずつ1操作だけ書いて",
-            "「〇〇の公式より、」と実際の式を1行で添えて",
+            "情報の削除・圧縮は厳禁",
+            "元のステップより情報が減る書き換えは禁止",
+            "なぜこうなる？",
+            "1つの項ずつ計算して見せる",
+            "検算だけでやり方を代用しない",
+            "具体的な簡単な数を実際に代入して",
+            "値・式・条件の出どころ",
+            "式変形の向き",
+            "「〇〇の公式」と実際の公式を書いてから「より、」でつなげて",
+            "3行以上べた書きで続く長い段落にしない",
+            "参考情報自体は書き直さず",
             "## ステップ N 見出し",
         ):
             self.assertIn(phrase, prompt)
@@ -468,23 +473,35 @@ class MathStepsServerTests(unittest.TestCase):
             self.assertEqual(r3.status_code, 200)
             self.assertEqual(len(r3.get_json()["math_steps_state"]["expanded"]["0"]), 10)
 
-        # all_steps=True splits every original step in one call.
-        all_reply = (
-            "[[[STEP 0]]]\n## ステップ 1 整理A\n短いA\n\n## ステップ 2 整理B\n短いB\n\n"
-            "[[[STEP 1]]]\n## ステップ 1 計算A\n短いC\n\n## ステップ 2 計算B\n短いD"
-        )
+        # all_steps=True runs a dedicated non-compressed simplify call per original step.
+        seen_prompts = []
+
+        def fake_all_call(user, model_key, prompt, gemini_free_tier=False):
+            seen_prompts.append(prompt)
+            if "整理する" in prompt.split("分けるステップ:")[-1]:
+                return (
+                    "## ステップ 1 整理A\n詳しいA\n\n## ステップ 2 整理B\n詳しいB",
+                    None,
+                )
+            return (
+                "## ステップ 1 計算A\n詳しいC\n\n## ステップ 2 計算B\n詳しいD\n\n## ステップ 3 計算C\n詳しいE",
+                None,
+            )
+
         with mock.patch.object(
-            target, "_call_math_steps_simplify_model", return_value=(all_reply, None)
+            target, "_call_math_steps_simplify_model", side_effect=fake_all_call
         ):
             all_resp = self.call(client, "POST", "/api/math_steps/simplify", json={
                 "message_id": self.message_id, "all_steps": True,
             })
         self.assertEqual(all_resp.status_code, 200, all_resp.get_data(as_text=True))
+        self.assertEqual(len(seen_prompts), 2)
+        self.assertTrue(any("それまでのステップ（参考・書き直さない）:" in p for p in seen_prompts))
         all_json = all_resp.get_json()
         self.assertTrue(all_json["all_steps"])
         exp = all_json["math_steps_state"]["expanded"]
         self.assertEqual(len(exp["0"]), 2)
-        self.assertEqual(len(exp["1"]), 2)
+        self.assertEqual(len(exp["1"]), 3)
 
     def test_simplify_passes_preceding_steps_and_parent_question_as_context(self):
         client = self.client()

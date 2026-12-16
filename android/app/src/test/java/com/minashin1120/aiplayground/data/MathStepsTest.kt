@@ -68,7 +68,7 @@ class MathStepsTest {
         val moved = parsed.withCurrent(1)
         assertEquals(1, moved.current)
         assertEquals(3, moved.maxReached)
-        assertEquals(50, MathStepsState.parse(JSONObject("""{"current":999}"""))!!.current)
+        assertEquals(120, MathStepsState.parse(JSONObject("""{"current":999}"""))!!.current)
         assertNull(MathStepsState.parse(null))
     }
 

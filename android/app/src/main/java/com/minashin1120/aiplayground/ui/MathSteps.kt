@@ -201,7 +201,7 @@ internal fun MathStepsContent(
     LaunchedEffect(saved, lastIndex) {
         if (saved == null || quoteRevealIndex >= 0) return@LaunchedEffect
         val next = saved.current.coerceIn(0, lastIndex)
-        if (next != current) current = next
+        if (next != savedCurrent && next != current) current = next
         if (saved.maxReached > maxReached) maxReached = saved.maxReached.coerceAtMost(lastIndex)
         if (saved.expanded != expanded) expanded = saved.expanded
         if (saved.simplified != simplified) simplified = saved.simplified
@@ -370,10 +370,14 @@ internal fun MathStepsContent(
                         else {
                             expanded = nextExpanded
                             simplified = emptyMap()
-                            val rebuilt = buildMathStepViews(parsed.steps, nextExpanded, simplified)
+                            val rebuilt = buildMathStepViews(original, nextExpanded)
                             val matched = rebuilt.indexOfFirst { it.sourceIndex == prevSourceIndex }
-                            if (matched >= 0) current = matched
-                            showOriginal = emptySet()
+                            val targetIndex = (if (matched >= 0) matched else current).coerceIn(0, rebuilt.lastIndex)
+                            current = targetIndex
+                            if (targetIndex > maxReached) maxReached = targetIndex
+                            if (maxReached > rebuilt.lastIndex) maxReached = rebuilt.lastIndex
+                            quoteRevealIndex = -1
+                            quoteRevealOriginal = false
                         }
                     }
                 },

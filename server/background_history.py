@@ -90,18 +90,24 @@ def background_load_history(model_key, msg, thread_id, user_id):
                             deepseek_tool_context = candidate_context
                 except Exception:
                     deepseek_tool_context = None
+            deepseek_latest_reminder = None
             if current_node.role == 'user':
                 raw_context = getattr(current_node, 'thought_data', None)
                 if raw_context and current_node.is_encrypted:
                     raw_context = decrypt_val(raw_context)
+                raw_prompt_opts = getattr(current_node, 'prompt_options', None)
                 saved_text = _saved_prompt_text(raw_context, cnt, getattr(current_node, 'quote_text', None))
-                cnt = saved_text if isinstance(saved_text, str) else _append_turn_time_notice(cnt, getattr(current_node, 'prompt_options', None))
+                cnt = saved_text if isinstance(saved_text, str) else _append_turn_time_notice(cnt, raw_prompt_opts)
+                saved_reminder = _prompt_context_record(raw_prompt_opts).get('deepseek_latest_reminder')
+                if isinstance(saved_reminder, str) and saved_reminder:
+                    deepseek_latest_reminder = saved_reminder
             history_rev.append({
                 'role': current_node.role,
                 'content': cnt,
                 'image_url': current_node.image_url,
                 'signature': current_node.thought_signature,
                 'deepseek_tool_context': deepseek_tool_context,
+                'deepseek_latest_reminder': deepseek_latest_reminder,
             })
             total_history_tokens += t_len
             history_count += 1

@@ -122,9 +122,12 @@ class DeepSeekPythonToolTests(unittest.TestCase):
 
     def test_execution_guidance_respects_notice_and_python_switches(self):
         source = (APP_ROOT / "server/background_stream_deepseek.py").read_text(encoding="utf-8")
-        start = source.index('        python_tools = []')
-        end = source.index('        if options.get("enable_file_creation"):', start)
-        snippet = textwrap.dedent(source[start:end])
+        notice_start = source.index('        if options.get("enable_python") and _auto_notice_enabled("deepseek_python"):')
+        notice_end = source.index('        # region: image inputs', notice_start)
+        notice_snippet = textwrap.dedent(source[notice_start:notice_end])
+        tools_start = source.index('        python_tools = []')
+        tools_end = source.index('        if options.get("enable_file_creation"):', tools_start)
+        tools_snippet = textwrap.dedent(source[tools_start:tools_end])
         for python_enabled in (False, True):
             for notice_enabled in (False, True):
                 with self.subTest(python=python_enabled, notice=notice_enabled):
@@ -138,7 +141,8 @@ class DeepSeekPythonToolTests(unittest.TestCase):
                         _build_list_branch_images_tool_schema=target._build_list_branch_images_tool_schema,
                         _build_import_branch_images_tool_schema=target._build_import_branch_images_tool_schema,
                     )
-                    exec(compile(snippet, "deepseek-tool-setup-test", "exec"), namespace)
+                    exec(compile(notice_snippet, "deepseek-notice-setup-test", "exec"), namespace)
+                    exec(compile(tools_snippet, "deepseek-tool-setup-test", "exec"), namespace)
                     self.assertEqual(bool(namespace["python_tools"]), python_enabled)
                     self.assertEqual(messages, [{"role": "system", "content": "Custom Python instructions"}]
                                      if python_enabled and notice_enabled else [])
@@ -193,7 +197,7 @@ class DeepSeekPythonToolTests(unittest.TestCase):
         self.assertNotIn("DSML", content_text)
         self.assertNotIn("execute_python", content_text)
         self.assertIn("ツール実行回数の上限に達したため", content_text)
-        self.assertEqual(requests[-1]["tool_choice"], "none")
+        self.assertEqual(requests[-1]["tool_choice"], "auto")
         self.assertNotIn("DSML", ctx[-1]["content"])
 
     def test_dsml_markup_before_budget_recovers_and_executes_python_tool(self):
@@ -220,7 +224,7 @@ class DeepSeekPythonToolTests(unittest.TestCase):
         start = source.index('    log_force("Routing: DeepSeek V4 Branch (Chat Completions)")')
         end = source.index('    return (full_res, m, search_used,', start)
         branch = textwrap.dedent(source[start:end])
-        module = ast.parse("def run_branch():\n    global thought_accumulated\n    full_res = ''\n" + textwrap.indent(branch, "    "))
+        module = ast.parse("def run_branch():\n    global thought_accumulated, final_openai_usage\n    full_res = ''\n" + textwrap.indent(branch, "    "))
         requests = []
         events = []
         ctx = []
@@ -247,6 +251,7 @@ class DeepSeekPythonToolTests(unittest.TestCase):
             o_client=SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create))),
             options={"enable_python": True, "enable_thinking": True},
             model_key="deepseek-v4.1-flash", model_key_l="deepseek-v4.1-flash",
+            msg=None, _prompt_context_record=target._prompt_context_record, safe_db_commit=lambda: None,
             history=[], quote_text="", message_text="Inspect image",
             loaded_files=[], req_reasoning_effort="high", user_id=7,
             _auto_notice_enabled=lambda key: True,
@@ -289,7 +294,7 @@ class DeepSeekPythonToolTests(unittest.TestCase):
         start = source.index('    log_force("Routing: DeepSeek V4 Branch (Chat Completions)")')
         end = source.index('    return (full_res, m, search_used,', start)
         branch = textwrap.dedent(source[start:end])
-        module = ast.parse("def run_branch():\n    global thought_accumulated\n    full_res = ''\n" + textwrap.indent(branch, "    "))
+        module = ast.parse("def run_branch():\n    global thought_accumulated, final_openai_usage\n    full_res = ''\n" + textwrap.indent(branch, "    "))
         requests = []
         events = []
         execute = Mock(return_value="42\n")
@@ -312,6 +317,7 @@ class DeepSeekPythonToolTests(unittest.TestCase):
             o_client=SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create))),
             options={"enable_python": True, "enable_thinking": True},
             model_key="deepseek-v4.1-flash", model_key_l="deepseek-v4.1-flash",
+            msg=None, _prompt_context_record=target._prompt_context_record, safe_db_commit=lambda: None,
             history=[], quote_text="", message_text="Run print(6 * 7) in Python.",
             loaded_files=[], req_reasoning_effort="high", user_id=7,
             _auto_notice_enabled=lambda key: True,
@@ -352,7 +358,7 @@ class DeepSeekPythonToolTests(unittest.TestCase):
         self.assertTrue(callable(execute.call_args.kwargs["on_image"]))
         self.assertEqual(execute.call_args.kwargs["input_images"], [])
         self.assertEqual(len(requests), rounds + 1)
-        self.assertEqual(requests[-1]["tool_choice"], "none" if rounds == 20 else "auto")
+        self.assertEqual(requests[-1]["tool_choice"], "auto")
         self.assertEqual(requests[0]["tools"][0]["function"]["name"], "execute_python")
         self.assertTrue(any("call execute_python" in m.get("content", "")
                             for m in requests[0]["messages"] if m["role"] == "system"))
@@ -361,6 +367,159 @@ class DeepSeekPythonToolTests(unittest.TestCase):
         self.assertEqual(result, {"role": "tool", "tool_call_id": "call_python", "content": "42\n"})
         self.assertIn(("python", {"id": "call_python", "code": "print(6 * 7)", "output": "42\n"}), events)
         self.assertIn(("content", "The result is 42."), events)
+
+    def test_deepseek_prefix_cache_stability_across_turns(self):
+        source = (APP_ROOT / "server/background_stream_deepseek.py").read_text(encoding="utf-8")
+        start = source.index('    log_force("Routing: DeepSeek V4 Branch (Chat Completions)")')
+        end = source.index('    return (full_res, m, search_used,', start)
+        branch = textwrap.dedent(source[start:end])
+        module = ast.parse("def run_branch():\n    global thought_accumulated, final_openai_usage\n    full_res = ''\n" + textwrap.indent(branch, "    "))
+
+        def chunk(content=None, reasoning=None, calls=None, usage=None):
+            return SimpleNamespace(usage=usage, choices=[SimpleNamespace(delta=SimpleNamespace(
+                content=content, reasoning_content=reasoning, tool_calls=calls))])
+
+        def run_turn(history_items, user_msg, prompt_text):
+            requests = []
+            events = []
+            ctx = []
+
+            def create(**kwargs):
+                requests.append(copy.deepcopy(kwargs))
+                if len(requests) == 1:
+                    return iter([chunk(reasoning="Think 1", calls=[SimpleNamespace(
+                        index=0, id="call_1", type="function", function=SimpleNamespace(
+                            name="execute_python", arguments=json.dumps({"code": "print(1)"})))])])
+                return iter([chunk(
+                    content="Done.",
+                    usage={"prompt_tokens": 100, "completion_tokens": 10, "total_tokens": 110,
+                           "prompt_tokens_details": {"cached_tokens": 80}},
+                )])
+
+            namespace = dict(
+                time=time,
+                log_force=lambda *a: None, check_stop=lambda: False,
+                o_client=SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create))),
+                options={"enable_python": True, "enable_thinking": True, "system_prompt": "Base system."},
+                model_key="deepseek-v4.1-flash", model_key_l="deepseek-v4.1-flash",
+                msg=user_msg, _prompt_context_record=target._prompt_context_record, safe_db_commit=lambda: None,
+                history=history_items, quote_text="", message_text=prompt_text,
+                loaded_files=[], req_reasoning_effort="high", user_id=7,
+                _auto_notice_enabled=lambda key: True,
+                _auto_notice_text=lambda key: target.AUTO_SYSTEM_PROMPT_NOTICE_DEFAULTS[key],
+                _ensure_mcp_env=lambda: None, _deepseek_api_model_id=target._deepseek_api_model_id,
+                _deepseek_reasoning_effort=lambda: "high", _mark_provider_request_started=lambda: None,
+                _latency_mark_once=lambda *a: None, job_id="test", _refresh_pending_job=lambda: None,
+                final_message_text=prompt_text,
+                thought_accumulated="", full_res="", final_openai_usage=None, deepseek_tool_context=ctx,
+                BACKGROUND_STREAM_EARLY_RETURN=object(),
+                accumulate_deepseek_tool_call_deltas=target.accumulate_deepseek_tool_call_deltas,
+                split_deepseek_dsml_stream_buffer=target.split_deepseek_dsml_stream_buffer,
+                strip_deepseek_dsml_blocks=target.strip_deepseek_dsml_blocks,
+                extract_deepseek_dsml_tool_calls=target.extract_deepseek_dsml_tool_calls,
+                _DEEPSEEK_DSML_START_RE=target._DEEPSEEK_DSML_START_RE,
+                safe_execute_python=lambda *a, **kw: "1\n", _markdown_fence_for_code=target._markdown_fence_for_code,
+                _build_list_branch_images_tool_schema=target._build_list_branch_images_tool_schema,
+                _build_import_branch_images_tool_schema=target._build_import_branch_images_tool_schema,
+                _skills_tool_enabled=False,
+                _project_files_tool_enabled=False,
+                PROJECT_FILE_TOOL_NAME=getattr(target, "PROJECT_FILE_TOOL_NAME", "read_project_file"),
+                build_project_file_tool_openai_chat=getattr(target, "build_project_file_tool_openai_chat", lambda: {}),
+                _execute_project_file_tool=lambda *a, **kw: "",
+                PROJECT_FILE_READ_DEFAULT_LIMIT=getattr(target, "PROJECT_FILE_READ_DEFAULT_LIMIT", 50),
+                SKILL_TOOL_NAME=target.SKILL_TOOL_NAME,
+                build_skill_tool_openai_chat=target.build_skill_tool_openai_chat,
+                _execute_skill_tool=lambda name: "",
+                _execute_list_branch_images=target._execute_list_branch_images,
+                _execute_import_branch_images=target._execute_import_branch_images,
+                _guess_image_extension=target._guess_image_extension,
+                json=json, pub=lambda *a: events.append(a),
+            )
+            exec(compile(module, "deepseek-cache-prefix-test", "exec"), namespace)
+            namespace["run_branch"]()
+            return requests, ctx, namespace.get("final_openai_usage")
+
+        msg1 = SimpleNamespace(prompt_options="{}")
+        reqs1, ctx1, usage1 = run_turn([], msg1, "First question")
+        saved_reminder1 = json.loads(msg1.prompt_options)["deepseek_latest_reminder"]
+        self.assertEqual([m["role"] for m in reqs1[0]["messages"]], ["system", "system", "latest_reminder", "user"])
+        self.assertEqual(usage1["prompt_tokens_details"]["cached_tokens"], 80)
+
+        history_for_turn2 = [
+            {"role": "user", "content": "First question", "deepseek_latest_reminder": saved_reminder1},
+            {"role": "assistant", "content": "Done.", "deepseek_tool_context": ctx1},
+        ]
+        msg2 = SimpleNamespace(prompt_options="{}")
+        reqs2, _, _ = run_turn(history_for_turn2, msg2, "Second question")
+        turn1_final_prefix = reqs1[-1]["messages"] + [ctx1[-1]]
+        self.assertEqual(reqs2[0]["messages"][:len(turn1_final_prefix)], turn1_final_prefix)
+
+    def test_deepseek_max_tool_rounds_handles_tool_calls_gracefully(self):
+        source = (APP_ROOT / "server/background_stream_deepseek.py").read_text(encoding="utf-8")
+        start = source.index('    log_force("Routing: DeepSeek V4 Branch (Chat Completions)")')
+        end = source.index('    return (full_res, m, search_used,', start)
+        branch = textwrap.dedent(source[start:end])
+        module = ast.parse("def run_branch():\n    global thought_accumulated, final_openai_usage\n    full_res = ''\n" + textwrap.indent(branch, "    "))
+        requests = []
+        events = []
+        ctx = []
+
+        def chunk(content=None, reasoning=None, calls=None):
+            return SimpleNamespace(usage=None, choices=[SimpleNamespace(delta=SimpleNamespace(
+                content=content, reasoning_content=reasoning, tool_calls=calls))])
+
+        def create(**kwargs):
+            requests.append(copy.deepcopy(kwargs))
+            return iter([chunk(reasoning="step", calls=[SimpleNamespace(
+                index=0, id=f"call_{len(requests)}", type="function", function=SimpleNamespace(
+                    name="execute_python", arguments=json.dumps({"code": "print(1)"})))])])
+
+        namespace = dict(
+            time=time,
+            log_force=lambda *a: None, check_stop=lambda: False,
+            o_client=SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create))),
+            options={"enable_python": True, "enable_thinking": True},
+            model_key="deepseek-v4.1-flash", model_key_l="deepseek-v4.1-flash",
+            msg=None, _prompt_context_record=target._prompt_context_record, safe_db_commit=lambda: None,
+            history=[], quote_text="", message_text="Loop",
+            loaded_files=[], req_reasoning_effort="high", user_id=7,
+            _auto_notice_enabled=lambda key: True,
+            _auto_notice_text=lambda key: target.AUTO_SYSTEM_PROMPT_NOTICE_DEFAULTS[key],
+            _ensure_mcp_env=lambda: None, _deepseek_api_model_id=target._deepseek_api_model_id,
+            _deepseek_reasoning_effort=lambda: "high", _mark_provider_request_started=lambda: None,
+            _latency_mark_once=lambda *a: None, job_id="test", _refresh_pending_job=lambda: None,
+            final_message_text="Loop",
+            thought_accumulated="", full_res="", deepseek_tool_context=ctx,
+            BACKGROUND_STREAM_EARLY_RETURN=object(),
+            accumulate_deepseek_tool_call_deltas=target.accumulate_deepseek_tool_call_deltas,
+            split_deepseek_dsml_stream_buffer=target.split_deepseek_dsml_stream_buffer,
+            strip_deepseek_dsml_blocks=target.strip_deepseek_dsml_blocks,
+            extract_deepseek_dsml_tool_calls=target.extract_deepseek_dsml_tool_calls,
+            _DEEPSEEK_DSML_START_RE=target._DEEPSEEK_DSML_START_RE,
+            safe_execute_python=lambda *a, **kw: "1\n", _markdown_fence_for_code=target._markdown_fence_for_code,
+            _build_list_branch_images_tool_schema=target._build_list_branch_images_tool_schema,
+            _build_import_branch_images_tool_schema=target._build_import_branch_images_tool_schema,
+            _skills_tool_enabled=False,
+            _project_files_tool_enabled=False,
+            PROJECT_FILE_TOOL_NAME=getattr(target, "PROJECT_FILE_TOOL_NAME", "read_project_file"),
+            build_project_file_tool_openai_chat=getattr(target, "build_project_file_tool_openai_chat", lambda: {}),
+            _execute_project_file_tool=lambda *a, **kw: "",
+            PROJECT_FILE_READ_DEFAULT_LIMIT=getattr(target, "PROJECT_FILE_READ_DEFAULT_LIMIT", 50),
+            SKILL_TOOL_NAME=target.SKILL_TOOL_NAME,
+            build_skill_tool_openai_chat=target.build_skill_tool_openai_chat,
+            _execute_skill_tool=lambda name: "",
+            _execute_list_branch_images=target._execute_list_branch_images,
+            _execute_import_branch_images=target._execute_import_branch_images,
+            _guess_image_extension=target._guess_image_extension,
+            json=json, pub=lambda *a: events.append(a),
+        )
+        exec(compile(module, "deepseek-max-rounds-fallback-test", "exec"), namespace)
+        namespace["run_branch"]()
+        self.assertFalse([event for event in events if event[0] == "error"], events)
+        self.assertEqual(len(requests), 21)
+        self.assertTrue(all(r["tool_choice"] == "auto" for r in requests))
+        content_text = "".join(payload for kind, payload in events if kind == "content")
+        self.assertIn("ツール実行回数の上限に達したため", content_text)
 
     def test_deepseek_ui_and_backend_enable_the_python_tool(self):
         js_assets = list((APP_ROOT / "static/js").glob("chat_core.v4.8.*.js"))

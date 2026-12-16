@@ -116,6 +116,7 @@ def background_stream_deepseek(local):
     loaded_files = local.get("loaded_files")
     model_key = local.get("model_key")
     model_key_l = local.get("model_key_l")
+    msg = local.get("msg")
     o_client = local.get("o_client")
     options = local.get("options")
     pub = local.get("pub")
@@ -143,16 +144,29 @@ def background_stream_deepseek(local):
         sys_prompt = options.get('system_prompt') or ""
         if sys_prompt:
             messages.append({"role": "system", "content": sys_prompt})
+        if options.get("enable_python") and _auto_notice_enabled("deepseek_python"):
+            messages.append({
+                "role": "system",
+                "content": _auto_notice_text("deepseek_python"),
+            })
 
         # region: image inputs
         # DeepSeek V4.1 Flash accepts images natively via OpenAI-compatible
         # image_url content blocks (official Vision guide). The retired Vision
         # Exp alias remains native-vision capable for history compatibility.
+        deepseek_api_model = _deepseek_api_model_id(model_key)
         deepseek_native_vision = model_key_l in {"deepseek-v4.1-flash", "deepseek-v4-flash-vision-exp"}
         ds_history_img_seen = set()
         ds_history_img_bytes = 0
 
         for m in history:
+            if (deepseek_api_model == "deepseek-flash"
+                    and m.get("role") == "user"
+                    and m.get("deepseek_latest_reminder")):
+                messages.append({
+                    "role": "latest_reminder",
+                    "content": m["deepseek_latest_reminder"],
+                })
             saved_tool_context = m.get("deepseek_tool_context")
             if m.get("role") == "assistant" and isinstance(saved_tool_context, list):
                 for saved_message in saved_tool_context:
@@ -195,7 +209,6 @@ def background_stream_deepseek(local):
         # region: search
         # V4.1 Flash exposes search and URL reading as native server tools;
         # retain the Search API fallback for older DeepSeek model IDs.
-        deepseek_api_model = _deepseek_api_model_id(model_key)
         has_deepseek_url = "http://" in str(final_message_text or "").lower() or "https://" in str(final_message_text or "").lower()
         native_deepseek_web_tools = (
             deepseek_api_model == "deepseek-flash"
@@ -320,9 +333,28 @@ def background_stream_deepseek(local):
             reminder_weekday = ("星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日")[now_utc.tm_wday]
         reminder_platform = str(options.get("client_platform") or "Web").strip()
         if deepseek_api_model == "deepseek-flash":
+            saved_reminder = None
+            if msg is not None:
+                try:
+                    prompt_record = _prompt_context_record(getattr(msg, 'prompt_options', None))
+                    candidate_reminder = prompt_record.get('deepseek_latest_reminder')
+                    if isinstance(candidate_reminder, str) and candidate_reminder:
+                        saved_reminder = candidate_reminder
+                except Exception:
+                    saved_reminder = None
+            if saved_reminder is None:
+                saved_reminder = f"{time.strftime('%Y-%m-%d', now_utc)},{reminder_weekday},{reminder_location},{reminder_platform},{reminder_language}"
+                if msg is not None:
+                    try:
+                        prompt_record = _prompt_context_record(getattr(msg, 'prompt_options', None))
+                        prompt_record['deepseek_latest_reminder'] = saved_reminder
+                        msg.prompt_options = json.dumps(prompt_record, ensure_ascii=False)
+                        safe_db_commit()
+                    except Exception:
+                        pass
             messages.append({
                 "role": "latest_reminder",
-                "content": f"{time.strftime('%Y-%m-%d', now_utc)},{reminder_weekday},{reminder_location},{reminder_platform},{reminder_language}",
+                "content": saved_reminder,
             })
 
         if deepseek_user_content is not None:
@@ -352,11 +384,6 @@ def background_stream_deepseek(local):
 
         python_tools = []
         if options.get("enable_python"):
-            if _auto_notice_enabled("deepseek_python"):
-                messages.append({
-                    "role": "system",
-                    "content": _auto_notice_text("deepseek_python"),
-                })
             python_tools.append({
                 "type": "function",
                 "function": {
@@ -415,6 +442,7 @@ def background_stream_deepseek(local):
             "completion_tokens": 0,
             "prompt_tokens": 0,
             "total_tokens": 0,
+            "prompt_tokens_details": {"cached_tokens": 0},
             "completion_tokens_details": {"reasoning_tokens": 0},
         }
         saw_deepseek_usage = False
@@ -438,8 +466,9 @@ def background_stream_deepseek(local):
                 deepseek_kwargs["_deepseek_native_tools"] = native_tools
             elif python_tools:
                 deepseek_kwargs["tools"] = python_tools
-                # Reserve one final request for an answer using the collected results.
-                deepseek_kwargs["tool_choice"] = "none" if tool_round == max_tool_rounds else "auto"
+                # Keep tool_choice stable ("auto") across all rounds so DeepSeek's
+                # KV prefix cache is not invalidated on the final answer round.
+                deepseek_kwargs["tool_choice"] = "auto"
             if enable_reasoning:
                 deepseek_kwargs["reasoning_effort"] = _deepseek_reasoning_effort()
                 deepseek_kwargs["extra_body"] = {"thinking": {"type": "enabled"}}
@@ -501,6 +530,26 @@ def background_stream_deepseek(local):
                     )
                     if reasoning_tokens is not None:
                         deepseek_usage_totals["completion_tokens_details"]["reasoning_tokens"] += int(reasoning_tokens or 0)
+                    prompt_details = (
+                        usage.get("prompt_tokens_details")
+                        if isinstance(usage, dict)
+                        else getattr(usage, "prompt_tokens_details", None)
+                    )
+                    cached_tokens = (
+                        prompt_details.get("cached_tokens")
+                        if isinstance(prompt_details, dict)
+                        else getattr(prompt_details, "cached_tokens", None)
+                        if prompt_details is not None
+                        else None
+                    )
+                    if cached_tokens is None:
+                        cached_tokens = (
+                            usage.get("prompt_cache_hit_tokens")
+                            if isinstance(usage, dict)
+                            else getattr(usage, "prompt_cache_hit_tokens", None)
+                        )
+                    if cached_tokens is not None:
+                        deepseek_usage_totals["prompt_tokens_details"]["cached_tokens"] += int(cached_tokens or 0)
 
                 choices = getattr(chunk, 'choices', None)
                 if not choices:
@@ -625,7 +674,21 @@ def background_stream_deepseek(local):
                 break
 
             if tool_round == max_tool_rounds:
-                raise RuntimeError("DeepSeek returned tool calls after tools were disabled.")
+                log_force(f"DeepSeek returned tool calls at max_tool_rounds ({max_tool_rounds}); finishing without executing")
+                if not round_content.strip():
+                    fallback_note = "\n\n（ツール実行回数の上限に達したため、ここで回答を終了しました。）"
+                    round_content = fallback_note.strip()
+                    full_res += fallback_note
+                    pub("content", fallback_note)
+                if deepseek_tool_context is not None:
+                    final_assistant_message = {
+                        "role": "assistant",
+                        "content": round_content,
+                    }
+                    if enable_reasoning:
+                        final_assistant_message["reasoning_content"] = round_reasoning
+                    deepseek_tool_context.append(final_assistant_message)
+                break
 
             assistant_tool_calls = []
             for tool_index in sorted(streamed_tool_calls):

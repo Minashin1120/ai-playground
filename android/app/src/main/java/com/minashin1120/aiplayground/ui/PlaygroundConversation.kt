@@ -557,6 +557,7 @@ private fun ConversationContent(
                                     mathStepsActions = MathStepsActions(
                                         onProgress = { target, step, max -> model.saveMathStepProgress(target, step, max) },
                                         onSimplify = { target, step, part, done -> model.simplifyMathStep(target, step, part, done) },
+                                        onSimplifyAll = { target, done -> model.simplifyAllMathSteps(target, done) },
                                         onRestoreOriginal = { target, step, current -> model.clearMathStepSimplified(target, step, current) },
                                     ),
                                     mathStepsConfig = state.preferences?.mathStepsConfig ?: MathStepsConfig(),

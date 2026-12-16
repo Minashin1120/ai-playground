@@ -7546,7 +7546,13 @@ body:not(.liquid-glass-mode) #send-btn.pulse-ready {
     cursor: default;
     opacity: 0.5;
 }
-.math-steps-simplify { margin-left: auto; }
+.math-steps-simplify {
+    margin-left: auto;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
+}
 .math-steps-simplify[data-busy="1"] { opacity: 0.8; }
 .math-steps-restore {
     margin-top: 0.5rem;

@@ -30599,8 +30599,9 @@
         const MATH_STEPS_PROGRESS_ROUTE = '/api/math_steps/progress';
         const MATH_STEPS_SIMPLIFY_ROUTE = '/api/math_steps/simplify';
         const MATH_STEPS_SVG_MAX_CHARS = 300000;
-        const MATH_STEPS_MAX_EXPANDED_PER_STEP = 8;
-        const MATH_STEPS_MAX_DISPLAY_STEPS = 50;
+        const MATH_STEPS_MAX_EXPANDED_PER_STEP = 24;
+        const MATH_STEPS_MAX_DISPLAY_STEPS = 120;
+        const MATH_STEPS_LONG_PRESS_MS = 550;
         const mathStepsUiState = {
             master: false,
             enabled: false,
@@ -30955,7 +30956,7 @@
                 + `<div class="math-steps-sub-actions">`
                 + `<button type="button" class="math-steps-prev" data-math-steps-action="prev"${state.current <= 0 ? ' disabled aria-disabled="true"' : ''}>前へ</button>`
                 + `<button type="button" class="math-steps-restart" data-math-steps-action="restart"${state.current <= 0 ? ' disabled aria-disabled="true"' : ''}>最初から</button>`
-                + `<button type="button" class="math-steps-simplify" data-math-steps-action="simplify"${state.streaming ? ' disabled aria-disabled="true"' : ''} title="このステップを、やさしい複数のステップに分けます"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>もっとやさしく</button>`
+                + `<button type="button" class="math-steps-simplify" data-math-steps-action="simplify"${state.streaming ? ' disabled aria-disabled="true"' : ''} title="タップで今のステップをやさしく／長押しで全ステップをやさしく"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>もっとやさしく</button>`
                 + `</div></div>`
                 + `<div class="math-steps-status" role="status" aria-live="polite"></div>`
                 + `</div>`;
@@ -31216,9 +31217,18 @@
         }
 
         // ------------------------------------------------------------------
-        // 「もっとやさしく」（今のステップを、やさしい複数ステップに分ける）
+        // 「もっとやさしく」（今のステップ／長押しで全ステップを、やさしい複数ステップに分ける）
         // ------------------------------------------------------------------
-        function requestMathStepsSimplify(root, button) {
+        function mathStepsSimplifyErrorMessage(status, data) {
+            const code = data && typeof data.error === 'string' ? data.error : '';
+            if (code === 'too_many_steps') return 'これ以上ステップを増やせません';
+            if (code === 'simplified_limit_reached') return 'やさしい説明の文字数上限に達しました';
+            if (code === 'message_has_no_content') return '回答が保存された後に「もっとやさしく」を使えます';
+            if (status === 409) return 'これ以上ステップを増やせません';
+            return code || 'やさしい説明を作れませんでした';
+        }
+
+        function requestMathStepsSimplify(root, button, options = {}) {
             const state = getMathStepsRootState(root);
             const target = mathStepsRootTargets(root);
             if (!state || !target) return;
@@ -31230,24 +31240,54 @@
                 showToast('回答の生成が終わってから使えます', 'info', false);
                 return;
             }
+            const allSteps = !!(options && options.allSteps);
             const current = state.steps[state.current];
-            if (!current) return;
-            const payload = { message_id: target.message_id, step_index: current.sourceIndex };
-            if (current.partIndex !== null && current.partIndex !== undefined) {
+            if (!allSteps && !current) return;
+            const prevSourceIndex = current ? current.sourceIndex : 0;
+            const payload = allSteps
+                ? { message_id: target.message_id, all_steps: true }
+                : { message_id: target.message_id, step_index: current.sourceIndex };
+            if (!allSteps && current.partIndex !== null && current.partIndex !== undefined) {
                 payload.part_index = current.partIndex;
             }
             if (button) {
                 button.dataset.busy = '1';
                 button.disabled = true;
-                button.innerHTML = '<i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i>やさしくしています…';
+                button.innerHTML = `<i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i>${allSteps ? '全ステップをやさしくしています…' : 'やさしくしています…'}`;
             }
-            mathStepsStatus(root, 'このステップを、やさしい複数のステップに分けています…');
+            mathStepsStatus(
+                root,
+                allSteps
+                    ? '全ステップを、やさしい説明に分けています…'
+                    : 'このステップを、やさしい複数のステップに分けています…'
+            );
             apiFetch(MATH_STEPS_SIMPLIFY_ROUTE, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
             }).then(async (res) => {
                 const data = await res.json().catch(() => ({}));
+                if (allSteps) {
+                    const nextState = data ? normalizeMathStepsMessageState(data.math_steps_state || {}) : null;
+                    const hasExpanded = nextState && nextState.expanded && Object.keys(nextState.expanded).length > 0;
+                    if (!res.ok || !data || data.status !== 'ok' || !hasExpanded) {
+                        throw new Error(mathStepsSimplifyErrorMessage(res.status, data));
+                    }
+                    state.simplified = {};
+                    state.expanded = Object.assign({}, nextState.expanded);
+                    state.steps = buildMathStepsDisplaySteps(state.originalSteps, state.expanded);
+                    const matchedIndex = state.steps.findIndex((step) => step.sourceIndex === prevSourceIndex);
+                    state.current = clampMathStepsIndex(matchedIndex >= 0 ? matchedIndex : state.current, state.steps.length - 1);
+                    state.showOriginal.clear();
+                    if (button) {
+                        delete button.dataset.busy;
+                        button.disabled = false;
+                        button.innerHTML = '<i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>もっとやさしく';
+                    }
+                    mathStepsStatus(root, `全ステップをやさしい説明に分けました（計${state.steps.length}ステップ）`);
+                    paintMathStepsRoot(root);
+                    return;
+                }
                 let rawParts = (data && Array.isArray(data.steps)) ? data.steps : [];
                 // A cached older server only returns `text`; keep the button usable
                 // during the deploy transition by treating it as one easier step.
@@ -31255,10 +31295,7 @@
                     rawParts = [{ title: current.title, body: data.text }];
                 }
                 if (!res.ok || !data || data.status !== 'ok' || !rawParts.length) {
-                    const reason = res.status === 409
-                        ? 'これ以上ステップを増やせません'
-                        : (data && data.error ? data.error : 'やさしい説明を作れませんでした');
-                    throw new Error(reason);
+                    throw new Error(mathStepsSimplifyErrorMessage(res.status, data));
                 }
                 const parts = normalizeMathStepsExpanded({ [String(current.sourceIndex)]: rawParts })[String(current.sourceIndex)];
                 if (!parts || !parts.length) throw new Error('やさしい説明を作れませんでした');
@@ -31299,6 +31336,10 @@
             const action = button.getAttribute('data-math-steps-action');
             if (action === 'simplify') {
                 event.preventDefault();
+                if (button.dataset.longPressHandled === '1') {
+                    delete button.dataset.longPressHandled;
+                    return;
+                }
                 requestMathStepsSimplify(root, button);
                 return;
             }
@@ -31548,6 +31589,49 @@
                     setMathStepsEnabled(false, { persist: false });
                     showToast('数学ステップをオフにしました', 'info', false);
                 });
+            });
+            let activeLongPressButton = null;
+            let activeLongPressTimer = null;
+            const cancelMathStepsLongPress = () => {
+                if (activeLongPressTimer) {
+                    clearTimeout(activeLongPressTimer);
+                    activeLongPressTimer = null;
+                }
+                activeLongPressButton = null;
+            };
+            document.addEventListener('pointerdown', (event) => {
+                const button = event.target && event.target.closest ? event.target.closest('.math-steps-simplify') : null;
+                if (!button || button.disabled || button.dataset.busy === '1') return;
+                if (event.pointerType === 'mouse' && event.button !== 0) return;
+                cancelMathStepsLongPress();
+                delete button.dataset.longPressHandled;
+                activeLongPressButton = button;
+                activeLongPressTimer = setTimeout(() => {
+                    activeLongPressTimer = null;
+                    const targetBtn = activeLongPressButton;
+                    activeLongPressButton = null;
+                    if (!targetBtn || targetBtn.disabled || targetBtn.dataset.busy === '1') return;
+                    const root = targetBtn.closest('.math-steps');
+                    if (!root) return;
+                    targetBtn.dataset.longPressHandled = '1';
+                    try {
+                        requestMathStepsSimplify(root, targetBtn, { allSteps: true });
+                    } catch (e) { console.error(e); }
+                }, MATH_STEPS_LONG_PRESS_MS);
+            });
+            ['pointerup', 'pointercancel', 'pointerleave'].forEach((evName) => {
+                document.addEventListener(evName, (event) => {
+                    if (!activeLongPressButton) return;
+                    if (evName === 'pointerleave') {
+                        const button = event.target && event.target.closest ? event.target.closest('.math-steps-simplify') : null;
+                        if (button !== activeLongPressButton) return;
+                    }
+                    cancelMathStepsLongPress();
+                }, true);
+            });
+            document.addEventListener('contextmenu', (event) => {
+                const button = event.target && event.target.closest ? event.target.closest('.math-steps-simplify') : null;
+                if (button) event.preventDefault();
             });
             document.addEventListener('click', (event) => {
                 try { handleMathStepsAction(event); } catch (e) { console.error(e); }

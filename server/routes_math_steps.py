@@ -253,7 +253,7 @@ def _append_math_steps_usage(message, call):
         logger.warning("math_steps usage record skipped: %s", exc)
 
 
-def _call_math_steps_simplify_model(user, model_key, prompt, gemini_free_tier=False):
+def _call_math_steps_simplify_model(user, model_key, prompt, gemini_free_tier=False, max_tokens=4096):
     """Call the message's model once and return (text, usage_call)."""
     resolved = _resolve_chat_model_auth(user, model_key, gemini_free_tier=gemini_free_tier)
     if resolved.get("error_code"):
@@ -285,7 +285,7 @@ def _call_math_steps_simplify_model(user, model_key, prompt, gemini_free_tier=Fa
             client = Anthropic(api_key=api_key)
             response = client.messages.create(
                 model=model_key,
-                max_tokens=4096,
+                max_tokens=max_tokens,
                 messages=[{"role": "user", "content": prompt}],
             )
             _math_steps_usage_observe(call, getattr(response, "usage", None))
@@ -308,11 +308,11 @@ def _call_math_steps_simplify_model(user, model_key, prompt, gemini_free_tier=Fa
             response = client.chat.completions.create(
                 model=_deepseek_api_model_id(model_key) if provider == "deepseek" else model_key,
                 messages=[{"role": "user", "content": prompt}],
-                max_tokens=4096,
+                max_tokens=max_tokens,
             )
             _math_steps_usage_observe(call, getattr(response, "usage", None))
             return str(getattr(response.choices[0].message, "content", None) or ""), call
-        response = client.responses.create(model=model_key, input=prompt, max_output_tokens=4096, store=False)
+        response = client.responses.create(model=model_key, input=prompt, max_output_tokens=max_tokens, store=False)
         _math_steps_usage_observe(call, getattr(response, "usage", None))
         return _extract_openai_response_text(response), call
     finally:
@@ -380,6 +380,36 @@ def math_steps_progress():
     return jsonify({'status': 'ok', 'math_steps_state': _read_math_steps_state(message)})
 
 
+def _parse_math_steps_simplify_parts(raw_text, fallback_title):
+    text = str(raw_text or "").strip()
+    if not text:
+        return []
+    parts = _clean_math_steps_parts(extract_math_steps(text), fallback_title)
+    if parts:
+        return parts
+    # A model may ignore the heading rule. Keep the reader moving by treating
+    # the whole answer as a single easier replacement for this step.
+    fallback = re.sub(
+        r"^\s{0,3}#{1,6}\s*(?:ステップ|Step)\s*\d+[^\n]*\n?",
+        "",
+        text,
+        count=1,
+        flags=re.IGNORECASE,
+    ).strip()
+    if not fallback:
+        return []
+    return _clean_math_steps_parts([{"title": fallback_title, "body": fallback}], fallback_title)
+
+
+def _math_steps_display_total(steps_count, expanded_map):
+    total = steps_count
+    for other_key, items in expanded_map.items():
+        if not other_key.isdigit() or int(other_key) >= steps_count:
+            continue
+        total += max(0, len(items) - 1)
+    return total
+
+
 @app.route('/api/math_steps/simplify', methods=['POST'])
 @login_required
 def math_steps_simplify():
@@ -393,26 +423,93 @@ def math_steps_simplify():
         return jsonify({'error': error}), 400
     if not message or message.role != 'assistant':
         return jsonify({'error': 'message_not_found'}), 404
-    try:
-        step_index = int(data.get('step_index'))
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid_step_index'}), 400
+    all_steps = data.get('all_steps') is True
+    step_index = None
     part_index = None
-    if data.get('part_index') is not None:
+    if not all_steps:
         try:
-            part_index = int(data.get('part_index'))
+            step_index = int(data.get('step_index'))
         except (TypeError, ValueError):
-            return jsonify({'error': 'invalid_part_index'}), 400
-        if part_index < 0:
-            return jsonify({'error': 'invalid_part_index'}), 400
+            return jsonify({'error': 'invalid_step_index'}), 400
+        if data.get('part_index') is not None:
+            try:
+                part_index = int(data.get('part_index'))
+            except (TypeError, ValueError):
+                return jsonify({'error': 'invalid_part_index'}), 400
+            if part_index < 0:
+                return jsonify({'error': 'invalid_part_index'}), 400
     content = _math_steps_message_content(message)
     if not content.strip():
         return jsonify({'error': 'message_has_no_content'}), 409
     steps = extract_math_steps(content)
-    if not steps or step_index < 0 or step_index >= len(steps):
+    if not steps:
+        return jsonify({'error': 'invalid_step_index'}), 400
+    model_key = str(message.model or '').strip()
+    if not _is_math_steps_text_model(model_key):
+        return jsonify({'error': 'unsupported_model'}), 400
+    options = _math_steps_prompt_options(message)
+    config = normalize_math_steps_config(getattr(current_user, 'math_steps_config', None))
+    state = _read_math_steps_state(message)
+
+    if all_steps:
+        if len(content) > 100_000:
+            return jsonify({'error': 'step_too_large'}), 413
+        context_text, _ = _build_math_steps_simplify_context(message, steps, state, 0, None)
+        prompt = build_math_steps_simplify_all_prompt(config, steps, context=context_text)
+        logger.info(
+            "math_steps simplify_all start user=%s message=%s steps=%s model=%s ctx_chars=%s",
+            current_user.id, message.id, len(steps), model_key, len(context_text),
+        )
+        try:
+            simplified, usage_call = _call_math_steps_simplify_model(
+                current_user,
+                model_key,
+                prompt,
+                gemini_free_tier=options.get('gemini_free_tier') is True,
+                max_tokens=8192,
+            )
+        except Exception as exc:
+            logger.warning(
+                "math_steps simplify_all failed user=%s message=%s error=%s",
+                current_user.id, message.id, type(exc).__name__,
+            )
+            return jsonify({'error': 'simplify_failed'}), 502
+        sections = parse_math_steps_simplify_all_result(simplified, steps)
+        existing = {}
+        for idx, step in enumerate(steps):
+            chunk = sections.get(idx)
+            if not chunk:
+                continue
+            parts = _parse_math_steps_simplify_parts(chunk, step.get('title', ''))
+            if parts:
+                existing[str(idx)] = parts
+        if not existing:
+            return jsonify({'error': 'empty_result'}), 502
+        if _math_steps_display_total(len(steps), existing) > MATH_STEPS_MAX_DISPLAY_STEPS:
+            return jsonify({'error': 'too_many_steps'}), 409
+        new_total = sum(
+            len(part['body']) for items in existing.values() for part in items
+        )
+        if new_total > MATH_STEPS_MAX_SIMPLIFIED_TOTAL:
+            return jsonify({'error': 'simplified_limit_reached'}), 409
+        state['expanded'] = existing
+        state['simplified'] = {}
+        _write_math_steps_state(message, state)
+        _append_math_steps_usage(message, usage_call)
+        safe_db_commit()
+        logger.info(
+            "math_steps simplify_all done user=%s message=%s expanded_steps=%s chars=%s",
+            current_user.id, message.id, len(existing), new_total,
+        )
+        return jsonify({
+            'status': 'ok',
+            'all_steps': True,
+            'math_steps_state': _read_math_steps_state(message),
+        })
+
+    if step_index < 0 or step_index >= len(steps):
         return jsonify({'error': 'invalid_step_index'}), 400
     step = steps[step_index]
-    state = _read_math_steps_state(message)
     key = str(step_index)
     entry = state['expanded'].get(key)
     if part_index is not None:
@@ -430,11 +527,6 @@ def math_steps_simplify():
         return jsonify({'error': 'empty_step'}), 400
     if len(step_text) > 100_000:
         return jsonify({'error': 'step_too_large'}), 413
-    model_key = str(message.model or '').strip()
-    if not _is_math_steps_text_model(model_key):
-        return jsonify({'error': 'unsupported_model'}), 400
-    options = _math_steps_prompt_options(message)
-    config = normalize_math_steps_config(getattr(current_user, 'math_steps_config', None))
     context_text, ctx_steps = _build_math_steps_simplify_context(
         message, steps, state, step_index, part_index
     )
@@ -457,22 +549,7 @@ def math_steps_simplify():
             current_user.id, message.id, step_index, type(exc).__name__,
         )
         return jsonify({'error': 'simplify_failed'}), 502
-    simplified = str(simplified or "").strip()
-    parts = _clean_math_steps_parts(extract_math_steps(simplified), step_title)
-    if not parts:
-        # A model may ignore the heading rule. Keep the reader moving by treating
-        # the whole answer as a single easier replacement for this step.
-        fallback = re.sub(
-            r"^\s{0,3}#{1,6}\s*(?:ステップ|Step)\s*\d+[^\n]*\n?",
-            "",
-            simplified,
-            count=1,
-            flags=re.IGNORECASE,
-        ).strip()
-        if fallback:
-            parts = _clean_math_steps_parts(
-                [{"title": step_title, "body": fallback}], step_title
-            )
+    parts = _parse_math_steps_simplify_parts(simplified, step_title)
     if not parts:
         return jsonify({'error': 'empty_result'}), 502
     existing = dict(state['expanded'])
@@ -483,12 +560,7 @@ def math_steps_simplify():
         if len(merged) > MATH_STEPS_MAX_EXPANDED_PER_STEP:
             return jsonify({'error': 'too_many_steps'}), 409
         existing[key] = merged
-    display_total = len(steps)
-    for other_key, items in existing.items():
-        if not other_key.isdigit() or int(other_key) >= len(steps):
-            continue
-        display_total += max(0, len(items) - 1)
-    if display_total > MATH_STEPS_MAX_STEPS:
+    if _math_steps_display_total(len(steps), existing) > MATH_STEPS_MAX_DISPLAY_STEPS:
         return jsonify({'error': 'too_many_steps'}), 409
     others_total = sum(
         len(value) for other_key, value in state['simplified'].items() if other_key != key

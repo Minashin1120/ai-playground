@@ -193,18 +193,22 @@ class MathStepsServerTests(unittest.TestCase):
     def test_simplify_prompt_explains_known_values_and_direction(self):
         prompt = target.build_math_steps_simplify_prompt(target.MATH_STEPS_DEFAULTS)
         for phrase in (
-            "何がわかっているか",
-            "その数の出どころ",
-            "式変形の向き",
-            "「〇〇の公式」と実際の公式を書いてから「より、」でつなげて",
-            "同じ説明を繰り返さず",
-            "学習者が使っている文字をそのまま使う",
-            "1行につき1操作だけ示し",
-            "検算だけでやり方の説明を代用しない",
-            "参考情報自体は書き直さず",
+            "短く・軽く・見やすく書く",
+            "文字の塊（長い段落）にしない",
+            "形式的な見出しや、前置き・総括は書かない",
+            "毎回説明し直さない",
+            "式を1行ずつ1操作だけ書いて",
+            "「〇〇の公式より、」と実際の式を1行で添えて",
             "## ステップ N 見出し",
         ):
             self.assertIn(phrase, prompt)
+
+        all_prompt = target.build_math_steps_simplify_all_prompt(
+            target.MATH_STEPS_DEFAULTS,
+            [{"title": "整理", "body": "式A"}, {"title": "計算", "body": "式B"}],
+        )
+        self.assertIn("[[[STEP 0]]]", all_prompt)
+        self.assertIn("[[[STEP 1]]]", all_prompt)
 
     def test_prompt_requires_origin_reason_and_unskipped_steps(self):
         self.assertNotIn("\t", target.MATH_STEPS_FORMAT_PROMPT)
@@ -333,10 +337,10 @@ class MathStepsServerTests(unittest.TestCase):
         self.assertEqual((state["current"], state["max_reached"]), (1, 2))
 
         back = self.call(client, "POST", "/api/math_steps/progress", json={
-            "message_id": self.message_id, "current": 99, "max_reached": 1,
+            "message_id": self.message_id, "current": 999, "max_reached": 1,
         })
         state = back.get_json()["math_steps_state"]
-        self.assertEqual((state["current"], state["max_reached"]), (50, 50))
+        self.assertEqual((state["current"], state["max_reached"]), (120, 120))
 
         by_job = self.call(client, "POST", "/api/math_steps/progress", json={
             "job_id": "job_math_1", "current": 0, "max_reached": 5,
@@ -437,6 +441,50 @@ class MathStepsServerTests(unittest.TestCase):
         self.assertEqual(restored.status_code, 200, restored.get_data(as_text=True))
         self.assertNotIn("1", restored.get_json()["math_steps_state"]["simplified"])
         self.assertNotIn("1", restored.get_json()["math_steps_state"]["expanded"])
+
+    def test_simplify_allows_more_than_eight_substeps_and_supports_all_steps(self):
+        client = self.client()
+        self.assertEqual(target.MATH_STEPS_MAX_EXPANDED_PER_STEP, 24)
+        self.assertEqual(target.MATH_STEPS_MAX_DISPLAY_STEPS, 120)
+
+        # Repeatedly splitting sub-steps beyond 8 parts succeeds up to 24.
+        many_parts = "\n\n".join(
+            f"## ステップ {i} 小{i}\n本文{i}" for i in range(1, 5)
+        )
+        with mock.patch.object(
+            target, "_call_math_steps_simplify_model", return_value=(many_parts, None)
+        ):
+            r1 = self.call(client, "POST", "/api/math_steps/simplify", json={
+                "message_id": self.message_id, "step_index": 0,
+            })
+            self.assertEqual(r1.status_code, 200)
+            r2 = self.call(client, "POST", "/api/math_steps/simplify", json={
+                "message_id": self.message_id, "step_index": 0, "part_index": 0,
+            })
+            self.assertEqual(r2.status_code, 200)
+            r3 = self.call(client, "POST", "/api/math_steps/simplify", json={
+                "message_id": self.message_id, "step_index": 0, "part_index": 0,
+            })
+            self.assertEqual(r3.status_code, 200)
+            self.assertEqual(len(r3.get_json()["math_steps_state"]["expanded"]["0"]), 10)
+
+        # all_steps=True splits every original step in one call.
+        all_reply = (
+            "[[[STEP 0]]]\n## ステップ 1 整理A\n短いA\n\n## ステップ 2 整理B\n短いB\n\n"
+            "[[[STEP 1]]]\n## ステップ 1 計算A\n短いC\n\n## ステップ 2 計算B\n短いD"
+        )
+        with mock.patch.object(
+            target, "_call_math_steps_simplify_model", return_value=(all_reply, None)
+        ):
+            all_resp = self.call(client, "POST", "/api/math_steps/simplify", json={
+                "message_id": self.message_id, "all_steps": True,
+            })
+        self.assertEqual(all_resp.status_code, 200, all_resp.get_data(as_text=True))
+        all_json = all_resp.get_json()
+        self.assertTrue(all_json["all_steps"])
+        exp = all_json["math_steps_state"]["expanded"]
+        self.assertEqual(len(exp["0"]), 2)
+        self.assertEqual(len(exp["1"]), 2)
 
     def test_simplify_passes_preceding_steps_and_parent_question_as_context(self):
         client = self.client()

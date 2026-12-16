@@ -4,9 +4,11 @@ import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -475,6 +477,7 @@ internal enum class WebButtonVariant {
     Danger,
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun WebButton(
     onClick: () -> Unit,
@@ -484,6 +487,7 @@ internal fun WebButton(
     radius: Dp = 12.dp,
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 9.dp),
     fontSize: TextUnit = 13.sp,
+    onLongClick: (() -> Unit)? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
     val web = LocalWebPalette.current
@@ -510,7 +514,18 @@ internal fun WebButton(
             .clip(shape)
             .background(background)
             .border(1.dp, border, shape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .let {
+                if (onLongClick != null) {
+                    it.combinedClickable(
+                        enabled = enabled,
+                        role = Role.Button,
+                        onClick = onClick,
+                        onLongClick = onLongClick,
+                    )
+                } else {
+                    it.clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                }
+            }
             .padding(contentPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),

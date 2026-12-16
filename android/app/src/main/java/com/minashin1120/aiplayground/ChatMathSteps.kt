@@ -1,5 +1,6 @@
 package com.minashin1120.aiplayground
 
+import com.minashin1120.aiplayground.data.ApiException
 import com.minashin1120.aiplayground.data.ChatMessage
 import com.minashin1120.aiplayground.data.Diagnostics
 import com.minashin1120.aiplayground.data.MathStepPart
@@ -94,10 +95,10 @@ internal class ChatMathSteps(
         message: ChatMessage,
         stepIndex: Int,
         partIndex: Int?,
-        done: (List<MathStepPart>?) -> Unit,
+        done: (List<MathStepPart>?, String?) -> Unit,
     ) {
         val id = message.id.toIntOrNull()
-        if (id == null) { done(null); return }
+        if (id == null) { done(null, "回答が保存された後に「もっとやさしく」を使えます"); return }
         val index = stepIndex.coerceIn(0, MathStepsState.MAX_STEP)
         simplifyJob = scope.launch {
             try {
@@ -115,7 +116,7 @@ internal class ChatMathSteps(
                         parts += MathStepPart(row.optString("title"), body)
                     }
                 }
-                if (parts.isEmpty()) { done(null); return@launch }
+                if (parts.isEmpty()) { done(null, "やさしい説明を作れませんでした"); return@launch }
                 val saved = MathStepsState.parse(reply.opt("math_steps_state"))
                 updateState(id) { current ->
                     val base = current ?: MathStepsState()
@@ -129,12 +130,60 @@ internal class ChatMathSteps(
                     )
                 }
                 Diagnostics.log("math_steps.simplify_done", "index" to index, "parts" to parts.size)
-                done(parts)
+                done(parts, null)
             } catch (e: Exception) {
                 Diagnostics.log("math_steps.simplify_error", "index" to index)
-                done(null)
+                done(null, simplifyErrorMessage(e))
             }
         }
+    }
+
+    /** Splits every original step in the message into easier smaller steps. */
+    fun simplifyAll(
+        message: ChatMessage,
+        done: (Map<Int, List<MathStepPart>>?, String?) -> Unit,
+    ) {
+        val id = message.id.toIntOrNull()
+        if (id == null) { done(null, "回答が保存された後に「もっとやさしく」を使えます"); return }
+        simplifyJob = scope.launch {
+            try {
+                Diagnostics.log("math_steps.simplify_start", "index" to -1, "part" to -1)
+                val payload = JSONObject().put("message_id", id).put("all_steps", true)
+                val reply = backend().post("/api/math_steps/simplify", payload, token())
+                val saved = MathStepsState.parse(reply.opt("math_steps_state"))
+                if (saved == null || saved.expanded.isEmpty()) {
+                    done(null, "やさしい説明を作れませんでした")
+                    return@launch
+                }
+                updateState(id) { current ->
+                    val base = current ?: MathStepsState()
+                    saved.copy(
+                        current = base.current,
+                        maxReached = maxOf(base.maxReached, saved.maxReached),
+                        simplified = emptyMap(),
+                    )
+                }
+                Diagnostics.log("math_steps.simplify_done", "index" to -1, "parts" to saved.expanded.size)
+                done(saved.expanded, null)
+            } catch (e: Exception) {
+                Diagnostics.log("math_steps.simplify_error", "index" to -1)
+                done(null, simplifyErrorMessage(e))
+            }
+        }
+    }
+
+    private fun simplifyErrorMessage(error: Exception): String {
+        if (error is ApiException) {
+            val code = error.payload.optString("error")
+            return when {
+                code == "too_many_steps" -> "これ以上ステップを増やせません"
+                code == "simplified_limit_reached" -> "やさしい説明の文字数上限に達しました"
+                code == "message_has_no_content" -> "回答が保存された後に「もっとやさしく」を使えます"
+                error.status == 409 -> "これ以上ステップを増やせません"
+                else -> "やさしい説明を作れませんでした"
+            }
+        }
+        return "やさしい説明を作れませんでした"
     }
 
     private fun updateState(messageId: Int, transform: (MathStepsState?) -> MathStepsState) {

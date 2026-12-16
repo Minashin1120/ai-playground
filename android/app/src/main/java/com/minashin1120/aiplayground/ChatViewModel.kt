@@ -380,8 +380,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         message: ChatMessage,
         stepIndex: Int,
         partIndex: Int?,
-        done: (List<MathStepPart>?) -> Unit,
+        done: (List<MathStepPart>?, String?) -> Unit,
     ) = mathSteps.simplify(message, stepIndex, partIndex, done)
+    fun simplifyAllMathSteps(
+        message: ChatMessage,
+        done: (Map<Int, List<MathStepPart>>?, String?) -> Unit,
+    ) = mathSteps.simplifyAll(message, done)
     fun saveMathStepsConfig(config: MathStepsConfig) = preferences.saveMathStepsConfig(config)
     fun toggleTemporaryChat() = threadActions.toggleTemporaryChat()
     fun selectCodingTarget(target: CodingTarget?) = composer.selectCodingTarget(target)

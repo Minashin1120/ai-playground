@@ -14,13 +14,14 @@ MATH_STEPS_DEFAULTS = {
 MATH_STEPS_LEVELS = ("easy", "normal", "detailed")
 MATH_STEPS_STEP_SIZES = ("small", "normal", "large")
 MATH_STEPS_DIAGRAM_MODES = ("auto", "off")
-MATH_STEPS_MAX_CURRENT = 50
+MATH_STEPS_MAX_CURRENT = 120
 MATH_STEPS_MAX_SIMPLIFIED_PER_STEP = 20_000
 MATH_STEPS_MAX_SIMPLIFIED_TOTAL = 100_000
 MATH_STEPS_MAX_STEPS = 50
+MATH_STEPS_MAX_DISPLAY_STEPS = 120
 # 「もっとやさしく」 splits one step into smaller steps. The stored list replaces
 # the original step, so the expanded text is bounded like a simplified variant.
-MATH_STEPS_MAX_EXPANDED_PER_STEP = 8
+MATH_STEPS_MAX_EXPANDED_PER_STEP = 24
 MATH_STEPS_MAX_EXPANDED_TITLE = 120
 
 MATH_STEPS_HEADING_RE = re.compile(
@@ -273,6 +274,23 @@ def build_math_steps_system_prompt(config):
     )
 
 
+def _simplify_style_rules(tone):
+    return (
+        "- 1ステップにつき1つの小さな操作だけを扱い、2〜4個の短いステップに分ける。\n"
+        "- 見出しは「## ステップ N 見出し」の形式を厳守する（N は1から連番、見出しは12文字以内）。\n"
+        "- **短く・軽く・見やすく書く**。1ステップは短い1〜2文と式1〜2行にとどめ、文字の塊（長い段落）にしない。文と式のあいだに空行を入れてパッと見て追えるようにする。\n"
+        "- 「何がわかっているか→…」のような形式的な見出しや、前置き・総括は書かない。\n"
+        "- すでに出た文字や記号の意味を毎回説明し直さない（初めて出るものだけ一言添える）。\n"
+        "- 操作の理由は「〇〇したいので、△△します」のように1行で短く言い、中学〜小学高学年でもそのまま読める日常語を使う。\n"
+        "- 計算の途中は飛ばさず、式を1行ずつ1操作だけ書いて変化を見せる。\n"
+        "- 公式を使うときは長い引用文を作らず、式の手前に「〇〇の公式より、」と実際の式を1行で添えて当てはめる。\n"
+        "- 元の意味・計算・答えを変えない。\n"
+        "- 元のステップに mathsvg がある場合だけ、いずれか1つのステップに同じ内容の mathsvg を残してよい。\n"
+        f"- やさしさの目安: {tone}\n"
+        "- HTML・JSON・前置き・後書きは禁止。見出しと本文以外を書かない。\n"
+    )
+
+
 def build_math_steps_simplify_prompt(config, context=""):
     """Return the split-and-rewrite instruction (the caller appends the step body).
 
@@ -285,28 +303,65 @@ def build_math_steps_simplify_prompt(config, context=""):
     context_block = f"{context_text}\n\n" if context_text else ""
     return (
         "[Math Steps / もっとやさしく]\n"
-        "あなたは数学に苦手意識を持つ学習者の隣にいる家庭教師です。"
-        "以下の1ステップを、意味や計算を変えずに、もっとやさしい日本語の"
-        "2〜4個の小さなステップに分けて書き直してください。\n"
-        "- 1ステップにつき1つの考え方だけを扱い、前のステップの結果だけを使う。\n"
-        "- 見出しは「## ステップ N 見出し」の形式を厳守する（N は1から連番、見出しは15文字以内）。\n"
-        "- 計算は途中の行を省略しない。式変形は1行ずつ、1行につき1操作だけ示し、次の行へ進むたびに「何をするか」と「なぜそうするか」を言葉で添える。\n"
-        "- 因数分解・平方完成など結果が直感的に見えにくい変形では、どうやってその形を作ったかの途中手順（項の並び替えと共通因数でのくくり出し、または和と積から2数を見つけて確かめる手順など）を必ず書く。「展開すると元に戻るので合っています」のような検算だけでやり方の説明を代用しない。\n"
-        "- 公式を使って式を立てたり変形したりするときは、式を提示する前に「〇〇の公式」と実際の公式を書いてから「より、」でつなげて当てはめた式を示す。\n"
-        "- 各小ステップは「何がわかっているか（使う値・条件とその出どころ）→ する操作とその理由 → 1操作ずつの計算 → 結果」の順で書く。\n"
-        "- 問題文の条件や前のステップで出てきた数・式を初めて使うときは、その数の出どころを同じ小ステップで示す。\n"
-        "- 参考情報（元の質問・それまでのステップ）が付いている場合、参考情報自体は書き直さず、値や条件の出どころを正確に説明するためにだけ使う。\n"
-        "- 式変形の向き（作るのか戻すのか）を言葉で明示する。\n"
-        "- 同じ説明を繰り返さず、前の小ステップと違う言葉で言い換える。\n"
-        "- 学習者が使っている文字をそのまま使う。\n"
-        "- 記号や文字が何を表すかを言葉で添える。\n"
-        "- 元の意味・計算・答えを変えない。\n"
-        "- 元のステップに mathsvg がある場合だけ、いずれか1つのステップに同じ内容の mathsvg を残してよい。\n"
-        f"- やさしさの目安: {tone}\n"
-        "- HTML・JSON・前置き・後書きは禁止。見出しと本文以外を書かない。\n\n"
+        "あなたは数学が苦手な人の隣で短くポイントを教える家庭教師です。"
+        "以下の1ステップを、意味や計算を変えずに、パッと見てすぐ分かる短い2〜4個のステップに書き直してください。\n"
+        + _simplify_style_rules(tone)
+        + "\n"
         f"{context_block}"
         "分けるステップ:\n"
     )
+
+
+_MATH_STEPS_ALL_MARKER_RE = re.compile(r"^\s*\[\[\[STEP\s+(\d+)\]\]\]\s*$", re.MULTILINE)
+
+
+def build_math_steps_simplify_all_prompt(config, steps, context=""):
+    """Return the prompt that splits every original step into concise easier steps."""
+    normalized = normalize_math_steps_config(config)
+    tone = _level_instruction(normalized["level"])
+    context_text = str(context or "").strip()
+    context_block = f"{context_text}\n\n" if context_text else ""
+    step_blocks = []
+    for idx, step in enumerate(steps or []):
+        title = str(step.get("title") or "").strip()
+        body = str(step.get("body") or "").strip()
+        header = f"[[[STEP {idx}]]]"
+        if title:
+            header += f"\nタイトル: {title}"
+        step_blocks.append(f"{header}\n{body}".strip())
+    return (
+        "[Math Steps / 全ステップをもっとやさしく]\n"
+        "あなたは数学が苦手な人の隣で短くポイントを教える家庭教師です。"
+        "以下の全ステップをそれぞれ、意味や計算を変えずに、パッと見てすぐ分かる短い2〜3個のステップに書き直してください。\n"
+        "- 元の各ステップの先頭には必ず `[[[STEP N]]]`（N は元の0始まり番号そのまま）の行を単独で置き、その下に `## ステップ 1 見出し` から連番で出力する。\n"
+        "- すべての `[[[STEP N]]]` を省略せず順番どおりに出力する。\n"
+        + _simplify_style_rules(tone)
+        + "\n"
+        f"{context_block}"
+        "分ける全ステップ:\n\n"
+        + "\n\n".join(step_blocks)
+    )
+
+
+def parse_math_steps_simplify_all_result(text, original_steps):
+    """Parse `[[[STEP N]]]` sections into {index: [{title, body}]}."""
+    raw = str(text or "").strip()
+    if not raw:
+        return {}
+    matches = list(_MATH_STEPS_ALL_MARKER_RE.finditer(raw))
+    if not matches:
+        return {}
+    sections = {}
+    for pos, match in enumerate(matches):
+        idx = int(match.group(1))
+        if idx < 0 or idx >= len(original_steps):
+            continue
+        start = match.end()
+        end = matches[pos + 1].start() if pos + 1 < len(matches) else len(raw)
+        chunk = raw[start:end].strip()
+        if chunk:
+            sections[idx] = chunk
+    return sections
 
 
 def extract_math_steps(text):

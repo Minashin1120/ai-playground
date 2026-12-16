@@ -141,7 +141,17 @@ class MathStepsBrowserTests(unittest.TestCase):
                 progress_requests.append(route.request.post_data or '')
                 return route.fulfill(status=200, content_type='application/json', body='{"status":"ok","math_steps_state":{"current":1,"max_reached":1}}')
             if url.path == '/api/math_steps/simplify':
-                simplify_requests.append(route.request.post_data or '')
+                post_data = route.request.post_data or ''
+                simplify_requests.append(post_data)
+                if '"all_steps":true' in post_data:
+                    body = (
+                        '{"status":"ok","all_steps":true,"math_steps_state":{"current":0,"max_reached":3,'
+                        '"simplified":{},"expanded":{'
+                        '"0":[{"title":"全整理1","body":"全本文1"},{"title":"全整理2","body":"全本文2"}],'
+                        '"1":[{"title":"全式1","body":"全本文3"}],'
+                        '"2":[{"title":"全答え1","body":"全本文4"}]}}}'
+                    )
+                    return route.fulfill(status=200, content_type='application/json', body=body)
                 body = (
                     '{"status":"ok","text":"やさしい説明です\\n\\nやさしい計算です",'
                     '"steps":[{"title":"やさしく整理","body":"やさしい説明です"},'
@@ -262,6 +272,21 @@ class MathStepsBrowserTests(unittest.TestCase):
         page.wait_for_timeout(400)
         self.assertIn('"step_index":0', simplify[-1])
         self.assertIn('"part_index":1', simplify[-1])
+        self.assertNoPageErrors(errors)
+
+    def test_long_press_simplify_sends_all_steps(self):
+        simplify = []
+        page, errors = self.open_page(simplify_requests=simplify)
+        self.render(page, STEP_TEXT, streaming=False)
+        btn = page.locator('#math-steps-test-host .math-steps-simplify')
+        btn.dispatch_event('pointerdown', {'pointerType': 'touch', 'button': 0})
+        page.wait_for_timeout(700)
+        btn.dispatch_event('pointerup', {'pointerType': 'touch', 'button': 0})
+        page.wait_for_timeout(300)
+        self.assertTrue(simplify, 'long press must trigger simplify request')
+        self.assertIn('"all_steps":true', simplify[-1])
+        self.assertIn('1 / 4', page.inner_text('#math-steps-test-host .math-steps-counter'))
+        self.assertIn('全本文1', page.inner_text('#math-steps-test-host .math-steps-prose'))
         self.assertNoPageErrors(errors)
 
     def test_streaming_single_step_shows_disabled_preparing_button(self):

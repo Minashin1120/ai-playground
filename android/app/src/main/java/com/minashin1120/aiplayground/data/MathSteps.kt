@@ -116,10 +116,10 @@ data class MathStepsState(
         })
 
     companion object {
-        const val MAX_STEP = 50
+        const val MAX_STEP = 120
         const val MAX_SIMPLIFIED_CHARS = 20_000
         const val MAX_SIMPLIFIED_TOTAL = 100_000
-        const val MAX_EXPANDED_PER_STEP = 8
+        const val MAX_EXPANDED_PER_STEP = 24
         const val MAX_EXPANDED_TITLE = 120
 
         /** Parses the message payload field; null when the server has no state for this message. */

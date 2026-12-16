@@ -55,9 +55,12 @@ internal val LocalSvgAnimation = compositionLocalOf { true }
 /** Server calls of the step view; [ChatViewModel] supplies them through the conversation. */
 internal class MathStepsActions(
     val onProgress: (ChatMessage, Int, Int) -> Unit = { _, _, _ -> },
-    /** Calls `/api/math_steps/simplify`; [done] gets the whole easier step list, or null on failure. */
-    val onSimplify: (ChatMessage, Int, Int?, (List<MathStepPart>?) -> Unit) -> Unit =
-        { _, _, _, done -> done(null) },
+    /** Calls `/api/math_steps/simplify`; [done] gets the whole easier step list, or null + error message on failure. */
+    val onSimplify: (ChatMessage, Int, Int?, (List<MathStepPart>?, String?) -> Unit) -> Unit =
+        { _, _, _, done -> done(null, null) },
+    /** Calls `/api/math_steps/simplify` with `all_steps = true` for all original steps. */
+    val onSimplifyAll: (ChatMessage, (Map<Int, List<MathStepPart>>?, String?) -> Unit) -> Unit =
+        { _, done -> done(null, null) },
     /** Removes the saved replacement (expanded step or legacy simplified body) on the server. */
     val onRestoreOriginal: (ChatMessage, Int, Int) -> Unit = { _, _, _ -> },
 )
@@ -166,7 +169,8 @@ internal fun MathStepsContent(
     var maxReached by remember(stateKey) { mutableIntStateOf((saved?.maxReached ?: current).coerceIn(0, lastIndex)) }
     var savedCurrent by remember(stateKey) { mutableIntStateOf(saved?.current ?: 0) }
     var simplifying by remember(stateKey) { mutableStateOf(false) }
-    var simplifyFailed by remember(stateKey) { mutableStateOf(false) }
+    var simplifyingAll by remember(stateKey) { mutableStateOf(false) }
+    var simplifyError by remember(stateKey) { mutableStateOf<String?>(null) }
     // A quote jump opens the step that contains the quoted text and holds it against a saved-progress echo.
     var appliedFlash by remember(stateKey) { mutableStateOf<String?>(null) }
     var quoteRevealIndex by remember(stateKey) { mutableIntStateOf(-1) }
@@ -218,7 +222,7 @@ internal fun MathStepsContent(
         val next = index.coerceIn(0, lastIndex)
         current = next
         if (next > maxReached) maxReached = next
-        simplifyFailed = false
+        simplifyError = null
     }
 
     val web = LocalWebPalette.current
@@ -295,8 +299,8 @@ internal fun MathStepsContent(
             }
         }
 
-        if (simplifyFailed) {
-            Text("やさしい説明を作れませんでした",
+        simplifyError?.let { errText ->
+            Text(errText,
                 fontSize = 11.sp, lineHeight = 16.sp, color = Tw.rose300)
         }
 
@@ -342,13 +346,34 @@ internal fun MathStepsContent(
                     if (simplifying) return@WebButton
                     val target = view
                     simplifying = true
-                    simplifyFailed = false
-                    actions.onSimplify(message, target.sourceIndex, target.partIndex) { parts ->
+                    simplifyingAll = false
+                    simplifyError = null
+                    actions.onSimplify(message, target.sourceIndex, target.partIndex) { parts, error ->
                         simplifying = false
-                        if (parts.isNullOrEmpty()) simplifyFailed = true
+                        if (parts.isNullOrEmpty()) simplifyError = error ?: "やさしい説明を作れませんでした"
                         else {
                             expanded = expanded + (target.sourceIndex to parts)
                             simplified = simplified - target.sourceIndex
+                        }
+                    }
+                },
+                onLongClick = {
+                    if (simplifying) return@WebButton
+                    val prevSourceIndex = view.sourceIndex
+                    simplifying = true
+                    simplifyingAll = true
+                    simplifyError = null
+                    actions.onSimplifyAll(message) { nextExpanded, error ->
+                        simplifying = false
+                        simplifyingAll = false
+                        if (nextExpanded.isNullOrEmpty()) simplifyError = error ?: "やさしい説明を作れませんでした"
+                        else {
+                            expanded = nextExpanded
+                            simplified = emptyMap()
+                            val rebuilt = buildMathStepViews(parsed.steps, nextExpanded, simplified)
+                            val matched = rebuilt.indexOfFirst { it.sourceIndex == prevSourceIndex }
+                            if (matched >= 0) current = matched
+                            showOriginal = emptySet()
                         }
                     }
                 },
@@ -358,7 +383,13 @@ internal fun MathStepsContent(
                 fontSize = 12.sp,
             ) {
                 FaIcon(R.drawable.fa_solid_wand_magic_sparkles, null, size = 12.dp)
-                Text(if (simplifying) "やさしくしています…" else "もっとやさしく")
+                Text(
+                    when {
+                        simplifying && simplifyingAll -> "全ステップをやさしくしています…"
+                        simplifying -> "やさしくしています…"
+                        else -> "もっとやさしく"
+                    }
+                )
             }
         }
     }

@@ -16,8 +16,11 @@
             const modeLabel = get('sts-mode-label');
             const transcription = isTranscriptionModel() || isGeminiLiveTranscribeModel() || isXaiLiveTranscribeModel();
             const langWrap = get('sts-lang-wrap');
+            const liveModeWrap = get('sts-live-mode-wrap');
+            const liveModeSel = get('sts-live-mode');
             const reasoningWrap = get('sts-reasoning-wrap');
             if (reasoningWrap) reasoningWrap.classList.toggle('hidden', !OPENAI_REASONING_STS_MODELS.has(model));
+            if (liveModeWrap) liveModeWrap.classList.toggle('hidden', !OPENAI_LIVE_STS_MODELS.has(model));
 
             if (transcription) {
                 if (modeLabel) modeLabel.textContent = 'Realtime Speech-to-Text';
@@ -66,7 +69,14 @@
                 if (OPENAI_LIVE_STS_MODELS.has(model)) {
                     setSelectOptions(voiceSel, OPENAI_LIVE_VOICES, OPENAI_LIVE_VOICES.includes(voiceSel.value) ? voiceSel.value : 'marin');
                     if (speedWrap) speedWrap.classList.add('hidden');
-                    if (note) note.textContent = 'GPT-Liveは全二重の音声会話（24kHz PCM・速度変更非対応・推論はgpt-5.6-lunaに委任）';
+                    const isLiveTranslate = !!(liveModeSel && liveModeSel.value === 'translate');
+                    if (langWrap) langWrap.classList.toggle('hidden', !isLiveTranslate);
+                    if (modeLabel) modeLabel.textContent = isLiveTranslate ? 'Simultaneous Translation' : 'Speech-to-Speech Live';
+                    if (note) {
+                        note.textContent = isLiveTranslate
+                            ? 'GPT-Live 同時通訳モード（話しながら選択言語へリアルタイム翻訳・24kHz PCM・音声選択可）'
+                            : 'GPT-Liveは全二重の音声会話（24kHz PCM・速度変更非対応・推論はgpt-5.6-lunaに委任・Modeで同時通訳に切替可）';
+                    }
                 }
                 if (model === 'gpt-realtime-translate') {
                     if (modeLabel) modeLabel.textContent = 'Realtime Translation';

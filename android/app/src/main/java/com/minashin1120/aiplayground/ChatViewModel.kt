@@ -633,10 +633,11 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         rateOut: Int? = null,
         autoPlay: Boolean = true,
         reasoningEffort: String? = null,
+        liveMode: String = "conversation",
         textOnly: Boolean = false,
         initialText: String? = null,
     ) = realtimeSession.start(modelId, voice, targetLanguage, thinkingLevel, transcriptionMode, customVocabulary,
-        includeThoughts, speed, rateIn, rateOut, autoPlay, reasoningEffort, textOnly, initialText)
+        includeThoughts, speed, rateIn, rateOut, autoPlay, reasoningEffort, liveMode, textOnly, initialText)
 
     fun sendRealtimeText(text: String) = realtimeSession.sendText(text)
     fun isRealtimeCapturing(): Boolean = realtimeSession.isCapturing()

@@ -169,6 +169,7 @@
                     this.userInterim = '';
                     this.goAwayNotified = false;
                     this.fullDuplex = false;
+                    this.liveMode = 'conversation';
                     this.micMuted = false;
                     this.audioGen = 0;
                     this.liveTurns = [];
@@ -216,6 +217,8 @@
                             return;
                         }
                     }
+                    const isOpenAiLiveModel = typeof OPENAI_LIVE_STS_MODELS !== 'undefined' && OPENAI_LIVE_STS_MODELS.has(model);
+                    const liveMode = (isOpenAiLiveModel && get('sts-live-mode')) ? (get('sts-live-mode').value || 'conversation') : 'conversation';
                     const payload = {
                         model,
                         thread_id: currentThreadId,
@@ -226,7 +229,8 @@
                         thinking_level: get('sts-thinking-level') ? get('sts-thinking-level').value : '',
                         include_thoughts: get('sts-include-thoughts') ? get('sts-include-thoughts').checked : false,
                         reasoning_effort: get('sts-reasoning-effort') ? get('sts-reasoning-effort').value : '',
-                        target_lang: ((isGeminiLiveTranslateModel() || model === 'gpt-realtime-translate') && get('sts-target-lang')) ? get('sts-target-lang').value : ''
+                        live_mode: isOpenAiLiveModel ? liveMode : '',
+                        target_lang: ((isGeminiLiveTranslateModel() || model === 'gpt-realtime-translate' || (isOpenAiLiveModel && liveMode === 'translate')) && get('sts-target-lang')) ? get('sts-target-lang').value : ''
                     };
                     if (isXaiLiveTranscribeModel() && get('sts-custom-vocab')) payload.custom_vocabulary = get('sts-custom-vocab').value.split(/[,、\n]/);
                     if (isGeminiLiveTranscribeModel()) {
@@ -251,7 +255,8 @@
                     this.userTurnBreak = false;
                     this.assistantTurnBreak = false;
                     this.userInterim = '';
-                    this.fullDuplex = typeof OPENAI_LIVE_STS_MODELS !== 'undefined' && OPENAI_LIVE_STS_MODELS.has(model);
+                    this.fullDuplex = isOpenAiLiveModel;
+                    this.liveMode = isOpenAiLiveModel ? liveMode : 'conversation';
                     this.micMuted = false;
                     this.audioGen = 0;
                     this.liveTurns = [];
@@ -278,6 +283,7 @@
                             this.rateIn = data.rate_in || this.rateIn;
                             this.rateOut = data.rate_out || this.rateOut;
                             if (typeof data.full_duplex === 'boolean') this.fullDuplex = data.full_duplex;
+                            if (typeof data.live_mode === 'string' && data.live_mode) this.liveMode = data.live_mode;
                         } catch (e) {
                             setStsStatus('接続エラー', false);
                             showToast('リアルタイムセッションを開始できませんでした: ' + e.message, 'error', true);
@@ -307,7 +313,12 @@
                             get('mic-btn').classList.remove('bg-gray-700');
                             get('mic-btn').classList.add('bg-red-600', 'animate-pulse');
                         }
-                        setStsStatus(this.fullDuplex ? '会話中（聞きながら話せます）' : '話してください...', true);
+                        setStsStatus(
+                            this.fullDuplex
+                                ? (this.liveMode === 'translate' ? '同時通訳中（話しながら翻訳します）' : '会話中（聞きながら話せます）')
+                                : '話してください...',
+                            true
+                        );
                     } else {
                         setStsStatus('ライブ接続中（テキスト/音声）', true);
                     }

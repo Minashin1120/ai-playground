@@ -9163,8 +9163,11 @@
             const modeLabel = get('sts-mode-label');
             const transcription = isTranscriptionModel() || isGeminiLiveTranscribeModel() || isXaiLiveTranscribeModel();
             const langWrap = get('sts-lang-wrap');
+            const liveModeWrap = get('sts-live-mode-wrap');
+            const liveModeSel = get('sts-live-mode');
             const reasoningWrap = get('sts-reasoning-wrap');
             if (reasoningWrap) reasoningWrap.classList.toggle('hidden', !OPENAI_REASONING_STS_MODELS.has(model));
+            if (liveModeWrap) liveModeWrap.classList.toggle('hidden', !OPENAI_LIVE_STS_MODELS.has(model));
 
             if (transcription) {
                 if (modeLabel) modeLabel.textContent = 'Realtime Speech-to-Text';
@@ -9213,7 +9216,14 @@
                 if (OPENAI_LIVE_STS_MODELS.has(model)) {
                     setSelectOptions(voiceSel, OPENAI_LIVE_VOICES, OPENAI_LIVE_VOICES.includes(voiceSel.value) ? voiceSel.value : 'marin');
                     if (speedWrap) speedWrap.classList.add('hidden');
-                    if (note) note.textContent = 'GPT-Liveは全二重の音声会話（24kHz PCM・速度変更非対応・推論はgpt-5.6-lunaに委任）';
+                    const isLiveTranslate = !!(liveModeSel && liveModeSel.value === 'translate');
+                    if (langWrap) langWrap.classList.toggle('hidden', !isLiveTranslate);
+                    if (modeLabel) modeLabel.textContent = isLiveTranslate ? 'Simultaneous Translation' : 'Speech-to-Speech Live';
+                    if (note) {
+                        note.textContent = isLiveTranslate
+                            ? 'GPT-Live 同時通訳モード（話しながら選択言語へリアルタイム翻訳・24kHz PCM・音声選択可）'
+                            : 'GPT-Liveは全二重の音声会話（24kHz PCM・速度変更非対応・推論はgpt-5.6-lunaに委任・Modeで同時通訳に切替可）';
+                    }
                 }
                 if (model === 'gpt-realtime-translate') {
                     if (modeLabel) modeLabel.textContent = 'Realtime Translation';
@@ -13465,7 +13475,8 @@
                 { key: 'nano_banana_normal_map', label: 'Nano Banana 3 法線マップ' },
                 { key: 'mcp', label: 'MCP（外部ツール接続）', hint: '利用可能変数: {{mcp_tools}}（接続中のMCPツール一覧が入ります）', barLocked: true, barLabel: 'MCP' },
                 { key: 'skills', label: 'Skills（保存した指示の利用）', hint: '利用可能変数: {{skills}} / {{skill_count}}', barLocked: true, barLabel: 'Skills' },
-                { key: 'project_files', label: 'プロジェクト共有ファイル（参照案内）', hint: '利用可能変数: {{project_name}} / {{project_files}} / {{project_file_count}}' }
+                { key: 'project_files', label: 'プロジェクト共有ファイル（参照案内）', hint: '利用可能変数: {{project_name}} / {{project_files}} / {{project_file_count}}' },
+                { key: 'gpt_live_translate', label: 'GPT-Live 同時通訳（話しながら翻訳）', hint: '利用可能変数: {{target_language}}（選択した翻訳先言語名が入ります）' }
             ];
             window.buildAutoSystemPromptRows = (prefix, compact = false) => {
                 const textClass = compact
@@ -16308,6 +16319,7 @@
                     this.userInterim = '';
                     this.goAwayNotified = false;
                     this.fullDuplex = false;
+                    this.liveMode = 'conversation';
                     this.micMuted = false;
                     this.audioGen = 0;
                     this.liveTurns = [];
@@ -16355,6 +16367,8 @@
                             return;
                         }
                     }
+                    const isOpenAiLiveModel = typeof OPENAI_LIVE_STS_MODELS !== 'undefined' && OPENAI_LIVE_STS_MODELS.has(model);
+                    const liveMode = (isOpenAiLiveModel && get('sts-live-mode')) ? (get('sts-live-mode').value || 'conversation') : 'conversation';
                     const payload = {
                         model,
                         thread_id: currentThreadId,
@@ -16365,7 +16379,8 @@
                         thinking_level: get('sts-thinking-level') ? get('sts-thinking-level').value : '',
                         include_thoughts: get('sts-include-thoughts') ? get('sts-include-thoughts').checked : false,
                         reasoning_effort: get('sts-reasoning-effort') ? get('sts-reasoning-effort').value : '',
-                        target_lang: ((isGeminiLiveTranslateModel() || model === 'gpt-realtime-translate') && get('sts-target-lang')) ? get('sts-target-lang').value : ''
+                        live_mode: isOpenAiLiveModel ? liveMode : '',
+                        target_lang: ((isGeminiLiveTranslateModel() || model === 'gpt-realtime-translate' || (isOpenAiLiveModel && liveMode === 'translate')) && get('sts-target-lang')) ? get('sts-target-lang').value : ''
                     };
                     if (isXaiLiveTranscribeModel() && get('sts-custom-vocab')) payload.custom_vocabulary = get('sts-custom-vocab').value.split(/[,、\n]/);
                     if (isGeminiLiveTranscribeModel()) {
@@ -16390,7 +16405,8 @@
                     this.userTurnBreak = false;
                     this.assistantTurnBreak = false;
                     this.userInterim = '';
-                    this.fullDuplex = typeof OPENAI_LIVE_STS_MODELS !== 'undefined' && OPENAI_LIVE_STS_MODELS.has(model);
+                    this.fullDuplex = isOpenAiLiveModel;
+                    this.liveMode = isOpenAiLiveModel ? liveMode : 'conversation';
                     this.micMuted = false;
                     this.audioGen = 0;
                     this.liveTurns = [];
@@ -16417,6 +16433,7 @@
                             this.rateIn = data.rate_in || this.rateIn;
                             this.rateOut = data.rate_out || this.rateOut;
                             if (typeof data.full_duplex === 'boolean') this.fullDuplex = data.full_duplex;
+                            if (typeof data.live_mode === 'string' && data.live_mode) this.liveMode = data.live_mode;
                         } catch (e) {
                             setStsStatus('接続エラー', false);
                             showToast('リアルタイムセッションを開始できませんでした: ' + e.message, 'error', true);
@@ -16446,7 +16463,12 @@
                             get('mic-btn').classList.remove('bg-gray-700');
                             get('mic-btn').classList.add('bg-red-600', 'animate-pulse');
                         }
-                        setStsStatus(this.fullDuplex ? '会話中（聞きながら話せます）' : '話してください...', true);
+                        setStsStatus(
+                            this.fullDuplex
+                                ? (this.liveMode === 'translate' ? '同時通訳中（話しながら翻訳します）' : '会話中（聞きながら話せます）')
+                                : '話してください...',
+                            true
+                        );
                     } else {
                         setStsStatus('ライブ接続中（テキスト/音声）', true);
                     }
@@ -16839,6 +16861,7 @@
 
                 _readyStatusLabel() {
                     if (this.micMuted) return 'マイクミュート中';
+                    if (this.fullDuplex && this.liveMode === 'translate') return '同時通訳中（話しながら翻訳します）';
                     return this.fullDuplex ? '会話中（聞きながら話せます）' : '話してください...';
                 }
 
@@ -16885,7 +16908,12 @@
                                     currentRtPlayer = this.rtPlayer;
                                 }
                                 if (!this.stopping) {
-                                    setStsStatus(this.fullDuplex ? '応答中（同時発話可）' : '再生中...', true);
+                                    setStsStatus(
+                                        this.fullDuplex
+                                            ? (this.liveMode === 'translate' ? '同時通訳中（翻訳音声を再生中）' : '応答中（同時発話可）')
+                                            : '再生中...',
+                                        true
+                                    );
                                 }
                                 this.rtPlayer.addChunk(ev.data);
                             }
@@ -18168,8 +18196,11 @@
                     const parts = [];
                     if (mode === 'live-hybrid' || mode === 'voice-only') {
                         const model = $('model-select') ? $('model-select').value : '';
+                        const isOpenAiLive = typeof OPENAI_LIVE_STS_MODELS !== 'undefined' && OPENAI_LIVE_STS_MODELS.has(model);
+                        const liveModeSel = $('sts-live-mode');
+                        const isLiveTranslate = isOpenAiLive && !!(liveModeSel && liveModeSel.value === 'translate');
                         if (badge) {
-                            if (isGeminiLiveTranslateModel() || model === 'gpt-realtime-translate') badge.textContent = 'Translate';
+                            if (isGeminiLiveTranslateModel() || model === 'gpt-realtime-translate' || isLiveTranslate) badge.textContent = 'Translate';
                             else if (isGeminiLiveTranscribeModel() || isXaiLiveTranscribeModel() || isTranscriptionModel()) badge.textContent = 'STT';
                             else badge.textContent = 'Live';
                         }
@@ -18188,8 +18219,8 @@
                         if (speedWrap && !speedWrap.classList.contains('hidden') && speedEl) {
                             parts.push(`${Number(speedEl.value || 1).toFixed(2)}x`);
                         }
-                        if (typeof OPENAI_LIVE_STS_MODELS !== 'undefined' && OPENAI_LIVE_STS_MODELS.has(model)) {
-                            parts.push('同時発話');
+                        if (isOpenAiLive) {
+                            parts.push(isLiveTranslate ? '同時通訳' : '同時発話');
                         }
                     } else if (mode === 'tts') {
                         if (badge) badge.textContent = 'TTS';
@@ -18227,7 +18258,12 @@
                     if (summary) summary.addEventListener('click', (e) => { e.stopPropagation(); toggle(); });
                     if (closeBtn) closeBtn.addEventListener('click', () => close());
                     if (pop) {
-                        pop.addEventListener('change', () => updateSummary());
+                        pop.addEventListener('change', (e) => {
+                            if (e && e.target && e.target.id === 'sts-live-mode' && typeof updateStsOptions === 'function') {
+                                updateStsOptions();
+                            }
+                            updateSummary();
+                        });
                         pop.addEventListener('input', () => updateSummary());
                     }
                     document.addEventListener('click', (e) => {

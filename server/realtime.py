@@ -39,6 +39,7 @@ OPENAI_RT_REASONING_EFFORTS = ("minimal", "low", "medium", "high", "xhigh")
 # GPT-Live: full-duplex voice on /v1/live/sessions with Responses delegation.
 OPENAI_LIVE_MODELS = {"gpt-live-1"}
 OPENAI_LIVE_DELEGATION_MODEL = "gpt-5.6-luna"
+OPENAI_LIVE_MODES = ("conversation", "translate")
 
 GEMINI_LIVE_TRANSLATE_MODELS = {"gemini-3.5-live-translate-preview"}
 GEMINI_LIVE_TRANSCRIBE_MODELS = {"gemini-3.5-transcribe-live"}
@@ -516,6 +517,11 @@ def _normalize_rt_params(provider, model_key, data):
             # Voice is fixed at startup; GPT-Live has no speed setting.
             v = str(data.get("voice") or "marin").lower()
             params["voice"] = v if v in OPENAI_LIVE_VOICES else "marin"
+            raw_mode = str(data.get("live_mode") or "conversation").strip().lower()
+            params["live_mode"] = "translate" if raw_mode in ("translate", "translation", "interpreter") else "conversation"
+            raw_lang = str(data.get("target_lang") or "ja").strip().replace("_", "-")
+            clean_lang = "".join(ch for ch in raw_lang if ch.isalnum() or ch == "-")[:16]
+            params["target_lang"] = clean_lang or "ja"
         else:
             v = str(data.get("voice") or "alloy").lower()
             params["voice"] = v if v in OPENAI_STS_VOICES else "alloy"

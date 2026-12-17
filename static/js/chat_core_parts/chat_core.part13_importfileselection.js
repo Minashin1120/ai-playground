@@ -927,7 +927,8 @@
                 { key: 'nano_banana_normal_map', label: 'Nano Banana 3 法線マップ' },
                 { key: 'mcp', label: 'MCP（外部ツール接続）', hint: '利用可能変数: {{mcp_tools}}（接続中のMCPツール一覧が入ります）', barLocked: true, barLabel: 'MCP' },
                 { key: 'skills', label: 'Skills（保存した指示の利用）', hint: '利用可能変数: {{skills}} / {{skill_count}}', barLocked: true, barLabel: 'Skills' },
-                { key: 'project_files', label: 'プロジェクト共有ファイル（参照案内）', hint: '利用可能変数: {{project_name}} / {{project_files}} / {{project_file_count}}' }
+                { key: 'project_files', label: 'プロジェクト共有ファイル（参照案内）', hint: '利用可能変数: {{project_name}} / {{project_files}} / {{project_file_count}}' },
+                { key: 'gpt_live_translate', label: 'GPT-Live 同時通訳（話しながら翻訳）', hint: '利用可能変数: {{target_language}}（選択した翻訳先言語名が入ります）' }
             ];
             window.buildAutoSystemPromptRows = (prefix, compact = false) => {
                 const textClass = compact

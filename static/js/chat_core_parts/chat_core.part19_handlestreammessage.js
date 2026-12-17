@@ -512,8 +512,11 @@
                     const parts = [];
                     if (mode === 'live-hybrid' || mode === 'voice-only') {
                         const model = $('model-select') ? $('model-select').value : '';
+                        const isOpenAiLive = typeof OPENAI_LIVE_STS_MODELS !== 'undefined' && OPENAI_LIVE_STS_MODELS.has(model);
+                        const liveModeSel = $('sts-live-mode');
+                        const isLiveTranslate = isOpenAiLive && !!(liveModeSel && liveModeSel.value === 'translate');
                         if (badge) {
-                            if (isGeminiLiveTranslateModel() || model === 'gpt-realtime-translate') badge.textContent = 'Translate';
+                            if (isGeminiLiveTranslateModel() || model === 'gpt-realtime-translate' || isLiveTranslate) badge.textContent = 'Translate';
                             else if (isGeminiLiveTranscribeModel() || isXaiLiveTranscribeModel() || isTranscriptionModel()) badge.textContent = 'STT';
                             else badge.textContent = 'Live';
                         }
@@ -532,8 +535,8 @@
                         if (speedWrap && !speedWrap.classList.contains('hidden') && speedEl) {
                             parts.push(`${Number(speedEl.value || 1).toFixed(2)}x`);
                         }
-                        if (typeof OPENAI_LIVE_STS_MODELS !== 'undefined' && OPENAI_LIVE_STS_MODELS.has(model)) {
-                            parts.push('同時発話');
+                        if (isOpenAiLive) {
+                            parts.push(isLiveTranslate ? '同時通訳' : '同時発話');
                         }
                     } else if (mode === 'tts') {
                         if (badge) badge.textContent = 'TTS';
@@ -571,7 +574,12 @@
                     if (summary) summary.addEventListener('click', (e) => { e.stopPropagation(); toggle(); });
                     if (closeBtn) closeBtn.addEventListener('click', () => close());
                     if (pop) {
-                        pop.addEventListener('change', () => updateSummary());
+                        pop.addEventListener('change', (e) => {
+                            if (e && e.target && e.target.id === 'sts-live-mode' && typeof updateStsOptions === 'function') {
+                                updateStsOptions();
+                            }
+                            updateSummary();
+                        });
                         pop.addEventListener('input', () => updateSummary());
                     }
                     document.addEventListener('click', (e) => {

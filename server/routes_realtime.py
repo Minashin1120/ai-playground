@@ -163,6 +163,10 @@ def realtime_start():
         return jsonify({'error': f'{labels.get(provider, "API")} API Key not configured'}), 400
 
     params = _normalize_rt_params(provider, model_key, data)
+    if model_key in OPENAI_LIVE_MODELS:
+        live_instructions = _rt_resolve_openai_live_instructions(current_user, data, params)
+        if live_instructions:
+            params["instructions"] = live_instructions
     if use_vertex:
         # The account's backend selection wins even when an API key also exists.
         params["gemini_runtime"] = gemini_runtime
@@ -177,12 +181,19 @@ def realtime_start():
         with RT_SESSIONS_LOCK:
             RT_SESSIONS.pop(session_id, None)
         return jsonify({'error': 'リアルタイムセッションを開始できませんでした'}), 503
+    if model_key in OPENAI_LIVE_MODELS:
+        logger.info(
+            f"Realtime GPT-Live start sid={session_id} model={model_key} user={current_user.id} "
+            f"live_mode={params.get('live_mode', 'conversation')} target_lang={params.get('target_lang', '')} "
+            f"has_instructions={bool(params.get('instructions'))}"
+        )
     return jsonify({
         'session_id': session_id,
         'rate_in': session.rate_in,
         'rate_out': session.rate_out,
         'provider': provider,
         'full_duplex': _rt_is_full_duplex_model(model_key),
+        'live_mode': params.get('live_mode', 'conversation'),
     })
 
 

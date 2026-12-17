@@ -90,4 +90,19 @@ class RealtimeStudioTest {
         assertTrue(22050 in GROK_PCM_RATES)
         assertTrue(21050 !in GROK_PCM_RATES)
     }
+
+    @Test
+    fun gptLiveSupportsSimultaneousTranslationMode() {
+        val conv = RealtimeOptions()
+        val tr = RealtimeOptions(liveMode = "translate", targetLanguage = "en")
+        assertTrue(!isOpenAiLiveTranslate("gpt-live-1", conv))
+        assertTrue(isOpenAiLiveTranslate("gpt-live-1", tr))
+        assertTrue(!isOpenAiLiveTranslate("gpt-realtime-2.1", tr))
+        assertEquals("Speech-to-Speech Live", realtimeModeLabel("gpt-live-1", "conversation"))
+        assertEquals("Simultaneous Translation", realtimeModeLabel("gpt-live-1", "translate"))
+        assertEquals(
+            "GPT-Live 同時通訳モード（話しながら選択言語へリアルタイム翻訳・24kHz PCM・音声選択可）",
+            realtimeNote("gpt-live-1", "translate"),
+        )
+    }
 }

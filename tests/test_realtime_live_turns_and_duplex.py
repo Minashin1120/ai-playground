@@ -141,6 +141,89 @@ class GptLiveFullDuplexAndTurnsTests(unittest.TestCase):
         self.assertIn("audio.echoCancellation = true", p19)
         self.assertIn("inlineAudioExts", p24)
 
+    def test_gpt_live_simultaneous_translation_config_and_auto_notice(self):
+        self.assertIn("gpt_live_translate", target.AUTO_SYSTEM_PROMPT_NOTICE_KEYS)
+        self.assertIn("gpt_live_translate", target.AUTO_SYSTEM_PROMPT_NOTICE_DEFAULTS)
+        self.assertIn("{{target_language}}", target.AUTO_SYSTEM_PROMPT_NOTICE_GPT_LIVE_TRANSLATE)
+
+        rendered = target._render_gpt_live_translate_notice(
+            target.AUTO_SYSTEM_PROMPT_NOTICE_GPT_LIVE_TRANSLATE, "en"
+        )
+        self.assertIn("English ONLY.", rendered)
+        self.assertIn("<|SpawnThinking|>", rendered)
+        self.assertNotIn("{{target_language}}", rendered)
+
+        rendered_zh = target._render_gpt_live_translate_notice(
+            target.AUTO_SYSTEM_PROMPT_NOTICE_GPT_LIVE_TRANSLATE, "zh-CN"
+        )
+        self.assertIn("Simplified Chinese ONLY.", rendered_zh)
+
+        params = target._normalize_rt_params("openai", "gpt-live-1", {
+            "voice": "harema",
+            "live_mode": "translate",
+            "target_lang": "en",
+        })
+        self.assertEqual(params["live_mode"], "translate")
+        self.assertEqual(params["target_lang"], "en")
+
+        with patch.object(
+            target,
+            "get_user_auto_system_prompt_notices_config",
+            return_value={"gpt_live_translate": {"enabled": True, "text": target.AUTO_SYSTEM_PROMPT_NOTICE_GPT_LIVE_TRANSLATE}},
+        ):
+            enabled_instructions = target._rt_resolve_openai_live_instructions(object(), {}, params)
+        self.assertIn("English ONLY.", enabled_instructions)
+
+        with patch.object(
+            target,
+            "get_user_auto_system_prompt_notices_config",
+            return_value={"gpt_live_translate": {"enabled": False, "text": target.AUTO_SYSTEM_PROMPT_NOTICE_GPT_LIVE_TRANSLATE}},
+        ):
+            disabled_instructions = target._rt_resolve_openai_live_instructions(object(), {}, params)
+        self.assertEqual(disabled_instructions, "")
+
+        params["instructions"] = enabled_instructions
+        tr_session = target.RtSession("rt_test_tr", 1, "gpt-live-1", "test-key", params)
+        tr_cfg = target._rt_openai_live_session_config(tr_session)
+        self.assertEqual(tr_cfg["delegation"], {"type": "client"})
+        self.assertEqual(tr_cfg["audio"]["output"]["voice"], "harema")
+        self.assertIn("English ONLY.", tr_cfg["instructions"])
+
+        conv_session = _make_session("openai", "gpt-live-1", {"live_mode": "bogus"})
+        self.assertEqual(conv_session.params["live_mode"], "conversation")
+        conv_cfg = target._rt_openai_live_session_config(conv_session)
+        self.assertEqual(conv_cfg["delegation"]["type"], "responses")
+        self.assertNotIn("instructions", conv_cfg)
+
+    def test_gpt_live_audio_before_transcript_reuses_assistant_turn(self):
+        session = _make_session("openai", "gpt-live-1")
+        ws = _FakeWs([
+            {"type": "session.input_transcript.delta", "delta": "こんにちは", "start_ms": 0, "end_ms": 500},
+            {"type": "session.output_audio.delta", "delta": base64.b64encode(b"\x01\x02" * 600).decode("ascii")},
+            {"type": "session.output_transcript.delta", "delta": "Hello", "start_ms": 400, "end_ms": 900},
+            {"type": "session.closed", "reason": "close_requested"},
+        ])
+        asyncio.run(target._rt_openai_live_receive_loop(session, ws))
+        self.assertEqual([(t["role"], t["text"]) for t in session.dialogue_turns], [
+            ("user", "こんにちは"),
+            ("assistant", "Hello"),
+        ])
+        self.assertGreater(len(session.dialogue_turns[1]["audio"]), 0)
+
+    def test_web_and_android_expose_gpt_live_translate_controls_and_notice(self):
+        panels = (APP_ROOT / "templates" / "chat" / "composer_panels.html").read_text(encoding="utf-8")
+        p10 = (APP_ROOT / "static" / "js" / "chat_core_parts" / "chat_core.part10_updatestsoptions.js").read_text(encoding="utf-8")
+        p13 = (APP_ROOT / "static" / "js" / "chat_core_parts" / "chat_core.part13_importfileselection.js").read_text(encoding="utf-8")
+        p17 = (APP_ROOT / "static" / "js" / "chat_core_parts" / "chat_core.part17_realtimevoicesession.js").read_text(encoding="utf-8")
+        models_kt = (APP_ROOT / "android" / "app" / "src" / "main" / "java" / "com" / "minashin1120" / "aiplayground" / "data" / "Models.kt").read_text(encoding="utf-8")
+        studio_kt = (APP_ROOT / "android" / "app" / "src" / "main" / "java" / "com" / "minashin1120" / "aiplayground" / "ui" / "RealtimeStudio.kt").read_text(encoding="utf-8")
+        self.assertIn('id="sts-live-mode"', panels)
+        self.assertIn("sts-live-mode", p10)
+        self.assertIn("'gpt_live_translate'", p13)
+        self.assertIn("live_mode:", p17)
+        self.assertIn('"gpt_live_translate"', models_kt)
+        self.assertIn("isOpenAiLiveTranslate", studio_kt)
+
 
 if __name__ == "__main__":
     unittest.main()

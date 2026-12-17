@@ -258,20 +258,83 @@ def _rt_openai_xai_session_config(session, model_key):
     return config
 
 
+_GPT_LIVE_MAX_INSTRUCTIONS_CHARS = 16000
+
+
+def _rt_resolve_openai_live_instructions(user_obj, data, params):
+    """Build startup instructions for GPT-Live (conversation or simultaneous translation)."""
+    live_mode = str((params or {}).get("live_mode") or "conversation").strip().lower()
+    thread_id = (data or {}).get("thread_id")
+    th = None
+    if thread_id and user_obj is not None:
+        try:
+            th = resolve_thread_for_user(thread_id, user_obj.id)
+        except Exception as exc:
+            logger.warning(f"GPT-Live thread lookup failed: {exc}")
+
+    parts = []
+    if live_mode == "translate":
+        notices = get_user_auto_system_prompt_notices_config(user_obj) if user_obj is not None else _build_default_auto_system_prompt_notices_config()
+        item = notices.get("gpt_live_translate") if isinstance(notices, dict) else None
+        if isinstance(item, dict) and item.get("enabled", True):
+            rendered = _render_gpt_live_translate_notice(item.get("text"), (params or {}).get("target_lang"))
+            if rendered:
+                parts.append(rendered)
+        # In translation mode, omit general chat global/user prompts that could instruct
+        # the model to converse instead of interpreting, while still honoring thread-local notes.
+        if th is not None and th.custom_instruction and str(th.custom_instruction).strip():
+            parts.append(str(th.custom_instruction).strip())
+    else:
+        include_global = th.include_global_instruction if th is not None and th.include_global_instruction is not None else True
+        if include_global and user_obj is not None:
+            if getattr(user_obj, "system_prompt", None) and (getattr(user_obj, "system_prompt_enabled", None) is None or user_obj.system_prompt_enabled):
+                sp = user_obj.system_prompt
+                if getattr(user_obj, "enable_e2ee", False):
+                    try:
+                        sp = decrypt_val(sp)
+                    except Exception:
+                        sp = ""
+                if sp and str(sp).strip():
+                    parts.append(str(sp).strip())
+        if th is not None and user_obj is not None:
+            try:
+                _proj, project_prompt = resolve_project_prompt_for_thread(th, user_obj.id)
+                if project_prompt and str(project_prompt).strip():
+                    parts.append(str(project_prompt).strip())
+            except Exception as exc:
+                logger.warning(f"GPT-Live project prompt lookup failed: {exc}")
+            if th.custom_instruction and str(th.custom_instruction).strip():
+                parts.append(str(th.custom_instruction).strip())
+
+    combined = "\n\n".join(p for p in parts if p).strip()
+    if len(combined) > _GPT_LIVE_MAX_INSTRUCTIONS_CHARS:
+        combined = combined[:_GPT_LIVE_MAX_INSTRUCTIONS_CHARS]
+    return combined
+
+
 def _rt_openai_live_session_config(session):
     """session.start payload for GPT-Live (all fields are fixed at startup)."""
-    return {
+    live_mode = str(session.params.get("live_mode") or "conversation").strip().lower()
+    instructions = str(session.params.get("instructions") or "").strip()
+    config = {
         "model": session.model_key,
         "audio": {
             "format": {"type": "audio/pcm", "rate": 24000},
             "output": {"voice": session.params.get("voice") or "marin"},
         },
+    }
+    if instructions:
+        config["instructions"] = instructions
+    if live_mode == "translate":
+        # Simultaneous interpretation runs natively in GPT-Live without backend Responses delegation.
+        config["delegation"] = {"type": "client"}
+    else:
         # Reasoning and tool use are delegated to a Responses model.
-        "delegation": {
+        config["delegation"] = {
             "type": "responses",
             "responses": {"model": OPENAI_LIVE_DELEGATION_MODEL},
-        },
-    }
+        }
+    return config
 
 
 async def _rt_openai_live_send_loop(session, ws):
@@ -355,7 +418,11 @@ def _rt_live_output_delta(session, delta, start_ms=None, end_ms=None):
         return
     start_val = _rt_live_ms(start_ms)
     end_val = _rt_live_ms(end_ms)
-    if start_val is not None and session._live_assistant_end_ms is not None:
+    active_turn = session.dialogue_turn_map.get(session.active_assistant_turn_id) if session.active_assistant_turn_id else None
+    waiting_for_first_text = active_turn is not None and not active_turn.get("text")
+    if waiting_for_first_text:
+        new_turn = False
+    elif start_val is not None and session._live_assistant_end_ms is not None:
         new_turn = (not session.active_assistant_turn_id) or ((start_val - session._live_assistant_end_ms) > _LIVE_TURN_GAP_MS)
     else:
         new_turn = (not session.active_assistant_turn_id) or (session.live_last_speaker == "user")
@@ -452,6 +519,11 @@ async def _rt_openai_live_session_async(session):
             msg = json.loads(raw)
             if msg.get("type") == "session.started":
                 session.status = "ready"
+                logger.info(
+                    f"GPT-Live session started sid={session.session_id} model={session.model_key} "
+                    f"live_mode={session.params.get('live_mode', 'conversation')} "
+                    f"has_instructions={bool(session.params.get('instructions'))}"
+                )
                 _rt_push_event(session, {"type": "status", "status": "ready"})
                 break
             if msg.get("type") == "error":

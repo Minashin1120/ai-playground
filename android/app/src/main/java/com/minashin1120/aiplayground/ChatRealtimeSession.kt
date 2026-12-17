@@ -53,6 +53,7 @@ internal class ChatRealtimeSession(
     private val voiceRouter = RealtimeVoiceAudioRouter(application)
     private var activeRateIn = 24000
     private var activeFullDuplex = false
+    private var activeLiveMode = "conversation"
 
     private val directWsClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -100,6 +101,7 @@ internal class ChatRealtimeSession(
         rateOut: Int? = null,
         autoPlay: Boolean = true,
         reasoningEffort: String? = null,
+        liveMode: String = "conversation",
         textOnly: Boolean = false,
         initialText: String? = null,
     ) {
@@ -133,6 +135,7 @@ internal class ChatRealtimeSession(
                     val resolvedRateIn: Int
                     val resolvedRateOut: Int
                     var serverFullDuplex = isFullDuplexRealtimeModel(modelId)
+                    var serverLiveMode = if (serverFullDuplex && liveMode == "translate") "translate" else "conversation"
                     if (directStarted) {
                         sessionId = "direct-${UUID.randomUUID()}"
                         resolvedRateIn = directRateIn
@@ -141,13 +144,15 @@ internal class ChatRealtimeSession(
                         val started = backend().post("/api/realtime/start", JSONObject()
                             .put("model", modelId)
                             .put("voice", voice)
-                            .put("target_lang", targetLanguage.trim().lowercase().take(16).ifBlank { "ja" })
+                            .put("target_lang", targetLanguage.trim().take(16).ifBlank { "ja" })
                             .put("thinking_level", thinkingLevel.trim().lowercase().ifBlank { "minimal" })
                             .put("include_thoughts", includeThoughts)
                             .put("transcription_mode", transcriptionMode.trim().uppercase().ifBlank { "VERBATIM" })
                             .put("custom_vocabulary", JSONArray(customVocabulary.split(',', '、', '\n')
                                 .map { it.trim() }.filter { it.isNotBlank() }.take(1000)))
                             .apply {
+                                state.value.selected?.id?.takeIf { it.isNotBlank() }?.let { put("thread_id", it) }
+                                if (serverFullDuplex) put("live_mode", serverLiveMode)
                                 speed?.let { put("speed", it.toDouble()) }
                                 rateIn?.let { put("rate_in", it) }
                                 rateOut?.let { put("rate_out", it) }
@@ -157,9 +162,12 @@ internal class ChatRealtimeSession(
                         resolvedRateOut = started.optInt("rate_out", 24000).coerceIn(8000, 48000)
                         resolvedRateIn = started.optInt("rate_in", resolvedRateOut).coerceIn(8000, 48000)
                         if (started.has("full_duplex")) serverFullDuplex = started.optBoolean("full_duplex", serverFullDuplex)
+                        val returnedMode = started.optString("live_mode").trim().lowercase()
+                        if (returnedMode == "translate" || returnedMode == "conversation") serverLiveMode = returnedMode
                     }
                     activeRateIn = resolvedRateIn
                     activeFullDuplex = serverFullDuplex
+                    activeLiveMode = serverLiveMode
                     realtimeAudioGen.set(0)
                     synchronized(directTurnAudioBuffers) { directTurnAudioBuffers.clear() }
                     directTurnSeq = 0
@@ -175,6 +183,7 @@ internal class ChatRealtimeSession(
                             model = modelId,
                             sessionId = sessionId,
                             fullDuplex = serverFullDuplex,
+                            liveMode = serverLiveMode,
                             status = if (textOnly) "ライブ接続中（テキスト/音声）" else readyStatusLabel(muted = false),
                         ))
                     }
@@ -265,6 +274,7 @@ internal class ChatRealtimeSession(
 
     private fun readyStatusLabel(muted: Boolean = state.value.realtime.micMuted): String = when {
         muted -> "マイクミュート中"
+        activeFullDuplex && activeLiveMode == "translate" -> "同時通訳中（話しながら翻訳します）"
         activeFullDuplex -> "会話中（聞きながら話せます）"
         else -> "話してください..."
     }
@@ -371,7 +381,10 @@ internal class ChatRealtimeSession(
                 if (bytes.isNotEmpty()) {
                     playback.enqueue(bytes)
                     mutable.update { it.copy(realtime = it.realtime.copy(audioBytes = it.realtime.audioBytes + bytes.size,
-                        status = if (rtStopping) it.realtime.status else if (activeFullDuplex) "応答中（同時発話可）" else "再生中...")) }
+                        status = if (rtStopping) it.realtime.status
+                        else if (activeFullDuplex && activeLiveMode == "translate") "同時通訳中（翻訳音声を再生中）"
+                        else if (activeFullDuplex) "応答中（同時発話可）"
+                        else "再生中...")) }
                     schedulePlaybackIdleReset()
                 }
             }
@@ -613,6 +626,7 @@ internal class ChatRealtimeSession(
         playback.stop()
         realtimeVoiceCommunication = false
         activeFullDuplex = false
+        activeLiveMode = "conversation"
         voiceRouter.restore()
         rtStopping = false
         mutable.update { it.copy(realtime = RealtimeState(status = status)) }
@@ -637,6 +651,7 @@ internal class ChatRealtimeSession(
         playback.stop()
         realtimeVoiceCommunication = false
         activeFullDuplex = false
+        activeLiveMode = "conversation"
         voiceRouter.restore()
         stsRecorder?.cancel()
         stsRecorder = null

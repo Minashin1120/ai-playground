@@ -46,6 +46,13 @@
                                             <span class="text-gray-400">Voice</span>
                                             <select id="sts-voice" class="bg-gray-800 border border-gray-700 rounded px-1.5 py-1 text-[11px] text-white outline-none"></select>
                                         </label>
+                                        <label id="sts-live-mode-wrap" class="flex items-center gap-1.5 hidden" title="GPT-Live の動作モード（通常会話 / 話しながらの同時通訳）">
+                                            <span class="text-gray-400">Mode</span>
+                                            <select id="sts-live-mode" class="bg-gray-800 border border-gray-700 rounded px-1.5 py-1 text-[11px] text-white outline-none">
+                                                <option value="conversation" selected>通常会話（全二重）</option>
+                                                <option value="translate">同時通訳（話しながら翻訳）</option>
+                                            </select>
+                                        </label>
                                         <label id="sts-lang-wrap" class="flex items-center gap-1.5 hidden">
                                             <span class="text-gray-400">Target Lang</span>
                                             <select id="sts-target-lang" class="bg-gray-800 border border-gray-700 rounded px-1.5 py-1 text-[11px] text-white outline-none">

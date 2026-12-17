@@ -17,6 +17,7 @@ data class RealtimeState(
     val thoughtText: String = "",
     val turns: List<RealtimeTurn> = emptyList(),
     val fullDuplex: Boolean = false,
+    val liveMode: String = "conversation",
     val micMuted: Boolean = false,
     val audioBytes: Long = 0L,
     val error: String? = null,

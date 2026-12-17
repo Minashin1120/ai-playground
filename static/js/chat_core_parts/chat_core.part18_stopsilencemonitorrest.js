@@ -50,6 +50,7 @@
 
                 _readyStatusLabel() {
                     if (this.micMuted) return 'マイクミュート中';
+                    if (this.fullDuplex && this.liveMode === 'translate') return '同時通訳中（話しながら翻訳します）';
                     return this.fullDuplex ? '会話中（聞きながら話せます）' : '話してください...';
                 }
 
@@ -96,7 +97,12 @@
                                     currentRtPlayer = this.rtPlayer;
                                 }
                                 if (!this.stopping) {
-                                    setStsStatus(this.fullDuplex ? '応答中（同時発話可）' : '再生中...', true);
+                                    setStsStatus(
+                                        this.fullDuplex
+                                            ? (this.liveMode === 'translate' ? '同時通訳中（翻訳音声を再生中）' : '応答中（同時発話可）')
+                                            : '再生中...',
+                                        true
+                                    );
                                 }
                                 this.rtPlayer.addChunk(ev.data);
                             }

@@ -483,6 +483,7 @@ val AUTO_SYSTEM_PROMPT_ITEMS = listOf(
     Triple("mcp", "MCP（外部ツール接続）", "利用可能変数: {{mcp_tools}}（接続中のMCPツール一覧が入ります）"),
     Triple("skills", "Skills（保存した指示の利用）", "利用可能変数: {{skills}} / {{skill_count}}"),
     Triple("project_files", "プロジェクト共有ファイル（参照案内）", "利用可能変数: {{project_name}} / {{project_files}} / {{project_file_count}}"),
+    Triple("gpt_live_translate", "GPT-Live 同時通訳（話しながら翻訳）", "利用可能変数: {{target_language}}（選択した翻訳先言語名が入ります）"),
 )
 
 fun parseAutoSystemPrompts(json: JSONObject): List<AutoSystemPrompt> = AUTO_SYSTEM_PROMPT_ITEMS.map { (key, label, hint) ->

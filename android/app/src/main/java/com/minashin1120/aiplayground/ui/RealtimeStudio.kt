@@ -112,6 +112,7 @@ internal fun startRealtimeTextWith(model: ChatViewModel, modelId: String, option
         rateOut = options.rateOut,
         autoPlay = options.autoPlay,
         reasoningEffort = reasoning,
+        liveMode = options.liveMode,
         textOnly = true,
         initialText = clean,
     )
@@ -132,7 +133,7 @@ internal fun AudioComposerBar(
     val lyria = state.lyria
     val modelId = if (realtime.active) realtime.model else state.model
     val badge = when (mode) {
-        AudioUiMode.LIVE_HYBRID -> "LIVE"
+        AudioUiMode.LIVE_HYBRID -> if (isOpenAiLiveTranslate(modelId, options)) "TRANSLATE" else "LIVE"
         AudioUiMode.VOICE_ONLY -> if (isRealtimeTranslation(modelId)) "TRANSLATE" else "STT"
         AudioUiMode.TTS -> "TTS"
         AudioUiMode.ASR -> "ASR"
@@ -142,9 +143,11 @@ internal fun AudioComposerBar(
     }
     val summary = when (mode) {
         AudioUiMode.LIVE_HYBRID, AudioUiMode.VOICE_ONLY -> {
+            val targetLangLabel = REALTIME_TARGET_LANGUAGES.firstOrNull { it.first == options.targetLanguage }?.second ?: options.targetLanguage
             when {
-                isRealtimeTranslation(modelId) -> "→ ${options.targetLanguage}"
+                isRealtimeTranslation(modelId) -> "→ $targetLangLabel"
                 isRealtimeTranscription(modelId) -> if (modelId == "gemini-3.5-transcribe-live") options.transcriptionMode else "音声入力"
+                isOpenAiLiveTranslate(modelId, options) -> "${resolvedRealtimeVoice(modelId, options)} · → $targetLangLabel · 同時通訳"
                 isOpenAiLive(modelId) -> "${resolvedRealtimeVoice(modelId, options)} · 同時発話"
                 modelId.contains("gpt-realtime") -> "${resolvedRealtimeVoice(modelId, options)} · ${"%.2fx".format(options.speed)}"
                 else -> resolvedRealtimeVoice(modelId, options)
@@ -555,6 +558,14 @@ internal val OPENAI_REASONING_REALTIME_MODELS = setOf("gpt-realtime-2", "gpt-rea
 internal val REALTIME_REASONING_EFFORTS = listOf("minimal", "low", "medium", "high", "xhigh")
 
 internal fun isOpenAiLive(model: String): Boolean = model == "gpt-live-1"
+
+internal val OPENAI_LIVE_MODES = listOf(
+    "conversation" to "通常会話（全二重）",
+    "translate" to "同時通訳（話しながら翻訳）",
+)
+
+internal fun isOpenAiLiveTranslate(model: String, options: RealtimeOptions): Boolean =
+    isOpenAiLive(model) && options.liveMode == "translate"
 internal val GROK_REALTIME_VOICES = listOf("Ara", "Rex", "Sal", "Eve", "Leo")
 internal val GEMINI_REALTIME_VOICES = listOf(
     "Zephyr", "Puck", "Charon", "Kore", "Fenrir", "Leda", "Orus", "Aoede", "Callirrhoe", "Autonoe",
@@ -589,6 +600,8 @@ data class RealtimeOptions(
     val rateOut: Int = 24000,
     /** `#sts-reasoning-effort` (reasoning OpenAI Realtime models). */
     val reasoningEffort: String = "low",
+    /** `#sts-live-mode` (GPT-Live: conversation or simultaneous translate). */
+    val liveMode: String = "conversation",
 )
 
 /** Web `GROK_PCM_RATES`. */
@@ -671,18 +684,20 @@ internal fun startRealtimeWith(model: ChatViewModel, modelId: String, options: R
         rateIn = if (provider == "xai" && !isRealtimeTranscription(modelId)) options.rateIn else null,
         rateOut = if (provider == "xai" && !isRealtimeTranscription(modelId)) options.rateOut else null,
         autoPlay = options.autoPlay,
-        reasoningEffort = resolvedRealtimeReasoning(modelId, options))
+        reasoningEffort = resolvedRealtimeReasoning(modelId, options),
+        liveMode = options.liveMode)
 }
 
 /** Web `#sts-mode-label`. */
-internal fun realtimeModeLabel(model: String): String = when {
+internal fun realtimeModeLabel(model: String, liveMode: String = "conversation"): String = when {
     isRealtimeTranscription(model) -> "Realtime Speech-to-Text"
     isRealtimeTranslation(model) -> "Realtime Translation"
+    isOpenAiLive(model) && liveMode == "translate" -> "Simultaneous Translation"
     else -> "Speech-to-Speech Live"
 }
 
 /** Web `#sts-note`. */
-internal fun realtimeNote(model: String): String = when {
+internal fun realtimeNote(model: String, liveMode: String = "conversation"): String = when {
     model == "gemini-3.5-transcribe-live" -> "リアルタイム低遅延文字起こし（16kHz PCM / 最大10分）"
     isGrokLiveTranscribe(model) -> "xAI ストリーミング文字起こし（16kHz PCM）"
     model == GROK_FILE_TRANSCRIBE_MODEL -> "xAI 音声ファイル文字起こし（録音単位）"
@@ -693,7 +708,8 @@ internal fun realtimeNote(model: String): String = when {
     model == "gemini-3.8-live" -> "Gemini 3.8 Flash Liveは固定レイテンシのLive APIモデル（Thinking level非対応）"
     isGeminiExtendedThinking(model) -> "Gemini 3.8 Live Extended Thinkingはlow / medium / highのバックグラウンド推論に対応"
     model == "gpt-realtime-translate" -> "話した内容を選択した言語へリアルタイムで音声翻訳（24kHz PCM・音声選択不可）"
-    isOpenAiLive(model) -> "GPT-Liveは全二重の音声会話（24kHz PCM・速度変更非対応・推論はgpt-5.6-lunaに委任）"
+    isOpenAiLive(model) && liveMode == "translate" -> "GPT-Live 同時通訳モード（話しながら選択言語へリアルタイム翻訳・24kHz PCM・音声選択可）"
+    isOpenAiLive(model) -> "GPT-Liveは全二重の音声会話（24kHz PCM・速度変更非対応・推論はgpt-5.6-lunaに委任・Modeで同時通訳に切替可）"
     model in OPENAI_REASONING_REALTIME_MODELS -> "OpenAI Realtimeは24kHz PCM固定（Reasoningで推論の強さを指定）"
     realtimeProvider(model) == "openai" -> "OpenAI Realtimeは24kHz PCM固定"
     realtimeProvider(model) == "xai" -> "xAIはPCMサンプルレート変更可"
@@ -747,7 +763,7 @@ fun RealtimeVoiceDock(
                 contentAlignment = Alignment.Center,
             ) { FaIcon(R.drawable.fa_solid_microphone, null, size = 20.dp, tint = Color.White) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.4.dp)) {
-                Text(realtimeModeLabel(modelId).uppercase(), fontSize = 10.sp, letterSpacing = 1.sp, color = Tw.cyan300.copy(alpha = 0.8f),
+                Text(realtimeModeLabel(modelId, options.liveMode).uppercase(), fontSize = 10.sp, letterSpacing = 1.sp, color = Tw.cyan300.copy(alpha = 0.8f),
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(realtime.status.ifBlank { "Tap to speak" }, fontSize = 14.sp, lineHeight = 20.sp, color = web.twText(Tw.gray200),
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -853,7 +869,9 @@ private fun VoiceSettings(modelId: String, options: RealtimeOptions, onChange: (
             if (voices.isNotEmpty()) VoiceSelect("Voice", resolvedRealtimeVoice(modelId, options), voices.map { WebOption(it, it) }, size) {
                 onChange(options.copy(voice = it))
             }
-            if (isRealtimeTranslation(modelId)) VoiceSelect("Target Lang", options.targetLanguage,
+            if (isOpenAiLive(modelId)) VoiceSelect("Mode", options.liveMode,
+                OPENAI_LIVE_MODES.map { WebOption(it.first, it.second) }, size) { onChange(options.copy(liveMode = it)) }
+            if (isRealtimeTranslation(modelId) || isOpenAiLiveTranslate(modelId, options)) VoiceSelect("Target Lang", options.targetLanguage,
                 REALTIME_TARGET_LANGUAGES.map { WebOption(it.first, it.second) }, size) { onChange(options.copy(targetLanguage = it)) }
             if (modelId == "gemini-3.5-transcribe-live") VoiceSelect("Mode", options.transcriptionMode,
                 webOptions("VERBATIM" to "Verbatim", "SMART" to "Smart"), size) { onChange(options.copy(transcriptionMode = it)) }
@@ -892,7 +910,7 @@ private fun VoiceSettings(modelId: String, options: RealtimeOptions, onChange: (
                         { onChange(options.copy(reasoningEffort = it)) }, fontSize = size, background = web.twBg(Tw.gray800), borderColor = web.twBorder(Tw.gray700))
                 }
             }
-            Text(realtimeNote(modelId), fontSize = size, color = web.twText(Tw.gray500))
+            Text(realtimeNote(modelId, options.liveMode), fontSize = size, color = web.twText(Tw.gray500))
         }
     }
 }

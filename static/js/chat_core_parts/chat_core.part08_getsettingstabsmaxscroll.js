@@ -341,8 +341,12 @@
         // region: Quote reply
         // Quote Reply Logic
         const isQuoteMobileLayout = () => window.matchMedia('(max-width: 768px)').matches;
+        const MATH_STEPS_EXPLAIN_SELECTION_PROMPT = 'この部分がわかりません。わかりやすく説明してください。';
         let quotePreviewText = "";
         let quotePreviewMessageId = null;
+        let quotePreviewIsMathSteps = false;
+        let lastPopoverSelectionText = "";
+        let lastPopoverSelectionMessageId = null;
 
         // The id of the message the current text selection sits in (`msg-<id>`), or
         // null when it is not a saved message. Sent so the server can say whom and
@@ -359,6 +363,39 @@
                 }
             } catch (e) {}
             return null;
+        }
+
+        function findMathStepsSelectionRoot(node) {
+            let el = node;
+            if (el && el.nodeType !== 1) el = el.parentElement;
+            if (!el || typeof el.closest !== 'function') return null;
+            if (el.closest('.math-steps-actions')) return null;
+            return el.closest('.math-steps[data-math-steps-root="1"]');
+        }
+
+        function isSelectionInsideMathSteps(sel) {
+            try {
+                if (!sel || sel.rangeCount === 0) return false;
+                const range = sel.getRangeAt(0);
+                const startRoot = findMathStepsSelectionRoot(range.startContainer);
+                const endRoot = findMathStepsSelectionRoot(range.endContainer);
+                return !!(startRoot && endRoot && startRoot === endRoot);
+            } catch (e) {
+                return false;
+            }
+        }
+
+        function hideQuotePopovers() {
+            const btn = get('quote-popover');
+            if (btn) {
+                btn.style.display = 'none';
+                btn.classList.remove('show');
+            }
+            const explainBtn = get('quote-math-explain-popover');
+            if (explainBtn) {
+                explainBtn.style.display = 'none';
+                explainBtn.classList.remove('show');
+            }
         }
 
         // Render the quote bar as the formatting the selected text had: emphasis,
@@ -385,9 +422,11 @@
 
         function showQuotePreview(text) {
             const bar = get('quote-bar');
+            if (!bar) return;
             const changed = quotePreviewText !== text;
             quotePreviewText = text;
             quotePreviewMessageId = getSelectionMessageId();
+            quotePreviewIsMathSteps = isSelectionInsideMathSteps(window.getSelection());
             // A new pending quote supersedes any already-applied quote so the
             // bar always reflects what the next message would quote.
             if (!bar.classList.contains('preview')) {
@@ -395,6 +434,7 @@
                 currentQuoteMessageId = null;
                 bar.classList.add('preview');
             }
+            bar.classList.toggle('math-steps-quote', quotePreviewIsMathSteps);
             if (changed || !bar.classList.contains('visible')) renderQuoteBarContent(text);
             bar.classList.add('visible');
             schedulePromptTokenEstimate();
@@ -403,15 +443,18 @@
         function handleQuotePopover() {
             const sel = window.getSelection();
             const btn = get('quote-popover');
+            const explainBtn = get('quote-math-explain-popover');
             if (!btn) return;
             const mobile = isQuoteMobileLayout();
             if (!sel || sel.rangeCount === 0 || document.querySelector('.modal-open, .modal-prep')) {
-                btn.style.display = 'none';
-                btn.classList.remove('show');
+                hideQuotePopovers();
                 return;
             }
             const text = sel.toString().trim();
-            if (text.length > 0 && get('chat-container').contains(sel.anchorNode)) {
+            const chatContainer = get('chat-container');
+            if (text.length > 0 && chatContainer && chatContainer.contains(sel.anchorNode)) {
+                lastPopoverSelectionText = text;
+                lastPopoverSelectionMessageId = getSelectionMessageId();
                 if (mobile) {
                     // On mobile the floating button is hidden behind the native
                     // selection UI, so show a one-line quote preview in the
@@ -421,18 +464,39 @@
                 }
                 const range = sel.getRangeAt(0);
                 const rect = range.getBoundingClientRect();
+                const inMathSteps = isSelectionInsideMathSteps(sel);
                 const wasHidden = btn.style.display === 'none' || !btn.style.display || getComputedStyle(btn).display === 'none';
+                const topPos = Math.max(8, rect.top - 40);
                 btn.style.display = 'block';
-                btn.style.top = (rect.top - 40) + 'px';
+                btn.style.top = topPos + 'px';
                 btn.style.left = rect.left + 'px';
                 if (wasHidden) {
                     btn.classList.remove('show');
                     void btn.offsetWidth;
                     btn.classList.add('show');
                 }
+                if (explainBtn) {
+                    if (inMathSteps) {
+                        const explainWasHidden = explainBtn.style.display === 'none' || !explainBtn.style.display || getComputedStyle(explainBtn).display === 'none';
+                        explainBtn.style.display = 'inline-flex';
+                        explainBtn.style.top = topPos + 'px';
+                        const quoteRect = btn.getBoundingClientRect();
+                        const desiredLeft = (quoteRect.width > 0 ? quoteRect.right : rect.left + 72) + 6;
+                        const explainWidth = explainBtn.offsetWidth || 104;
+                        const maxLeft = Math.max(8, window.innerWidth - explainWidth - 8);
+                        explainBtn.style.left = Math.min(desiredLeft, maxLeft) + 'px';
+                        if (explainWasHidden) {
+                            explainBtn.classList.remove('show');
+                            void explainBtn.offsetWidth;
+                            explainBtn.classList.add('show');
+                        }
+                    } else {
+                        explainBtn.style.display = 'none';
+                        explainBtn.classList.remove('show');
+                    }
+                }
             } else {
-                btn.style.display = 'none';
-                btn.classList.remove('show');
+                hideQuotePopovers();
             }
         }
         document.addEventListener('mouseup', handleQuotePopover);
@@ -444,21 +508,89 @@
             }
         });
 
-        get('quote-popover').onclick = () => {
-            currentQuote = window.getSelection().toString().trim();
-            currentQuoteMessageId = currentQuote ? getSelectionMessageId() : null;
-            if(currentQuote) {
-                renderQuoteBarContent(currentQuote);
-                get('quote-bar').classList.add('visible');
-                get('prompt-input').focus();
+        function triggerMathStepsSelectionExplain(text, messageId) {
+            const selected = String(text || '').trim();
+            if (!selected) return;
+            if (abortController) {
+                showToast("回答生成中です。完了までお待ちいただくか、停止してください。", "warning", true);
+                return;
             }
+            if (uploadProgressState.active > 0) {
+                showToast("ファイルの送信・処理中です。しばらくお待ちください。", "warning", true);
+                return;
+            }
+            if (editingMessageId) {
+                showToast("編集中は送信できません。先に編集をキャンセルしてください。", "warning", true);
+                return;
+            }
+            const promptInput = get('prompt-input');
+            if (!promptInput) return;
+            const prevDraft = promptInput.value;
+            hideQuotePopovers();
+            try {
+                const sel = window.getSelection();
+                if (sel && sel.removeAllRanges) sel.removeAllRanges();
+            } catch (e) {}
+            quotePreviewText = "";
+            quotePreviewMessageId = null;
+            quotePreviewIsMathSteps = false;
+            const bar = get('quote-bar');
+            if (bar) {
+                bar.classList.remove('preview');
+                bar.classList.remove('math-steps-quote');
+            }
+            currentQuote = selected;
+            currentQuoteMessageId = messageId || null;
+            renderQuoteBarContent(currentQuote);
+            if (bar) bar.classList.add('visible');
+            if (typeof window.setMathStepsEnabled === 'function') {
+                window.setMathStepsEnabled(true);
+            }
+            promptInput.value = MATH_STEPS_EXPLAIN_SELECTION_PROMPT;
             schedulePromptTokenEstimate();
-            const qBtn = get('quote-popover');
-            if (qBtn) {
-                qBtn.style.display = 'none';
-                qBtn.classList.remove('show');
+            if (typeof sendMessage === 'function') {
+                Promise.resolve(sendMessage()).finally(() => {
+                    if (prevDraft && promptInput.value === '') {
+                        promptInput.value = prevDraft;
+                        schedulePromptTokenEstimate();
+                    }
+                });
             }
-        };
+        }
+
+        const quotePopoverEl = get('quote-popover');
+        if (quotePopoverEl) {
+            quotePopoverEl.addEventListener('mousedown', (e) => e.preventDefault());
+            quotePopoverEl.onclick = () => {
+                const liveSel = window.getSelection ? window.getSelection().toString().trim() : '';
+                currentQuote = liveSel || lastPopoverSelectionText;
+                currentQuoteMessageId = currentQuote ? (liveSel ? getSelectionMessageId() : lastPopoverSelectionMessageId) : null;
+                if(currentQuote) {
+                    const bar = get('quote-bar');
+                    if (bar) {
+                        bar.classList.remove('preview');
+                        bar.classList.remove('math-steps-quote');
+                    }
+                    renderQuoteBarContent(currentQuote);
+                    if (bar) bar.classList.add('visible');
+                    const input = get('prompt-input');
+                    if (input) input.focus();
+                }
+                schedulePromptTokenEstimate();
+                hideQuotePopovers();
+            };
+        }
+
+        const quoteMathExplainPopoverEl = get('quote-math-explain-popover');
+        if (quoteMathExplainPopoverEl) {
+            quoteMathExplainPopoverEl.addEventListener('mousedown', (e) => e.preventDefault());
+            quoteMathExplainPopoverEl.onclick = () => {
+                const liveSel = window.getSelection ? window.getSelection().toString().trim() : '';
+                const text = liveSel || lastPopoverSelectionText;
+                const msgId = liveSel ? getSelectionMessageId() : lastPopoverSelectionMessageId;
+                triggerMathStepsSelectionExplain(text, msgId);
+            };
+        }
 
         // Mobile: confirm the pending quote shown in the composer bar.
         get('quote-confirm-btn').onclick = () => {
@@ -467,21 +599,39 @@
             currentQuoteMessageId = quotePreviewMessageId;
             quotePreviewText = "";
             quotePreviewMessageId = null;
+            quotePreviewIsMathSteps = false;
             const bar = get('quote-bar');
-            bar.classList.remove('preview');
-            get('prompt-input').focus();
+            if (bar) {
+                bar.classList.remove('preview');
+                bar.classList.remove('math-steps-quote');
+            }
+            const input = get('prompt-input');
+            if (input) input.focus();
             schedulePromptTokenEstimate();
         };
+
+        const quoteMathExplainBarBtn = get('quote-math-explain-bar-btn');
+        if (quoteMathExplainBarBtn) {
+            quoteMathExplainBarBtn.onclick = () => {
+                if (!quotePreviewText || !quotePreviewIsMathSteps) return;
+                triggerMathStepsSelectionExplain(quotePreviewText, quotePreviewMessageId);
+            };
+        }
 
         window.clearQuote = () => {
             currentQuote = "";
             currentQuoteMessageId = null;
             quotePreviewText = "";
             quotePreviewMessageId = null;
+            quotePreviewIsMathSteps = false;
             const bar = get('quote-bar');
-            bar.classList.remove('preview');
-            bar.classList.remove('visible');
-            get('quote-text-display').innerText = "";
+            if (bar) {
+                bar.classList.remove('preview');
+                bar.classList.remove('math-steps-quote');
+                bar.classList.remove('visible');
+            }
+            const display = get('quote-text-display');
+            if (display) display.innerText = "";
             schedulePromptTokenEstimate();
         };
 

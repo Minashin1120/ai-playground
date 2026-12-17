@@ -115,17 +115,18 @@ class MathStepsServerTests(unittest.TestCase):
             self.assertIn(phrase, prompt)
         for basics in (False, True):
             built = target.build_math_steps_system_prompt({"basics": basics})
-            self.assertIn("ノートの確認から始める", built)
+            self.assertIn("ノートの続き", built)
         self.assertNotIn("{{math_", prompt)
 
-    def test_prompt_does_not_assume_user_read_model_answer_in_image(self):
+    def test_prompt_expands_model_answer_in_image_with_full_math_steps(self):
         for basics in (False, True):
             prompt = target.build_math_steps_system_prompt({"basics": basics})
             for phrase in (
+                "その模範解答の解法の方針・流れ・文字の置き方・使う公式を骨格（ベース）にして",
+                "分かりやすく拡張（肉付け）する形でステップ解説を作る",
                 "学習者がその模範解答を見ている・理解している前提で話さない",
-                "画像内の模範解答を参照・引用して説明を進めたり",
-                "問題文だけを見てステップ1からゼロベースで丁寧に解き直して説明する",
-                "印刷された模範解答・解説は学習者のノートではない",
+                "模範解答で省略されている途中計算（1行1操作）",
+                "印刷された模範解答・解説は学習者自身の手書きノートとは区別する",
             ):
                 self.assertIn(phrase, prompt)
         self.assertNotIn("{{math_", prompt)
@@ -177,18 +178,32 @@ class MathStepsServerTests(unittest.TestCase):
                 self.assertIn(phrase, prompt)
             self.assertNotIn("{{math_", prompt)
 
-    def test_prompt_presents_and_cites_formulas_before_equations(self):
+    def test_prompt_presents_formulas_right_before_equations_and_reuses_them(self):
         for basics in (False, True):
             prompt = target.build_math_steps_system_prompt({"basics": basics})
             for phrase in (
-                "公式の提示と引用",
-                "この問題で使う必要な公式を公式名と実際の公式の両方で最初に提示する",
-                "「基礎から説明」がOFFでも、使う公式の提示自体は省かない",
-                "必ず「〇〇の公式」と「実際の公式」を書いてから「より、」でつなげて",
+                "基礎知識・公式の提示と再利用",
+                "独立ステップ（「基礎を確認する」「使う公式を確認する」など）は作らない",
+                "「立式直前」に説明する",
+                "先ほど説明した〇〇の公式（実際の公式）より、",
                 "公式の名前だけを書いて実際の公式を省略したり",
             ):
                 self.assertIn(phrase, prompt)
             self.assertNotIn("{{math_", prompt)
+
+    def test_prompt_requires_diagrams_and_variation_tables(self):
+        prompt_auto = target.build_math_steps_system_prompt({"diagrams": "auto"})
+        for phrase in (
+            "図と増減表について",
+            "必ず mathsvg で分かりやすい図を描く",
+            "必ず増減表（Markdownの表形式",
+            "計算の流れに合わせて増減表へ埋めながら進める",
+            "積極的に使う",
+        ):
+            self.assertIn(phrase, prompt_auto)
+        prompt_off = target.build_math_steps_system_prompt({"diagrams": "off"})
+        self.assertIn("図は使わない", prompt_off)
+        self.assertIn("増減表などの表は省略しない", prompt_off)
 
     def test_simplify_prompt_explains_known_values_and_direction(self):
         prompt = target.build_math_steps_simplify_prompt(target.MATH_STEPS_DEFAULTS)
@@ -205,6 +220,7 @@ class MathStepsServerTests(unittest.TestCase):
             "値・式・条件の出どころ",
             "式変形の向き",
             "「〇〇の公式」と実際の公式を書いてから「より、」でつなげて",
+            "先ほど説明した〇〇の公式（実際の公式）より、",
             "3行以上べた書きで続く長い段落にしない",
             "参考情報自体は書き直さず",
             "## ステップ N 見出し",
@@ -238,14 +254,16 @@ class MathStepsServerTests(unittest.TestCase):
                     "basics": True, "level": level, "step_size": step_size,
                 })
                 for phrase in (
-                    "出どころ・理由・途中計算の明示（省略禁止）",
+                    "出どころ・理由・途中計算の明示（省略禁止）と1ステップの短さ",
+                    "1ステップは短く保つ",
+                    "遠慮なくステップを細かく分ける",
                     "問題文・図・与えられた条件",
                     "前のステップで求めた数や式",
                     "1行につき1操作だけ示す",
                     "検算だけで、変形のやり方の説明を代用してはならない",
-                    "説明の短さを優先して「どこから来たか」「なぜそうするか」「途中の計算手順」を省いてはならない",
+                    "説明を短くするために「どこから来たか」「なぜそうするか」「途中の計算手順」を省いてはならない",
                     "複数の操作（例: 代入と因数分解）を1ステップに詰め込んだり",
-                    "使う性質・公式・条件の根拠は省かず丁寧に添える",
+                    "使う直前に必要な根拠だけを簡潔に添える",
                 ):
                     self.assertIn(phrase, prompt)
                 self.assertNotIn("{{math_", prompt)

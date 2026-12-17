@@ -17,9 +17,10 @@ class MathStepsPromptTest {
         assertTrue(filled.contains("問題の整理から始める"))
         assertTrue(filled.contains("引用部分の説明から始める"))
         assertTrue(filled.contains("ノートの確認から始める"))
+        assertTrue(filled.contains("立式直前に公式名と実際の公式を簡潔に示してから当てはめる"))
         assertTrue(filled.contains("標準"))
         assertTrue(filled.contains("大きめ"))
-        assertTrue(filled.contains("必要なときだけ使う"))
+        assertTrue(filled.contains("積極的に使う"))
         assertTrue(filled.contains("使ってよい"))
         assertTrue(filled.contains("50"))
     }

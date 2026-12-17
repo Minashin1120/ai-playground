@@ -2087,6 +2087,7 @@
     ],
     "ui_action": [
       "copy",
+      "math_explain",
       "quote",
       "select_all"
     ],

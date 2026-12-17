@@ -263,6 +263,52 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     fun insertSharedText(text: String) = composer.insertSharedText(text)
     fun quoteMessage(text: String, sourceMessageId: Int? = null, sourceKey: String? = sourceMessageId?.toString()) =
         composer.quoteMessage(text, sourceMessageId, sourceKey)
+    fun askMathStepsExplain(text: String, sourceMessageId: Int? = null, sourceKey: String? = sourceMessageId?.toString()) {
+        val quoted = text.trim()
+        if (quoted.isBlank()) return
+        val current = state.value
+        if (current.banned) return
+        if (current.busy) {
+            mutable.update { it.copy(notice = "回答生成中です。完了までお待ちいただくか、停止してください。") }
+            return
+        }
+        if (current.editingMessageId != null) {
+            mutable.update { it.copy(notice = "編集中は送信できません。先に編集をキャンセルしてください。") }
+            return
+        }
+        val prevDraft = current.draft
+        val prevQuote = current.quote
+        val prevQuoteMessageId = current.quoteMessageId
+        val prevQuoteSourceId = current.quoteSourceId
+        val prevMathStepsMode = current.mathStepsMode
+        val enableMathSteps = current.preferences?.mathStepsEnabled == true
+        mutable.update {
+            it.copy(
+                quote = quoted,
+                quoteMessageId = sourceMessageId,
+                quoteSourceId = sourceKey,
+                draft = MATH_STEPS_EXPLAIN_SELECTION_PROMPT,
+                mathStepsMode = if (enableMathSteps) true else it.mathStepsMode,
+            )
+        }
+        send()
+        val after = state.value
+        if (after.draft.isEmpty() && prevDraft.isNotBlank()) {
+            mutable.update { it.copy(draft = prevDraft) }
+        } else if (after.draft == MATH_STEPS_EXPLAIN_SELECTION_PROMPT && !after.busy && after.quote == quoted && after.notice != null) {
+            if (prevDraft.isNotBlank()) {
+                mutable.update {
+                    it.copy(
+                        draft = prevDraft,
+                        quote = prevQuote,
+                        quoteMessageId = prevQuoteMessageId,
+                        quoteSourceId = prevQuoteSourceId,
+                        mathStepsMode = prevMathStepsMode,
+                    )
+                }
+            }
+        }
+    }
     fun navigateToQuote() = composer.navigateToQuote()
     fun clearQuote() = composer.clearQuote()
     fun consumeComposerFocusRequest(requestId: Long) = composer.consumeComposerFocusRequest(requestId)

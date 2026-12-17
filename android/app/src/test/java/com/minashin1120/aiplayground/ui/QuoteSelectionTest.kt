@@ -3,6 +3,7 @@ package com.minashin1120.aiplayground.ui
 import androidx.compose.foundation.ComposeFoundationFlags
 import androidx.compose.foundation.ExperimentalFoundationApi
 import com.minashin1120.aiplayground.PlaygroundApplication
+import com.minashin1120.aiplayground.data.MATH_STEPS_EXPLAIN_SELECTION_PROMPT
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -32,5 +33,9 @@ class QuoteSelectionTest {
         SelectionSignals.changed()
         assertEquals(2, SelectionSignals.takeHandleChanges())
         assertEquals(0, SelectionSignals.takeHandleChanges())
+    }
+
+    @Test fun mathStepsExplainSelectionPromptMatchesWeb() {
+        assertEquals("この部分がわかりません。わかりやすく説明してください。", MATH_STEPS_EXPLAIN_SELECTION_PROMPT)
     }
 }

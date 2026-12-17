@@ -2,6 +2,9 @@ package com.minashin1120.aiplayground.data
 
 import org.json.JSONObject
 
+/** Prompt sent when the reader taps 「わからない」 on selected text in a Math Steps answer bubble. */
+const val MATH_STEPS_EXPLAIN_SELECTION_PROMPT = "この部分がわかりません。わかりやすく説明してください。"
+
 /**
  * Per-user「数学ステップ解説」settings (server `math_steps_config`). Values and defaults follow the
  * shared contract: basics OFF, level easy, step size normal, diagrams auto, animation ON.
@@ -23,9 +26,9 @@ data class MathStepsConfig(
     /** Filled values for the serverless prompt placeholders (same wording as the server). */
     fun promptValues(): Map<String, String> = mapOf(
         "math_basics" to if (basics) {
-            "ON。新しい問題を最初から解くときは、最初のステップで、この問題に必要な前提の定義・公式を、小さな具体例つきで確認する。その後に問題を解き始める（引用への追加質問のときは、前提の復習を独立したステップにせず、引用部分の説明から始める。ノートの続きから説明するときは、前提の復習を挟まずノートの確認から始める。いずれの場合も、修正や計算に使う性質・公式・条件の根拠は省かず丁寧に添える）。"
+            "ON。冒頭に独立した復習ステップは作らず、新しい用語・公式・性質を初めて使って立式・変形する直前に、やさしい意味と小さな具体例つきで丁寧に説明する（引用への追加質問やノートの続きから説明するときも、独立した復習ステップは作らず、使う直前に必要な根拠だけを簡潔に添える）。"
         } else {
-            "OFF。前提の復習は最小限にし、問題の整理から始める（引用への追加質問のときは、引用部分の説明から始める。ノートの続きから説明するときは、ノートの確認から始める）。"
+            "OFF。冒頭に前提の復習ステップは作らず、問題の整理から始める。公式を使うときは立式直前に公式名と実際の公式を簡潔に示してから当てはめる（引用への追加質問のときは、引用部分の説明から始める。ノートの続きから説明するときは、ノートの確認から始める）。"
         },
         "math_level" to when (level) {
             "detailed" -> "最重視で丁寧に説明する。使う値や条件の出どころ、なぜその変形をするかの目的・根拠、1操作ごとの途中計算（移項・符号変化・因数分解の求め方など）を1つも省略せず、すべての行のあいだに言葉で理由を添える。ただし1ステップ1話題は守る。"
@@ -33,11 +36,11 @@ data class MathStepsConfig(
             else -> "小学高学年でも追えるやさしさ。言い換えを多めにし、数や条件の出どころ・なぜそうするか・途中計算を1操作も省かず書く。"
         },
         "math_step_size" to when (stepSize) {
-            "small" -> "小さめ（1ステップは短く、代入・移項・因数分解などの操作ごとに式変形を細かく分ける。途中式は省略しない）"
-            "large" -> "大きめ（関連する計算をまとめるが、出どころ・理由・途中式は省略しない）"
-            else -> "標準（1ステップ1つの考え方。代入と因数分解など複数の重い操作を1ステップに詰め込まず、必要ならステップを分ける。途中式は省略しない）"
+            "small" -> "小さめ（1ステップはごく短く2〜3文程度。代入・移項・因数分解・符号判定など1操作ごとに細かく分ける。途中式は省略しない）"
+            "large" -> "大きめ（関連する短い計算はまとめてよいが、長くなりすぎないよう適度に分け、出どころ・理由・途中式は省略しない）"
+            else -> "標準（1ステップは短く2〜4文＋数式数行を目安にする。1ステップ1操作を徹底し、長くなりそうなら遠慮なくステップを分ける。途中式は省略しない）"
         },
-        "math_diagrams" to if (diagrams == "off") "図は使わない（mathsvg を出力しない）" else "必要なときだけ使う（最大2個）",
+        "math_diagrams" to if (diagrams == "off") "図は使わない（mathsvg を出力しない。ただし増減表などの表は省略しない）" else "積極的に使う（図形・立体・グラフ・交点・最大最小・面積・数直線など図が役立つ問題では必ず使う。最大2個）",
         "math_animation" to if (animation) "使ってよい" else "使わない（静止画のみ）",
     )
 

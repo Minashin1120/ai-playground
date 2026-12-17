@@ -524,9 +524,19 @@ private fun ConversationContent(
                             ConversationMessageEntry(rowKey, answer = message.role == "assistant",
                                 animate = entering && message.id != state.promptSendMotionId, answers = answerMotions) {
                                 // Web sends `quote_message_id`: a selection inside this bubble remembers which message it came from.
-                                ProvideQuoteSelection({ quoted ->
-                                    model.quoteMessage(quoted, numericId(message), rowKey)
-                                }) {
+                                val hasMathStepsBubble = remember(message.content, mathSteps) {
+                                    mathSteps && com.minashin1120.aiplayground.data.parseMathSteps(message.content).isNotEmpty()
+                                }
+                                ProvideQuoteSelection(
+                                    onQuote = { quoted ->
+                                        model.quoteMessage(quoted, numericId(message), rowKey)
+                                    },
+                                    onMathExplain = if (hasMathStepsBubble) {
+                                        { quoted -> model.askMathStepsExplain(quoted, numericId(message), rowKey) }
+                                    } else {
+                                        null
+                                    },
+                                ) {
                                 MessageBubble(
                                     message = message,
                                     cost = messageCosts[message.id],

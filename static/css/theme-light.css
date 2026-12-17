@@ -442,6 +442,17 @@
         border-color: rgba(15, 23, 42, 0.10) !important;
         color: var(--text) !important;
     }
+    #quote-math-explain-popover,
+    #quote-math-explain-bar-btn {
+        background: rgba(224, 242, 254, 0.96) !important;
+        border-color: rgba(2, 132, 199, 0.35) !important;
+        color: #0369a1 !important;
+    }
+    #quote-math-explain-popover:hover,
+    #quote-math-explain-bar-btn:hover {
+        background: rgba(186, 230, 253, 0.98) !important;
+        color: #0c4a6e !important;
+    }
     .thought-container {
         background: rgba(15, 23, 42, 0.035) !important;
         border-color: rgba(15, 23, 42, 0.08) !important;

@@ -466,11 +466,12 @@ measureInteractionFrames(!0);const modalCloseTimers=new WeakMap,modalOpenFrames=
 e=>{const t=modalCloseTimers.get(e);t&&(clearTimeout(t),modalCloseTimers.delete(e));const n=modalOpenFrames.
 get(e);n&&(cancelAnimationFrame(n.first),n.second&&cancelAnimationFrame(n.second),modalOpenFrames.delete(
 e))},"cancelModalTransitions"),showModal=r(e=>{const t=get(e);if(!t||t.classList.contains("modal-ope\
-n"))return;const n=get("quote-popover");n&&(n.style.display="none",n.classList.remove("show")),cancelModalTransitions(
+n"))return;const n=get("quote-popover");n&&(n.style.display="none",n.classList.remove("show"));const i=get(
+"quote-math-explain-popover");i&&(i.style.display="none",i.classList.remove("show")),cancelModalTransitions(
 t),t.classList.remove("hidden"),t.style.display="flex",t.classList.remove("modal-close"),t.classList.
-remove("modal-open"),t.classList.add("modal-prep");const i={first:0,second:0};i.first=requestAnimationFrame(
-()=>{i.second=requestAnimationFrame(()=>{modalOpenFrames.delete(t),t.classList.remove("modal-prep"),
-t.classList.add("modal-open")})}),modalOpenFrames.set(t,i)},"showModal");window.showModal=showModal;
+remove("modal-open"),t.classList.add("modal-prep");const a={first:0,second:0};a.first=requestAnimationFrame(
+()=>{a.second=requestAnimationFrame(()=>{modalOpenFrames.delete(t),t.classList.remove("modal-prep"),
+t.classList.add("modal-open")})}),modalOpenFrames.set(t,a)},"showModal");window.showModal=showModal;
 const hideModal=r((e,t={})=>{var l;e==="token-detail-modal"&&typeof cancelPromptTokenDetail=="functi\
 on"&&(cancelPromptTokenDetail(),get("token-detail-estimate")&&!get("token-detail-estimate").classList.
 contains("hidden")&&((l=get("prompt-token-estimate"))==null||l.focus()));const n=get(e);if(!n)return;
@@ -2367,38 +2368,76 @@ ipboard API unavailable")}catch(i){try{const a=document.createElement("textarea"
 position="fixed",a.style.left="-9999px",document.body.appendChild(a),a.focus(),a.select();const o=document.
 execCommand("copy");document.body.removeChild(a),o?t&&t():n&&n(i)}catch(a){n&&n(a)}}}r(copyToClipboard,
 "copyToClipboard");const isQuoteMobileLayout=r(()=>window.matchMedia("(max-width: 768px)").matches,"\
-isQuoteMobileLayout");let quotePreviewText="",quotePreviewMessageId=null;function getSelectionMessageId(){
-try{const e=window.getSelection();let t=e&&e.anchorNode;for(t&&t.nodeType!==1&&(t=t.parentElement);t;){
-const n=/^msg-(\d+)$/.exec(t.id||"");if(n)return Number(n[1]);t=t.parentElement}}catch{}return null}
-r(getSelectionMessageId,"getSelectionMessageId");function renderQuoteBarContent(e){const t=get("quot\
-e-text-display");if(!t)return;const n=String(e||"");t.innerHTML=sanitizeMarkdownHtml(n,{inline:!0}),
-t.querySelectorAll("a").forEach(i=>i.removeAttribute("href")),t.querySelectorAll("img").forEach(i=>{
-i.replaceWith(document.createTextNode(i.getAttribute("alt")||""))}),t.querySelectorAll(".code-wrappe\
-r").forEach(i=>{i.replaceWith(document.createTextNode(i.textContent||""))}),t.querySelectorAll("butt\
-on, svg, video, audio, pre").forEach(i=>i.remove()),maybeNeedsMathJax(n)&&queueMathTypeset(t,n)}r(renderQuoteBarContent,
-"renderQuoteBarContent");function showQuotePreview(e){const t=get("quote-bar"),n=quotePreviewText!==
-e;quotePreviewText=e,quotePreviewMessageId=getSelectionMessageId(),t.classList.contains("preview")||
-(currentQuote="",currentQuoteMessageId=null,t.classList.add("preview")),(n||!t.classList.contains("v\
-isible"))&&renderQuoteBarContent(e),t.classList.add("visible"),schedulePromptTokenEstimate()}r(showQuotePreview,
-"showQuotePreview");function handleQuotePopover(){const e=window.getSelection(),t=get("quote-popover");
-if(!t)return;const n=isQuoteMobileLayout();if(!e||e.rangeCount===0||document.querySelector(".modal-o\
-pen, .modal-prep")){t.style.display="none",t.classList.remove("show");return}const i=e.toString().trim();
-if(i.length>0&&get("chat-container").contains(e.anchorNode)){if(n){showQuotePreview(i);return}const o=e.
-getRangeAt(0).getBoundingClientRect(),l=t.style.display==="none"||!t.style.display||getComputedStyle(
-t).display==="none";t.style.display="block",t.style.top=o.top-40+"px",t.style.left=o.left+"px",l&&(t.
-classList.remove("show"),t.offsetWidth,t.classList.add("show"))}else t.style.display="none",t.classList.
-remove("show")}r(handleQuotePopover,"handleQuotePopover"),document.addEventListener("mouseup",handleQuotePopover),
-document.addEventListener("touchend",()=>setTimeout(handleQuotePopover,0),{passive:!0}),document.addEventListener(
-"selectionchange",()=>{window.getSelection&&window.getSelection().type==="Range"&&handleQuotePopover()}),
-get("quote-popover").onclick=()=>{currentQuote=window.getSelection().toString().trim(),currentQuoteMessageId=
-currentQuote?getSelectionMessageId():null,currentQuote&&(renderQuoteBarContent(currentQuote),get("qu\
-ote-bar").classList.add("visible"),get("prompt-input").focus()),schedulePromptTokenEstimate();const e=get(
-"quote-popover");e&&(e.style.display="none",e.classList.remove("show"))},get("quote-confirm-btn").onclick=
+isQuoteMobileLayout"),MATH_STEPS_EXPLAIN_SELECTION_PROMPT="\u3053\u306E\u90E8\u5206\u304C\u308F\u304B\u308A\u307E\u305B\u3093\u3002\u308F\u304B\u308A\u3084\u3059\u304F\u8AAC\u660E\u3057\u3066\u304F\u3060\u3055\u3044\u3002";
+let quotePreviewText="",quotePreviewMessageId=null,quotePreviewIsMathSteps=!1,lastPopoverSelectionText="",
+lastPopoverSelectionMessageId=null;function getSelectionMessageId(){try{const e=window.getSelection();
+let t=e&&e.anchorNode;for(t&&t.nodeType!==1&&(t=t.parentElement);t;){const n=/^msg-(\d+)$/.exec(t.id||
+"");if(n)return Number(n[1]);t=t.parentElement}}catch{}return null}r(getSelectionMessageId,"getSelec\
+tionMessageId");function findMathStepsSelectionRoot(e){let t=e;return t&&t.nodeType!==1&&(t=t.parentElement),
+!t||typeof t.closest!="function"||t.closest(".math-steps-actions")?null:t.closest('.math-steps[data-\
+math-steps-root="1"]')}r(findMathStepsSelectionRoot,"findMathStepsSelectionRoot");function isSelectionInsideMathSteps(e){
+try{if(!e||e.rangeCount===0)return!1;const t=e.getRangeAt(0),n=findMathStepsSelectionRoot(t.startContainer),
+i=findMathStepsSelectionRoot(t.endContainer);return!!(n&&i&&n===i)}catch{return!1}}r(isSelectionInsideMathSteps,
+"isSelectionInsideMathSteps");function hideQuotePopovers(){const e=get("quote-popover");e&&(e.style.
+display="none",e.classList.remove("show"));const t=get("quote-math-explain-popover");t&&(t.style.display=
+"none",t.classList.remove("show"))}r(hideQuotePopovers,"hideQuotePopovers");function renderQuoteBarContent(e){
+const t=get("quote-text-display");if(!t)return;const n=String(e||"");t.innerHTML=sanitizeMarkdownHtml(
+n,{inline:!0}),t.querySelectorAll("a").forEach(i=>i.removeAttribute("href")),t.querySelectorAll("img").
+forEach(i=>{i.replaceWith(document.createTextNode(i.getAttribute("alt")||""))}),t.querySelectorAll("\
+.code-wrapper").forEach(i=>{i.replaceWith(document.createTextNode(i.textContent||""))}),t.querySelectorAll(
+"button, svg, video, audio, pre").forEach(i=>i.remove()),maybeNeedsMathJax(n)&&queueMathTypeset(t,n)}
+r(renderQuoteBarContent,"renderQuoteBarContent");function showQuotePreview(e){const t=get("quote-bar");
+if(!t)return;const n=quotePreviewText!==e;quotePreviewText=e,quotePreviewMessageId=getSelectionMessageId(),
+quotePreviewIsMathSteps=isSelectionInsideMathSteps(window.getSelection()),t.classList.contains("prev\
+iew")||(currentQuote="",currentQuoteMessageId=null,t.classList.add("preview")),t.classList.toggle("m\
+ath-steps-quote",quotePreviewIsMathSteps),(n||!t.classList.contains("visible"))&&renderQuoteBarContent(
+e),t.classList.add("visible"),schedulePromptTokenEstimate()}r(showQuotePreview,"showQuotePreview");function handleQuotePopover(){
+const e=window.getSelection(),t=get("quote-popover"),n=get("quote-math-explain-popover");if(!t)return;
+const i=isQuoteMobileLayout();if(!e||e.rangeCount===0||document.querySelector(".modal-open, .modal-p\
+rep")){hideQuotePopovers();return}const a=e.toString().trim(),o=get("chat-container");if(a.length>0&&
+o&&o.contains(e.anchorNode)){if(lastPopoverSelectionText=a,lastPopoverSelectionMessageId=getSelectionMessageId(),
+i){showQuotePreview(a);return}const c=e.getRangeAt(0).getBoundingClientRect(),d=isSelectionInsideMathSteps(
+e),m=t.style.display==="none"||!t.style.display||getComputedStyle(t).display==="none",g=Math.max(8,c.
+top-40);if(t.style.display="block",t.style.top=g+"px",t.style.left=c.left+"px",m&&(t.classList.remove(
+"show"),t.offsetWidth,t.classList.add("show")),n)if(d){const b=n.style.display==="none"||!n.style.display||
+getComputedStyle(n).display==="none";n.style.display="inline-flex",n.style.top=g+"px";const y=t.getBoundingClientRect(),
+w=(y.width>0?y.right:c.left+72)+6,x=n.offsetWidth||104,k=Math.max(8,window.innerWidth-x-8);n.style.left=
+Math.min(w,k)+"px",b&&(n.classList.remove("show"),n.offsetWidth,n.classList.add("show"))}else n.style.
+display="none",n.classList.remove("show")}else hideQuotePopovers()}r(handleQuotePopover,"handleQuote\
+Popover"),document.addEventListener("mouseup",handleQuotePopover),document.addEventListener("touchen\
+d",()=>setTimeout(handleQuotePopover,0),{passive:!0}),document.addEventListener("selectionchange",()=>{
+window.getSelection&&window.getSelection().type==="Range"&&handleQuotePopover()});function triggerMathStepsSelectionExplain(e,t){
+const n=String(e||"").trim();if(!n)return;if(abortController){showToast("\u56DE\u7B54\u751F\u6210\u4E2D\u3067\u3059\u3002\u5B8C\u4E86\u307E\u3067\u304A\u5F85\u3061\u3044\u305F\u3060\u304F\u304B\u3001\u505C\u6B62\u3057\u3066\u304F\u3060\
+\u3055\u3044\u3002","warning",!0);return}if(uploadProgressState.active>0){showToast("\u30D5\u30A1\u30A4\u30EB\u306E\u9001\u4FE1\u30FB\u51E6\u7406\u4E2D\u3067\u3059\u3002\u3057\
+\u3070\u3089\u304F\u304A\u5F85\u3061\u304F\u3060\u3055\u3044\u3002","warning",!0);return}if(editingMessageId){
+showToast("\u7DE8\u96C6\u4E2D\u306F\u9001\u4FE1\u3067\u304D\u307E\u305B\u3093\u3002\u5148\u306B\u7DE8\u96C6\u3092\u30AD\u30E3\u30F3\u30BB\u30EB\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
+"warning",!0);return}const i=get("prompt-input");if(!i)return;const a=i.value;hideQuotePopovers();try{
+const l=window.getSelection();l&&l.removeAllRanges&&l.removeAllRanges()}catch{}quotePreviewText="",quotePreviewMessageId=
+null,quotePreviewIsMathSteps=!1;const o=get("quote-bar");o&&(o.classList.remove("preview"),o.classList.
+remove("math-steps-quote")),currentQuote=n,currentQuoteMessageId=t||null,renderQuoteBarContent(currentQuote),
+o&&o.classList.add("visible"),typeof window.setMathStepsEnabled=="function"&&window.setMathStepsEnabled(
+!0),i.value=MATH_STEPS_EXPLAIN_SELECTION_PROMPT,schedulePromptTokenEstimate(),typeof sendMessage=="f\
+unction"&&Promise.resolve(sendMessage()).finally(()=>{a&&i.value===""&&(i.value=a,schedulePromptTokenEstimate())})}
+r(triggerMathStepsSelectionExplain,"triggerMathStepsSelectionExplain");const quotePopoverEl=get("quo\
+te-popover");quotePopoverEl&&(quotePopoverEl.addEventListener("mousedown",e=>e.preventDefault()),quotePopoverEl.
+onclick=()=>{const e=window.getSelection?window.getSelection().toString().trim():"";if(currentQuote=
+e||lastPopoverSelectionText,currentQuoteMessageId=currentQuote?e?getSelectionMessageId():lastPopoverSelectionMessageId:
+null,currentQuote){const t=get("quote-bar");t&&(t.classList.remove("preview"),t.classList.remove("ma\
+th-steps-quote")),renderQuoteBarContent(currentQuote),t&&t.classList.add("visible");const n=get("pro\
+mpt-input");n&&n.focus()}schedulePromptTokenEstimate(),hideQuotePopovers()});const quoteMathExplainPopoverEl=get(
+"quote-math-explain-popover");quoteMathExplainPopoverEl&&(quoteMathExplainPopoverEl.addEventListener(
+"mousedown",e=>e.preventDefault()),quoteMathExplainPopoverEl.onclick=()=>{const e=window.getSelection?
+window.getSelection().toString().trim():"",t=e||lastPopoverSelectionText,n=e?getSelectionMessageId():
+lastPopoverSelectionMessageId;triggerMathStepsSelectionExplain(t,n)}),get("quote-confirm-btn").onclick=
 ()=>{if(!quotePreviewText)return;currentQuote=quotePreviewText,currentQuoteMessageId=quotePreviewMessageId,
-quotePreviewText="",quotePreviewMessageId=null,get("quote-bar").classList.remove("preview"),get("pro\
-mpt-input").focus(),schedulePromptTokenEstimate()},window.clearQuote=()=>{currentQuote="",currentQuoteMessageId=
-null,quotePreviewText="",quotePreviewMessageId=null;const e=get("quote-bar");e.classList.remove("pre\
-view"),e.classList.remove("visible"),get("quote-text-display").innerText="",schedulePromptTokenEstimate()};
+quotePreviewText="",quotePreviewMessageId=null,quotePreviewIsMathSteps=!1;const e=get("quote-bar");e&&
+(e.classList.remove("preview"),e.classList.remove("math-steps-quote"));const t=get("prompt-input");t&&
+t.focus(),schedulePromptTokenEstimate()};const quoteMathExplainBarBtn=get("quote-math-explain-bar-bt\
+n");quoteMathExplainBarBtn&&(quoteMathExplainBarBtn.onclick=()=>{!quotePreviewText||!quotePreviewIsMathSteps||
+triggerMathStepsSelectionExplain(quotePreviewText,quotePreviewMessageId)}),window.clearQuote=()=>{currentQuote=
+"",currentQuoteMessageId=null,quotePreviewText="",quotePreviewMessageId=null,quotePreviewIsMathSteps=
+!1;const e=get("quote-bar");e&&(e.classList.remove("preview"),e.classList.remove("math-steps-quote"),
+e.classList.remove("visible"));const t=get("quote-text-display");t&&(t.innerText=""),schedulePromptTokenEstimate()};
 const MODELS=[{category:"Gemini 4 / 3.8 / 3.7 / 3.6 / 3.5",icon:"fas fa-star text-yellow-400",description:"\
 Google's latest multimodal models",items:[{id:"gemini-4-neon",implementedAt:"2026-12-12",implementedRank:12371,
 quickEmoji:"\u{1F303}",name:"Gemini 4 Neon",desc:"Frontier-level Gemini 4 model for complex coding, \

@@ -71,7 +71,7 @@ internal fun MathStepsConfigFields(config: MathStepsConfig, onChange: (MathSteps
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Column {
             SettingsCheck("基礎から説明する", config.basics, { onChange(config.copy(basics = it)) }, boxSize = 18.dp)
-            SettingsDesc("最初に必要な用語や公式のおさらいを入れます。", Modifier.padding(start = 28.dp, top = 2.dp))
+            SettingsDesc("式を立てる直前に、必要な用語や公式のおさらいをやさしく入れます。引用への追加質問では入りません。", Modifier.padding(start = 28.dp, top = 2.dp))
         }
         Column {
             SettingsFieldLabel("説明の詳しさ", Modifier.padding(bottom = 4.dp))

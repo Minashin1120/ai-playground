@@ -315,6 +315,11 @@
                 quotePopover.style.display = 'none';
                 quotePopover.classList.remove('show');
             }
+            const quoteMathExplainPopover = get('quote-math-explain-popover');
+            if (quoteMathExplainPopover) {
+                quoteMathExplainPopover.style.display = 'none';
+                quoteMathExplainPopover.classList.remove('show');
+            }
             cancelModalTransitions(el);
             el.classList.remove('hidden');
             el.style.display = 'flex';

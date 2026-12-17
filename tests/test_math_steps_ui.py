@@ -69,6 +69,17 @@ class MathStepsSourceContractTests(unittest.TestCase):
         self.assertIn('math_steps: (typeof window.collectMathStepsSendOption',
                       _read('static/js/chat_core_parts/chat_core.part25_selectslashcommand.js'))
 
+    def test_math_steps_selection_explain_buttons_exist_alongside_quote(self):
+        chrome = _read('templates/chat/chrome.html')
+        self.assertIn('id="quote-popover"', chrome)
+        self.assertIn('id="quote-math-explain-popover"', chrome)
+        bars = _read('templates/chat/composer_context_bars.html')
+        self.assertIn('id="quote-confirm-btn"', bars)
+        self.assertIn('id="quote-math-explain-bar-btn"', bars)
+        quote_js = _read('static/js/chat_core_parts/chat_core.part08_getsettingstabsmaxscroll.js')
+        self.assertIn('function isSelectionInsideMathSteps(sel)', quote_js)
+        self.assertIn('function triggerMathStepsSelectionExplain(text, messageId)', quote_js)
+
 
 @unittest.skipUnless(importlib.util.find_spec('playwright'), 'playwright is not installed')
 class MathStepsBrowserTests(unittest.TestCase):
@@ -356,6 +367,116 @@ class MathStepsBrowserTests(unittest.TestCase):
         self.assertIn('"animation":false', saved[-1])
         # Master is still OFF, so the prompt-bar chip must stay hidden.
         self.assertIn('hidden', page.get_attribute('#math-steps-container', 'class') or '')
+        self.assertNoPageErrors(errors)
+
+    def test_selection_explain_button_appears_only_in_math_steps_bubbles_with_quote(self):
+        page, errors = self.open_page()
+        page.set_viewport_size({'width': 1280, 'height': 800})
+        page.evaluate(
+            "text => {"
+            "  const welcome = document.getElementById('welcome-screen');"
+            "  if (welcome) welcome.classList.add('hidden');"
+            "  const chat = document.getElementById('chat-container');"
+            "  const mathWrap = document.createElement('div');"
+            "  mathWrap.id = 'msg-42';"
+            "  mathWrap.className = 'message-group';"
+            "  const mathHost = document.createElement('div');"
+            "  mathWrap.appendChild(mathHost);"
+            "  chat.appendChild(mathWrap);"
+            "  renderAiMarkdownInto(mathHost, text, { streaming: false, mathSteps: { messageId: 42, streaming: false } });"
+            "  const normalWrap = document.createElement('div');"
+            "  normalWrap.id = 'msg-99';"
+            "  normalWrap.className = 'message-group';"
+            "  const normalHost = document.createElement('div');"
+            "  normalWrap.appendChild(normalHost);"
+            "  chat.appendChild(normalWrap);"
+            "  renderAiMarkdownInto(normalHost, '普通の回答テキストです。', { streaming: false });"
+            "}",
+            STEP_TEXT,
+        )
+        # Selecting text inside a math steps bubble shows BOTH Quote and わからない buttons.
+        page.evaluate(
+            "() => {"
+            "  const el = document.querySelector('#msg-42 .math-steps-prose p');"
+            "  const range = document.createRange();"
+            "  range.selectNodeContents(el);"
+            "  const sel = window.getSelection();"
+            "  sel.removeAllRanges();"
+            "  sel.addRange(range);"
+            "  document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));"
+            "}"
+        )
+        self.assertTrue(page.locator('#quote-popover').is_visible())
+        self.assertTrue(page.locator('#quote-math-explain-popover').is_visible())
+
+        # Clicking わからない populates the quote, sets the explain prompt, and invokes send.
+        result = page.evaluate(
+            "() => {"
+            "  let sent = null;"
+            "  const input = document.getElementById('prompt-input');"
+            "  const origFetch = window.fetch;"
+            "  window.fetch = (url, init) => {"
+            "    if (String(url).includes('/chat_stream')) {"
+            "      sent = JSON.parse(init.body);"
+            "      return Promise.reject(new DOMException('aborted', 'AbortError'));"
+            "    }"
+            "    return origFetch(url, init);"
+            "  };"
+            "  document.getElementById('quote-math-explain-popover').click();"
+            "  return new Promise(resolve => setTimeout(() => {"
+            "    window.fetch = origFetch;"
+            "    resolve({ sent, promptVal: input.value });"
+            "  }, 200));"
+            "}"
+        )
+        self.assertIsNotNone(result['sent'])
+        self.assertIn('まず、わかっていること', result['sent']['quote_text'])
+        self.assertEqual(result['sent']['quote_message_id'], 42)
+        self.assertEqual(result['sent']['message'], 'この部分がわかりません。わかりやすく説明してください。')
+
+        # Selecting text inside a normal bubble shows Quote ONLY, not わからない.
+        page.evaluate(
+            "() => {"
+            "  const el = document.querySelector('#msg-99 p');"
+            "  const range = document.createRange();"
+            "  range.selectNodeContents(el);"
+            "  const sel = window.getSelection();"
+            "  sel.removeAllRanges();"
+            "  sel.addRange(range);"
+            "  document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));"
+            "}"
+        )
+        self.assertTrue(page.locator('#quote-popover').is_visible())
+        self.assertFalse(page.locator('#quote-math-explain-popover').is_visible())
+
+        # Mobile layout: quote bar preview shows BOTH 引用する and わからない ONLY for math steps.
+        page.set_viewport_size({'width': 390, 'height': 844})
+        page.evaluate(
+            "() => {"
+            "  const el = document.querySelector('#msg-42 .math-steps-prose p');"
+            "  const range = document.createRange();"
+            "  range.selectNodeContents(el);"
+            "  const sel = window.getSelection();"
+            "  sel.removeAllRanges();"
+            "  sel.addRange(range);"
+            "  document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));"
+            "}"
+        )
+        self.assertTrue(page.locator('#quote-confirm-btn').is_visible())
+        self.assertTrue(page.locator('#quote-math-explain-bar-btn').is_visible())
+        page.evaluate(
+            "() => {"
+            "  const el = document.querySelector('#msg-99 p');"
+            "  const range = document.createRange();"
+            "  range.selectNodeContents(el);"
+            "  const sel = window.getSelection();"
+            "  sel.removeAllRanges();"
+            "  sel.addRange(range);"
+            "  document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));"
+            "}"
+        )
+        self.assertTrue(page.locator('#quote-confirm-btn').is_visible())
+        self.assertFalse(page.locator('#quote-math-explain-bar-btn').is_visible())
         self.assertNoPageErrors(errors)
 
 

@@ -93,8 +93,8 @@
                 });
             }
             return {
-                current: clampMathStepsIndex(src.current, 50),
-                max_reached: clampMathStepsIndex(src.max_reached, 50),
+                current: clampMathStepsIndex(src.current, MATH_STEPS_MAX_DISPLAY_STEPS),
+                max_reached: clampMathStepsIndex(src.max_reached, MATH_STEPS_MAX_DISPLAY_STEPS),
                 simplified,
                 expanded: normalizeMathStepsExpanded(src.expanded)
             };
@@ -325,6 +325,21 @@
             return !!state.streaming && state.current >= state.steps.length - 1;
         }
 
+        function buildMathStepsAllBodyHtml(state) {
+            return `<div class="math-steps-all-list">` + state.steps.map((item, idx) => {
+                const md = mathStepsStepMarkdown(state, idx);
+                const activeClass = idx === state.current ? ' is-current' : '';
+                const label = `ステップ ${idx + 1}`;
+                const titleHtml = item.title ? `<span class="math-steps-all-title">${escapeHtml(item.title)}</span>` : '';
+                return `<div class="math-steps-all-item${activeClass}" data-step-index="${idx}">`
+                    + `<button type="button" class="math-steps-all-head" data-math-steps-action="jump" data-step-index="${idx}" title="このステップを1つずつ表示で開く">`
+                    + `<span class="math-steps-all-num">${label}</span>${titleHtml}<span class="math-steps-all-jump">ここから</span>`
+                    + `</button>`
+                    + `<div class="prose prose-invert text-sm break-words math-steps-prose">${renderMathStepsBodyHtml(md)}</div>`
+                    + `</div>`;
+            }).join('') + `</div>`;
+        }
+
         function buildMathStepsHtml(text, opts = {}) {
             const parsed = parseMathSteps(text);
             if (!parsed.steps.length) return '';
@@ -339,6 +354,7 @@
                 maxReached: Math.max(incoming.max_reached, incoming.current),
                 simplified: Object.assign({}, incoming.simplified),
                 showOriginal: new Set(),
+                showAll: !!opts.showAll,
                 streaming: !!opts.streaming
             };
             const step = state.steps[state.current];
@@ -350,24 +366,32 @@
             const nextDisabled = pendingNext || (isLast && !pendingNext);
             const messageId = opts.messageId !== undefined && opts.messageId !== null ? String(opts.messageId) : '';
             const jobId = opts.jobId !== undefined && opts.jobId !== null ? String(opts.jobId) : '';
+            const showToggle = state.steps.length > 1;
+            const counterText = state.showAll
+                ? `全 ${state.steps.length}${state.streaming ? '+' : ''} ステップ`
+                : `ステップ ${mathStepsTotalLabel(state)}`;
+            const bodyInnerHtml = state.showAll
+                ? buildMathStepsAllBodyHtml(state)
+                : `<div class="prose prose-invert text-sm break-words math-steps-prose">${renderMathStepsBodyHtml(markdown)}</div>`
+                    + (simplifiedActive ? '<button type="button" class="math-steps-restore" data-math-steps-action="restore">元の説明に戻す</button>' : '');
             const attrs = [
                 'data-math-steps-root="1"',
                 `data-current="${state.current}"`,
                 `data-max-reached="${state.maxReached}"`,
                 `data-total="${state.steps.length}"`,
+                `data-show-all="${state.showAll ? '1' : '0'}"`,
                 `data-streaming="${state.streaming ? '1' : '0'}"`,
                 messageId ? `data-message-id="${escapeHtml(messageId)}"` : '',
                 jobId ? `data-job-id="${escapeHtml(jobId)}"` : '',
                 `data-math-steps-state="${mathStepsStateAttr({ current: incoming.current, max_reached: incoming.max_reached, simplified: incoming.simplified, expanded: incoming.expanded })}"`
             ].filter(Boolean).join(' ');
             return `<div class="math-steps content-area" role="group" aria-label="数学ステップ解説" ${attrs}>`
-                + `<div class="math-steps-header"><span class="math-steps-counter">ステップ ${mathStepsTotalLabel(state)}</span>`
-                + `<span class="math-steps-title">${escapeHtml(step.title || '')}</span></div>`
-                + `<div class="math-steps-body" data-step-index="${state.current}" aria-live="polite">`
-                + `<div class="prose prose-invert text-sm break-words math-steps-prose">${renderMathStepsBodyHtml(markdown)}</div>`
-                + (simplifiedActive ? '<button type="button" class="math-steps-restore" data-math-steps-action="restore">元の説明に戻す</button>' : '')
-                + '</div>'
-                + `<div class="math-steps-actions">`
+                + `<div class="math-steps-header"><span class="math-steps-counter">${counterText}</span>`
+                + `<span class="math-steps-title">${state.showAll ? '' : escapeHtml(step.title || '')}</span>`
+                + (showToggle ? `<button type="button" class="math-steps-toggle-all" data-math-steps-action="toggle-all" aria-pressed="${state.showAll ? 'true' : 'false'}">${state.showAll ? '1つずつ' : 'すべて表示'}</button>` : '')
+                + `</div>`
+                + `<div class="math-steps-body" data-step-index="${state.current}" aria-live="polite">${bodyInnerHtml}</div>`
+                + `<div class="math-steps-actions"${state.showAll ? ' style="display:none"' : ''}>`
                 + `<button type="button" class="math-steps-next" data-math-steps-action="next"${nextDisabled ? ' disabled aria-disabled="true"' : ''}>${escapeHtml(nextLabel)}</button>`
                 + `<div class="math-steps-sub-actions">`
                 + `<button type="button" class="math-steps-prev" data-math-steps-action="prev"${state.current <= 0 ? ' disabled aria-disabled="true"' : ''}>前へ</button>`
@@ -425,22 +449,45 @@
                 maxReached: Math.max(incoming.max_reached, clampMathStepsIndex(root.getAttribute('data-max-reached'), steps.length - 1)),
                 simplified: Object.assign({}, incoming.simplified),
                 showOriginal: new Set(),
+                showAll: root.getAttribute('data-show-all') === '1',
                 streaming: root.getAttribute('data-streaming') === '1'
             };
             mathStepsRootState.set(root, state);
             return state;
         }
 
-        // Re-renders only the current step body (plus header/buttons).
+        // Re-renders only the current step body (or all steps when showAll is active).
         function paintMathStepsRoot(root) {
             const state = getMathStepsRootState(root);
             if (!root || !state || !state.steps.length) return;
             state.current = clampMathStepsIndex(state.current, state.steps.length - 1);
+            if (state.steps.length <= 1) state.showAll = false;
             const step = state.steps[state.current];
             const counter = mathStepsRootCounterEl(root);
-            if (counter) counter.textContent = `ステップ ${mathStepsTotalLabel(state)}`;
+            if (counter) {
+                counter.textContent = state.showAll
+                    ? `全 ${state.steps.length}${state.streaming ? '+' : ''} ステップ`
+                    : `ステップ ${mathStepsTotalLabel(state)}`;
+            }
             const title = root.querySelector('.math-steps-title');
-            if (title) title.textContent = step.title || '';
+            if (title) title.textContent = state.showAll ? '' : (step.title || '');
+            const header = root.querySelector('.math-steps-header');
+            let toggleBtn = root.querySelector('.math-steps-toggle-all');
+            if (state.steps.length > 1) {
+                if (!toggleBtn && header) {
+                    toggleBtn = document.createElement('button');
+                    toggleBtn.type = 'button';
+                    toggleBtn.className = 'math-steps-toggle-all';
+                    toggleBtn.setAttribute('data-math-steps-action', 'toggle-all');
+                    header.appendChild(toggleBtn);
+                }
+                if (toggleBtn) {
+                    toggleBtn.textContent = state.showAll ? '1つずつ' : 'すべて表示';
+                    toggleBtn.setAttribute('aria-pressed', state.showAll ? 'true' : 'false');
+                }
+            } else if (toggleBtn) {
+                toggleBtn.remove();
+            }
             const body = root.querySelector('.math-steps-body');
             const markdown = mathStepsStepMarkdown(state, state.current);
             const simplifiedActive = mathStepsCanRestore(state, state.current);
@@ -451,14 +498,21 @@
                     if (key && !oldSvg.has(key)) oldSvg.set(key, el);
                 });
                 body.setAttribute('data-step-index', String(state.current));
-                body.innerHTML = `<div class="prose prose-invert text-sm break-words math-steps-prose">${renderMathStepsBodyHtml(markdown)}</div>`
-                    + (simplifiedActive ? '<button type="button" class="math-steps-restore" data-math-steps-action="restore">元の説明に戻す</button>' : '');
+                body.innerHTML = state.showAll
+                    ? buildMathStepsAllBodyHtml(state)
+                    : `<div class="prose prose-invert text-sm break-words math-steps-prose">${renderMathStepsBodyHtml(markdown)}</div>`
+                        + (simplifiedActive ? '<button type="button" class="math-steps-restore" data-math-steps-action="restore">元の説明に戻す</button>' : '');
                 body.querySelectorAll('.mathsvg-render[data-svg-key]').forEach((fresh) => {
                     const old = oldSvg.get(fresh.getAttribute('data-svg-key'));
                     if (old) fresh.replaceWith(old);
                 });
-                try { queueMessageDecorations(body, markdown); } catch (e) {}
+                const decorSource = state.showAll
+                    ? state.steps.map((_, idx) => mathStepsStepMarkdown(state, idx)).join('\n\n')
+                    : markdown;
+                try { queueMessageDecorations(body, decorSource); } catch (e) {}
             }
+            const actionsWrap = root.querySelector('.math-steps-actions');
+            if (actionsWrap) actionsWrap.style.display = state.showAll ? 'none' : '';
             const pendingNext = mathStepsPendingNext(state);
             const isLast = state.current >= state.steps.length - 1;
             const next = root.querySelector('.math-steps-next');
@@ -488,9 +542,11 @@
             root.setAttribute('data-current', String(state.current));
             root.setAttribute('data-max-reached', String(state.maxReached));
             root.setAttribute('data-total', String(state.steps.length));
+            root.setAttribute('data-show-all', state.showAll ? '1' : '0');
             root.setAttribute('data-streaming', state.streaming ? '1' : '0');
             state.renderedStep = state.current;
             state.renderedMarkdown = markdown;
+            state.renderedShowAll = !!state.showAll;
         }
 
         function renderMathStepsInto(container, text, opts = {}) {
@@ -508,6 +564,7 @@
                 maxReached: incoming.max_reached,
                 simplified: Object.assign({}, incoming.simplified),
                 showOriginal: new Set(),
+                showAll: false,
                 streaming: !!opts.streaming
             };
             state.originalSteps = parsed.steps;
@@ -516,7 +573,7 @@
             state.streaming = opts.streaming === true;
             state.current = clampMathStepsIndex(state.current, state.steps.length - 1);
             state.maxReached = Math.max(state.maxReached, state.current);
-            const previousMarkdown = previousRoot && previousState && previousState.renderedStep === state.current
+            const previousMarkdown = previousRoot && previousState && !state.showAll && !previousState.renderedShowAll && previousState.renderedStep === state.current
                 ? previousState.renderedMarkdown : null;
             const markdown = mathStepsStepMarkdown(state, state.current);
             const previousBody = previousRoot ? previousRoot.querySelector('.math-steps-body') : null;
@@ -525,6 +582,7 @@
                 state: { current: state.current, max_reached: state.maxReached, simplified: state.simplified, expanded: state.expanded },
                 messageId: opts.mathSteps && opts.mathSteps.messageId !== undefined ? opts.mathSteps.messageId : undefined,
                 jobId: opts.mathSteps && opts.mathSteps.jobId !== undefined ? opts.mathSteps.jobId : undefined,
+                showAll: !!state.showAll,
                 streaming: state.streaming
             });
             if (!html) return false;
@@ -811,6 +869,18 @@
                 state.current = clampMathStepsIndex(state.current - 1, state.steps.length - 1);
                 state.showOriginal.delete(state.current);
                 mathStepsStatus(root, `ステップ ${state.current + 1} に戻りました`);
+                scheduleMathStepsProgress(root);
+            } else if (action === 'toggle-all') {
+                if (state.steps.length <= 1) return;
+                state.showAll = !state.showAll;
+                mathStepsStatus(root, state.showAll ? '全ステップを表示しています' : `ステップ ${state.current + 1} を表示しています`);
+            } else if (action === 'jump') {
+                const idx = clampMathStepsIndex(button.getAttribute('data-step-index'), state.steps.length - 1);
+                state.current = idx;
+                state.maxReached = Math.max(state.maxReached, state.current);
+                state.showAll = false;
+                state.showOriginal.delete(state.current);
+                mathStepsStatus(root, `ステップ ${state.current + 1} を表示しています`);
                 scheduleMathStepsProgress(root);
             } else if (action === 'restart') {
                 state.current = 0;

@@ -1,6 +1,7 @@
 package com.minashin1120.aiplayground.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -171,6 +172,7 @@ internal fun MathStepsContent(
     var simplifying by remember(stateKey) { mutableStateOf(false) }
     var simplifyingAll by remember(stateKey) { mutableStateOf(false) }
     var simplifyError by remember(stateKey) { mutableStateOf<String?>(null) }
+    var showAll by remember(stateKey) { mutableStateOf(false) }
     // A quote jump opens the step that contains the quoted text and holds it against a saved-progress echo.
     var appliedFlash by remember(stateKey) { mutableStateOf<String?>(null) }
     var quoteRevealIndex by remember(stateKey) { mutableIntStateOf(-1) }
@@ -182,6 +184,7 @@ internal fun MathStepsContent(
         if (target != null) {
             quoteRevealIndex = target.index
             quoteRevealOriginal = target.revealOriginal
+            showAll = false
             if (current != target.index) current = target.index
             if (current > maxReached) maxReached = current
         } else {
@@ -228,6 +231,8 @@ internal fun MathStepsContent(
     val web = LocalWebPalette.current
     val view = steps[current]
     val title = view.title
+    val showAllActive = showAll && steps.size > 1
+    val accentColor = if (web.isLight) web.theme.t700 else web.theme200
     Column(Modifier.fillMaxWidth().semantics { contentDescription = "数学ステップ解説" },
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
@@ -240,19 +245,100 @@ internal fun MathStepsContent(
             FaIcon(R.drawable.fa_solid_lightbulb, null, size = 12.dp, tint = web.theme300)
             Column(Modifier.weight(1f)) {
                 Text(
-                    "ステップ ${current + 1} / ${steps.size}",
+                    if (showAllActive) "全 ${steps.size} ステップ" else "ステップ ${current + 1} / ${steps.size}",
                     fontSize = 12.sp,
                     lineHeight = 17.sp,
                     fontWeight = FontWeight.Bold,
-                    color = if (web.isLight) web.theme.t700 else web.theme200,
+                    color = accentColor,
                 )
-                if (title.isNotBlank()) {
+                if (!showAllActive && title.isNotBlank()) {
                     Text(title, fontSize = 11.sp, lineHeight = 16.sp, color = web.muted)
                 }
             }
+            if (steps.size > 1) {
+                Text(
+                    if (showAllActive) "1つずつ" else "すべて表示",
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = accentColor,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .border(1.dp, web.lineStrong, RoundedCornerShape(999.dp))
+                        .background(web.theme.rgb(if (web.isLight) 0.06f else 0.12f))
+                        .clickable(role = Role.Button) { showAll = !showAll }
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+            }
         }
 
-        val storedBody = if (view.expanded) view.body else simplified[view.sourceIndex]
+        if (showAllActive) {
+            CompositionLocalProvider(LocalSvgAnimation provides config.animation) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    steps.forEachIndexed { idx, stepItem ->
+                        val isCurrent = idx == current
+                        val stepBody = if (stepItem.expanded) stepItem.body else (simplified[stepItem.sourceIndex] ?: stepItem.body)
+                        Column(
+                            Modifier.fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .border(
+                                    1.dp,
+                                    if (isCurrent) web.theme.rgb(0.45f) else web.lineSoft,
+                                    RoundedCornerShape(10.dp),
+                                )
+                                .background(
+                                    if (isCurrent) web.theme.rgb(if (web.isLight) 0.07f else 0.10f)
+                                    else Color.Transparent
+                                )
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable(role = Role.Button) {
+                                        showAll = false
+                                        goTo(idx)
+                                    }
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    "ステップ ${idx + 1}",
+                                    fontSize = 11.sp,
+                                    lineHeight = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = accentColor,
+                                )
+                                if (stepItem.title.isNotBlank()) {
+                                    Text(
+                                        stepItem.title,
+                                        fontSize = 11.sp,
+                                        lineHeight = 15.sp,
+                                        color = web.muted,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                } else {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                                Text(
+                                    "ここから",
+                                    fontSize = 10.sp,
+                                    lineHeight = 14.sp,
+                                    color = accentColor,
+                                )
+                            }
+                            MarkdownText(
+                                stepBody, loader, onOpen, startCollapsed, canvasMode,
+                                flashQuote = null, flashAlpha = 0f, onQuoteFlashLocated = null,
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+            val storedBody = if (view.expanded) view.body else simplified[view.sourceIndex]
         val revealOriginal = quoteRevealOriginal && quoteRevealIndex == current && !view.expanded
         val easyBody = if (revealOriginal) null else storedBody
         val canRestore = view.expanded || storedBody != null
@@ -400,6 +486,7 @@ internal fun MathStepsContent(
                     }
                 )
             }
+        }
         }
     }
 }

@@ -479,6 +479,23 @@ class MathStepsBrowserTests(unittest.TestCase):
         self.assertFalse(page.locator('#quote-math-explain-bar-btn').is_visible())
         self.assertNoPageErrors(errors)
 
+    def test_toggle_all_steps_and_jump_back_to_single_step(self):
+        page, errors = self.open_page()
+        self.render(page, STEP_TEXT, streaming=False)
+        toggle = page.locator('#math-steps-test-host .math-steps-toggle-all')
+        self.assertEqual(toggle.count(), 1)
+        self.assertEqual(toggle.inner_text(), 'すべて表示')
+        toggle.click()
+        self.assertEqual(toggle.inner_text(), '1つずつ')
+        self.assertIn('全 3 ステップ', page.inner_text('#math-steps-test-host .math-steps-counter'))
+        self.assertEqual(page.locator('#math-steps-test-host .math-steps-all-item').count(), 3)
+        # Clicking the 2nd step header jumps to step 2 in single-step mode.
+        page.locator('#math-steps-test-host .math-steps-all-head[data-step-index="1"]').click()
+        self.assertEqual(toggle.inner_text(), 'すべて表示')
+        self.assertIn('2 / 3', page.inner_text('#math-steps-test-host .math-steps-counter'))
+        self.assertIn('式を作ります', page.inner_text('#math-steps-test-host .math-steps-prose'))
+        self.assertNoPageErrors(errors)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -140,7 +140,7 @@ def _math_steps_message_content(message):
     content = message.content or ""
     if message.is_encrypted and content:
         content = decrypt_val(content) or ""
-    return str(content)
+    return strip_math_steps_python_artifacts(str(content))
 
 
 _MATH_STEPS_SIMPLIFY_QUESTION_LIMIT = 2_000
@@ -200,6 +200,22 @@ def _build_math_steps_simplify_context(
                 "元の質問（参考・書き直さない）:\n"
                 + question_text[:_MATH_STEPS_SIMPLIFY_QUESTION_LIMIT]
             )
+        elif getattr(immediate_parent, "image_url", None):
+            sections.append(
+                "元の質問（参考・書き直さない）:\n"
+                "（問題文は画像で送られておりテキストはありません。元のステップにある式・条件をそのまま前提にし、元の式を推測で別の方程式に書き換えないでください）"
+            )
+
+    if steps:
+        outline_lines = []
+        for idx, step in enumerate(steps):
+            title = str(step.get("title") or "").strip() or f"ステップ {idx + 1}"
+            marker = " ← 今回の対象" if idx == step_index else ""
+            outline_lines.append(f"{idx + 1}. {title}{marker}")
+        sections.append(
+            "この回答の全体見出し一覧（参考・先のステップは先取りしない）:\n"
+            + "\n".join(outline_lines)
+        )
 
     expanded_map = (state.get("expanded") if isinstance(state, dict) else {}) if use_existing_variants else {}
     simplified_map = (state.get("simplified") if isinstance(state, dict) else {}) if use_existing_variants else {}

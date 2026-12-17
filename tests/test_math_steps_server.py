@@ -150,17 +150,32 @@ class MathStepsServerTests(unittest.TestCase):
             prompt = target.build_math_steps_system_prompt({"basics": basics})
             for phrase in (
                 "引用がない短い追加質問",
-                "直前の回答への追加質問として扱う",
+                "直前の回答への追加質問として扱い",
                 "1〜3ステップで答える",
-                "最初の1文で質問への答えを言い切る",
+                "最初の1文で質問への答えを言い切ってから",
+                "1〜3ステップに圧縮してはならない",
+                "同じ説明や同じ解き方を繰り返さず",
                 "その数がどこから出たか",
                 "式変形の向きを言葉で明示する",
-                "同じ説明を繰り返さない",
-                "別の文字を導入しない",
+                "別の文字を勝手に導入しない",
                 "展開・代入で確かめ",
             ):
                 self.assertIn(phrase, prompt)
             self.assertNotIn("{{math_", prompt)
+
+    def test_prompt_prioritizes_standard_methods_concrete_examples_and_self_contained_steps(self):
+        prompt = target.build_math_steps_system_prompt(target.MATH_STEPS_DEFAULTS)
+        for phrase in (
+            "参考書・教科書の王道手順（再現できる定石）を最優先する",
+            "着眼点（「なぜその一手を選ぶか」）を必ず言葉にする",
+            "抽象的な考え方は小さな具体例で先に腑に落とす",
+            "冒頭の見取り図（最初から解くとき）",
+            "複数の小問（(1)〜(5)など）があるとき",
+            "1ステップ完結（前の式を省略しない）",
+            "オウム返し厳禁",
+            "必ず小さな具体的な数字の例",
+        ):
+            self.assertIn(phrase, prompt)
 
     def test_prompt_keeps_the_explanation_when_only_the_wording_changes(self):
         for basics in (False, True):
@@ -208,6 +223,9 @@ class MathStepsServerTests(unittest.TestCase):
     def test_simplify_prompt_explains_known_values_and_direction(self):
         prompt = target.build_math_steps_simplify_prompt(target.MATH_STEPS_DEFAULTS)
         for phrase in (
+            "オウム返し厳禁",
+            "無意味な水増し・回り道・往復変形は禁止",
+            "小さな具体的な数の例",
             "すでに説明した内容のやり直し・重複は厳禁",
             "もう一度説明し直したり",
             "1ステップのまま",
@@ -254,16 +272,16 @@ class MathStepsServerTests(unittest.TestCase):
                     "basics": True, "level": level, "step_size": step_size,
                 })
                 for phrase in (
-                    "出どころ・理由・途中計算の明示（省略禁止）と1ステップの短さ",
-                    "1ステップは短く保つ",
+                    "出どころ・理由・途中計算の省略禁止",
+                    "1ステップにつき1つの小さな操作・考え方だけに絞り",
                     "遠慮なくステップを細かく分ける",
                     "問題文・図・与えられた条件",
                     "前のステップで求めた数や式",
-                    "1行につき1操作だけ示す",
+                    "1行につき1操作だけ示し",
                     "検算だけで、変形のやり方の説明を代用してはならない",
                     "説明を短くするために「どこから来たか」「なぜそうするか」「途中の計算手順」を省いてはならない",
                     "複数の操作（例: 代入と因数分解）を1ステップに詰め込んだり",
-                    "使う直前に必要な根拠だけを簡潔に添える",
+                    "使う直前に丁寧に添える",
                 ):
                     self.assertIn(phrase, prompt)
                 self.assertNotIn("{{math_", prompt)
@@ -296,6 +314,45 @@ class MathStepsServerTests(unittest.TestCase):
         self.assertIn('options.get("math_steps")', projects)
         self.assertIn("build_math_steps_system_prompt", projects)
         self.assertIn("math_steps_system_prompt", browser_fast)
+
+    def test_strip_python_artifacts_and_image_only_simplify_context(self):
+        raw_with_pyexec = (
+            "```python\nimport os\nos.listdir('/mnt/data')\n```\n\n"
+            "**Output:**\n```\n['a.png']\n```\n"
+            "## ステップ 1 整理する\n本文1\n\n"
+            "## ステップ 2 答え\n本文2\n"
+            "![Agentic View](/files/1/x.png)\n"
+            '```pyexec\n{"code":"import os\\nos.listdir(\'/mnt/data\')","output":"[\'a.png\']"}\n```\n'
+        )
+        cleaned = target.strip_math_steps_python_artifacts(raw_with_pyexec)
+        self.assertNotIn("os.listdir", cleaned)
+        self.assertNotIn("pyexec", cleaned)
+        self.assertNotIn("Agentic View", cleaned)
+        steps = target.extract_math_steps(cleaned)
+        self.assertEqual([s["body"] for s in steps], ["本文1", "本文2"])
+        # Ordinary Python block without pyexec / Agentic View stays untouched.
+        plain_code = "## ステップ 1 例\n```python\nprint(1 + 2)\n```\n"
+        self.assertEqual(target.strip_math_steps_python_artifacts(plain_code), plain_code)
+
+        with target.app.app_context():
+            u_msg = target.Message(
+                thread_id=self.thread.id, role="user", model="gemini-3.6-flash",
+                content="", image_url='["1/test.webp"]',
+            )
+            target.db.session.add(u_msg)
+            target.db.session.flush()
+            a_msg = target.Message(
+                thread_id=self.thread.id, role="assistant", model="gemini-3.6-flash",
+                parent_id=u_msg.id, content=raw_with_pyexec,
+            )
+            target.db.session.add(a_msg)
+            target.db.session.commit()
+            extracted = target.extract_math_steps(target._math_steps_message_content(a_msg))
+            ctx, _ = target._build_math_steps_simplify_context(a_msg, extracted, {}, 0, None)
+            self.assertIn("問題文は画像で送られておりテキストはありません", ctx)
+            self.assertIn("この回答の全体見出し一覧", ctx)
+            self.assertIn("1. 整理する ← 今回の対象", ctx)
+            self.assertIn("2. 答え", ctx)
 
     def test_extract_math_steps_ignores_fenced_headings(self):
         text = (

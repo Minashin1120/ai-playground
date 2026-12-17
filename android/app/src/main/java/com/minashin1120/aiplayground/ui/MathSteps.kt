@@ -360,6 +360,7 @@ internal fun MathStepsContent(
                 onLongClick = {
                     if (simplifying) return@WebButton
                     val prevSourceIndex = view.sourceIndex
+                    val prevPartIndex = view.partIndex
                     simplifying = true
                     simplifyingAll = true
                     simplifyError = null
@@ -371,7 +372,11 @@ internal fun MathStepsContent(
                             expanded = nextExpanded
                             simplified = emptyMap()
                             val rebuilt = buildMathStepViews(original, nextExpanded)
-                            val matched = rebuilt.indexOfFirst { it.sourceIndex == prevSourceIndex }
+                            val matched = (if (prevPartIndex != null) {
+                                rebuilt.indexOfFirst { it.sourceIndex == prevSourceIndex && it.partIndex == prevPartIndex }
+                            } else -1).let { idx ->
+                                if (idx >= 0) idx else rebuilt.indexOfFirst { it.sourceIndex == prevSourceIndex }
+                            }
                             val targetIndex = (if (matched >= 0) matched else current).coerceIn(0, rebuilt.lastIndex)
                             current = targetIndex
                             if (targetIndex > maxReached) maxReached = targetIndex

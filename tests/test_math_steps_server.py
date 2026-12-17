@@ -193,6 +193,9 @@ class MathStepsServerTests(unittest.TestCase):
     def test_simplify_prompt_explains_known_values_and_direction(self):
         prompt = target.build_math_steps_simplify_prompt(target.MATH_STEPS_DEFAULTS)
         for phrase in (
+            "すでに説明した内容のやり直し・重複は厳禁",
+            "もう一度説明し直したり",
+            "1ステップのまま",
             "情報の削除・圧縮は厳禁",
             "元のステップより情報が減る書き換えは禁止",
             "なぜこうなる？",
@@ -207,6 +210,17 @@ class MathStepsServerTests(unittest.TestCase):
             "## ステップ N 見出し",
         ):
             self.assertIn(phrase, prompt)
+
+        substep_prompt = target.build_math_steps_simplify_prompt(
+            target.MATH_STEPS_DEFAULTS, is_substep=True
+        )
+        for phrase in (
+            "小ステップの再説明",
+            "すでに分割された小ステップのルール",
+            "原則 **1〜2ステップ**",
+            "すでに説明した内容のやり直し・重複は厳禁",
+        ):
+            self.assertIn(phrase, substep_prompt)
 
         all_prompt = target.build_math_steps_simplify_all_prompt(
             target.MATH_STEPS_DEFAULTS,
@@ -473,7 +487,7 @@ class MathStepsServerTests(unittest.TestCase):
             self.assertEqual(r3.status_code, 200)
             self.assertEqual(len(r3.get_json()["math_steps_state"]["expanded"]["0"]), 10)
 
-        # all_steps=True runs a dedicated non-compressed simplify call per original step.
+        # all_steps=True preserves already-expanded step 0 and only simplifies unexpanded step 1.
         seen_prompts = []
 
         def fake_all_call(user, model_key, prompt, gemini_free_tier=False):
@@ -495,13 +509,49 @@ class MathStepsServerTests(unittest.TestCase):
                 "message_id": self.message_id, "all_steps": True,
             })
         self.assertEqual(all_resp.status_code, 200, all_resp.get_data(as_text=True))
-        self.assertEqual(len(seen_prompts), 2)
-        self.assertTrue(any("それまでのステップ（参考・書き直さない）:" in p for p in seen_prompts))
+        self.assertEqual(len(seen_prompts), 1)
+        self.assertIn("それまでのステップ（参考・書き直さない）:", seen_prompts[0])
+        self.assertIn("### 説明済み:", seen_prompts[0])
+        self.assertIn("本文1", seen_prompts[0])
         all_json = all_resp.get_json()
         self.assertTrue(all_json["all_steps"])
         exp = all_json["math_steps_state"]["expanded"]
-        self.assertEqual(len(exp["0"]), 2)
+        self.assertEqual(len(exp["0"]), 10)
         self.assertEqual(len(exp["1"]), 3)
+
+        # Calling all_steps again when all steps are already expanded does not re-call the model.
+        seen_prompts.clear()
+        with mock.patch.object(
+            target, "_call_math_steps_simplify_model", side_effect=fake_all_call
+        ):
+            repeat_resp = self.call(client, "POST", "/api/math_steps/simplify", json={
+                "message_id": self.message_id, "all_steps": True,
+            })
+        self.assertEqual(repeat_resp.status_code, 200, repeat_resp.get_data(as_text=True))
+        self.assertEqual(len(seen_prompts), 0)
+        self.assertTrue(repeat_resp.get_json().get("already_expanded"))
+
+        # Fresh unexpanded message: all_steps=True runs a dedicated call per original step.
+        with target.app.app_context():
+            fresh = target.Message(
+                thread_id=self.thread.id, role="assistant", model="gemini-3.6-flash",
+                content="## ステップ 1 整理する\n本文1\n\n## ステップ 2 計算する\n本文2",
+            )
+            target.db.session.add(fresh)
+            target.db.session.commit()
+            fresh_id = fresh.id
+        seen_prompts.clear()
+        with mock.patch.object(
+            target, "_call_math_steps_simplify_model", side_effect=fake_all_call
+        ):
+            fresh_resp = self.call(client, "POST", "/api/math_steps/simplify", json={
+                "message_id": fresh_id, "all_steps": True,
+            })
+        self.assertEqual(fresh_resp.status_code, 200, fresh_resp.get_data(as_text=True))
+        self.assertEqual(len(seen_prompts), 2)
+        fresh_exp = fresh_resp.get_json()["math_steps_state"]["expanded"]
+        self.assertEqual(len(fresh_exp["0"]), 2)
+        self.assertEqual(len(fresh_exp["1"]), 3)
 
     def test_simplify_passes_preceding_steps_and_parent_question_as_context(self):
         client = self.client()
@@ -551,21 +601,50 @@ class MathStepsServerTests(unittest.TestCase):
         self.assertIn("元の質問（参考・書き直さない）:", prompt_text)
         self.assertIn("lim(x->2)", prompt_text)
         self.assertIn("それまでのステップ（参考・書き直さない）:", prompt_text)
+        self.assertIn("学習者がすでに読み終えた説明です", prompt_text)
+        self.assertIn("### 説明済み: 条件を直す", prompt_text)
         self.assertIn("b=-2a-4", prompt_text)
         self.assertNotIn("a=2, b=-8", prompt_text)
+        self.assertNotIn("小ステップの再説明", prompt_text)
         target_section = prompt_text.split("分けるステップ:\n", 1)[1]
         self.assertIn("分子を因数分解する", target_section)
         self.assertNotIn("b=-2a-4", target_section)
 
-        # Splitting the second sub-step includes the first sub-step in prior context.
+        # Splitting the second sub-step includes the first sub-step in prior context
+        # and activates the substep anti-bloat prompt.
         with mock.patch.object(target, "_call_math_steps_simplify_model", side_effect=fake_call):
             sub_resp = self.call(client, "POST", "/api/math_steps/simplify", json={
                 "message_id": msg_id, "step_index": 1, "part_index": 1,
             })
         self.assertEqual(sub_resp.status_code, 200, sub_resp.get_data(as_text=True))
         sub_prompt = captured[1]
+        self.assertIn("小ステップの再説明", sub_prompt)
         self.assertIn("展開パートA", sub_prompt.split("分けるステップ:\n", 1)[0])
         self.assertIn("展開パートB", sub_prompt.split("分けるステップ:\n", 1)[1])
+
+    def test_simplify_dedupes_identical_parts_and_keeps_recent_prior_context(self):
+        parts = target._parse_math_steps_simplify_parts(
+            "## ステップ 1 同じ説明\n交点では f(x)=a です。\n\n"
+            "## ステップ 2 同じ説明の繰り返し\n交点では   f(x)=a   です。\n\n"
+            "## ステップ 3 次の話\n異なる3か所で交わります。",
+            "フォールバック",
+        )
+        self.assertEqual(len(parts), 2)
+        self.assertEqual(parts[0]["title"], "同じ説明")
+        self.assertEqual(parts[1]["title"], "次の話")
+
+        # When prior steps exceed the history budget, the immediately preceding step is preserved.
+        long_steps = [
+            {"index": 0, "title": "最初", "body": "古い説明 " + ("A" * 5000)},
+            {"index": 1, "title": "直前", "body": "直前の重要な説明 " + ("B" * 4000)},
+            {"index": 2, "title": "対象", "body": "これから説明するステップ"},
+        ]
+        with target.app.app_context():
+            msg = target.db.session.get(target.Message, self.message_id)
+            ctx, _ = target._build_math_steps_simplify_context(
+                msg, long_steps, {"expanded": {}, "simplified": {}}, 2, None
+            )
+        self.assertIn("直前の重要な説明", ctx)
 
     def test_prompt_options_and_message_payload(self):
         record = target._build_prompt_options_record({"math_steps": True})

@@ -445,31 +445,36 @@ n||"\u3084\u3055\u3057\u3044\u8AAC\u660E\u3092\u4F5C\u308C\u307E\u305B\u3093\u30
 e),a=mathStepsRootTargets(e);if(!i||!a)return;if(!a.message_id){showToast("\u56DE\u7B54\u304C\u4FDD\u5B58\u3055\u308C\u305F\u5F8C\u306B\u300C\u3082\u3063\u3068\u3084\u3055\u3057\u304F\u300D\u3092\u4F7F\u3048\u307E\u3059",
 "info",!1);return}if(i.streaming){showToast("\u56DE\u7B54\u306E\u751F\u6210\u304C\u7D42\u308F\u3063\u3066\u304B\u3089\u4F7F\u3048\u307E\u3059",
 "info",!1);return}const o=!!(n&&n.allSteps),l=i.steps[i.current];if(!o&&!l)return;const c=l?l.sourceIndex:
-0,d=o?{message_id:a.message_id,all_steps:!0}:{message_id:a.message_id,step_index:l.sourceIndex};!o&&
-l.partIndex!==null&&l.partIndex!==void 0&&(d.part_index=l.partIndex),t&&(t.dataset.busy="1",t.disabled=
-!0,t.innerHTML=`<i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i>${o?"\u5168\u30B9\u30C6\u30C3\u30D7\u3092\u3084\u3055\u3057\u304F\u3057\u3066\u3044\u307E\u3059\u2026":
+0,d=l&&l.partIndex!==null&&l.partIndex!==void 0?l.partIndex:null,m=o?{message_id:a.message_id,all_steps:!0}:
+{message_id:a.message_id,step_index:l.sourceIndex};!o&&l.partIndex!==null&&l.partIndex!==void 0&&(m.
+part_index=l.partIndex),t&&(t.dataset.busy="1",t.disabled=!0,t.innerHTML=`<i class="fas fa-circle-no\
+tch fa-spin" aria-hidden="true"></i>${o?"\u5168\u30B9\u30C6\u30C3\u30D7\u3092\u3084\u3055\u3057\u304F\u3057\u3066\u3044\u307E\u3059\u2026":
 "\u3084\u3055\u3057\u304F\u3057\u3066\u3044\u307E\u3059\u2026"}`),mathStepsStatus(e,o?"\u5168\u30B9\u30C6\u30C3\u30D7\u3092\u3001\u3084\u3055\u3057\u3044\u8AAC\u660E\
 \u306B\u5206\u3051\u3066\u3044\u307E\u3059\u2026":"\u3053\u306E\u30B9\u30C6\u30C3\u30D7\u3092\u3001\u3084\u3055\u3057\u3044\u8907\u6570\u306E\u30B9\u30C6\u30C3\u30D7\u306B\u5206\u3051\u3066\u3044\u307E\u3059\u2026"),
 apiFetch(MATH_STEPS_SIMPLIFY_ROUTE,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.
-stringify(d)}).then(async m=>{const g=await m.json().catch(()=>({}));if(o){const x=g?normalizeMathStepsMessageState(
-g.math_steps_state||{}):null,k=x&&x.expanded&&Object.keys(x.expanded).length>0;if(!m.ok||!g||g.status!==
-"ok"||!k)throw new Error(mathStepsSimplifyErrorMessage(m.status,g));i.simplified={},i.expanded=Object.
-assign({},x.expanded),i.steps=buildMathStepsDisplaySteps(i.originalSteps,i.expanded);const S=i.steps.
-findIndex(C=>C.sourceIndex===c);i.current=clampMathStepsIndex(S>=0?S:i.current,i.steps.length-1),i.showOriginal.
-clear(),t&&(delete t.dataset.busy,t.disabled=!1,t.innerHTML='<i class="fas fa-wand-magic-sparkles" a\
-ria-hidden="true"></i>\u3082\u3063\u3068\u3084\u3055\u3057\u304F'),mathStepsStatus(e,`\u5168\u30B9\u30C6\u30C3\u30D7\u3092\u3084\u3055\u3057\u3044\u8AAC\u660E\u306B\u5206\
-\u3051\u307E\u3057\u305F\uFF08\u8A08${i.steps.length}\u30B9\u30C6\u30C3\u30D7\uFF09`),paintMathStepsRoot(
-e);return}let b=g&&Array.isArray(g.steps)?g.steps:[];if(!b.length&&g&&typeof g.text=="string"&&g.text.
-trim()&&(b=[{title:l.title,body:g.text}]),!m.ok||!g||g.status!=="ok"||!b.length)throw new Error(mathStepsSimplifyErrorMessage(
-m.status,g));const y=normalizeMathStepsExpanded({[String(l.sourceIndex)]:b})[String(l.sourceIndex)];
-if(!y||!y.length)throw new Error("\u3084\u3055\u3057\u3044\u8AAC\u660E\u3092\u4F5C\u308C\u307E\u305B\u3093\u3067\u3057\u305F");
-const w=normalizeMathStepsMessageState(g.math_steps_state||{});i.simplified=Object.assign({},w.simplified),
-i.expanded=Object.assign({},i.expanded,w.expanded,{[String(l.sourceIndex)]:y}),i.steps=buildMathStepsDisplaySteps(
+stringify(m)}).then(async g=>{const b=await g.json().catch(()=>({}));if(o){const k=b?normalizeMathStepsMessageState(
+b.math_steps_state||{}):null,S=k&&k.expanded&&Object.keys(k.expanded).length>0;if(!g.ok||!b||b.status!==
+"ok"||!S)throw new Error(mathStepsSimplifyErrorMessage(g.status,b));i.simplified={},i.expanded=Object.
+assign({},k.expanded),i.steps=buildMathStepsDisplaySteps(i.originalSteps,i.expanded);let C=-1;d!==null&&
+(C=i.steps.findIndex(H=>H.sourceIndex===c&&H.partIndex===d)),C<0&&(C=i.steps.findIndex(H=>H.sourceIndex===
+c));const E=clampMathStepsIndex(C>=0?C:i.current,i.steps.length-1),F=E!==i.current;i.current=E,i.maxReached=
+clampMathStepsIndex(Math.max(i.maxReached,i.current),i.steps.length-1),i.showOriginal.clear(),t&&(delete t.
+dataset.busy,t.disabled=!1,t.innerHTML='<i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i\
+>\u3082\u3063\u3068\u3084\u3055\u3057\u304F'),mathStepsStatus(e,b.already_expanded?`\u3059\u3067\u306B\u5168\u30B9\u30C6\u30C3\u30D7\u304C\u3084\u3055\u3057\u3044\u8AAC\u660E\u306B\
+\u306A\u3063\u3066\u3044\u307E\u3059\uFF08\u8A08${i.steps.length}\u30B9\u30C6\u30C3\u30D7\uFF09`:`\u5168\u30B9\
+\u30C6\u30C3\u30D7\u3092\u3084\u3055\u3057\u3044\u8AAC\u660E\u306B\u5206\u3051\u307E\u3057\u305F\uFF08\u8A08${i.
+steps.length}\u30B9\u30C6\u30C3\u30D7\uFF09`),F&&scheduleMathStepsProgress(e),paintMathStepsRoot(e);
+return}let y=b&&Array.isArray(b.steps)?b.steps:[];if(!y.length&&b&&typeof b.text=="string"&&b.text.trim()&&
+(y=[{title:l.title,body:b.text}]),!g.ok||!b||b.status!=="ok"||!y.length)throw new Error(mathStepsSimplifyErrorMessage(
+g.status,b));const w=normalizeMathStepsExpanded({[String(l.sourceIndex)]:y})[String(l.sourceIndex)];
+if(!w||!w.length)throw new Error("\u3084\u3055\u3057\u3044\u8AAC\u660E\u3092\u4F5C\u308C\u307E\u305B\u3093\u3067\u3057\u305F");
+const x=normalizeMathStepsMessageState(b.math_steps_state||{});i.simplified=Object.assign({},x.simplified),
+i.expanded=Object.assign({},i.expanded,x.expanded,{[String(l.sourceIndex)]:w}),i.steps=buildMathStepsDisplaySteps(
 i.originalSteps,i.expanded),i.current=clampMathStepsIndex(i.current,i.steps.length-1),i.showOriginal.
 delete(i.current),t&&(delete t.dataset.busy,t.disabled=!1,t.innerHTML='<i class="fas fa-wand-magic-s\
 parkles" aria-hidden="true"></i>\u3082\u3063\u3068\u3084\u3055\u3057\u304F'),mathStepsStatus(e,`\u3084\u3055\u3057\u3044\
-\u8AAC\u660E\u306B\u5206\u3051\u307E\u3057\u305F\uFF08${y.length}\u30B9\u30C6\u30C3\u30D7\uFF09`),paintMathStepsRoot(
-e)}).catch(m=>{mathStepsStatus(e,""),showToast(m&&m.message?m.message:"\u3084\u3055\u3057\u3044\u8AAC\u660E\u3092\u4F5C\u308C\u307E\u305B\u3093\u3067\u3057\u305F",
+\u8AAC\u660E\u306B\u5206\u3051\u307E\u3057\u305F\uFF08${w.length}\u30B9\u30C6\u30C3\u30D7\uFF09`),paintMathStepsRoot(
+e)}).catch(g=>{mathStepsStatus(e,""),showToast(g&&g.message?g.message:"\u3084\u3055\u3057\u3044\u8AAC\u660E\u3092\u4F5C\u308C\u307E\u305B\u3093\u3067\u3057\u305F",
 "error",!0),t&&(delete t.dataset.busy,t.disabled=!1,t.innerHTML='<i class="fas fa-wand-magic-sparkle\
 s" aria-hidden="true"></i>\u3082\u3063\u3068\u3084\u3055\u3057\u304F')})}r(requestMathStepsSimplify,
 "requestMathStepsSimplify");function handleMathStepsAction(e){const t=e.target&&e.target.closest?e.target.

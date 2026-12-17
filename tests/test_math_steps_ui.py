@@ -287,6 +287,16 @@ class MathStepsBrowserTests(unittest.TestCase):
         self.assertIn('"all_steps":true', simplify[-1])
         self.assertIn('1 / 4', page.inner_text('#math-steps-test-host .math-steps-counter'))
         self.assertIn('全本文1', page.inner_text('#math-steps-test-host .math-steps-prose'))
+        # Long press while already on part 2 of an expanded step preserves partIndex instead of jumping back to part 1.
+        page.click('#math-steps-test-host .math-steps-next')
+        self.assertIn('2 / 4', page.inner_text('#math-steps-test-host .math-steps-counter'))
+        self.assertIn('全本文2', page.inner_text('#math-steps-test-host .math-steps-prose'))
+        btn.dispatch_event('pointerdown', {'pointerType': 'touch', 'button': 0})
+        page.wait_for_timeout(700)
+        btn.dispatch_event('pointerup', {'pointerType': 'touch', 'button': 0})
+        page.wait_for_timeout(300)
+        self.assertIn('2 / 4', page.inner_text('#math-steps-test-host .math-steps-counter'))
+        self.assertIn('全本文2', page.inner_text('#math-steps-test-host .math-steps-prose'))
         self.assertNoPageErrors(errors)
 
     def test_streaming_single_step_shows_disabled_preparing_button(self):

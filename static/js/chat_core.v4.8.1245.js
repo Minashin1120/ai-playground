@@ -31539,6 +31539,9 @@
             const current = state.steps[state.current];
             if (!allSteps && !current) return;
             const prevSourceIndex = current ? current.sourceIndex : 0;
+            const prevPartIndex = (current && current.partIndex !== null && current.partIndex !== undefined)
+                ? current.partIndex
+                : null;
             const payload = allSteps
                 ? { message_id: target.message_id, all_steps: true }
                 : { message_id: target.message_id, step_index: current.sourceIndex };
@@ -31571,15 +31574,32 @@
                     state.simplified = {};
                     state.expanded = Object.assign({}, nextState.expanded);
                     state.steps = buildMathStepsDisplaySteps(state.originalSteps, state.expanded);
-                    const matchedIndex = state.steps.findIndex((step) => step.sourceIndex === prevSourceIndex);
-                    state.current = clampMathStepsIndex(matchedIndex >= 0 ? matchedIndex : state.current, state.steps.length - 1);
+                    let matchedIndex = -1;
+                    if (prevPartIndex !== null) {
+                        matchedIndex = state.steps.findIndex(
+                            (step) => step.sourceIndex === prevSourceIndex && step.partIndex === prevPartIndex
+                        );
+                    }
+                    if (matchedIndex < 0) {
+                        matchedIndex = state.steps.findIndex((step) => step.sourceIndex === prevSourceIndex);
+                    }
+                    const nextIndex = clampMathStepsIndex(matchedIndex >= 0 ? matchedIndex : state.current, state.steps.length - 1);
+                    const moved = nextIndex !== state.current;
+                    state.current = nextIndex;
+                    state.maxReached = clampMathStepsIndex(Math.max(state.maxReached, state.current), state.steps.length - 1);
                     state.showOriginal.clear();
                     if (button) {
                         delete button.dataset.busy;
                         button.disabled = false;
                         button.innerHTML = '<i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>もっとやさしく';
                     }
-                    mathStepsStatus(root, `全ステップをやさしい説明に分けました（計${state.steps.length}ステップ）`);
+                    mathStepsStatus(
+                        root,
+                        data.already_expanded
+                            ? `すでに全ステップがやさしい説明になっています（計${state.steps.length}ステップ）`
+                            : `全ステップをやさしい説明に分けました（計${state.steps.length}ステップ）`
+                    );
+                    if (moved) scheduleMathStepsProgress(root);
                     paintMathStepsRoot(root);
                     return;
                 }

@@ -234,8 +234,10 @@ def _build_math_steps_simplify_context(
     if prior_entries:
         chunks = []
         used = 0
-        for num, (title, body) in enumerate(prior_entries, start=1):
-            heading = f"## ステップ {num} {title}".strip() if title else f"## ステップ {num}"
+        # Keep the most recent preceding steps when the history budget is exceeded,
+        # so the immediately prior explanation is never dropped from anti-duplication context.
+        for title, body in reversed(prior_entries):
+            heading = f"### 説明済み: {title}".strip() if title else "### 説明済み"
             entry_text = f"{heading}\n{body}"
             remaining = _MATH_STEPS_SIMPLIFY_HISTORY_LIMIT - used
             if remaining <= 0:
@@ -248,7 +250,12 @@ def _build_math_steps_simplify_context(
             used += len(entry_text) + 2
             ctx_steps += 1
         if chunks:
-            sections.append("それまでのステップ（参考・書き直さない）:\n" + "\n\n".join(chunks))
+            chunks.reverse()
+            sections.append(
+                "それまでのステップ（参考・書き直さない）:\n"
+                "※以下は学習者がすでに読み終えた説明です。ここにある定義・導出・理由・結論をもう一度説明し直さないでください。\n\n"
+                + "\n\n".join(chunks)
+            )
     return "\n\n".join(sections), ctx_steps
 
 
@@ -433,11 +440,24 @@ def math_steps_progress():
     return jsonify({'status': 'ok', 'math_steps_state': _read_math_steps_state(message)})
 
 
+def _dedupe_math_steps_parts(parts):
+    """Drop exact duplicate step bodies returned in a single simplify response."""
+    seen = set()
+    unique = []
+    for part in parts:
+        norm = re.sub(r"\s+", " ", str(part.get("body") or "")).strip()
+        if not norm or norm in seen:
+            continue
+        seen.add(norm)
+        unique.append(part)
+    return unique
+
+
 def _parse_math_steps_simplify_parts(raw_text, fallback_title):
     text = str(raw_text or "").strip()
     if not text:
         return []
-    parts = _clean_math_steps_parts(extract_math_steps(text), fallback_title)
+    parts = _dedupe_math_steps_parts(_clean_math_steps_parts(extract_math_steps(text), fallback_title))
     if parts:
         return parts
     # A model may ignore the heading rule. Keep the reader moving by treating
@@ -508,23 +528,40 @@ def math_steps_simplify():
         if len(content) > 100_000:
             return jsonify({'error': 'step_too_large'}), 413
         use_free_tier = options.get('gemini_free_tier') is True
+        existing = {}
         step_jobs = []
         for idx, step in enumerate(steps):
+            key = str(idx)
+            saved_parts = state['expanded'].get(key)
+            if isinstance(saved_parts, list) and saved_parts:
+                existing[key] = list(saved_parts)
+                continue
             step_title = step.get('title', '')
             step_body = step.get('body', '')
             step_text = (str(step_title) + "\n" + str(step_body)).strip()
             if not step_text:
                 continue
             ctx_text, _ = _build_math_steps_simplify_context(
-                message, steps, state, idx, None, use_existing_variants=False
+                message, steps, state, idx, None, use_existing_variants=True
             )
             step_prompt = build_math_steps_simplify_prompt(config, context=ctx_text) + step_text
             step_jobs.append((idx, step_title, step_prompt))
         if not step_jobs:
+            if existing:
+                logger.info(
+                    "math_steps simplify_all skipped_already_expanded user=%s message=%s expanded_steps=%s",
+                    current_user.id, message.id, len(existing),
+                )
+                return jsonify({
+                    'status': 'ok',
+                    'all_steps': True,
+                    'already_expanded': True,
+                    'math_steps_state': _read_math_steps_state(message),
+                })
             return jsonify({'error': 'empty_step'}), 400
         logger.info(
-            "math_steps simplify_all start user=%s message=%s steps=%s model=%s",
-            current_user.id, message.id, len(step_jobs), model_key,
+            "math_steps simplify_all start user=%s message=%s steps=%s preserved=%s model=%s",
+            current_user.id, message.id, len(step_jobs), len(existing), model_key,
         )
         prefetched_auth = _resolve_chat_model_auth(
             current_user, model_key, gemini_free_tier=use_free_tier
@@ -553,9 +590,9 @@ def math_steps_simplify():
         with ThreadPoolExecutor(max_workers=max_workers) as pool:
             results = list(pool.map(_run_one_step, step_jobs))
 
-        existing = {}
         usage_calls = []
         failed_steps = 0
+        newly_expanded = 0
         for idx, step_title, raw_text, call_usage, exc in results:
             if call_usage is not None:
                 usage_calls.append(call_usage)
@@ -569,7 +606,8 @@ def math_steps_simplify():
             parts = _parse_math_steps_simplify_parts(raw_text, step_title)
             if parts:
                 existing[str(idx)] = parts
-        if not existing:
+                newly_expanded += 1
+        if newly_expanded == 0:
             if failed_steps:
                 return jsonify({'error': 'simplify_failed'}), 502
             return jsonify({'error': 'empty_result'}), 502
@@ -581,14 +619,16 @@ def math_steps_simplify():
         if new_total > MATH_STEPS_MAX_SIMPLIFIED_TOTAL:
             return jsonify({'error': 'simplified_limit_reached'}), 409
         state['expanded'] = existing
-        state['simplified'] = {}
+        for expanded_key in existing:
+            state['simplified'].pop(expanded_key, None)
         _write_math_steps_state(message, state)
         for call_usage in usage_calls:
             _append_math_steps_usage(message, call_usage)
         safe_db_commit()
         logger.info(
-            "math_steps simplify_all done user=%s message=%s expanded_steps=%s failed_steps=%s total_parts=%s chars=%s",
-            current_user.id, message.id, len(existing), failed_steps,
+            "math_steps simplify_all done user=%s message=%s expanded_steps=%s preserved_steps=%s newly_expanded=%s failed_steps=%s total_parts=%s chars=%s",
+            current_user.id, message.id, len(existing), len(existing) - newly_expanded,
+            newly_expanded, failed_steps,
             sum(len(items) for items in existing.values()), new_total,
         )
         return jsonify({
@@ -617,13 +657,16 @@ def math_steps_simplify():
         return jsonify({'error': 'empty_step'}), 400
     if len(step_text) > 100_000:
         return jsonify({'error': 'step_too_large'}), 413
+    is_substep = part_index is not None
     context_text, ctx_steps = _build_math_steps_simplify_context(
         message, steps, state, step_index, part_index
     )
-    prompt = build_math_steps_simplify_prompt(config, context=context_text) + step_text
+    prompt = build_math_steps_simplify_prompt(
+        config, context=context_text, is_substep=is_substep
+    ) + step_text
     logger.info(
-        "math_steps simplify start user=%s message=%s step=%s part=%s model=%s ctx_steps=%s ctx_chars=%s",
-        current_user.id, message.id, step_index, part_index, model_key,
+        "math_steps simplify start user=%s message=%s step=%s part=%s substep=%s model=%s ctx_steps=%s ctx_chars=%s",
+        current_user.id, message.id, step_index, part_index, is_substep, model_key,
         ctx_steps, len(context_text),
     )
     try:

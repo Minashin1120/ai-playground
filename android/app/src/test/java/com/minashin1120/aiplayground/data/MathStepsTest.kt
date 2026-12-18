@@ -139,6 +139,7 @@ class MathStepsTest {
     }
 
     @Test fun parsesStepSectionsAndIgnoresFences() {
+        val d = '$'
         val body = """
             先頭の導入です。
 
@@ -151,22 +152,22 @@ class MathStepsTest {
             ```
 
             ### ノートに書く式
-            $(x + 3)^2 = x^2 + 6x + 9$
+            ${d}(x + 3)^2 = x^2 + 6x + 9${d}
 
             ### 答え
-            $x^2 + 6x + 9$
+            ${d}x^2 + 6x + 9${d}
         """.trimIndent()
         val sections = parseMathStepSections(body)
-        assertEquals(4, sections.size)
-        assertEquals(MathStepSectionKind.EXPLAIN, sections[0].kind)
-        assertEquals("先頭の導入です。", sections[0].body)
-        assertEquals(MathStepSectionKind.EXPLAIN, sections[1].kind)
-        assertTrue(sections[1].body.contains("フェンス内は無視"))
-        assertEquals(MathStepSectionKind.CALC, sections[2].kind)
-        assertEquals("ノートに書く式", sections[2].label)
-        assertEquals(MathStepSectionKind.ANSWER, sections[3].kind)
-        assertEquals("答え", sections[3].label)
-        assertTrue(parseMathStepSections("見出しなしの通常本文です。").isEmpty())
+        assertEquals("expected 4 sections: $sections", 4, sections.size)
+        assertEquals("lead kind: ${sections[0]}", MathStepSectionKind.EXPLAIN, sections[0].kind)
+        assertEquals("lead body: ${sections[0]}", "先頭の導入です。", sections[0].body)
+        assertEquals("explain kind: ${sections[1]}", MathStepSectionKind.EXPLAIN, sections[1].kind)
+        assertTrue("fenced heading should stay in explain: ${sections[1].body}", sections[1].body.contains("フェンス内は無視"))
+        assertEquals("calc kind: ${sections[2]}", MathStepSectionKind.CALC, sections[2].kind)
+        assertEquals("calc label: ${sections[2]}", "ノートに書く式", sections[2].label)
+        assertEquals("answer kind: ${sections[3]}", MathStepSectionKind.ANSWER, sections[3].kind)
+        assertEquals("answer label: ${sections[3]}", "答え", sections[3].label)
+        assertTrue("plain body should not split", parseMathStepSections("見出しなしの通常本文です。").isEmpty())
     }
 
     @Test fun expandedDepthRoundTripAndBadgeFormatting() {
@@ -175,18 +176,18 @@ class MathStepsTest {
                 """{"current":0,"max_reached":0,"expanded":{"0":[{"title":"A","body":"本文A","depth":2},{"title":"B","body":"本文B","depth":9}]}}"""
             )
         )!!
-        assertEquals(2, state.expanded.getValue(0)[0].depth)
-        assertEquals(MathStepsState.MAX_SIMPLIFY_DEPTH, state.expanded.getValue(0)[1].depth)
+        assertEquals("depth 2 should parse", 2, state.expanded.getValue(0)[0].depth)
+        assertEquals("depth should clamp to max", MathStepsState.MAX_SIMPLIFY_DEPTH, state.expanded.getValue(0)[1].depth)
         val serialized = state.toJson().getJSONObject("expanded").getJSONArray("0")
-        assertEquals(2, serialized.getJSONObject(0).getInt("depth"))
-        assertEquals(MathStepsState.MAX_SIMPLIFY_DEPTH, serialized.getJSONObject(1).getInt("depth"))
+        assertEquals("depth 2 should serialize", 2, serialized.getJSONObject(0).getInt("depth"))
+        assertEquals("clamped depth should serialize", MathStepsState.MAX_SIMPLIFY_DEPTH, serialized.getJSONObject(1).getInt("depth"))
 
         val original = parseMathSteps("## ステップ 1 整理\n本文1")
         val views = buildMathStepViews(original, state.expanded)
-        assertEquals("やさしい説明 Lv.2 1/2", mathStepBadgeText(views[0]))
-        assertEquals("やさしい説明 Lv.4 2/2", mathStepBadgeText(views[1]))
+        assertEquals("badge Lv.2 1/2", "やさしい説明 Lv.2 1/2", mathStepBadgeText(views[0]))
+        assertEquals("badge Lv.4 2/2", "やさしい説明 Lv.4 2/2", mathStepBadgeText(views[1]))
 
         val plainViews = buildMathStepViews(original, emptyMap())
-        assertEquals("", mathStepBadgeText(plainViews[0]))
+        assertEquals("plain badge should be empty", "", mathStepBadgeText(plainViews[0]))
     }
 }

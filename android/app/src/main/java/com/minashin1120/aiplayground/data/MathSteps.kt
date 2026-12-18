@@ -304,14 +304,23 @@ fun parseMathStepSections(markdown: String): List<MathStepSection> {
     if (sections.isEmpty()) return emptyList()
     val out = ArrayList<MathStepSection>()
     val leadBody = leading.toString().trim()
-    if (leadBody.isNotEmpty()) {
-        out += MathStepSection(MathStepSectionKind.EXPLAIN, "説明", leadBody)
-    }
+    var mergedLead = false
     for (sec in sections) {
-        val body = sec.third.toString().trim()
-        if (body.isNotEmpty()) {
-            out += MathStepSection(sec.first, sec.second, body)
+        var body = sec.third.toString().trim()
+        if (body.isEmpty()) continue
+        if (leadBody.isNotEmpty() && !mergedLead) {
+            if (sec.first == MathStepSectionKind.EXPLAIN) {
+                body = "$leadBody\n\n$body"
+                mergedLead = true
+            } else {
+                out += MathStepSection(MathStepSectionKind.EXPLAIN, "説明", leadBody)
+                mergedLead = true
+            }
         }
+        out += MathStepSection(sec.first, sec.second, body)
+    }
+    if (leadBody.isNotEmpty() && !mergedLead) {
+        out += MathStepSection(MathStepSectionKind.EXPLAIN, "説明", leadBody)
     }
     return out
 }

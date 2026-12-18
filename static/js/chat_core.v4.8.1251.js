@@ -31341,11 +31341,22 @@
             if (!sections.length) return null;
             const out = [];
             const leadBody = leading.join('\n').trim();
-            if (leadBody) out.push({ kind: 'explain', label: '説明', body: leadBody });
+            let mergedLead = false;
             sections.forEach((sec) => {
-                const body = sec.lines.join('\n').trim();
-                if (body) out.push({ kind: sec.kind, label: sec.label, body });
+                let body = sec.lines.join('\n').trim();
+                if (!body) return;
+                if (leadBody && !mergedLead) {
+                    if (sec.kind === 'explain') {
+                        body = `${leadBody}\n\n${body}`;
+                        mergedLead = true;
+                    } else {
+                        out.push({ kind: 'explain', label: '説明', body: leadBody });
+                        mergedLead = true;
+                    }
+                }
+                out.push({ kind: sec.kind, label: sec.label, body });
             });
+            if (leadBody && !mergedLead) out.push({ kind: 'explain', label: '説明', body: leadBody });
             return out.length ? out : null;
         }
         window.parseMathStepSections = parseMathStepSections;

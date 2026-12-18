@@ -498,6 +498,8 @@ class MathStepsBrowserTests(unittest.TestCase):
 
     def test_step_sections_render_as_distinct_cards_and_depth_badge(self):
         sectioned_text = '\n'.join([
+            '先に結論の1文です。',
+            '',
             '## ステップ 1 公式に当てはめる',
             '### 説明',
             '乗法公式を使います。',
@@ -520,6 +522,8 @@ class MathStepsBrowserTests(unittest.TestCase):
         self.assertEqual(page.locator('#math-steps-test-host .math-steps-sec-explain').count(), 1)
         self.assertEqual(page.locator('#math-steps-test-host .math-steps-sec-calc').count(), 1)
         self.assertIn('説明', page.inner_text('#math-steps-test-host .math-steps-sec-explain .math-steps-sec-label'))
+        self.assertIn('先に結論の1文です。', page.inner_text('#math-steps-test-host .math-steps-sec-explain'))
+        self.assertIn('乗法公式を使います。', page.inner_text('#math-steps-test-host .math-steps-sec-explain'))
         self.assertIn('これはフェンス内', page.inner_text('#math-steps-test-host .math-steps-sec-explain'))
         self.assertIn('ノートに書く式', page.inner_text('#math-steps-test-host .math-steps-sec-calc .math-steps-sec-label'))
         # Step 2 renders answer card.

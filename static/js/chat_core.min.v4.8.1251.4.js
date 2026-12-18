@@ -316,16 +316,18 @@ test(t)?{kind:"answer",label:t}:/^(?:ノートに書く式|ノートに書く(?:
 test(t)?{kind:"calc",label:t}:/^(?:説明|解説|考え方|ポイント|見取り図|方針|作戦|公式|例|具体例|確認|理由|メモ|おさらい|前提)(?:$|[\s（(：:・／/])/.
 test(t)?{kind:"explain",label:t}:null:null}l(classifyMathStepSectionHeading,"classifyMathStepSection\
 Heading");function parseMathStepSections(e){const t=String(e||"").replace(/\r\n?/g,`
-`);if(!t.trim())return null;const n=[],i=[];let a=null,o=null;for(const d of t.split(`
-`)){if(o){const u=d.trim();u.length>=o.length&&u[0]===o[0]&&/^(`+|~+)$/.test(u)&&(o=null)}else{const u=d.
-match(/^\s{0,3}(`{3,}|~{3,})(.*)$/);if(u&&!(u[1][0]==="`"&&u[2].includes("`"))){o=u[1],(a?a.lines:i).
-push(d);continue}const g=d.match(MATH_STEPS_SUBHEADING_RE),h=g?classifyMathStepSectionHeading(g[1]):
-null;if(h){a&&n.push(a),a={kind:h.kind,label:h.label,lines:[]};continue}}(a?a.lines:i).push(d)}if(a&&
+`);if(!t.trim())return null;const n=[],i=[];let a=null,o=null;for(const u of t.split(`
+`)){if(o){const g=u.trim();g.length>=o.length&&g[0]===o[0]&&/^(`+|~+)$/.test(g)&&(o=null)}else{const g=u.
+match(/^\s{0,3}(`{3,}|~{3,})(.*)$/);if(g&&!(g[1][0]==="`"&&g[2].includes("`"))){o=g[1],(a?a.lines:i).
+push(u);continue}const h=u.match(MATH_STEPS_SUBHEADING_RE),y=h?classifyMathStepSectionHeading(h[1]):
+null;if(y){a&&n.push(a),a={kind:y.kind,label:y.label,lines:[]};continue}}(a?a.lines:i).push(u)}if(a&&
 n.push(a),!n.length)return null;const r=[],c=i.join(`
-`).trim();return c&&r.push({kind:"explain",label:"\u8AAC\u660E",body:c}),n.forEach(d=>{const u=d.lines.
-join(`
-`).trim();u&&r.push({kind:d.kind,label:d.label,body:u})}),r.length?r:null}l(parseMathStepSections,"p\
-arseMathStepSections"),window.parseMathStepSections=parseMathStepSections;function renderMathStepsBodyHtml(e){
+`).trim();let d=!1;return n.forEach(u=>{let g=u.lines.join(`
+`).trim();g&&(c&&!d&&(u.kind==="explain"?(g=`${c}
+
+${g}`,d=!0):(r.push({kind:"explain",label:"\u8AAC\u660E",body:c}),d=!0)),r.push({kind:u.kind,label:u.
+label,body:g}))}),c&&!d&&r.push({kind:"explain",label:"\u8AAC\u660E",body:c}),r.length?r:null}l(parseMathStepSections,
+"parseMathStepSections"),window.parseMathStepSections=parseMathStepSections;function renderMathStepsBodyHtml(e){
 const t=String(e||"").trim();if(!t)return'<div class="math-steps-empty">\u3053\u306E\u30B9\u30C6\u30C3\u30D7\u306E\u672C\u6587\u3092\u6E96\u5099\u3057\u3066\u3044\u307E\u3059\u2026</div>';
 const n=parseMathStepSections(t);if(!n)return`<div class="math-steps-plain">${sanitizeMarkdownHtml(t)}\
 </div>`;const i={explain:"fa-comment-dots",calc:"fa-pen",answer:"fa-check-circle"};return'<div class\

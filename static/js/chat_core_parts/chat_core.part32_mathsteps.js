@@ -635,6 +635,9 @@
             const body = root.querySelector('.math-steps-body');
             const markdown = mathStepsStepMarkdown(state, state.current);
             const simplifiedActive = mathStepsCanRestore(state, state.current);
+            const transitionSnapshot = (opts && opts.direction && typeof window.captureMathStepsOutgoingPane === 'function')
+                ? window.captureMathStepsOutgoingPane(root, opts.direction, opts.releaseDx)
+                : null;
             if (body) {
                 const oldSvg = new Map();
                 body.querySelectorAll('.mathsvg-render[data-svg-key]').forEach((el) => {
@@ -692,7 +695,7 @@
             state.renderedMarkdown = markdown;
             state.renderedShowAll = !!state.showAll;
             if (opts && opts.direction && typeof window.animateMathStepsTransition === 'function') {
-                try { window.animateMathStepsTransition(root, opts.direction); } catch (e) {}
+                try { window.animateMathStepsTransition(root, opts.direction, transitionSnapshot); } catch (e) {}
             }
         }
 
@@ -1008,7 +1011,7 @@
                     : `ステップ ${nextIndex + 1} を表示しています`);
             mathStepsStatus(root, statusMsg);
             scheduleMathStepsProgress(root);
-            paintMathStepsRoot(root, { direction });
+            paintMathStepsRoot(root, { direction, releaseDx: opts && opts.releaseDx });
             if (opts && opts.scrollToBubbleTop && typeof window.scrollMathStepsBubbleTop === 'function') {
                 window.requestAnimationFrame(() => {
                     try { window.scrollMathStepsBubbleTop(root); } catch (e) {}

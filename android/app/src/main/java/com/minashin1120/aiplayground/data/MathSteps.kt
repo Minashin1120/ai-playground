@@ -238,6 +238,18 @@ fun mathStepBadgeText(view: MathStepView): String {
 }
 
 /**
+ * Computes the horizontal swipe distance threshold from the step viewport width (28%, clamped).
+ */
+fun mathStepSwipeDistanceThreshold(
+    containerWidthPx: Float,
+    minThresholdPx: Float,
+    maxThresholdPx: Float,
+): Float {
+    if (containerWidthPx <= 0f) return minThresholdPx
+    return (containerWidthPx * 0.28f).coerceIn(minThresholdPx, maxThresholdPx)
+}
+
+/**
  * Decides whether a horizontal swipe across a Math Steps body switches steps (`+1` next, `-1` prev, `0` stay).
  */
 fun resolveMathStepSwipeDelta(
@@ -251,8 +263,9 @@ fun resolveMathStepSwipeDelta(
 ): Int {
     if (lastIndex <= 0) return 0
     val absDrag = kotlin.math.abs(dragPx)
+    val sameDirection = velocityPxPerSec == 0f || (velocityPxPerSec * dragPx > 0f)
     val passes = absDrag >= thresholdPx ||
-        (absDrag >= flickMinPx && kotlin.math.abs(velocityPxPerSec) >= flickVelocityPxPerSec)
+        (sameDirection && absDrag >= flickMinPx && kotlin.math.abs(velocityPxPerSec) >= flickVelocityPxPerSec)
     if (!passes) return 0
     return when {
         dragPx < 0f && current < lastIndex -> 1
@@ -271,7 +284,7 @@ fun clampMathStepDragOffset(
 ): Float {
     val blocked = (rawDragPx < 0f && current >= lastIndex) || (rawDragPx > 0f && current <= 0)
     return if (blocked) {
-        (rawDragPx * 0.25f).coerceIn(-boundaryMaxPx, boundaryMaxPx)
+        (rawDragPx * 0.22f).coerceIn(-boundaryMaxPx, boundaryMaxPx)
     } else {
         rawDragPx.coerceIn(-maxDragPx, maxDragPx)
     }

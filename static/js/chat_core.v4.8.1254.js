@@ -31713,6 +31713,9 @@
             const body = root.querySelector('.math-steps-body');
             const markdown = mathStepsStepMarkdown(state, state.current);
             const simplifiedActive = mathStepsCanRestore(state, state.current);
+            const transitionSnapshot = (opts && opts.direction && typeof window.captureMathStepsOutgoingPane === 'function')
+                ? window.captureMathStepsOutgoingPane(root, opts.direction, opts.releaseDx)
+                : null;
             if (body) {
                 const oldSvg = new Map();
                 body.querySelectorAll('.mathsvg-render[data-svg-key]').forEach((el) => {
@@ -31770,7 +31773,7 @@
             state.renderedMarkdown = markdown;
             state.renderedShowAll = !!state.showAll;
             if (opts && opts.direction && typeof window.animateMathStepsTransition === 'function') {
-                try { window.animateMathStepsTransition(root, opts.direction); } catch (e) {}
+                try { window.animateMathStepsTransition(root, opts.direction, transitionSnapshot); } catch (e) {}
             }
         }
 
@@ -32086,7 +32089,7 @@
                     : `ステップ ${nextIndex + 1} を表示しています`);
             mathStepsStatus(root, statusMsg);
             scheduleMathStepsProgress(root);
-            paintMathStepsRoot(root, { direction });
+            paintMathStepsRoot(root, { direction, releaseDx: opts && opts.releaseDx });
             if (opts && opts.scrollToBubbleTop && typeof window.scrollMathStepsBubbleTop === 'function') {
                 window.requestAnimationFrame(() => {
                     try { window.scrollMathStepsBubbleTop(root); } catch (e) {}
@@ -35429,13 +35432,19 @@
         // endregion
 
         // region: Math Steps animations, horizontal swipe, and bubble-top scroll
-        const MATH_STEPS_SWIPE_SLOP_PX = 10;
-        const MATH_STEPS_SWIPE_THRESHOLD_PX = 56;
-        const MATH_STEPS_SWIPE_FLICK_MIN_PX = 26;
-        const MATH_STEPS_SWIPE_FLICK_VELOCITY = 0.42;
-        const MATH_STEPS_SWIPE_MAX_DRAG_PX = 140;
+        const MATH_STEPS_SWIPE_LOCK_PX = 20;
+        const MATH_STEPS_SWIPE_VERT_CANCEL_PX = 14;
+        const MATH_STEPS_SWIPE_RATIO = 2.0;
+        const MATH_STEPS_SWIPE_MIN_THRESHOLD_PX = 96;
+        const MATH_STEPS_SWIPE_MAX_THRESHOLD_PX = 148;
+        const MATH_STEPS_SWIPE_WIDTH_RATIO = 0.28;
+        const MATH_STEPS_SWIPE_FLICK_MIN_PX = 52;
+        const MATH_STEPS_SWIPE_FLICK_VELOCITY = 0.75;
         const MATH_STEPS_SWIPE_BOUNDARY_MAX_PX = 28;
+        const MATH_STEPS_TRANSITION_MS = 300;
+        const MATH_STEPS_TRANSITION_GAP_PX = 16;
         const MATH_STEPS_SCROLL_TOP_MARGIN_PX = 12;
+        const mathStepsActiveTransitions = new WeakMap();
 
         function mathStepsMotionDisabled() {
             try {
@@ -35446,25 +35455,113 @@
             }
         }
 
-        function animateMathStepsTransition(root, direction) {
+        function finishMathStepsBodyTransition(body) {
+            if (!body) return;
+            const active = mathStepsActiveTransitions.get(body);
+            if (active) {
+                if (active.timer) window.clearTimeout(active.timer);
+                mathStepsActiveTransitions.delete(body);
+            }
+            body.querySelectorAll(':scope > .math-steps-pane.is-outgoing').forEach((el) => el.remove());
+            const incoming = body.querySelector(':scope > .math-steps-pane.is-incoming');
+            if (incoming) {
+                const frag = document.createDocumentFragment();
+                while (incoming.firstChild) frag.appendChild(incoming.firstChild);
+                incoming.replaceWith(frag);
+            }
+            body.classList.remove(
+                'is-transitioning',
+                'math-steps-anim-next',
+                'math-steps-anim-prev',
+                'math-steps-anim-fade'
+            );
+            body.style.height = '';
+            body.style.transition = '';
+            body.style.transform = '';
+            body.style.opacity = '';
+        }
+
+        function captureMathStepsOutgoingPane(root, direction, releaseDx) {
+            if (!root || !direction || mathStepsMotionDisabled()) return null;
+            const body = root.querySelector('.math-steps-body');
+            if (!body) return null;
+            finishMathStepsBodyTransition(body);
+            if (direction !== 'next' && direction !== 'prev') return null;
+            if (!body.childNodes.length) return null;
+            const outgoing = document.createElement('div');
+            outgoing.className = 'math-steps-pane is-outgoing';
+            outgoing.setAttribute('aria-hidden', 'true');
+            Array.from(body.childNodes).forEach((node) => {
+                outgoing.appendChild(node.cloneNode(true));
+            });
+            const height = body.offsetHeight;
+            const width = body.clientWidth || 320;
+            const startDx = Number.isFinite(Number(releaseDx)) ? Number(releaseDx) : 0;
+            return { outgoing, height, width, startDx };
+        }
+        window.captureMathStepsOutgoingPane = captureMathStepsOutgoingPane;
+
+        function animateMathStepsTransition(root, direction, snapshot) {
             if (!root || !direction || mathStepsMotionDisabled()) return;
             const body = root.querySelector('.math-steps-body');
             if (!body) return;
+            const title = root.querySelector('.math-steps-title');
+            if (title) {
+                title.classList.remove('math-steps-title-anim', 'math-steps-title-next', 'math-steps-title-prev');
+            }
+            if ((direction === 'next' || direction === 'prev') && snapshot && snapshot.outgoing) {
+                const incoming = document.createElement('div');
+                incoming.className = 'math-steps-pane is-incoming';
+                while (body.firstChild) incoming.appendChild(body.firstChild);
+                body.appendChild(incoming);
+                const newHeight = Math.max(48, incoming.offsetHeight || body.scrollHeight || snapshot.height);
+                const oldHeight = Math.max(48, snapshot.height || newHeight);
+                const stepSpan = Math.max(160, snapshot.width || body.clientWidth || 320) + MATH_STEPS_TRANSITION_GAP_PX;
+                const dirSign = direction === 'next' ? 1 : -1;
+                const startDx = Math.max(-stepSpan, Math.min(stepSpan, snapshot.startDx || 0));
+                const outgoing = snapshot.outgoing;
+                body.appendChild(outgoing);
+                body.classList.add('is-transitioning', direction === 'next' ? 'math-steps-anim-next' : 'math-steps-anim-prev');
+                body.style.height = `${oldHeight}px`;
+                outgoing.style.transition = 'none';
+                incoming.style.transition = 'none';
+                outgoing.style.transform = `translate3d(${startDx.toFixed(1)}px, 0, 0)`;
+                incoming.style.transform = `translate3d(${(dirSign * stepSpan + startDx).toFixed(1)}px, 0, 0)`;
+                try { void body.offsetWidth; } catch (e) {}
+                const easing = `transform ${MATH_STEPS_TRANSITION_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`;
+                outgoing.style.transition = easing;
+                incoming.style.transition = easing;
+                body.style.height = `${newHeight}px`;
+                outgoing.style.transform = `translate3d(${(-dirSign * stepSpan).toFixed(1)}px, 0, 0)`;
+                incoming.style.transform = 'translate3d(0, 0, 0)';
+                if (title && title.textContent) {
+                    try { void title.offsetWidth; } catch (e) {}
+                    title.classList.add(direction === 'next' ? 'math-steps-title-next' : 'math-steps-title-prev');
+                }
+                const cleanup = () => {
+                    finishMathStepsBodyTransition(body);
+                    if (title) title.classList.remove('math-steps-title-anim', 'math-steps-title-next', 'math-steps-title-prev');
+                };
+                const timer = window.setTimeout(cleanup, MATH_STEPS_TRANSITION_MS + 40);
+                mathStepsActiveTransitions.set(body, { timer });
+                incoming.addEventListener('transitionend', (ev) => {
+                    if (ev.target === incoming && ev.propertyName === 'transform') cleanup();
+                }, { once: true });
+                return;
+            }
+            finishMathStepsBodyTransition(body);
             const animClass = direction === 'next'
                 ? 'math-steps-anim-next'
                 : (direction === 'prev' ? 'math-steps-anim-prev' : 'math-steps-anim-fade');
-            body.classList.remove('math-steps-anim-next', 'math-steps-anim-prev', 'math-steps-anim-fade');
-            const title = root.querySelector('.math-steps-title');
-            if (title) title.classList.remove('math-steps-title-anim');
             try { void body.offsetWidth; } catch (e) {}
             body.classList.add(animClass);
             if (title && title.textContent) title.classList.add('math-steps-title-anim');
             const cleanup = () => {
                 body.classList.remove(animClass);
-                if (title) title.classList.remove('math-steps-title-anim');
+                if (title) title.classList.remove('math-steps-title-anim', 'math-steps-title-next', 'math-steps-title-prev');
             };
             body.addEventListener('animationend', cleanup, { once: true });
-            window.setTimeout(cleanup, 360);
+            window.setTimeout(cleanup, 340);
         }
         window.animateMathStepsTransition = animateMathStepsTransition;
 
@@ -35534,18 +35631,16 @@
             if (!body) return;
             body.classList.remove('is-swiping');
             if (animate && !mathStepsMotionDisabled()) {
-                body.style.transition = 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease';
+                body.style.transition = 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)';
                 body.style.transform = 'translate3d(0, 0, 0)';
-                body.style.opacity = '';
                 window.setTimeout(() => {
                     body.style.transition = '';
                     body.style.transform = '';
-                }, 200);
+                }, 240);
                 return;
             }
             body.style.transition = '';
             body.style.transform = '';
-            body.style.opacity = '';
         }
 
         function initMathStepsSwipeGesture() {
@@ -35562,16 +35657,30 @@
                     resetMathStepsSwipeTransform(body, false);
                     return;
                 }
-                const dx = cancelled ? 0 : active.lastDx;
-                const elapsed = Math.max(1, (typeof performance !== 'undefined' ? performance.now() : Date.now()) - active.startTime);
-                const velocity = Math.abs(dx) / elapsed;
-                const passesThreshold = Math.abs(dx) >= MATH_STEPS_SWIPE_THRESHOLD_PX
-                    || (Math.abs(dx) >= MATH_STEPS_SWIPE_FLICK_MIN_PX && velocity >= MATH_STEPS_SWIPE_FLICK_VELOCITY);
+                const effectiveDx = cancelled ? 0 : active.effectiveDx;
+                const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+                const elapsed = Math.max(1, now - active.lockTime);
+                const avgVelocity = effectiveDx / elapsed;
+                const recentElapsed = Math.max(1, now - active.prevTime);
+                const instVelocity = (active.lastClientX - active.prevClientX) / recentElapsed;
+                const signedVelocity = Math.abs(instVelocity) > Math.abs(avgVelocity) ? instVelocity : avgVelocity;
+                const sameDirection = (signedVelocity === 0) || (signedVelocity * effectiveDx > 0);
+                const width = body.clientWidth || 320;
+                const distanceThreshold = Math.max(
+                    MATH_STEPS_SWIPE_MIN_THRESHOLD_PX,
+                    Math.min(MATH_STEPS_SWIPE_MAX_THRESHOLD_PX, Math.round(width * MATH_STEPS_SWIPE_WIDTH_RATIO))
+                );
+                const passesThreshold = Math.abs(effectiveDx) >= distanceThreshold
+                    || (sameDirection && Math.abs(effectiveDx) >= MATH_STEPS_SWIPE_FLICK_MIN_PX && Math.abs(signedVelocity) >= MATH_STEPS_SWIPE_FLICK_VELOCITY);
                 if (!cancelled && passesThreshold && typeof window.navigateMathStepsStep === 'function') {
-                    const delta = dx < 0 ? 1 : -1;
-                    resetMathStepsSwipeTransform(body, false);
+                    const delta = effectiveDx < 0 ? 1 : -1;
+                    const releaseDx = active.visualDx;
+                    body.classList.remove('is-swiping');
+                    body.style.transition = '';
+                    body.style.transform = '';
                     const moved = window.navigateMathStepsStep(active.root, delta, {
                         relative: true,
+                        releaseDx,
                         scrollToBubbleTop: true,
                         source: 'swipe'
                     });
@@ -35600,6 +35709,7 @@
                 } catch (e) {}
                 const body = root.querySelector('.math-steps-body');
                 if (!body) return;
+                const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
                 swipe = {
                     pointerId: event.pointerId,
                     root,
@@ -35607,8 +35717,13 @@
                     startTarget: event.target,
                     startX: event.clientX,
                     startY: event.clientY,
-                    startTime: typeof performance !== 'undefined' ? performance.now() : Date.now(),
-                    lastDx: 0,
+                    lockX: event.clientX,
+                    lockTime: now,
+                    prevClientX: event.clientX,
+                    prevTime: now,
+                    lastClientX: event.clientX,
+                    effectiveDx: 0,
+                    visualDx: 0,
                     locked: null
                 };
             }, { passive: true });
@@ -35617,9 +35732,14 @@
                 if (!swipe || event.pointerId !== swipe.pointerId) return;
                 const dx = event.clientX - swipe.startX;
                 const dy = event.clientY - swipe.startY;
+                const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
                 if (!swipe.locked) {
-                    if (Math.hypot(dx, dy) < MATH_STEPS_SWIPE_SLOP_PX) return;
-                    if (Math.abs(dy) * 1.2 >= Math.abs(dx)) {
+                    if (Math.abs(dy) >= MATH_STEPS_SWIPE_VERT_CANCEL_PX && Math.abs(dx) < Math.abs(dy) * MATH_STEPS_SWIPE_RATIO) {
+                        swipe.locked = 'v';
+                        return;
+                    }
+                    if (Math.abs(dx) < MATH_STEPS_SWIPE_LOCK_PX) return;
+                    if (Math.abs(dx) < Math.abs(dy) * MATH_STEPS_SWIPE_RATIO) {
                         swipe.locked = 'v';
                         return;
                     }
@@ -35628,24 +35748,37 @@
                         return;
                     }
                     swipe.locked = 'h';
+                    swipe.lockX = event.clientX;
+                    swipe.lockTime = now;
+                    swipe.prevClientX = event.clientX;
+                    swipe.prevTime = now;
+                    swipe.lastClientX = event.clientX;
+                    finishMathStepsBodyTransition(swipe.body);
                     swipe.body.classList.add('is-swiping');
                     swipe.body.style.transition = 'none';
+                    return;
                 }
                 if (swipe.locked !== 'h') return;
-                swipe.lastDx = dx;
+                if (now - swipe.prevTime >= 16) {
+                    swipe.prevClientX = swipe.lastClientX;
+                    swipe.prevTime = now;
+                }
+                swipe.lastClientX = event.clientX;
+                const effectiveDx = event.clientX - swipe.lockX;
+                swipe.effectiveDx = effectiveDx;
                 const cur = Number(swipe.root.getAttribute('data-current') || 0);
                 const total = Number(swipe.root.getAttribute('data-total') || 1);
                 const streaming = swipe.root.getAttribute('data-streaming') === '1';
-                const blockedNext = dx < 0 && (cur >= total - 1 || (streaming && cur >= total - 1));
-                const blockedPrev = dx > 0 && cur <= 0;
+                const blockedNext = effectiveDx < 0 && (cur >= total - 1 || (streaming && cur >= total - 1));
+                const blockedPrev = effectiveDx > 0 && cur <= 0;
                 const blocked = blockedNext || blockedPrev;
+                const maxDrag = Math.max(160, (swipe.body.clientWidth || 320) * 0.65);
                 const visualDx = blocked
-                    ? Math.max(-MATH_STEPS_SWIPE_BOUNDARY_MAX_PX, Math.min(MATH_STEPS_SWIPE_BOUNDARY_MAX_PX, dx * 0.25))
-                    : Math.max(-MATH_STEPS_SWIPE_MAX_DRAG_PX, Math.min(MATH_STEPS_SWIPE_MAX_DRAG_PX, dx));
+                    ? Math.max(-MATH_STEPS_SWIPE_BOUNDARY_MAX_PX, Math.min(MATH_STEPS_SWIPE_BOUNDARY_MAX_PX, effectiveDx * 0.22))
+                    : Math.max(-maxDrag, Math.min(maxDrag, effectiveDx));
+                swipe.visualDx = visualDx;
                 if (!mathStepsMotionDisabled()) {
                     swipe.body.style.transform = `translate3d(${visualDx.toFixed(1)}px, 0, 0)`;
-                    const fade = blocked ? 0 : Math.min(0.28, Math.abs(visualDx) / 380);
-                    swipe.body.style.opacity = fade > 0.01 ? String((1 - fade).toFixed(3)) : '';
                 }
             }, { passive: true });
 

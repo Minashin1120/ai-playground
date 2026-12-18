@@ -221,49 +221,71 @@ class MathStepsTest {
     }
 
     @Test fun resolvesHorizontalSwipeDeltaAndRubberBandOffset() {
-        val next = resolveMathStepSwipeDelta(
-            dragPx = -90f, velocityPxPerSec = -100f, current = 0, lastIndex = 2,
-            thresholdPx = 56f, flickMinPx = 24f, flickVelocityPxPerSec = 360f,
+        assertEquals(
+            "narrow width should clamp distance threshold to min",
+            96f,
+            mathStepSwipeDistanceThreshold(280f, 96f, 148f),
         )
-        assertEquals("swipe left should advance to next step", 1, next)
+        assertEquals(
+            "medium width should scale threshold to 28%",
+            112f,
+            mathStepSwipeDistanceThreshold(400f, 96f, 148f),
+        )
+        assertEquals(
+            "wide width should clamp distance threshold to max",
+            148f,
+            mathStepSwipeDistanceThreshold(700f, 96f, 148f),
+        )
+
+        val next = resolveMathStepSwipeDelta(
+            dragPx = -120f, velocityPxPerSec = -100f, current = 0, lastIndex = 2,
+            thresholdPx = 96f, flickMinPx = 52f, flickVelocityPxPerSec = 750f,
+        )
+        assertEquals("deliberate swipe left should advance to next step", 1, next)
 
         val prev = resolveMathStepSwipeDelta(
-            dragPx = 90f, velocityPxPerSec = 100f, current = 2, lastIndex = 2,
-            thresholdPx = 56f, flickMinPx = 24f, flickVelocityPxPerSec = 360f,
+            dragPx = 120f, velocityPxPerSec = 100f, current = 2, lastIndex = 2,
+            thresholdPx = 96f, flickMinPx = 52f, flickVelocityPxPerSec = 750f,
         )
-        assertEquals("swipe right should return to previous step", -1, prev)
+        assertEquals("deliberate swipe right should return to previous step", -1, prev)
 
         val flick = resolveMathStepSwipeDelta(
-            dragPx = -30f, velocityPxPerSec = -500f, current = 1, lastIndex = 2,
-            thresholdPx = 56f, flickMinPx = 24f, flickVelocityPxPerSec = 360f,
+            dragPx = -60f, velocityPxPerSec = -850f, current = 1, lastIndex = 2,
+            thresholdPx = 96f, flickMinPx = 52f, flickVelocityPxPerSec = 750f,
         )
         assertEquals("fast flick past min drag should advance", 1, flick)
 
-        val shortDrag = resolveMathStepSwipeDelta(
-            dragPx = -20f, velocityPxPerSec = -50f, current = 0, lastIndex = 2,
-            thresholdPx = 56f, flickMinPx = 24f, flickVelocityPxPerSec = 360f,
+        val reversedFlick = resolveMathStepSwipeDelta(
+            dragPx = -60f, velocityPxPerSec = 900f, current = 1, lastIndex = 2,
+            thresholdPx = 96f, flickMinPx = 52f, flickVelocityPxPerSec = 750f,
         )
-        assertEquals("short slow drag should not switch step", 0, shortDrag)
+        assertEquals("flick reversing back toward origin must not switch step", 0, reversedFlick)
+
+        val shortDrag = resolveMathStepSwipeDelta(
+            dragPx = -65f, velocityPxPerSec = -250f, current = 0, lastIndex = 2,
+            thresholdPx = 96f, flickMinPx = 52f, flickVelocityPxPerSec = 750f,
+        )
+        assertEquals("modest slow drag should not switch step", 0, shortDrag)
 
         val blockedStart = resolveMathStepSwipeDelta(
-            dragPx = 100f, velocityPxPerSec = 600f, current = 0, lastIndex = 2,
-            thresholdPx = 56f, flickMinPx = 24f, flickVelocityPxPerSec = 360f,
+            dragPx = 140f, velocityPxPerSec = 900f, current = 0, lastIndex = 2,
+            thresholdPx = 96f, flickMinPx = 52f, flickVelocityPxPerSec = 750f,
         )
         assertEquals("swipe right on first step must stay", 0, blockedStart)
 
         val blockedEnd = resolveMathStepSwipeDelta(
-            dragPx = -100f, velocityPxPerSec = -600f, current = 2, lastIndex = 2,
-            thresholdPx = 56f, flickMinPx = 24f, flickVelocityPxPerSec = 360f,
+            dragPx = -140f, velocityPxPerSec = -900f, current = 2, lastIndex = 2,
+            thresholdPx = 96f, flickMinPx = 52f, flickVelocityPxPerSec = 750f,
         )
         assertEquals("swipe left on last step must stay", 0, blockedEnd)
 
         val rubberStart = clampMathStepDragOffset(
-            rawDragPx = 120f, current = 0, lastIndex = 2, maxDragPx = 140f, boundaryMaxPx = 28f,
+            rawDragPx = 160f, current = 0, lastIndex = 2, maxDragPx = 220f, boundaryMaxPx = 28f,
         )
         assertEquals("boundary pull should be clamped to boundaryMaxPx", 28f, rubberStart)
 
         val normalDrag = clampMathStepDragOffset(
-            rawDragPx = -80f, current = 0, lastIndex = 2, maxDragPx = 140f, boundaryMaxPx = 28f,
+            rawDragPx = -80f, current = 0, lastIndex = 2, maxDragPx = 220f, boundaryMaxPx = 28f,
         )
         assertEquals("normal drag inside bounds should follow finger", -80f, normalDrag)
     }

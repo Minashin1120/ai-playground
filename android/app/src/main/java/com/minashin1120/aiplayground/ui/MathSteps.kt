@@ -1,11 +1,11 @@
 package com.minashin1120.aiplayground.ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -49,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -59,11 +60,13 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -75,6 +78,7 @@ import com.minashin1120.aiplayground.data.MathStepsConfig
 import com.minashin1120.aiplayground.data.buildMathStepViews
 import com.minashin1120.aiplayground.data.clampMathStepDragOffset
 import com.minashin1120.aiplayground.data.mathStepBadgeText
+import com.minashin1120.aiplayground.data.mathStepSwipeDistanceThreshold
 import com.minashin1120.aiplayground.data.normalizeMathStepSlashFractions
 import com.minashin1120.aiplayground.data.parseMathStepSections
 import com.minashin1120.aiplayground.data.parseMathSteps
@@ -259,6 +263,11 @@ internal fun MathStepsContent(
         savedCurrent = next
     }
 
+    val reduce = LocalReduceMotion.current
+    val density = LocalDensity.current
+    val swipeScope = rememberCoroutineScope()
+    val dragOffset = remember(stateKey) { Animatable(0f) }
+
     fun goTo(index: Int, source: String = "button", scrollToTop: Boolean = true) {
         val bound = steps.lastIndex.coerceAtLeast(0)
         val prev = current
@@ -270,6 +279,9 @@ internal fun MathStepsContent(
         savedCurrent = next
         simplifyError = null
         simplifyStatus = null
+        if (source != "swipe" && dragOffset.value != 0f) {
+            swipeScope.launch { dragOffset.snapTo(0f) }
+        }
         if (next != prev) {
             actions.onProgress(message, next, maxReached)
         }
@@ -278,17 +290,22 @@ internal fun MathStepsContent(
         }
     }
 
-    val reduce = LocalReduceMotion.current
-    val density = LocalDensity.current
-    val swipeScope = rememberCoroutineScope()
-    val dragOffset = remember(stateKey) { Animatable(0f) }
     val nestedAccumX = remember(stateKey) { floatArrayOf(0f) }
-    val swipeThresholdPx = with(density) { 56.dp.toPx() }
-    val swipeFlickMinPx = with(density) { 24.dp.toPx() }
-    val swipeFlickVelocityPx = with(density) { 360.dp.toPx() }
-    val swipeMaxDragPx = with(density) { 140.dp.toPx() }
+    val nestedAccumY = remember(stateKey) { floatArrayOf(0f) }
+    val nestedLockStartX = remember(stateKey) { floatArrayOf(0f) }
+    val nestedLocked = remember(stateKey) { intArrayOf(0) } // 0=undecided, 1=horizontal, -1=vertical
+    var stageWidthPx by remember(stateKey) { mutableIntStateOf(0) }
+    val swipeLockPx = with(density) { 20.dp.toPx() }
+    val swipeVertCancelPx = with(density) { 14.dp.toPx() }
+    val swipeMinThresholdPx = with(density) { 96.dp.toPx() }
+    val swipeMaxThresholdPx = with(density) { 148.dp.toPx() }
+    val swipeFlickMinPx = with(density) { 52.dp.toPx() }
+    val swipeFlickVelocityPx = with(density) { 750.dp.toPx() }
     val swipeBoundaryMaxPx = with(density) { 28.dp.toPx() }
-    val slideOffsetPx = with(density) { 28.dp.roundToPx() }
+    val stepGapPx = with(density) { 16.dp.roundToPx() }
+    val titleSlidePx = with(density) { 16.dp.roundToPx() }
+    val stepEase = PlaygroundMotion.WebEaseOut
+    val stepDurationMs = 300
     val web = LocalWebPalette.current
     val view = steps[current]
     val title = view.title
@@ -296,17 +313,20 @@ internal fun MathStepsContent(
     val latestCurrentState = rememberUpdatedState(current)
     val latestLastIndexState = rememberUpdatedState(lastIndex)
     val latestShowAllState = rememberUpdatedState(showAllActive)
+    val latestStageWidthState = rememberUpdatedState(stageWidthPx)
     val latestGoToState = rememberUpdatedState<(Int, String, Boolean) -> Unit> { idx, src, scroll ->
         goTo(idx, src, scroll)
     }
     val latestReduceState = rememberUpdatedState(reduce)
 
-    fun applySwipeDrag(rawAccum: Float) {
+    fun applySwipeDrag(rawEffectiveDrag: Float) {
+        val width = latestStageWidthState.value.toFloat()
+        val maxDrag = if (width > 0f) (width * 0.65f).coerceAtLeast(swipeMinThresholdPx) else swipeMaxThresholdPx
         val clamped = clampMathStepDragOffset(
-            rawDragPx = rawAccum,
+            rawDragPx = rawEffectiveDrag,
             current = latestCurrentState.value,
             lastIndex = latestLastIndexState.value,
-            maxDragPx = swipeMaxDragPx,
+            maxDragPx = maxDrag,
             boundaryMaxPx = swipeBoundaryMaxPx,
         )
         if (!latestReduceState.value) {
@@ -314,24 +334,34 @@ internal fun MathStepsContent(
         }
     }
 
-    fun settleSwipe(rawAccum: Float, velocityX: Float) {
+    fun settleSwipe(rawEffectiveDrag: Float, velocityX: Float) {
         val cur = latestCurrentState.value
+        val thresholdPx = mathStepSwipeDistanceThreshold(
+            containerWidthPx = latestStageWidthState.value.toFloat(),
+            minThresholdPx = swipeMinThresholdPx,
+            maxThresholdPx = swipeMaxThresholdPx,
+        )
         val delta = resolveMathStepSwipeDelta(
-            dragPx = rawAccum,
+            dragPx = rawEffectiveDrag,
             velocityPxPerSec = velocityX,
             current = cur,
             lastIndex = latestLastIndexState.value,
-            thresholdPx = swipeThresholdPx,
+            thresholdPx = thresholdPx,
             flickMinPx = swipeFlickMinPx,
             flickVelocityPxPerSec = swipeFlickVelocityPx,
         )
         if (delta != 0) {
-            swipeScope.launch { dragOffset.snapTo(0f) }
+            // Keep the released dragOffset and animate it smoothly to 0 in lockstep with
+            // AnimatedContent's full-width slide so outgoing & incoming steps move as one strip.
             latestGoToState.value(cur + delta, "swipe", true)
+            swipeScope.launch {
+                if (latestReduceState.value) dragOffset.snapTo(0f)
+                else dragOffset.animateTo(0f, tween(stepDurationMs, easing = stepEase))
+            }
         } else {
             swipeScope.launch {
                 if (latestReduceState.value) dragOffset.snapTo(0f)
-                else dragOffset.animateTo(0f, tween(180, easing = FastOutSlowInEasing))
+                else dragOffset.animateTo(0f, tween(220, easing = stepEase))
             }
         }
     }
@@ -341,17 +371,37 @@ internal fun MathStepsContent(
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 if (source != NestedScrollSource.UserInput) return Offset.Zero
                 if (latestShowAllState.value || latestLastIndexState.value <= 0) return Offset.Zero
-                if (available.x == 0f || abs(available.x) <= abs(available.y)) return Offset.Zero
+                if (nestedLocked[0] == -1) return Offset.Zero
                 nestedAccumX[0] += available.x
-                applySwipeDrag(nestedAccumX[0])
+                nestedAccumY[0] += available.y
+                if (nestedLocked[0] == 0) {
+                    if (abs(nestedAccumY[0]) >= swipeVertCancelPx && abs(nestedAccumX[0]) < abs(nestedAccumY[0]) * 2.0f) {
+                        nestedLocked[0] = -1
+                        return Offset.Zero
+                    }
+                    if (abs(nestedAccumX[0]) < swipeLockPx) return Offset.Zero
+                    if (abs(nestedAccumX[0]) < abs(nestedAccumY[0]) * 2.0f) {
+                        nestedLocked[0] = -1
+                        return Offset.Zero
+                    }
+                    nestedLocked[0] = 1
+                    nestedLockStartX[0] = nestedAccumX[0]
+                    return Offset(available.x, 0f)
+                }
+                if (available.x == 0f) return Offset.Zero
+                applySwipeDrag(nestedAccumX[0] - nestedLockStartX[0])
                 return Offset(available.x, 0f)
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
-                val accum = nestedAccumX[0]
-                if (accum == 0f) return Velocity.Zero
+                val locked = nestedLocked[0]
+                val effective = nestedAccumX[0] - nestedLockStartX[0]
                 nestedAccumX[0] = 0f
-                settleSwipe(accum, available.x)
+                nestedAccumY[0] = 0f
+                nestedLockStartX[0] = 0f
+                nestedLocked[0] = 0
+                if (locked != 1) return Velocity.Zero
+                settleSwipe(effective, available.x)
                 return Velocity(available.x, 0f)
             }
         }
@@ -360,15 +410,19 @@ internal fun MathStepsContent(
     val swipeModifier = Modifier
         .nestedScroll(swipeNestedConnection)
         .pointerInput(stateKey) {
-            val touchSlop = viewConfiguration.touchSlop
+            val minLockPx = maxOf(viewConfiguration.touchSlop, swipeLockPx)
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 var accumX = 0f
                 var accumY = 0f
+                var lockStartX = 0f
                 var lockedH = false
                 var aborted = false
-                val startMs = down.uptimeMillis
-                var lastMs = startMs
+                var lockMs = down.uptimeMillis
+                var prevMs = down.uptimeMillis
+                var prevX = 0f
+                var lastMs = down.uptimeMillis
+                var lastX = 0f
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Main)
                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
@@ -380,29 +434,50 @@ internal fun MathStepsContent(
                     val delta = change.position - change.previousPosition
                     accumX += delta.x
                     accumY += delta.y
-                    lastMs = change.uptimeMillis
+                    val nowMs = change.uptimeMillis
                     if (!lockedH) {
-                        if (abs(accumX) < touchSlop && abs(accumY) < touchSlop) continue
-                        if (abs(accumY) * 1.25f >= abs(accumX) || latestShowAllState.value || latestLastIndexState.value <= 0) {
+                        if (abs(accumY) >= swipeVertCancelPx && abs(accumX) < abs(accumY) * 2.0f) {
+                            aborted = true
+                            break
+                        }
+                        if (abs(accumX) < minLockPx) continue
+                        if (abs(accumX) < abs(accumY) * 2.0f || latestShowAllState.value || latestLastIndexState.value <= 0) {
                             aborted = true
                             break
                         }
                         lockedH = true
-                    }
-                    if (lockedH) {
+                        lockStartX = accumX
+                        lockMs = nowMs
+                        prevMs = nowMs
+                        prevX = accumX
+                        lastMs = nowMs
+                        lastX = accumX
                         change.consume()
-                        applySwipeDrag(accumX)
+                        continue
                     }
+                    if (nowMs - prevMs >= 16L) {
+                        prevMs = lastMs
+                        prevX = lastX
+                    }
+                    lastMs = nowMs
+                    lastX = accumX
+                    change.consume()
+                    applySwipeDrag(accumX - lockStartX)
                 }
                 if (lockedH) {
                     if (aborted) {
                         swipeScope.launch {
                             if (latestReduceState.value) dragOffset.snapTo(0f)
-                            else dragOffset.animateTo(0f, tween(180, easing = FastOutSlowInEasing))
+                            else dragOffset.animateTo(0f, tween(220, easing = stepEase))
                         }
                     } else {
-                        val seconds = ((lastMs - startMs).coerceAtLeast(1L)) / 1000f
-                        settleSwipe(accumX, accumX / seconds)
+                        val effectiveDrag = accumX - lockStartX
+                        val totalSec = ((lastMs - lockMs).coerceAtLeast(1L)) / 1000f
+                        val recentSec = ((lastMs - prevMs).coerceAtLeast(1L)) / 1000f
+                        val avgVel = effectiveDrag / totalSec
+                        val instVel = (lastX - prevX) / recentSec
+                        val vel = if (abs(instVel) > abs(avgVel)) instVel else avgVel
+                        settleSwipe(effectiveDrag, vel)
                     }
                 }
             }
@@ -413,7 +488,7 @@ internal fun MathStepsContent(
     val targetProgress = if (showAllActive) 1f else ((current + 1).toFloat() / steps.size.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
     val animatedProgress by animateFloatAsState(
         targetValue = targetProgress,
-        animationSpec = if (reduce) snap() else tween(durationMillis = 280, easing = FastOutSlowInEasing),
+        animationSpec = if (reduce) snap() else tween(durationMillis = stepDurationMs, easing = stepEase),
         label = "math steps progress",
     )
     Column(Modifier.fillMaxWidth().semantics { contentDescription = "数学ステップ解説" },
@@ -444,7 +519,23 @@ internal fun MathStepsContent(
                     }
                 }
                 if (!showAllActive && title.isNotBlank()) {
-                    Text(title, fontSize = 11.sp, lineHeight = 16.sp, color = web.muted)
+                    AnimatedContent(
+                        targetState = current to title,
+                        transitionSpec = {
+                            if (reduce || targetState.first == initialState.first) {
+                                EnterTransition.None togetherWith ExitTransition.None
+                            } else {
+                                val forward = targetState.first > initialState.first
+                                (fadeIn(tween(240, easing = stepEase)) +
+                                    slideInHorizontally(tween(280, easing = stepEase)) { if (forward) titleSlidePx else -titleSlidePx }) togetherWith
+                                    (fadeOut(tween(140, easing = stepEase)) +
+                                        slideOutHorizontally(tween(200, easing = stepEase)) { if (forward) -titleSlidePx else titleSlidePx })
+                            }
+                        },
+                        label = "math step title",
+                    ) { (_, stepTitle) ->
+                        Text(stepTitle, fontSize = 11.sp, lineHeight = 16.sp, color = web.muted)
+                    }
                 }
             }
             if (steps.size > 1) {
@@ -479,32 +570,48 @@ internal fun MathStepsContent(
         )
         val renderKey = MathStepRenderKey(showAll = showAllActive, index = current, version = currentBodyVersion)
         val dragVisualPx = if (showAllActive || reduce) 0f else dragOffset.value
-        val dragAlpha = if (showAllActive || reduce) 1f else (1f - (abs(dragVisualPx) / (swipeMaxDragPx * 3f)).coerceIn(0f, 0.28f))
 
         Box(
             Modifier
                 .fillMaxWidth()
-                .then(if (showAllActive) Modifier else swipeModifier)
-                .animateContentSize(animationSpec = if (reduce) snap() else tween(240, easing = FastOutSlowInEasing))
-                .graphicsLayer {
-                    translationX = dragVisualPx
-                    alpha = dragAlpha
-                },
+                .onSizeChanged { stageWidthPx = it.width }
+                .clipToBounds()
+                .then(if (showAllActive) Modifier else swipeModifier),
         ) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer { translationX = dragVisualPx },
+            ) {
             AnimatedContent(
                 targetState = renderKey,
                 transitionSpec = {
+                    val sizeTransform = SizeTransform(clip = true) { _, _ ->
+                        if (reduce) snap<IntSize>() else tween<IntSize>(stepDurationMs, easing = stepEase)
+                    }
                     if (reduce) {
-                        EnterTransition.None togetherWith ExitTransition.None
+                        ContentTransform(
+                            targetContentEnter = EnterTransition.None,
+                            initialContentExit = ExitTransition.None,
+                            sizeTransform = sizeTransform,
+                        )
                     } else if (targetState.showAll != initialState.showAll || targetState.index == initialState.index) {
-                        fadeIn(tween(220, easing = FastOutSlowInEasing)) togetherWith
-                            fadeOut(tween(150, easing = FastOutSlowInEasing))
+                        ContentTransform(
+                            targetContentEnter = fadeIn(tween(220, easing = stepEase)),
+                            initialContentExit = fadeOut(tween(150, easing = stepEase)),
+                            sizeTransform = sizeTransform,
+                        )
                     } else {
                         val forward = targetState.index > initialState.index
-                        (fadeIn(tween(240, easing = FastOutSlowInEasing)) +
-                            slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { if (forward) slideOffsetPx else -slideOffsetPx }) togetherWith
-                            (fadeOut(tween(160, easing = FastOutSlowInEasing)) +
-                                slideOutHorizontally(tween(180, easing = FastOutSlowInEasing)) { if (forward) -slideOffsetPx / 2 else slideOffsetPx / 2 })
+                        ContentTransform(
+                            targetContentEnter = slideInHorizontally(tween(stepDurationMs, easing = stepEase)) { fullWidth ->
+                                if (forward) fullWidth + stepGapPx else -(fullWidth + stepGapPx)
+                            },
+                            initialContentExit = slideOutHorizontally(tween(stepDurationMs, easing = stepEase)) { fullWidth ->
+                                if (forward) -(fullWidth + stepGapPx) else fullWidth + stepGapPx
+                            },
+                            sizeTransform = sizeTransform,
+                        )
                     }
                 },
                 label = "math step content",
@@ -629,6 +736,7 @@ internal fun MathStepsContent(
                         }
                     }
                 }
+            }
             }
         }
 

@@ -43,7 +43,7 @@ class MathStepsSourceContractTests(unittest.TestCase):
                      'navigateMathStepsStep'):
             self.assertIn(f'window.{name} =', source, name)
         motion = _read('static/js/chat_core_parts/chat_core.part40_mathsteps_motion.js')
-        for name in ('animateMathStepsTransition', 'scrollMathStepsBubbleTop', 'initMathStepsSwipeGesture'):
+        for name in ('captureMathStepsOutgoingPane', 'animateMathStepsTransition', 'scrollMathStepsBubbleTop', 'initMathStepsSwipeGesture'):
             self.assertIn(f'window.{name} =', motion, name)
 
     def test_mathsvg_stays_image_only_and_svg_is_unchanged(self):
@@ -612,58 +612,51 @@ class MathStepsBrowserTests(unittest.TestCase):
         page.click('#math-steps-test-host .math-steps-next')
         self.assertIn('2 / 3', page.inner_text('#math-steps-test-host .math-steps-counter'))
         self.assertIn('67%', fill.get_attribute('style') or '')
+        self.assertIn('is-transitioning', page.get_attribute('#math-steps-test-host .math-steps-body', 'class') or '')
         self.assertIn('math-steps-anim-next', page.get_attribute('#math-steps-test-host .math-steps-body', 'class') or '')
+        self.assertEqual(page.locator('#math-steps-test-host .math-steps-pane.is-outgoing').count(), 1)
+        self.assertEqual(page.locator('#math-steps-test-host .math-steps-pane.is-incoming').count(), 1)
+        page.wait_for_timeout(380)
+        self.assertEqual(page.locator('#math-steps-test-host .math-steps-pane.is-outgoing').count(), 0)
         page.click('#math-steps-test-host .math-steps-prev')
         self.assertIn('1 / 3', page.inner_text('#math-steps-test-host .math-steps-counter'))
         self.assertIn('math-steps-anim-prev', page.get_attribute('#math-steps-test-host .math-steps-body', 'class') or '')
+        page.wait_for_timeout(380)
 
-        # Horizontal touch swipe left advances to step 2; swipe right returns to step 1.
-        page.evaluate(
-            "([dx, dy]) => {"
-            "  const target = document.querySelector('#math-steps-test-host .math-steps-prose p') || document.querySelector('#math-steps-test-host .math-steps-body');"
-            "  const rect = target.getBoundingClientRect();"
-            "  const sx = rect.left + rect.width / 2;"
-            "  const sy = rect.top + 10;"
-            "  const mk = (type, x, y) => new PointerEvent(type, { bubbles: true, cancelable: true, isPrimary: true, pointerId: 11, pointerType: 'touch', clientX: x, clientY: y });"
-            "  target.dispatchEvent(mk('pointerdown', sx, sy));"
-            "  document.dispatchEvent(mk('pointermove', sx + dx * 0.4, sy + dy * 0.4));"
-            "  document.dispatchEvent(mk('pointermove', sx + dx, sy + dy));"
-            "  document.dispatchEvent(mk('pointerup', sx + dx, sy + dy));"
-            "}",
-            [-90, 4],
-        )
+        def dispatch_touch_swipe(pid, dx, dy, slow_ms=260):
+            page.evaluate(
+                "async ([pid, dx, dy, slowMs]) => {"
+                "  const target = document.querySelector('#math-steps-test-host .math-steps-prose p') || document.querySelector('#math-steps-test-host .math-steps-body');"
+                "  const rect = target.getBoundingClientRect();"
+                "  const sx = rect.left + rect.width / 2;"
+                "  const sy = rect.top + 10;"
+                "  const mk = (type, x, y) => new PointerEvent(type, { bubbles: true, cancelable: true, isPrimary: true, pointerId: pid, pointerType: 'touch', clientX: x, clientY: y });"
+                "  target.dispatchEvent(mk('pointerdown', sx, sy));"
+                "  document.dispatchEvent(mk('pointermove', sx + dx * 0.25, sy + dy * 0.25));"
+                "  await new Promise(r => setTimeout(r, Math.round(slowMs / 2)));"
+                "  document.dispatchEvent(mk('pointermove', sx + dx * 0.65, sy + dy * 0.65));"
+                "  await new Promise(r => setTimeout(r, Math.round(slowMs / 2)));"
+                "  document.dispatchEvent(mk('pointermove', sx + dx, sy + dy));"
+                "  document.dispatchEvent(mk('pointerup', sx + dx, sy + dy));"
+                "}",
+                [pid, dx, dy, slow_ms],
+            )
+
+        # Modest slow drag must NOT accidentally switch steps (tuned lower sensitivity).
+        dispatch_touch_swipe(10, -75, 2, slow_ms=320)
+        self.assertIn('1 / 3', page.inner_text('#math-steps-test-host .math-steps-counter'))
+        # Diagonal drag (vertical ratio too high) must NOT switch steps.
+        dispatch_touch_swipe(11, -130, -90, slow_ms=220)
+        self.assertIn('1 / 3', page.inner_text('#math-steps-test-host .math-steps-counter'))
+        # Deliberate horizontal touch swipe left advances to step 2.
+        dispatch_touch_swipe(12, -190, 4, slow_ms=240)
         self.assertIn('2 / 3', page.inner_text('#math-steps-test-host .math-steps-counter'))
+        page.wait_for_timeout(380)
         # Vertical gesture must not trigger step switch.
-        page.evaluate(
-            "([dx, dy]) => {"
-            "  const target = document.querySelector('#math-steps-test-host .math-steps-prose p') || document.querySelector('#math-steps-test-host .math-steps-body');"
-            "  const rect = target.getBoundingClientRect();"
-            "  const sx = rect.left + rect.width / 2;"
-            "  const sy = rect.top + 10;"
-            "  const mk = (type, x, y) => new PointerEvent(type, { bubbles: true, cancelable: true, isPrimary: true, pointerId: 12, pointerType: 'touch', clientX: x, clientY: y });"
-            "  target.dispatchEvent(mk('pointerdown', sx, sy));"
-            "  document.dispatchEvent(mk('pointermove', sx + dx * 0.5, sy + dy * 0.5));"
-            "  document.dispatchEvent(mk('pointermove', sx + dx, sy + dy));"
-            "  document.dispatchEvent(mk('pointerup', sx + dx, sy + dy));"
-            "}",
-            [-25, -120],
-        )
+        dispatch_touch_swipe(13, -25, -140, slow_ms=200)
         self.assertIn('2 / 3', page.inner_text('#math-steps-test-host .math-steps-counter'))
-        # Swipe right returns to step 1.
-        page.evaluate(
-            "([dx, dy]) => {"
-            "  const target = document.querySelector('#math-steps-test-host .math-steps-prose p') || document.querySelector('#math-steps-test-host .math-steps-body');"
-            "  const rect = target.getBoundingClientRect();"
-            "  const sx = rect.left + rect.width / 2;"
-            "  const sy = rect.top + 10;"
-            "  const mk = (type, x, y) => new PointerEvent(type, { bubbles: true, cancelable: true, isPrimary: true, pointerId: 13, pointerType: 'touch', clientX: x, clientY: y });"
-            "  target.dispatchEvent(mk('pointerdown', sx, sy));"
-            "  document.dispatchEvent(mk('pointermove', sx + dx * 0.5, sy + dy * 0.5));"
-            "  document.dispatchEvent(mk('pointermove', sx + dx, sy + dy));"
-            "  document.dispatchEvent(mk('pointerup', sx + dx, sy + dy));"
-            "}",
-            [90, 2],
-        )
+        # Deliberate swipe right returns to step 1.
+        dispatch_touch_swipe(14, 190, 2, slow_ms=240)
         self.assertIn('1 / 3', page.inner_text('#math-steps-test-host .math-steps-counter'))
         self.assertNoPageErrors(errors)
 

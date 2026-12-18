@@ -6,8 +6,10 @@ import com.minashin1120.aiplayground.data.Diagnostics
 import com.minashin1120.aiplayground.data.MathStepPart
 import com.minashin1120.aiplayground.data.MathStepsState
 import com.minashin1120.aiplayground.data.backend.ChatBackend
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -26,31 +28,47 @@ internal class ChatMathSteps(
     private val backend: () -> ChatBackend,
     private val token: () -> String,
 ) {
-    private var progressJob: Job? = null
+    private val progressJobs = HashMap<Int, Job>()
+    private val progressSeq = HashMap<Int, Long>()
     private var simplifyJob: Job? = null
 
     /** The latest request (BAN・ログアウトで止める対象). */
-    val activeJob: Job? get() = progressJob ?: simplifyJob
+    val activeJob: Job? get() = progressJobs.values.lastOrNull { it.isActive } ?: simplifyJob
 
     fun saveProgress(message: ChatMessage, current: Int, maxReached: Int) {
         val id = message.id.toIntOrNull() ?: return
         val step = current.coerceIn(0, MathStepsState.MAX_STEP)
         val max = maxReached.coerceAtLeast(step).coerceIn(0, MathStepsState.MAX_STEP)
-        // Optimistic: the open screen keeps the new position even while the request runs.
+        // Optimistic: keep the new position in ChatState immediately so recomposition, scrolling,
+        // or concurrent simplify/thread updates never snap the reader back to an older step.
         updateState(id) { state ->
             (state ?: MathStepsState()).copy(current = step, maxReached = maxOf(state?.maxReached ?: 0, max))
         }
-        progressJob = scope.launch {
+        val seq = (progressSeq[id] ?: 0L) + 1L
+        progressSeq[id] = seq
+        progressJobs[id]?.cancel()
+        progressJobs[id] = scope.launch {
             try {
+                delay(400L)
                 val reply = backend().post(
                     "/api/math_steps/progress",
                     JSONObject().put("message_id", id).put("current", step).put("max_reached", max),
                     token(),
                 )
-                MathStepsState.parse(reply.opt("math_steps_state"))?.let { saved ->
-                    updateState(id) { saved }
+                if (progressSeq[id] == seq) {
+                    MathStepsState.parse(reply.opt("math_steps_state"))?.let { saved ->
+                        updateState(id) { latest ->
+                            if (progressSeq[id] != seq) (latest ?: saved)
+                            else saved.copy(
+                                current = step,
+                                maxReached = maxOf(saved.maxReached, latest?.maxReached ?: max, max),
+                            )
+                        }
+                    }
                 }
                 Diagnostics.log("math_steps.progress_done", "index" to step, "count" to max)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Diagnostics.log("math_steps.progress_error", "index" to step)
             }
@@ -71,7 +89,10 @@ internal class ChatMathSteps(
                 expanded = base.expanded - index,
             )
         }
-        progressJob = scope.launch {
+        val seq = (progressSeq[id] ?: 0L) + 1L
+        progressSeq[id] = seq
+        progressJobs[id]?.cancel()
+        progressJobs[id] = scope.launch {
             try {
                 backend().post(
                     "/api/math_steps/progress",
@@ -84,6 +105,8 @@ internal class ChatMathSteps(
                     token(),
                 )
                 Diagnostics.log("math_steps.progress_done", "index" to current, "count" to 1)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Diagnostics.log("math_steps.progress_error", "index" to current)
             }

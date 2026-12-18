@@ -537,7 +537,8 @@ private fun ConversationContent(
                                         null
                                     },
                                 ) {
-                                MessageBubble(
+                                    val itemTopGapPx = with(LocalDensity.current) { groupTopGap.roundToPx() }
+                                    MessageBubble(
                                     message = message,
                                     cost = messageCosts[message.id],
                                     pricing = costPricing,
@@ -569,6 +570,19 @@ private fun ConversationContent(
                                         onSimplify = { target, step, part, done -> model.simplifyMathStep(target, step, part, done) },
                                         onSimplifyAll = { target, done -> model.simplifyAllMathSteps(target, done) },
                                         onRestoreOriginal = { target, step, current -> model.clearMathStepSimplified(target, step, current) },
+                                        onScrollToTop = {
+                                            follow.pause()
+                                            val itemIndex = messageStartItemIndex(row)
+                                            scope.launch {
+                                                try {
+                                                    if (reduce) scroll.scrollToItem(itemIndex, itemTopGapPx)
+                                                    else scroll.animateScrollToItem(itemIndex, itemTopGapPx)
+                                                } catch (e: CancellationException) {
+                                                    throw e
+                                                } catch (_: Exception) {
+                                                }
+                                            }
+                                        },
                                     ),
                                     mathStepsConfig = state.preferences?.mathStepsConfig ?: MathStepsConfig(),
                                 )

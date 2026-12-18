@@ -853,6 +853,19 @@ class MathStepsServerTests(unittest.TestCase):
         self.assertIn("消しゴム", prompt)
         self.assertIn("問題を最初から解き直さない", prompt)
 
+    def test_prompt_forbids_putting_final_answer_at_the_beginning(self):
+        prompt = target.build_math_steps_system_prompt(target.MATH_STEPS_DEFAULTS)
+        for phrase in (
+            "最初に答え・結論を挟まない（ネタバレ厳禁）",
+            "まだ途中計算の数値・結論・最終答えは絶対に先出ししない",
+            "最終答えは必ず最終ステップ（`### 答え`）で初めて明かす",
+            "後のステップや最終答えを先に明かさない",
+        ):
+            self.assertIn(phrase, prompt)
+        self.assertNotIn("- 質問に答えるときは、最初の1文で答えを言い切ってから説明する。", prompt)
+        simplify_prompt = target.build_math_steps_simplify_prompt(target.MATH_STEPS_DEFAULTS)
+        self.assertIn("最終答えを冒頭に先出し・先取りしたりしない", simplify_prompt)
+
 
 if __name__ == "__main__":
     unittest.main()

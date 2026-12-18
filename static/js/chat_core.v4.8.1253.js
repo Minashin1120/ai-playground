@@ -31111,6 +31111,7 @@
         const mathStepsTextByRoot = new WeakMap();
         const mathStepsProgressTimers = new WeakMap();
         const mathStepsProgressInFlight = new WeakSet();
+        const mathStepsProgressPending = new WeakSet();
 
         function clampMathStepsIndex(value, max) {
             const n = Math.floor(Number(value));
@@ -31573,12 +31574,16 @@
                 `data-math-steps-state="${mathStepsStateAttr({ current: incoming.current, max_reached: incoming.max_reached, simplified: incoming.simplified, expanded: incoming.expanded })}"`
             ].filter(Boolean).join(' ');
             const badgeText = state.showAll ? '' : mathStepsBadgeText(step);
+            const progressPct = state.showAll
+                ? 100
+                : Math.max(0, Math.min(100, Math.round(((state.current + 1) / Math.max(1, state.steps.length)) * 100)));
             return `<div class="math-steps content-area" role="group" aria-label="数学ステップ解説" ${attrs}>`
                 + `<div class="math-steps-header"><span class="math-steps-counter">${counterText}</span>`
                 + `<span class="math-steps-badge"${badgeText ? '' : ' hidden'}>${escapeHtml(badgeText)}</span>`
                 + `<span class="math-steps-title">${state.showAll ? '' : escapeHtml(step.title || '')}</span>`
                 + (showToggle ? `<button type="button" class="math-steps-toggle-all" data-math-steps-action="toggle-all" aria-pressed="${state.showAll ? 'true' : 'false'}">${state.showAll ? '1つずつ' : 'すべて表示'}</button>` : '')
                 + `</div>`
+                + `<div class="math-steps-progress" aria-hidden="true"><div class="math-steps-progress-fill" style="width:${progressPct}%"></div></div>`
                 + `<div class="math-steps-body" data-step-index="${state.current}" aria-live="polite">${bodyInnerHtml}</div>`
                 + `<div class="math-steps-actions"${state.showAll ? ' style="display:none"' : ''}>`
                 + `<button type="button" class="math-steps-next" data-math-steps-action="next"${nextDisabled ? ' disabled aria-disabled="true"' : ''}>${escapeHtml(nextLabel)}</button>`
@@ -31620,13 +31625,28 @@
             if (!root) return null;
             let state = mathStepsRootState.get(root);
             if (state) return state;
-            const messageId = root.getAttribute('data-message-id') || '';
+            const bubble = root.closest ? root.closest('.message-bubble') : null;
+            const messageId = root.getAttribute('data-message-id')
+                || (bubble ? bubble.getAttribute('data-message-id') : '')
+                || '';
+            const jobId = root.getAttribute('data-job-id') || '';
             let text = mathStepsTextByRoot.get(root) || '';
             if (!text && messageId && typeof messageStore === 'object' && messageStore) {
-                text = messageStore[messageId] || '';
+                text = messageStore[messageId] || messageStore[String(messageId)] || '';
+            }
+            if (!text && typeof allMessages !== 'undefined' && Array.isArray(allMessages)) {
+                const matched = allMessages.find((m) => m && (
+                    (messageId && String(m.id) === String(messageId))
+                    || (jobId && String(m.job_id || '') === String(jobId))
+                ));
+                if (matched && typeof matched.content === 'string') text = matched.content;
             }
             const parsed = parseMathSteps(text);
             if (!parsed.steps.length) return null;
+            if (messageId && !root.getAttribute('data-message-id')) {
+                root.setAttribute('data-message-id', String(messageId));
+            }
+            mathStepsTextByRoot.set(root, String(text || ''));
             const incoming = normalizeMathStepsMessageState(root.getAttribute('data-math-steps-state') || '');
             const originalSteps = parsed.steps;
             const steps = buildMathStepsDisplaySteps(originalSteps, incoming.expanded);
@@ -31646,7 +31666,7 @@
         }
 
         // Re-renders only the current step body (or all steps when showAll is active).
-        function paintMathStepsRoot(root) {
+        function paintMathStepsRoot(root, opts = {}) {
             const state = getMathStepsRootState(root);
             if (!root || !state || !state.steps.length) return;
             state.current = clampMathStepsIndex(state.current, state.steps.length - 1);
@@ -31657,6 +31677,13 @@
                 counter.textContent = state.showAll
                     ? `全 ${state.steps.length}${state.streaming ? '+' : ''} ステップ`
                     : `ステップ ${mathStepsTotalLabel(state)}`;
+            }
+            const progressFill = root.querySelector('.math-steps-progress-fill');
+            if (progressFill) {
+                const progressPct = state.showAll
+                    ? 100
+                    : Math.max(0, Math.min(100, Math.round(((state.current + 1) / Math.max(1, state.steps.length)) * 100)));
+                progressFill.style.width = `${progressPct}%`;
             }
             const badgeEl = root.querySelector('.math-steps-badge');
             if (badgeEl) {
@@ -31742,6 +31769,9 @@
             state.renderedStep = state.current;
             state.renderedMarkdown = markdown;
             state.renderedShowAll = !!state.showAll;
+            if (opts && opts.direction && typeof window.animateMathStepsTransition === 'function') {
+                try { window.animateMathStepsTransition(root, opts.direction); } catch (e) {}
+            }
         }
 
         function renderMathStepsInto(container, text, opts = {}) {
@@ -31823,7 +31853,11 @@
             const state = getMathStepsRootState(root);
             const target = mathStepsRootTargets(root);
             if (!state || !target) return;
-            if (mathStepsProgressInFlight.has(root)) return;
+            if (mathStepsProgressInFlight.has(root)) {
+                mathStepsProgressPending.add(root);
+                return;
+            }
+            mathStepsProgressPending.delete(root);
             const payload = Object.assign({}, target, {
                 current: state.current,
                 max_reached: state.maxReached
@@ -31845,6 +31879,10 @@
                 }
             }).finally(() => {
                 mathStepsProgressInFlight.delete(root);
+                if (mathStepsProgressPending.has(root)) {
+                    mathStepsProgressPending.delete(root);
+                    postMathStepsProgress(root, 0);
+                }
             });
         }
 
@@ -31974,7 +32012,7 @@
                             : `全ステップをやさしい説明に分けました（計${state.steps.length}ステップ）`
                     );
                     if (moved) scheduleMathStepsProgress(root);
-                    paintMathStepsRoot(root);
+                    paintMathStepsRoot(root, { direction: 'fade' });
                     return;
                 }
                 let rawParts = (data && Array.isArray(data.steps)) ? data.steps : [];
@@ -32010,7 +32048,7 @@
                         : `さらにやさしく書き直しました（Lv.${returnedDepth}・${parts.length}ステップ）`)
                     : `やさしい説明に分けました（${parts.length}ステップ）`;
                 mathStepsStatus(root, doneMsg);
-                paintMathStepsRoot(root);
+                paintMathStepsRoot(root, { direction: 'fade' });
             }).catch((error) => {
                 mathStepsStatus(root, '');
                 showToast(error && error.message ? error.message : 'やさしい説明を作れませんでした', 'error', true);
@@ -32023,8 +32061,41 @@
         }
 
         // ------------------------------------------------------------------
-        // ステップ操作（イベント委譲）
+        // ステップ操作（イベント委譲 + スワイプ共有ナビゲーション）
         // ------------------------------------------------------------------
+        function navigateMathStepsStep(root, targetOrDelta, opts = {}) {
+            const state = getMathStepsRootState(root);
+            if (!state || !state.steps.length) return false;
+            const prevIndex = state.current;
+            const desired = opts && opts.relative
+                ? prevIndex + Number(targetOrDelta || 0)
+                : Number(targetOrDelta || 0);
+            if (desired < 0 || desired > state.steps.length - 1) return false;
+            const nextIndex = clampMathStepsIndex(desired, state.steps.length - 1);
+            if (nextIndex === prevIndex && !opts.force) return false;
+            state.current = nextIndex;
+            state.maxReached = Math.max(state.maxReached, nextIndex);
+            state.showAll = false;
+            if (opts && opts.clearOriginal) state.showOriginal.clear();
+            else state.showOriginal.delete(nextIndex);
+            const direction = (opts && opts.direction)
+                || (nextIndex > prevIndex ? 'next' : (nextIndex < prevIndex ? 'prev' : 'fade'));
+            const statusMsg = (opts && opts.statusMessage)
+                || (nextIndex < prevIndex
+                    ? `ステップ ${nextIndex + 1} に戻りました`
+                    : `ステップ ${nextIndex + 1} を表示しています`);
+            mathStepsStatus(root, statusMsg);
+            scheduleMathStepsProgress(root);
+            paintMathStepsRoot(root, { direction });
+            if (opts && opts.scrollToBubbleTop && typeof window.scrollMathStepsBubbleTop === 'function') {
+                window.requestAnimationFrame(() => {
+                    try { window.scrollMathStepsBubbleTop(root); } catch (e) {}
+                });
+            }
+            return true;
+        }
+        window.navigateMathStepsStep = navigateMathStepsStep;
+
         function handleMathStepsAction(event) {
             const button = event.target && event.target.closest ? event.target.closest('[data-math-steps-action]') : null;
             if (!button) return;
@@ -32062,40 +32133,45 @@
                 forgetMathStepsVariants(root, current.sourceIndex);
                 mathStepsStatus(root, '元の説明に戻しました');
                 scheduleMathStepsProgress(root);
-            } else if (action === 'next') {
-                if (state.current >= state.steps.length - 1) return;
-                state.current = clampMathStepsIndex(state.current + 1, state.steps.length - 1);
-                state.maxReached = Math.max(state.maxReached, state.current);
-                state.showOriginal.delete(state.current);
-                mathStepsStatus(root, `ステップ ${state.current + 1} を表示しています`);
-                scheduleMathStepsProgress(root);
-            } else if (action === 'prev') {
-                if (state.current <= 0) return;
-                state.current = clampMathStepsIndex(state.current - 1, state.steps.length - 1);
-                state.showOriginal.delete(state.current);
-                mathStepsStatus(root, `ステップ ${state.current + 1} に戻りました`);
-                scheduleMathStepsProgress(root);
-            } else if (action === 'toggle-all') {
+                paintMathStepsRoot(root, { direction: 'fade' });
+                return;
+            }
+            if (action === 'next') {
+                navigateMathStepsStep(root, 1, { relative: true, scrollToBubbleTop: true, source: 'next' });
+                return;
+            }
+            if (action === 'prev') {
+                navigateMathStepsStep(root, -1, { relative: true, scrollToBubbleTop: true, source: 'prev' });
+                return;
+            }
+            if (action === 'toggle-all') {
                 if (state.steps.length <= 1) return;
                 state.showAll = !state.showAll;
                 mathStepsStatus(root, state.showAll ? '全ステップを表示しています' : `ステップ ${state.current + 1} を表示しています`);
-            } else if (action === 'jump') {
-                const idx = clampMathStepsIndex(button.getAttribute('data-step-index'), state.steps.length - 1);
-                state.current = idx;
-                state.maxReached = Math.max(state.maxReached, state.current);
-                state.showAll = false;
-                state.showOriginal.delete(state.current);
-                mathStepsStatus(root, `ステップ ${state.current + 1} を表示しています`);
-                scheduleMathStepsProgress(root);
-            } else if (action === 'restart') {
-                state.current = 0;
-                state.showOriginal.clear();
-                mathStepsStatus(root, '最初のステップに戻りました');
-                scheduleMathStepsProgress(root);
-            } else {
+                paintMathStepsRoot(root, { direction: 'fade' });
                 return;
             }
-            paintMathStepsRoot(root);
+            if (action === 'jump') {
+                const idx = clampMathStepsIndex(button.getAttribute('data-step-index'), state.steps.length - 1);
+                navigateMathStepsStep(root, idx, {
+                    relative: false,
+                    force: true,
+                    direction: 'fade',
+                    scrollToBubbleTop: true,
+                    statusMessage: `ステップ ${idx + 1} を表示しています`,
+                    source: 'jump'
+                });
+                return;
+            }
+            if (action === 'restart') {
+                navigateMathStepsStep(root, 0, {
+                    relative: false,
+                    clearOriginal: true,
+                    scrollToBubbleTop: true,
+                    statusMessage: '最初のステップに戻りました',
+                    source: 'restart'
+                });
+            }
         }
 
         // ------------------------------------------------------------------
@@ -35350,4 +35426,249 @@
             }).join('\n');
         }
         window.normalizeMathStepSlashFractions = normalizeMathStepSlashFractions;
+        // endregion
+
+        // region: Math Steps animations, horizontal swipe, and bubble-top scroll
+        const MATH_STEPS_SWIPE_SLOP_PX = 10;
+        const MATH_STEPS_SWIPE_THRESHOLD_PX = 56;
+        const MATH_STEPS_SWIPE_FLICK_MIN_PX = 26;
+        const MATH_STEPS_SWIPE_FLICK_VELOCITY = 0.42;
+        const MATH_STEPS_SWIPE_MAX_DRAG_PX = 140;
+        const MATH_STEPS_SWIPE_BOUNDARY_MAX_PX = 28;
+        const MATH_STEPS_SCROLL_TOP_MARGIN_PX = 12;
+
+        function mathStepsMotionDisabled() {
+            try {
+                if (typeof mathStepsReducedMotion === 'function' && mathStepsReducedMotion()) return true;
+                return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+            } catch (e) {
+                return false;
+            }
+        }
+
+        function animateMathStepsTransition(root, direction) {
+            if (!root || !direction || mathStepsMotionDisabled()) return;
+            const body = root.querySelector('.math-steps-body');
+            if (!body) return;
+            const animClass = direction === 'next'
+                ? 'math-steps-anim-next'
+                : (direction === 'prev' ? 'math-steps-anim-prev' : 'math-steps-anim-fade');
+            body.classList.remove('math-steps-anim-next', 'math-steps-anim-prev', 'math-steps-anim-fade');
+            const title = root.querySelector('.math-steps-title');
+            if (title) title.classList.remove('math-steps-title-anim');
+            try { void body.offsetWidth; } catch (e) {}
+            body.classList.add(animClass);
+            if (title && title.textContent) title.classList.add('math-steps-title-anim');
+            const cleanup = () => {
+                body.classList.remove(animClass);
+                if (title) title.classList.remove('math-steps-title-anim');
+            };
+            body.addEventListener('animationend', cleanup, { once: true });
+            window.setTimeout(cleanup, 360);
+        }
+        window.animateMathStepsTransition = animateMathStepsTransition;
+
+        // Scroll #chat-container smoothly so the very top of the answer bubble sits
+        // directly under the top header without ever being hidden behind it.
+        function scrollMathStepsBubbleTop(root) {
+            if (!root || !root.isConnected) return false;
+            const container = (typeof get === 'function' ? get('chat-container') : document.getElementById('chat-container'));
+            if (!container) return false;
+            const bubble = root.closest('.message-bubble') || root.closest('.message-group') || root;
+            if (!bubble || typeof bubble.getBoundingClientRect !== 'function') return false;
+            try {
+                if (typeof pauseChatAutoScroll === 'function') pauseChatAutoScroll();
+            } catch (e) {}
+            const containerRect = container.getBoundingClientRect();
+            let topGuard = containerRect.top;
+            try {
+                ['.main-chrome-header', '#top-model-bar', '#total-token-bar', '#project-chat-banner'].forEach((selector) => {
+                    const el = document.querySelector(selector);
+                    if (!el || el.classList.contains('hidden')) return;
+                    const rect = el.getBoundingClientRect();
+                    if (rect.height > 0 && rect.bottom > topGuard && rect.top < containerRect.bottom) {
+                        topGuard = Math.max(topGuard, rect.bottom);
+                    }
+                });
+            } catch (e) {}
+            const bubbleRect = bubble.getBoundingClientRect();
+            const rawTarget = container.scrollTop + (bubbleRect.top - topGuard) - MATH_STEPS_SCROLL_TOP_MARGIN_PX;
+            const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
+            const targetTop = Math.max(0, Math.min(maxScroll, Math.round(rawTarget)));
+            const behavior = mathStepsMotionDisabled() ? 'auto' : 'smooth';
+            try {
+                if (typeof container.scrollTo === 'function') {
+                    container.scrollTo({ top: targetTop, behavior });
+                } else {
+                    container.scrollTop = targetTop;
+                }
+            } catch (e) {
+                container.scrollTop = targetTop;
+            }
+            return true;
+        }
+        window.scrollMathStepsBubbleTop = scrollMathStepsBubbleTop;
+
+        function canMathStepsAncestorScrollX(startNode, stopNode, dx) {
+            let el = startNode && startNode.nodeType === 1 ? startNode : (startNode ? startNode.parentElement : null);
+            while (el && el !== stopNode && el !== document.body) {
+                if (el.scrollWidth > el.clientWidth + 2) {
+                    let overflowX = '';
+                    try { overflowX = window.getComputedStyle(el).overflowX || ''; } catch (e) {}
+                    if (overflowX === 'auto' || overflowX === 'scroll') {
+                        if (dx < 0 && el.scrollLeft + el.clientWidth < el.scrollWidth - 2) return true;
+                        if (dx > 0 && el.scrollLeft > 2) return true;
+                    }
+                }
+                el = el.parentElement;
+            }
+            return false;
+        }
+
+        function isMathStepsSwipeInteractiveTarget(target) {
+            if (!target || typeof target.closest !== 'function') return false;
+            return !!target.closest('button, a, input, textarea, select, [data-math-steps-action]');
+        }
+
+        function resetMathStepsSwipeTransform(body, animate) {
+            if (!body) return;
+            body.classList.remove('is-swiping');
+            if (animate && !mathStepsMotionDisabled()) {
+                body.style.transition = 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease';
+                body.style.transform = 'translate3d(0, 0, 0)';
+                body.style.opacity = '';
+                window.setTimeout(() => {
+                    body.style.transition = '';
+                    body.style.transform = '';
+                }, 200);
+                return;
+            }
+            body.style.transition = '';
+            body.style.transform = '';
+            body.style.opacity = '';
+        }
+
+        function initMathStepsSwipeGesture() {
+            if (window.__mathStepsSwipeInitialized) return;
+            window.__mathStepsSwipeInitialized = true;
+            let swipe = null;
+
+            const finishSwipe = (event, cancelled) => {
+                if (!swipe || (event && event.pointerId !== swipe.pointerId)) return;
+                const active = swipe;
+                swipe = null;
+                const body = active.body;
+                if (!active.locked || active.locked !== 'h') {
+                    resetMathStepsSwipeTransform(body, false);
+                    return;
+                }
+                const dx = cancelled ? 0 : active.lastDx;
+                const elapsed = Math.max(1, (typeof performance !== 'undefined' ? performance.now() : Date.now()) - active.startTime);
+                const velocity = Math.abs(dx) / elapsed;
+                const passesThreshold = Math.abs(dx) >= MATH_STEPS_SWIPE_THRESHOLD_PX
+                    || (Math.abs(dx) >= MATH_STEPS_SWIPE_FLICK_MIN_PX && velocity >= MATH_STEPS_SWIPE_FLICK_VELOCITY);
+                if (!cancelled && passesThreshold && typeof window.navigateMathStepsStep === 'function') {
+                    const delta = dx < 0 ? 1 : -1;
+                    resetMathStepsSwipeTransform(body, false);
+                    const moved = window.navigateMathStepsStep(active.root, delta, {
+                        relative: true,
+                        scrollToBubbleTop: true,
+                        source: 'swipe'
+                    });
+                    if (moved) return;
+                }
+                resetMathStepsSwipeTransform(body, true);
+            };
+
+            document.addEventListener('pointerdown', (event) => {
+                if (!event || !event.isPrimary) return;
+                // Keep mouse drag free for text selection (Quote / わからない).
+                if (event.pointerType === 'mouse') return;
+                if (isMathStepsSwipeInteractiveTarget(event.target)) return;
+                const surface = event.target && event.target.closest
+                    ? event.target.closest('.math-steps-body, .math-steps-header')
+                    : null;
+                if (!surface) return;
+                const root = surface.closest('.math-steps');
+                if (!root) return;
+                if (root.getAttribute('data-show-all') === '1') return;
+                const total = Number(root.getAttribute('data-total') || 0);
+                if (total <= 1) return;
+                try {
+                    const sel = window.getSelection ? window.getSelection() : null;
+                    if (sel && String(sel.toString() || '').trim()) return;
+                } catch (e) {}
+                const body = root.querySelector('.math-steps-body');
+                if (!body) return;
+                swipe = {
+                    pointerId: event.pointerId,
+                    root,
+                    body,
+                    startTarget: event.target,
+                    startX: event.clientX,
+                    startY: event.clientY,
+                    startTime: typeof performance !== 'undefined' ? performance.now() : Date.now(),
+                    lastDx: 0,
+                    locked: null
+                };
+            }, { passive: true });
+
+            document.addEventListener('pointermove', (event) => {
+                if (!swipe || event.pointerId !== swipe.pointerId) return;
+                const dx = event.clientX - swipe.startX;
+                const dy = event.clientY - swipe.startY;
+                if (!swipe.locked) {
+                    if (Math.hypot(dx, dy) < MATH_STEPS_SWIPE_SLOP_PX) return;
+                    if (Math.abs(dy) * 1.2 >= Math.abs(dx)) {
+                        swipe.locked = 'v';
+                        return;
+                    }
+                    if (canMathStepsAncestorScrollX(swipe.startTarget, swipe.body, dx)) {
+                        swipe.locked = 'v';
+                        return;
+                    }
+                    swipe.locked = 'h';
+                    swipe.body.classList.add('is-swiping');
+                    swipe.body.style.transition = 'none';
+                }
+                if (swipe.locked !== 'h') return;
+                swipe.lastDx = dx;
+                const cur = Number(swipe.root.getAttribute('data-current') || 0);
+                const total = Number(swipe.root.getAttribute('data-total') || 1);
+                const streaming = swipe.root.getAttribute('data-streaming') === '1';
+                const blockedNext = dx < 0 && (cur >= total - 1 || (streaming && cur >= total - 1));
+                const blockedPrev = dx > 0 && cur <= 0;
+                const blocked = blockedNext || blockedPrev;
+                const visualDx = blocked
+                    ? Math.max(-MATH_STEPS_SWIPE_BOUNDARY_MAX_PX, Math.min(MATH_STEPS_SWIPE_BOUNDARY_MAX_PX, dx * 0.25))
+                    : Math.max(-MATH_STEPS_SWIPE_MAX_DRAG_PX, Math.min(MATH_STEPS_SWIPE_MAX_DRAG_PX, dx));
+                if (!mathStepsMotionDisabled()) {
+                    swipe.body.style.transform = `translate3d(${visualDx.toFixed(1)}px, 0, 0)`;
+                    const fade = blocked ? 0 : Math.min(0.28, Math.abs(visualDx) / 380);
+                    swipe.body.style.opacity = fade > 0.01 ? String((1 - fade).toFixed(3)) : '';
+                }
+            }, { passive: true });
+
+            document.addEventListener('pointerup', (event) => finishSwipe(event, false), { passive: true });
+            document.addEventListener('pointercancel', (event) => finishSwipe(event, true), { passive: true });
+
+            document.addEventListener('keydown', (event) => {
+                if (!event || (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft')) return;
+                if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+                const activeEl = document.activeElement;
+                if (!activeEl || typeof activeEl.closest !== 'function') return;
+                if (activeEl.closest('input, textarea, select, [contenteditable="true"]')) return;
+                const root = activeEl.closest('.math-steps');
+                if (!root || root.getAttribute('data-show-all') === '1') return;
+                if (typeof window.navigateMathStepsStep !== 'function') return;
+                const delta = event.key === 'ArrowRight' ? 1 : -1;
+                if (window.navigateMathStepsStep(root, delta, { relative: true, scrollToBubbleTop: true, source: 'key' })) {
+                    event.preventDefault();
+                }
+            });
+        }
+        window.initMathStepsSwipeGesture = initMathStepsSwipeGesture;
+        document.addEventListener('DOMContentLoaded', () => {
+            try { initMathStepsSwipeGesture(); } catch (e) { console.error('math steps swipe init failed', e); }
+        }, { once: true });
         // endregion

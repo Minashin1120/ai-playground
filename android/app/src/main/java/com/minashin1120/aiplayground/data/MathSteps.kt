@@ -237,6 +237,46 @@ fun mathStepBadgeText(view: MathStepView): String {
     return "やさしい説明$lv$pos"
 }
 
+/**
+ * Decides whether a horizontal swipe across a Math Steps body switches steps (`+1` next, `-1` prev, `0` stay).
+ */
+fun resolveMathStepSwipeDelta(
+    dragPx: Float,
+    velocityPxPerSec: Float,
+    current: Int,
+    lastIndex: Int,
+    thresholdPx: Float,
+    flickMinPx: Float,
+    flickVelocityPxPerSec: Float,
+): Int {
+    if (lastIndex <= 0) return 0
+    val absDrag = kotlin.math.abs(dragPx)
+    val passes = absDrag >= thresholdPx ||
+        (absDrag >= flickMinPx && kotlin.math.abs(velocityPxPerSec) >= flickVelocityPxPerSec)
+    if (!passes) return 0
+    return when {
+        dragPx < 0f && current < lastIndex -> 1
+        dragPx > 0f && current > 0 -> -1
+        else -> 0
+    }
+}
+
+/** Rubber-bands a horizontal drag offset when pulling past the first or last step. */
+fun clampMathStepDragOffset(
+    rawDragPx: Float,
+    current: Int,
+    lastIndex: Int,
+    maxDragPx: Float,
+    boundaryMaxPx: Float,
+): Float {
+    val blocked = (rawDragPx < 0f && current >= lastIndex) || (rawDragPx > 0f && current <= 0)
+    return if (blocked) {
+        (rawDragPx * 0.25f).coerceIn(-boundaryMaxPx, boundaryMaxPx)
+    } else {
+        rawDragPx.coerceIn(-maxDragPx, maxDragPx)
+    }
+}
+
 /** Visual role of one section inside a step body (Web `parseMathStepSections`). */
 enum class MathStepSectionKind { EXPLAIN, CALC, ANSWER }
 

@@ -39,8 +39,12 @@ class MathStepsSourceContractTests(unittest.TestCase):
         source = _read('static/js/chat_core_parts/chat_core.part32_mathsteps.js')
         for name in ('parseMathSteps', 'parseMathStepSections', 'buildMathStepsHtml', 'renderMathStepsInto',
                      'buildMathSvgRenderHtml', 'buildMathStepsPdfHtml', 'prepareMathStepsCopyText',
-                     'openMathStepsModal', 'saveMathStepsConfig', 'applyMathStepsChatDefaults'):
+                     'openMathStepsModal', 'saveMathStepsConfig', 'applyMathStepsChatDefaults',
+                     'navigateMathStepsStep'):
             self.assertIn(f'window.{name} =', source, name)
+        motion = _read('static/js/chat_core_parts/chat_core.part40_mathsteps_motion.js')
+        for name in ('animateMathStepsTransition', 'scrollMathStepsBubbleTop', 'initMathStepsSwipeGesture'):
+            self.assertIn(f'window.{name} =', motion, name)
 
     def test_mathsvg_stays_image_only_and_svg_is_unchanged(self):
         renderer = _read('static/js/chat_core_parts/chat_core.part12_toggleoptions.js')
@@ -597,6 +601,125 @@ class MathStepsBrowserTests(unittest.TestCase):
         badge = page.locator('#math-steps-test-host .math-steps-header .math-steps-badge')
         self.assertTrue(badge.is_visible())
         self.assertEqual(badge.inner_text(), 'やさしい説明 Lv.2 1/2')
+        self.assertNoPageErrors(errors)
+
+    def test_step_animation_progress_bar_and_horizontal_swipe(self):
+        page, errors = self.open_page()
+        self.render(page, STEP_TEXT, streaming=False)
+        fill = page.locator('#math-steps-test-host .math-steps-progress-fill')
+        self.assertEqual(fill.count(), 1)
+        self.assertIn('33%', fill.get_attribute('style') or '')
+        page.click('#math-steps-test-host .math-steps-next')
+        self.assertIn('2 / 3', page.inner_text('#math-steps-test-host .math-steps-counter'))
+        self.assertIn('67%', fill.get_attribute('style') or '')
+        self.assertIn('math-steps-anim-next', page.get_attribute('#math-steps-test-host .math-steps-body', 'class') or '')
+        page.click('#math-steps-test-host .math-steps-prev')
+        self.assertIn('1 / 3', page.inner_text('#math-steps-test-host .math-steps-counter'))
+        self.assertIn('math-steps-anim-prev', page.get_attribute('#math-steps-test-host .math-steps-body', 'class') or '')
+
+        # Horizontal touch swipe left advances to step 2; swipe right returns to step 1.
+        page.evaluate(
+            "([dx, dy]) => {"
+            "  const target = document.querySelector('#math-steps-test-host .math-steps-prose p') || document.querySelector('#math-steps-test-host .math-steps-body');"
+            "  const rect = target.getBoundingClientRect();"
+            "  const sx = rect.left + rect.width / 2;"
+            "  const sy = rect.top + 10;"
+            "  const mk = (type, x, y) => new PointerEvent(type, { bubbles: true, cancelable: true, isPrimary: true, pointerId: 11, pointerType: 'touch', clientX: x, clientY: y });"
+            "  target.dispatchEvent(mk('pointerdown', sx, sy));"
+            "  document.dispatchEvent(mk('pointermove', sx + dx * 0.4, sy + dy * 0.4));"
+            "  document.dispatchEvent(mk('pointermove', sx + dx, sy + dy));"
+            "  document.dispatchEvent(mk('pointerup', sx + dx, sy + dy));"
+            "}",
+            [-90, 4],
+        )
+        self.assertIn('2 / 3', page.inner_text('#math-steps-test-host .math-steps-counter'))
+        # Vertical gesture must not trigger step switch.
+        page.evaluate(
+            "([dx, dy]) => {"
+            "  const target = document.querySelector('#math-steps-test-host .math-steps-prose p') || document.querySelector('#math-steps-test-host .math-steps-body');"
+            "  const rect = target.getBoundingClientRect();"
+            "  const sx = rect.left + rect.width / 2;"
+            "  const sy = rect.top + 10;"
+            "  const mk = (type, x, y) => new PointerEvent(type, { bubbles: true, cancelable: true, isPrimary: true, pointerId: 12, pointerType: 'touch', clientX: x, clientY: y });"
+            "  target.dispatchEvent(mk('pointerdown', sx, sy));"
+            "  document.dispatchEvent(mk('pointermove', sx + dx * 0.5, sy + dy * 0.5));"
+            "  document.dispatchEvent(mk('pointermove', sx + dx, sy + dy));"
+            "  document.dispatchEvent(mk('pointerup', sx + dx, sy + dy));"
+            "}",
+            [-25, -120],
+        )
+        self.assertIn('2 / 3', page.inner_text('#math-steps-test-host .math-steps-counter'))
+        # Swipe right returns to step 1.
+        page.evaluate(
+            "([dx, dy]) => {"
+            "  const target = document.querySelector('#math-steps-test-host .math-steps-prose p') || document.querySelector('#math-steps-test-host .math-steps-body');"
+            "  const rect = target.getBoundingClientRect();"
+            "  const sx = rect.left + rect.width / 2;"
+            "  const sy = rect.top + 10;"
+            "  const mk = (type, x, y) => new PointerEvent(type, { bubbles: true, cancelable: true, isPrimary: true, pointerId: 13, pointerType: 'touch', clientX: x, clientY: y });"
+            "  target.dispatchEvent(mk('pointerdown', sx, sy));"
+            "  document.dispatchEvent(mk('pointermove', sx + dx * 0.5, sy + dy * 0.5));"
+            "  document.dispatchEvent(mk('pointermove', sx + dx, sy + dy));"
+            "  document.dispatchEvent(mk('pointerup', sx + dx, sy + dy));"
+            "}",
+            [90, 2],
+        )
+        self.assertIn('1 / 3', page.inner_text('#math-steps-test-host .math-steps-counter'))
+        self.assertNoPageErrors(errors)
+
+    def test_next_button_scrolls_answer_bubble_top_below_header(self):
+        page, errors = self.open_page()
+        page.set_viewport_size({'width': 412, 'height': 600})
+        tall_step1 = '\n'.join([f'- ステップ1の長い説明行 {i} です。途中の考え方と式の意味を丁寧に確認します。' for i in range(1, 55)])
+        tall_step2 = '\n'.join([f'- ステップ2の長い説明行 {i} です。次の計算手順と確認を順番に追います。' for i in range(1, 55)])
+        tall_text = f'## ステップ 1 確認\n{tall_step1}\n\n## ステップ 2 計算\n{tall_step2}'
+        page.evaluate(
+            "text => {"
+            "  const welcome = document.getElementById('welcome-screen');"
+            "  if (welcome) welcome.classList.add('hidden');"
+            "  const chat = document.getElementById('chat-container');"
+            "  chat.style.scrollBehavior = 'auto';"
+            "  const spacer = document.createElement('div');"
+            "  spacer.style.height = '600px';"
+            "  chat.appendChild(spacer);"
+            "  const wrap = document.createElement('div');"
+            "  wrap.className = 'message-group';"
+            "  const bubble = document.createElement('div');"
+            "  bubble.className = 'message-bubble';"
+            "  bubble.id = 'math-scroll-bubble';"
+            "  const host = document.createElement('div');"
+            "  host.id = 'math-steps-test-host';"
+            "  bubble.appendChild(host);"
+            "  wrap.appendChild(bubble);"
+            "  chat.appendChild(wrap);"
+            "  renderAiMarkdownInto(host, text, { streaming: false, mathSteps: { messageId: 77, streaming: false } });"
+            "  const style = document.createElement('style');"
+            "  style.textContent = '#math-steps-test-host .math-steps-body { min-height: 1100px; }';"
+            "  document.head.appendChild(style);"
+            "  chat.scrollTop = chat.scrollHeight;"
+            "}",
+            tall_text,
+        )
+        page.wait_for_timeout(100)
+        page.evaluate("() => { const chat = document.getElementById('chat-container'); chat.scrollTop = chat.scrollHeight; }")
+        before_top = page.evaluate(
+            "() => document.getElementById('math-scroll-bubble').getBoundingClientRect().top - document.getElementById('chat-container').getBoundingClientRect().top"
+        )
+        self.assertLess(before_top, -50, f'expected bubble top scrolled above viewport, got {before_top}')
+        page.click('#math-steps-test-host .math-steps-next')
+        page.wait_for_function(
+            "() => {"
+            "  const top = document.getElementById('math-scroll-bubble').getBoundingClientRect().top - document.getElementById('chat-container').getBoundingClientRect().top;"
+            "  return top >= 0 && top <= 40;"
+            "}",
+            timeout=3000,
+        )
+        self.assertIn('2 / 2', page.inner_text('#math-steps-test-host .math-steps-counter'))
+        after_top = page.evaluate(
+            "() => document.getElementById('math-scroll-bubble').getBoundingClientRect().top - document.getElementById('chat-container').getBoundingClientRect().top"
+        )
+        self.assertGreaterEqual(after_top, 0, f'bubble top must not be hidden behind header, got {after_top}')
+        self.assertLessEqual(after_top, 40, f'bubble top should sit directly below header, got {after_top}')
         self.assertNoPageErrors(errors)
 
 

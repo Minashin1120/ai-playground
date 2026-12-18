@@ -8,6 +8,12 @@ plugins {
 val releaseVersion = Properties().apply {
     rootProject.file("version.properties").inputStream().use { load(it) }
 }
+val releaseAbis = providers.gradleProperty("releaseAbis").orNull
+    ?.split(",")
+    ?.map { it.trim() }
+    ?.filter { it.isNotEmpty() }
+    ?.takeIf { it.isNotEmpty() }
+    ?: listOf("arm64-v8a", "armeabi-v7a")
 android {
     namespace = "com.minashin1120.aiplayground"
     compileSdk = 37
@@ -53,8 +59,8 @@ android {
         release {
             signingConfig = signingConfigs.getByName("sharedDebug")
             isMinifyEnabled = false
-            // Ship real-device ARM ABIs only so the release APK stays well below the 200 MB in-app updater cap.
-            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+            // Ship real-device ARM ABIs only (or a single ABI when CI passes -PreleaseAbis=<abi>).
+            ndk { abiFilters += releaseAbis }
         }
     }
     compileOptions {
@@ -62,7 +68,14 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { compose = true; buildConfig = true }
-    packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+    packaging {
+        resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        jniLibs {
+            // Direct GitHub APK distribution does not have Play Store transfer compression;
+            // DEFLATE-compressing native libraries cuts the download size dramatically.
+            useLegacyPackaging = true
+        }
+    }
     // CI runs the full lintRelease, so assembleRelease does not repeat its vital subset.
     lint { abortOnError = true; checkReleaseBuilds = false }
     // Robolectric screenshot tests (Roborazzi) render Compose with the app resources on the JVM.

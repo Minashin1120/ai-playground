@@ -111,15 +111,50 @@ jobs:
             tail -n 120 "$RUNNER_TEMP/release-build.log"
             exit 1
           fi
+          mkdir -p "$RUNNER_TEMP/release-apks"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/release-apks/app-release.apk"
+          for abi in arm64-v8a armeabi-v7a; do
+            if ! bash ci/run-gradle.sh "$RUNNER_TEMP/release-build.log" assembleRelease "-PreleaseAbis=$abi"; then
+              tail -n 120 "$RUNNER_TEMP/release-build.log"
+              exit 1
+            fi
+            cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/release-apks/app-$abi-release.apk"
+          done
+          cp "$RUNNER_TEMP/release-apks/app-release.apk" app/build/outputs/apk/release/app-release.apk
+          cp "$RUNNER_TEMP/release-apks/app-arm64-v8a-release.apk" app/build/outputs/apk/release/app-arm64-v8a-release.apk
+          cp "$RUNNER_TEMP/release-apks/app-armeabi-v7a-release.apk" app/build/outputs/apk/release/app-armeabi-v7a-release.apk
+          python3 - <<'PY'
+          import zipfile
+          expected = {
+              "app/build/outputs/apk/release/app-release.apk": {"arm64-v8a", "armeabi-v7a"},
+              "app/build/outputs/apk/release/app-arm64-v8a-release.apk": {"arm64-v8a"},
+              "app/build/outputs/apk/release/app-armeabi-v7a-release.apk": {"armeabi-v7a"},
+          }
+          for path, want_abis in expected.items():
+              with zipfile.ZipFile(path) as zf:
+                  abis = {name.split("/")[1] for name in zf.namelist() if name.startswith("lib/") and len(name.split("/")) >= 3}
+                  uncompressed_so = [i.filename for i in zf.infolist() if i.filename.startswith("lib/") and i.filename.endswith(".so") and i.compress_type == zipfile.ZIP_STORED]
+              assert abis == want_abis, f"{path}: expected ABIs {want_abis}, got {abis}"
+              assert not uncompressed_so, f"{path}: expected compressed native libs, found stored {uncompressed_so[:5]}"
+              print(f"Verified {path}: ABIs={sorted(abis)}")
+          PY
+          ls -lh app/build/outputs/apk/release/*.apk
           tail -n 40 "$RUNNER_TEMP/release-build.log"
       - name: Verify release signature
-        run: bash android/ci/verify-apk.sh app/build/outputs/apk/release/app-release.apk
+        run: |
+          bash android/ci/verify-apk.sh app/build/outputs/apk/release/app-release.apk
+          bash android/ci/verify-apk.sh app/build/outputs/apk/release/app-arm64-v8a-release.apk
+          bash android/ci/verify-apk.sh app/build/outputs/apk/release/app-armeabi-v7a-release.apk
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: app-release-signed
           path: |
             android/app/build/outputs/apk/release/app-release.apk
             android/app/build/outputs/apk/release/app-release.apk.sha256
+            android/app/build/outputs/apk/release/app-arm64-v8a-release.apk
+            android/app/build/outputs/apk/release/app-arm64-v8a-release.apk.sha256
+            android/app/build/outputs/apk/release/app-armeabi-v7a-release.apk
+            android/app/build/outputs/apk/release/app-armeabi-v7a-release.apk.sha256
             android/ci/signing-fingerprint.txt
           if-no-files-found: error
           retention-days: 90
@@ -145,6 +180,8 @@ jobs:
         working-directory: ${{ runner.temp }}/release
         run: |
           sha256sum -c app/build/outputs/apk/release/app-release.apk.sha256
+          sha256sum -c app/build/outputs/apk/release/app-arm64-v8a-release.apk.sha256
+          sha256sum -c app/build/outputs/apk/release/app-armeabi-v7a-release.apk.sha256
           cmp ci/signing-fingerprint.txt "$GITHUB_WORKSPACE/android/ci/signing-fingerprint.txt"
       - name: Publish the verified APK
         if: steps.version.outputs.publish == 'true'
@@ -172,5 +209,9 @@ jobs:
               --notes-file "$NOTES_FILE" \
               "$RUNNER_TEMP/release/app/build/outputs/apk/release/app-release.apk" \
               "$RUNNER_TEMP/release/app/build/outputs/apk/release/app-release.apk.sha256" \
+              "$RUNNER_TEMP/release/app/build/outputs/apk/release/app-arm64-v8a-release.apk" \
+              "$RUNNER_TEMP/release/app/build/outputs/apk/release/app-arm64-v8a-release.apk.sha256" \
+              "$RUNNER_TEMP/release/app/build/outputs/apk/release/app-armeabi-v7a-release.apk" \
+              "$RUNNER_TEMP/release/app/build/outputs/apk/release/app-armeabi-v7a-release.apk.sha256" \
               android/ci/signing-fingerprint.txt
           fi

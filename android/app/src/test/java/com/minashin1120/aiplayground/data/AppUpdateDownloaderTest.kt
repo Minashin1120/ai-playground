@@ -2,14 +2,17 @@ package com.minashin1120.aiplayground.data
 
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.async
+import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicInteger
 
 class AppUpdateDownloaderTest {
     @Test fun cancellingDuringApkBodyReadClosesTheCallWithoutWaitingForReadTimeout() = runBlocking {
@@ -161,6 +164,124 @@ class AppUpdateDownloaderTest {
             assertTrue(directory.listFiles().orEmpty().isEmpty())
         } finally {
             directory.deleteRecursively()
+        }
+    }
+
+    @Test fun downloadsLargeApkInParallelRangesAndReusesRedirectTarget() = runBlocking {
+        MockWebServer().use { server ->
+            val apkBytes = ByteArray(10_000) { idx -> ('a'.code + (idx * 7 + idx / 13) % 26).toByte() }
+            val apkText = apkBytes.decodeToString()
+            val checksum = sha256(apkBytes)
+            val githubHits = AtomicInteger(0)
+            val cdnRangeHits = AtomicInteger(0)
+            val transientFailOnce = AtomicInteger(0)
+            val rangeRegex = Regex("^bytes=(\\d+)-(\\d+)$")
+
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    val path = request.url.encodedPath
+                    return when (path) {
+                        "/app-release.apk.sha256" -> MockResponse.Builder()
+                            .code(200)
+                            .body("$checksum  app-release.apk\n")
+                            .build()
+                        "/github/app-release.apk" -> {
+                            githubHits.incrementAndGet()
+                            MockResponse.Builder()
+                                .code(302)
+                                .addHeader("Location", server.url("/cdn/app-release.apk").toString())
+                                .build()
+                        }
+                        "/cdn/app-release.apk" -> {
+                            val rangeHeader = request.headers["Range"]
+                            val match = rangeRegex.matchEntire(rangeHeader.orEmpty())
+                                ?: return MockResponse.Builder().code(400).build()
+                            val start = match.groupValues[1].toInt()
+                            val end = match.groupValues[2].toInt()
+                            cdnRangeHits.incrementAndGet()
+                            // Inject one transient 503 on a non-zero chunk to verify per-chunk retry.
+                            if (start > 0 && transientFailOnce.compareAndSet(0, 1)) {
+                                return MockResponse.Builder().code(503).build()
+                            }
+                            val slice = apkText.substring(start, end + 1)
+                            MockResponse.Builder()
+                                .code(206)
+                                .addHeader("Content-Range", "bytes $start-$end/${apkBytes.size}")
+                                .addHeader("ETag", "\"apk-v1\"")
+                                .body(slice)
+                                .build()
+                        }
+                        else -> MockResponse.Builder().code(404).build()
+                    }
+                }
+            }
+            server.start()
+            val baseUrl = server.url("/").toString()
+            val update = AppUpdate(
+                versionName = "1.74.29",
+                tagName = "android-v1.74.29",
+                apkUrl = "${baseUrl}github/app-release.apk",
+                checksumUrl = "${baseUrl}app-release.apk.sha256",
+                apkSizeBytes = apkBytes.size.toLong(),
+            )
+            val directory = createTempDir(prefix = "app-update-parallel")
+            try {
+                val progress = mutableListOf<AppUpdateDownloadProgress>()
+                val downloader = AppUpdateDownloader(
+                    isAllowedUrl = { it.startsWith(baseUrl) },
+                    minParallelBytes = 1024L,
+                    parallelConnections = 4,
+                    chunkSizeBytes = 2048L,
+                )
+                val file = downloader.download(update, directory) { progress += it }
+
+                assertArrayEquals("assembled APK bytes must match original", apkBytes, file.readBytes())
+                assertEquals("redirect endpoint should only be hit once", 1, githubHits.get())
+                assertTrue("multiple range chunks + retry should hit CDN (got ${cdnRangeHits.get()})", cdnRangeHits.get() >= 6)
+                assertTrue("progress updates should be recorded", progress.isNotEmpty())
+                assertEquals("final progress must equal full APK size", apkBytes.size.toLong(), progress.last().downloadedBytes)
+                for (i in 1 until progress.size) {
+                    assertTrue(
+                        "progress must be monotonic (${progress[i - 1].downloadedBytes} -> ${progress[i].downloadedBytes})",
+                        progress[i].downloadedBytes >= progress[i - 1].downloadedBytes,
+                    )
+                }
+            } finally {
+                directory.deleteRecursively()
+            }
+        }
+    }
+
+    @Test fun fallsBackToSingleStreamWhenServerIgnoresRangeHeader() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val apkBytes = ByteArray(5_000) { idx -> ('a'.code + (idx % 26)).toByte() }
+            val checksum = sha256(apkBytes)
+            server.enqueue(MockResponse.Builder().code(200).body("$checksum  app-release.apk\n").build())
+            // Server replies 200 OK with full body even when Range was requested.
+            server.enqueue(MockResponse.Builder().code(200).body(apkBytes.decodeToString()).build())
+            val baseUrl = server.url("/").toString()
+            val update = AppUpdate(
+                versionName = "1.74.29",
+                tagName = "android-v1.74.29",
+                apkUrl = "${baseUrl}app-release.apk",
+                checksumUrl = "${baseUrl}app-release.apk.sha256",
+                apkSizeBytes = apkBytes.size.toLong(),
+            )
+            val directory = createTempDir(prefix = "app-update-range-fallback")
+            try {
+                val downloader = AppUpdateDownloader(
+                    isAllowedUrl = { it.startsWith(baseUrl) },
+                    minParallelBytes = 1024L,
+                    parallelConnections = 4,
+                    chunkSizeBytes = 1024L,
+                )
+                val file = downloader.download(update, directory) {}
+                assertArrayEquals("fallback 200 stream must match APK bytes", apkBytes, file.readBytes())
+                assertEquals("should only send checksum + single APK request", 2, server.requestCount)
+            } finally {
+                directory.deleteRecursively()
+            }
         }
     }
 

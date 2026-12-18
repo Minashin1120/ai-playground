@@ -1,5 +1,6 @@
 package com.minashin1120.aiplayground.data
 
+import android.os.Build
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.OkHttpClient
@@ -33,6 +34,7 @@ private const val REPOSITORY = "Minashin1120/ai-playground"
 private const val RELEASES_API_URL = "https://api.github.com/repos/$REPOSITORY/releases?per_page=100"
 private const val APK_ASSET = "app-release.apk"
 private const val CHECKSUM_ASSET = "app-release.apk.sha256"
+private val SUPPORTED_SPLIT_ABIS = setOf("arm64-v8a", "armeabi-v7a")
 private val ANDROID_TAG = Regex("^android-v(\\d+)\\.(\\d+)\\.(\\d+)$")
 private val VERSION_NAME = Regex("^(?:v)?(\\d+)\\.(\\d+)\\.(\\d+)(?:[-+].*)?$")
 
@@ -46,8 +48,40 @@ private fun parseVersion(value: String): AppVersion? {
 private fun releaseNotesFrom(body: String): String? =
     body.replace("\r\n", "\n").trim().takeIf { it.isNotEmpty() }
 
+internal fun defaultSupportedAbis(): List<String> =
+    runCatching { Build.SUPPORTED_ABIS?.toList().orEmpty() }.getOrDefault(emptyList())
+
+private fun selectReleaseAssets(
+    assets: org.json.JSONArray,
+    supportedAbis: List<String>,
+): Triple<String, String, Long?>? {
+    val sizesByName = HashMap<String, Long?>()
+    for (assetIndex in 0 until assets.length()) {
+        val asset = assets.optJSONObject(assetIndex) ?: continue
+        val name = asset.optString("name")
+        if (name.isEmpty()) continue
+        sizesByName[name] = asset.optLong("size", -1L).takeIf { it > 0L }
+    }
+    for (abi in supportedAbis) {
+        if (abi !in SUPPORTED_SPLIT_ABIS) continue
+        val splitApk = "app-$abi-release.apk"
+        val splitChecksum = "$splitApk.sha256"
+        if (splitApk in sizesByName && splitChecksum in sizesByName) {
+            return Triple(splitApk, splitChecksum, sizesByName[splitApk])
+        }
+    }
+    if (APK_ASSET in sizesByName && CHECKSUM_ASSET in sizesByName) {
+        return Triple(APK_ASSET, CHECKSUM_ASSET, sizesByName[APK_ASSET])
+    }
+    return null
+}
+
 /** Finds the newest stable Android release without considering Web release tags. */
-internal fun latestAndroidUpdateFromJson(payload: String, currentVersion: String): AppUpdate? {
+internal fun latestAndroidUpdateFromJson(
+    payload: String,
+    currentVersion: String,
+    supportedAbis: List<String> = defaultSupportedAbis(),
+): AppUpdate? {
     val current = parseVersion(currentVersion) ?: return null
     val releases = runCatching { org.json.JSONArray(payload) }.getOrNull() ?: return null
     var newest: Pair<AppVersion, AppUpdate>? = null
@@ -60,25 +94,12 @@ internal fun latestAndroidUpdateFromJson(payload: String, currentVersion: String
         val version = parseVersion(versionName) ?: continue
         if (version <= current || newest?.first?.let { version <= it } == true) continue
         val assets = release.optJSONArray("assets") ?: continue
-        var apkSizeBytes: Long? = null
-        var hasApk = false
-        var hasChecksum = false
-        for (assetIndex in 0 until assets.length()) {
-            val asset = assets.optJSONObject(assetIndex) ?: continue
-            when (asset.optString("name")) {
-                APK_ASSET -> {
-                    hasApk = true
-                    apkSizeBytes = asset.optLong("size", -1L).takeIf { it > 0L }
-                }
-                CHECKSUM_ASSET -> hasChecksum = true
-            }
-        }
-        if (!hasApk || !hasChecksum) continue
+        val (apkAsset, checksumAsset, apkSizeBytes) = selectReleaseAssets(assets, supportedAbis) ?: continue
         newest = version to AppUpdate(
             versionName = versionName,
             tagName = tag,
-            apkUrl = "https://github.com/$REPOSITORY/releases/download/$tag/$APK_ASSET",
-            checksumUrl = "https://github.com/$REPOSITORY/releases/download/$tag/$CHECKSUM_ASSET",
+            apkUrl = "https://github.com/$REPOSITORY/releases/download/$tag/$apkAsset",
+            checksumUrl = "https://github.com/$REPOSITORY/releases/download/$tag/$checksumAsset",
             apkSizeBytes = apkSizeBytes,
             releaseNotes = releaseNotesFrom(release.optString("body")),
         )
@@ -97,6 +118,7 @@ class AppUpdateChecker(
         .callTimeout(15, TimeUnit.SECONDS)
         .build(),
     private val releasesUrl: String = RELEASES_API_URL,
+    private val supportedAbis: () -> List<String> = { defaultSupportedAbis() },
 ) {
     private var call: Call? = null
     /** Bumped when a newer check replaces this one, or when the caller cancels it. */
@@ -134,6 +156,7 @@ class AppUpdateChecker(
                                 val update = latestAndroidUpdateFromJson(
                                     readBoundedUtf8(it.body.byteStream(), 2 * 1024 * 1024),
                                     currentVersion,
+                                    supportedAbis(),
                                 )
                                 update?.let(AppUpdateCheckResult::Available) ?: AppUpdateCheckResult.UpToDate
                             }

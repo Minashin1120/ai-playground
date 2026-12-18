@@ -98,6 +98,68 @@ class AppUpdateCheckerTest {
         assertEquals("1.19.0", latestAndroidUpdateFromJson(payload, "1.13.4")?.versionName)
     }
 
+    @Test fun selectsPreferredAbiSplitAssetWhenAvailable() {
+        val payload = """
+            [
+              {"tag_name":"android-v1.74.29","draft":false,"prerelease":false,"assets":[
+                {"name":"app-release.apk","size":46000000},
+                {"name":"app-release.apk.sha256","size":80},
+                {"name":"app-arm64-v8a-release.apk","size":32000000},
+                {"name":"app-arm64-v8a-release.apk.sha256","size":80},
+                {"name":"app-armeabi-v7a-release.apk","size":27000000},
+                {"name":"app-armeabi-v7a-release.apk.sha256","size":80}
+              ]}
+            ]
+        """.trimIndent()
+
+        val arm64 = latestAndroidUpdateFromJson(payload, "1.74.28", listOf("arm64-v8a", "armeabi-v7a"))
+        assertEquals(
+            "arm64-v8a device should pick arm64 split APK",
+            "https://github.com/Minashin1120/ai-playground/releases/download/android-v1.74.29/app-arm64-v8a-release.apk",
+            arm64?.apkUrl,
+        )
+        assertEquals(
+            "arm64-v8a device should pick arm64 checksum",
+            "https://github.com/Minashin1120/ai-playground/releases/download/android-v1.74.29/app-arm64-v8a-release.apk.sha256",
+            arm64?.checksumUrl,
+        )
+        assertEquals("arm64-v8a split size should match", 32000000L, arm64?.apkSizeBytes)
+
+        val arm32 = latestAndroidUpdateFromJson(payload, "1.74.28", listOf("armeabi-v7a", "armeabi"))
+        assertEquals(
+            "armeabi-v7a device should pick armeabi-v7a split APK",
+            "https://github.com/Minashin1120/ai-playground/releases/download/android-v1.74.29/app-armeabi-v7a-release.apk",
+            arm32?.apkUrl,
+        )
+        assertEquals("armeabi-v7a split size should match", 27000000L, arm32?.apkSizeBytes)
+    }
+
+    @Test fun fallsBackToUniversalAssetWhenSplitMissingOrUnsupportedAbi() {
+        val payload = """
+            [
+              {"tag_name":"android-v1.74.29","draft":false,"prerelease":false,"assets":[
+                {"name":"app-release.apk","size":46000000},
+                {"name":"app-release.apk.sha256","size":80},
+                {"name":"app-arm64-v8a-release.apk","size":32000000}
+              ]}
+            ]
+        """.trimIndent()
+
+        val missingChecksum = latestAndroidUpdateFromJson(payload, "1.74.28", listOf("arm64-v8a"))
+        assertEquals(
+            "missing split checksum should fall back to universal APK",
+            "https://github.com/Minashin1120/ai-playground/releases/download/android-v1.74.29/app-release.apk",
+            missingChecksum?.apkUrl,
+        )
+
+        val unsupportedAbi = latestAndroidUpdateFromJson(payload, "1.74.28", listOf("x86_64"))
+        assertEquals(
+            "unsupported ABI should fall back to universal APK",
+            "https://github.com/Minashin1120/ai-playground/releases/download/android-v1.74.29/app-release.apk",
+            unsupportedAbi?.apkUrl,
+        )
+    }
+
     @Test fun timedOutReleaseLookupStillFinishes() {
         MockWebServer().use { server ->
             server.start()

@@ -80,6 +80,46 @@ class MathStepsSourceContractTests(unittest.TestCase):
         self.assertIn('function isSelectionInsideMathSteps(sel)', quote_js)
         self.assertIn('function triggerMathStepsSelectionExplain(text, messageId)', quote_js)
 
+    def test_math_steps_slash_fraction_normalizer_wired_and_accurate(self):
+        part32 = _read('static/js/chat_core_parts/chat_core.part32_mathsteps.js')
+        part39 = _read('static/js/chat_core_parts/chat_core.part39_mathsteps_fractions.js')
+        self.assertIn('window.normalizeMathStepSlashFractions', part32)
+        self.assertIn('window.normalizeMathStepSlashFractions = normalizeMathStepSlashFractions;', part39)
+
+        import shutil
+        import subprocess
+        node = shutil.which('node')
+        if not node:
+            self.skipTest('node is not installed')
+        script = (
+            'const window = {};\n'
+            + part39
+            + '\nconst fn = window.normalizeMathStepSlashFractions;\n'
+            + 'const assert = require("assert");\n'
+            + 'const src = [\n'
+            + '  "最後の座標の \\\\(y\\\\) 成分が \\\\(3/2\\\\) なら、\\\\(5/2\\\\) に直します。",\n'
+            + '  "ノートの $-18/6=-3$ と $(0+2)/2=1$ と $f(-1/3)$ と $(x+1)/(x-2)$。",\n'
+            + '  "単位 $\\\\text{km/h}$ や三連 $1/2/3$ や日付 2026/12/18 や `3/2` はそのまま。",\n'
+            + '  "```mathsvg",\n'
+            + '  "<svg viewBox=\\"0 0 10 10\\"><text x=\\"1\\" y=\\"5\\">-13/27</text></svg>",\n'
+            + '  "```"\n'
+            + '].join("\\n");\n'
+            + 'const out = fn(src);\n'
+            + 'assert(out.includes("\\\\(\\\\frac{3}{2}\\\\)"), out);\n'
+            + 'assert(out.includes("\\\\(\\\\frac{5}{2}\\\\)"), out);\n'
+            + 'assert(out.includes("$-\\\\frac{18}{6}=-3$"), out);\n'
+            + 'assert(out.includes("$\\\\frac{0+2}{2}=1$"), out);\n'
+            + 'assert(out.includes("$f(-\\\\frac{1}{3})$"), out);\n'
+            + 'assert(out.includes("$\\\\frac{x+1}{x-2}$"), out);\n'
+            + 'assert(out.includes("$\\\\text{km/h}$"), out);\n'
+            + 'assert(out.includes("$1/2/3$"), out);\n'
+            + 'assert(out.includes("2026/12/18"), out);\n'
+            + 'assert(out.includes("`3/2`"), out);\n'
+            + 'assert(out.includes("-13/27"), out);\n'
+        )
+        proc = subprocess.run([node, '-e', script], capture_output=True, text=True, check=False)
+        self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
+
 
 @unittest.skipUnless(importlib.util.find_spec('playwright'), 'playwright is not installed')
 class MathStepsBrowserTests(unittest.TestCase):

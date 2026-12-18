@@ -46,6 +46,7 @@ import com.minashin1120.aiplayground.data.MathStepSectionKind
 import com.minashin1120.aiplayground.data.MathStepsConfig
 import com.minashin1120.aiplayground.data.buildMathStepViews
 import com.minashin1120.aiplayground.data.mathStepBadgeText
+import com.minashin1120.aiplayground.data.normalizeMathStepSlashFractions
 import com.minashin1120.aiplayground.data.parseMathStepSections
 import com.minashin1120.aiplayground.data.parseMathSteps
 import kotlinx.coroutines.delay
@@ -565,7 +566,8 @@ private fun MathStepsSectionBody(
     onQuoteFlashLocated: ((Float) -> Unit)? = null,
 ) {
     val web = LocalWebPalette.current
-    val sections = remember(markdown) { parseMathStepSections(markdown) }
+    val normalized = remember(markdown) { normalizeMathStepSlashFractions(markdown) }
+    val sections = remember(normalized) { parseMathStepSections(normalized) }
     val shape = RoundedCornerShape(10.dp)
     if (sections.isEmpty()) {
         Box(
@@ -576,7 +578,7 @@ private fun MathStepsSectionBody(
                 .padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
             MarkdownText(
-                markdown, loader, onOpen, startCollapsed, canvasMode,
+                normalized, loader, onOpen, startCollapsed, canvasMode,
                 flashQuote = flashQuote, flashAlpha = flashAlpha, onQuoteFlashLocated = onQuoteFlashLocated,
             )
         }

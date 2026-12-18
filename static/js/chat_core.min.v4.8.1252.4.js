@@ -328,13 +328,14 @@ n.push(a),!n.length)return null;const r=[],c=i.join(`
 ${g}`,d=!0):(r.push({kind:"explain",label:"\u8AAC\u660E",body:c}),d=!0)),r.push({kind:u.kind,label:u.
 label,body:g}))}),c&&!d&&r.push({kind:"explain",label:"\u8AAC\u660E",body:c}),r.length?r:null}l(parseMathStepSections,
 "parseMathStepSections"),window.parseMathStepSections=parseMathStepSections;function renderMathStepsBodyHtml(e){
-const t=String(e||"").trim();if(!t)return'<div class="math-steps-empty">\u3053\u306E\u30B9\u30C6\u30C3\u30D7\u306E\u672C\u6587\u3092\u6E96\u5099\u3057\u3066\u3044\u307E\u3059\u2026</div>';
-const n=parseMathStepSections(t);if(!n)return`<div class="math-steps-plain">${sanitizeMarkdownHtml(t)}\
-</div>`;const i={explain:"fa-comment-dots",calc:"fa-pen",answer:"fa-check-circle"};return'<div class\
-="math-steps-sections">'+n.map(a=>{const o=i[a.kind]||"fa-comment-dots";return`<section class="math-\
-steps-sec math-steps-sec-${a.kind}" data-sec-kind="${a.kind}"><div class="math-steps-sec-head"><i cl\
-ass="fas ${o}" aria-hidden="true"></i><span class="math-steps-sec-label">${escapeHtml(a.label)}</spa\
-n></div><div class="math-steps-sec-body">${sanitizeMarkdownHtml(a.body)}</div></section>`}).join("")+
+const t=String(e||"").trim(),n=typeof window.normalizeMathStepSlashFractions=="function"?window.normalizeMathStepSlashFractions(
+t):t;if(!n)return'<div class="math-steps-empty">\u3053\u306E\u30B9\u30C6\u30C3\u30D7\u306E\u672C\u6587\u3092\u6E96\u5099\u3057\u3066\u3044\u307E\u3059\u2026</div>';
+const i=parseMathStepSections(n);if(!i)return`<div class="math-steps-plain">${sanitizeMarkdownHtml(n)}\
+</div>`;const a={explain:"fa-comment-dots",calc:"fa-pen",answer:"fa-check-circle"};return'<div class\
+="math-steps-sections">'+i.map(o=>{const r=a[o.kind]||"fa-comment-dots";return`<section class="math-\
+steps-sec math-steps-sec-${o.kind}" data-sec-kind="${o.kind}"><div class="math-steps-sec-head"><i cl\
+ass="fas ${r}" aria-hidden="true"></i><span class="math-steps-sec-label">${escapeHtml(o.label)}</spa\
+n></div><div class="math-steps-sec-body">${sanitizeMarkdownHtml(o.body)}</div></section>`}).join("")+
 "</div>"}l(renderMathStepsBodyHtml,"renderMathStepsBodyHtml");function sanitizeMathSvgMarkup(e){const t=String(
 e||"").trim();if(!t||t.length>MATH_STEPS_SVG_MAX_CHARS||!/^<svg[\s>]/i.test(t.replace(/^(?:<\?xml[\s\S]*?\?>\s*|<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*/i,
 "")))return"";let n=null;try{n=new DOMParser().parseFromString(t,"image/svg+xml")}catch{return""}if(!n||
@@ -1517,4 +1518,44 @@ N.message||"Real-ESRGAN \u51E6\u7406\u306B\u5931\u6557\u3057\u307E\u3057\u305F\u
 (A.classList.remove("ai-pending-bubble"),A.innerHTML=`<div class="text-xs ${I?"text-gray-300":"text-\
 red-300"}">${escapeHtml(L)}</div>`),showToast(L,I?"info":"error",!I)}finally{o.updateBgProgressPill(
 "realesrgan",{visible:!1}),activeStreamingBubbleId===C&&(activeStreamingBubbleId=null),setSendBtnToSendMode(),
-updateFilePreview()}}l(sendRealEsrganLocalMessage,"sendRealEsrganLocalMessage");
+updateFilePreview()}}l(sendRealEsrganLocalMessage,"sendRealEsrganLocalMessage");const MATH_STEP_TEXT_CMD_RE=/^\\(?:text|mathrm|operatorname|mbox|textrm|textbf|textit|mathsf|mathtt)\b/,
+MATH_STEP_DELIM_CMD_RE=/\\(?:left|right|middle|big|Big|bigg|Bigg|bigl|bigr|Bigl|Bigr|biggl|biggr|Biggl|Biggr)$/,
+MATH_STEP_SIMPLE_ATOM_END_RE=/(?:(?:\\(?:pi|theta|alpha|beta|gamma|delta|phi|omega|sqrt\{[^{}]+\})|[0-9]+(?:\.[0-9]+)?|[A-Za-z])(?:(?:\^|_)(?:\{[^{}]+\}|[0-9A-Za-z]))*)+$/,
+MATH_STEP_SIMPLE_ATOM_START_RE=/^(?:(?:\\(?:pi|theta|alpha|beta|gamma|delta|phi|omega|sqrt\{[^{}]+\})|[0-9]+(?:\.[0-9]+)?|[A-Za-z])(?:(?:\^|_)(?:\{[^{}]+\}|[0-9A-Za-z]))*)+/;
+function extractSlashFractionNumerator(e){let t=e.length;for(;t>0&&e[t-1]===" ";)t-=1;if(t<=0)return null;
+const n=e.slice(0,t);if(MATH_STEP_DELIM_CMD_RE.test(n))return null;if(n.endsWith(")")){let o=0,r=-1;
+for(let y=t-1;y>=0;y-=1)if(n[y]===")")o+=1;else if(n[y]==="("&&(o-=1,o===0)){r=y;break}if(r<0)return null;
+let c=r,d=t-1;n.slice(0,r).endsWith("\\left")&&n.slice(r,t-1).endsWith("\\right")&&(c=r-5,d=t-7);const g=c>
+0?n[c-1]:"";if(g==="/"||/[A-Za-z0-9_})]/.test(g))return null;const h=n.slice(r+1,d).trim();return h?
+{start:c,value:h}:null}const i=n.match(MATH_STEP_SIMPLE_ATOM_END_RE);if(!i)return null;const a=t-i[0].
+length;return a>0&&(n[a-1]==="/"||n[a-1]==="\\")||a>1&&n[a-1]===" "&&n.slice(0,a).trimEnd().endsWith(
+"/")?null:{start:a,value:i[0]}}l(extractSlashFractionNumerator,"extractSlashFractionNumerator");function extractSlashFractionDenominator(e,t){
+let n=t;const i=e.length;for(;n<i&&e[n]===" ";)n+=1;if(n>=i)return null;let a="",o=n;if(e.startsWith(
+"\\left(",n)||e[n]==="("){const c=e.startsWith("\\left(",n),d=c?n+5:n;let u=0,g=-1;for(let y=d;y<i;y+=
+1)if(e[y]==="(")u+=1;else if(e[y]===")"&&(u-=1,u===0)){g=y;break}if(g<0||c&&!e.slice(d,g).endsWith("\
+\\right"))return null;const h=c?g-6:g;if(a=e.slice(d+1,h).trim(),!a)return null;o=g+1}else{const c=e.
+slice(n).match(MATH_STEP_SIMPLE_ATOM_START_RE);if(!c)return null;a=c[0],o=n+a.length}let r=o;for(;r<
+i&&e[r]===" ";)r+=1;return r<i&&e[r]==="/"?null:{value:a,end:o}}l(extractSlashFractionDenominator,"e\
+xtractSlashFractionDenominator");function convertSlashFractionsInLatex(e){if(!e||!e.includes("/"))return e;
+let t="",n=0;const i=e.length;for(;n<i;){const a=e.slice(n).match(MATH_STEP_TEXT_CMD_RE);if(a){let o=n+
+a[0].length;for(;o<i&&e[o]===" ";)o+=1;if(o<i&&e[o]==="{"){let r=0,c=o;for(;c<i;){if(e[c]==="\\"&&c+
+1<i){c+=2;continue}if(e[c]==="{")r+=1;else if(e[c]==="}"&&(r-=1,r===0)){c+=1;break}c+=1}t+=e.slice(n,
+c),n=c;continue}}if(e[n]==="\\"&&n+1<i){t+=e.slice(n,n+2),n+=2;continue}if(e[n]==="/"){const o=extractSlashFractionNumerator(
+t),r=o?extractSlashFractionDenominator(e,n+1):null;if(o&&r){t=t.slice(0,o.start)+`\\frac{${o.value}}\
+{${r.value}}`,n=r.end;continue}}t+=e[n],n+=1}return t}l(convertSlashFractionsInLatex,"convertSlashFr\
+actionsInLatex");function normalizeMathStepSlashFractions(e){const t=String(e||"");if(!t.includes("/"))
+return t;const n=t.split(`
+`);let i=null;const a=l(r=>{let c="",d=0;const u=r.length;for(;d<u;){if(r[d]==="`"){let g=d;for(;g<u&&
+r[g]==="`";)g+=1;const h=r.slice(d,g),y=r.indexOf(h,g);if(y>=0){c+=r.slice(d,y+h.length),d=y+h.length;
+continue}}if(r[d]==="\\"&&d+1<u&&(r[d+1]==="("||r[d+1]==="[")){const g=r[d+1]==="("?"\\)":"\\]",h=r.
+indexOf(g,d+2);if(h>=0){c+=r.slice(d,d+2)+convertSlashFractionsInLatex(r.slice(d+2,h))+g,d=h+2;continue}}
+if(r[d]==="$"&&(d===0||r[d-1]!=="\\")){const g=d+1<u&&r[d+1]==="$",h=g?2:1;let y=-1;for(let w=d+h;w<
+u;w+=1){if(r[w]==="\\"){w+=1;continue}if(r[w]==="$"){if(g){if(w+1<u&&r[w+1]==="$"){y=w;break}}else if(w+
+1>=u||r[w+1]!=="$"){y=w;break}}}if(y>d+h){const w=r.slice(d+h,y);if(w.trim()){c+=r.slice(d,d+h)+convertSlashFractionsInLatex(
+w)+r.slice(y,y+h),d=y+h;continue}}}c+=r[d],d+=1}return c},"convertLine");let o=null;return n.map(r=>{
+if(i){const d=r.trim();return d.length>=i.length&&d[0]===i[0]&&/^(`+|~+)$/.test(d)&&(i=null),r}else{
+const d=r.match(/^\s{0,3}(`{3,}|~{3,})(.*)$/);if(d&&!(d[1][0]==="`"&&d[2].includes("`")))return i=d[1],
+r}const c=r.trim();return o?c===o?(o=null,r):convertSlashFractionsInLatex(r):c==="$$"||c==="\\["?(o=
+c==="$$"?"$$":"\\]",r):a(r)}).join(`
+`)}l(normalizeMathStepSlashFractions,"normalizeMathStepSlashFractions"),window.normalizeMathStepSlashFractions=
+normalizeMathStepSlashFractions;

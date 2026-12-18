@@ -195,4 +195,28 @@ class MathStepsTest {
         val plainViews = buildMathStepViews(original, emptyMap())
         assertEquals("plain badge should be empty", "", mathStepBadgeText(plainViews[0]))
     }
+
+    @Test fun normalizesSlashFractionsOnlyInsideLatexDelimiters() {
+        val d = '$'
+        val input = """
+            最後の座標の \(y\) 成分が \(3/2\) なら、\(5/2\) に直します。
+            ノートの ${d}-18/6=-3${d} と ${d}(0+2)/2=1${d} と ${d}f(-1/3)${d} と ${d}(x+1)/(x-2)${d}。
+            単位 ${d}\text{km/h}${d} や三連 ${d}1/2/3${d} や日付 2026/12/18 や `3/2` はそのまま。
+            ```mathsvg
+            <svg viewBox="0 0 10 10"><text x="1" y="5">-13/27</text></svg>
+            ```
+        """.trimIndent()
+        val actual = normalizeMathStepSlashFractions(input)
+        assertTrue("inline 3/2 should become frac: $actual", actual.contains("""\(\frac{3}{2}\)"""))
+        assertTrue("inline 5/2 should become frac: $actual", actual.contains("""\(\frac{5}{2}\)"""))
+        assertTrue("negative fraction should keep minus outside: $actual", actual.contains("""${d}-\frac{18}{6}=-3${d}"""))
+        assertTrue("parenthesized numerator should become frac: $actual", actual.contains("""${d}\frac{0+2}{2}=1${d}"""))
+        assertTrue("function arg fraction should become frac: $actual", actual.contains("""${d}f(-\frac{1}{3})${d}"""))
+        assertTrue("both parenthesized should become frac: $actual", actual.contains("""${d}\frac{x+1}{x-2}${d}"""))
+        assertTrue("text unit should stay untouched: $actual", actual.contains("""${d}\text{km/h}${d}"""))
+        assertTrue("chained slash should stay untouched: $actual", actual.contains("""${d}1/2/3${d}"""))
+        assertTrue("prose date should stay untouched: $actual", actual.contains("2026/12/18"))
+        assertTrue("inline code should stay untouched: $actual", actual.contains("`3/2`"))
+        assertTrue("mathsvg text should stay untouched: $actual", actual.contains("-13/27"))
+    }
 }

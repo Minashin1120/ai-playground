@@ -167,19 +167,24 @@ class MathStepsServerTests(unittest.TestCase):
         prompt = target.build_math_steps_system_prompt(target.MATH_STEPS_DEFAULTS)
         for phrase in (
             "参考書・教科書の王道手順（再現できる定石）を最優先する",
-            "着眼点（「なぜその一手を選ぶか」）を必ず言葉にする",
+            "着眼点（「なぜその一手を選ぶか」）",
+            "なぜ今その操作をするのか",
+            "なぜその式・変形・ルールが成り立つのか",
+            "そうすると何が分かり、次にどうつながるのか",
             "抽象的な考え方は小さな具体例で先に腑に落とす",
+            "数学と無関係なこじつけの日常たとえ話は禁止",
             "冒頭の見取り図（最初から解くとき）",
             "この系統の問題（〇〇を求める問題／〇〇の形の因数分解など）は、①〇〇 → ②〇〇 → ③〇〇 という流れで解きます",
             "見取り図では抽象的な文字式や専門記号",
             "同じ種類の問題に共通する王道の解き方の流れ",
             "複数の小問（(1)〜(5)など）があるとき",
             "小問ごとに系統・型が変わる場合は各小問の最初のステップの冒頭でも",
-            "1ステップ完結（前の式を省略しない）",
+            "1ステップ完結（前の式を省略しない・図も省略しない）",
             "説明とノートに書く式の書き分け",
             "### 説明",
             "### ノートに書く式",
             "### 答え",
+            "分数は斜線 `/` を使わず、必ず縦分数 `\\frac{分子}{分母}` を使う",
             "英語流の記号",
             "いきなり本番の計算まで詰め込まず",
             "なぜその数を選んだか・どうやって見当をつけたか",
@@ -224,11 +229,16 @@ class MathStepsServerTests(unittest.TestCase):
         for phrase in (
             "図と増減表について",
             "必ず mathsvg で分かりやすい図を描く",
+            "1つの回答の図の個数を2個までに制限しない",
+            "図が必要なステップでは前のステップに図があっても必ず描く",
+            "ノートの続きから解くときであっても",
             "必ず増減表（Markdownの表形式",
             "計算の流れに合わせて増減表へ埋めながら進める",
             "積極的に使う",
+            "個数制限なし",
         ):
             self.assertIn(phrase, prompt_auto)
+        self.assertNotIn("最大2個", prompt_auto)
         prompt_off = target.build_math_steps_system_prompt({"diagrams": "off"})
         self.assertIn("図は使わない", prompt_off)
         self.assertIn("増減表などの表は省略しない", prompt_off)
@@ -236,14 +246,21 @@ class MathStepsServerTests(unittest.TestCase):
     def test_simplify_prompt_explains_known_values_and_direction(self):
         prompt = target.build_math_steps_simplify_prompt(target.MATH_STEPS_DEFAULTS)
         for phrase in (
+            "なぜそうするのか・なぜそうなるのか・そうすると何が分かり次にどうできるのか",
             "オウム返し厳禁",
+            "数学と無関係なこじつけの日常たとえ話は禁止",
+            "学習者のノート添削・間違い直しステップでは、修正指示を絶対に削らない",
+            "ノートのどこまで合っているか",
+            "ノートのどこを消すか",
+            "消したあとにノートへ書き直す正しい式",
+            "図（mathsvg）が必要なステップでは、元のステップに図がなくても必ず描く",
             "新しい文字の勝手な導入・背理法や一般文字の厳密証明は禁止",
             "無意味な水増し・回り道・往復変形は禁止",
-            "小さな具体的な数の例",
+            "小さな具体的な数の計算例",
             "すでに説明した内容のやり直し・重複は厳禁",
             "もう一度説明し直したり",
-            "1ステップのまま",
-            "数学的な中身は保ちつつ、分かりにくい文章は捨てて短く書き直す",
+            "元の説明とほぼ同じ短さ・同じ抽象度で言い換えただけにしない",
+            "数学的な中身とノート修正指示は保ちつつ、分かりにくい文章はゼロから分かりやすく書き直す",
             "### 説明",
             "### ノートに書く式",
             "なぜこうなる？",
@@ -255,10 +272,17 @@ class MathStepsServerTests(unittest.TestCase):
             "「〇〇の公式」と実際の公式を書いてから「より、」でつなげて",
             "先ほど説明した〇〇の公式（実際の公式）より、",
             "3行以上べた書きで続く長い段落にしない",
+            "分数は説明文のインライン数式も含めて",
+            "\\frac{分子}{分母}",
             "参考情報自体は書き直さず",
             "## ステップ N 見出し",
         ):
             self.assertIn(phrase, prompt)
+        self.assertNotIn("元のステップに mathsvg がある場合だけ", prompt)
+
+        prompt_no_diag = target.build_math_steps_simplify_prompt({"diagrams": "off"})
+        self.assertIn("図の設定はOFFのため", prompt_no_diag)
+        self.assertNotIn("元のステップに mathsvg がなくても", prompt_no_diag)
 
         substep_prompt = target.build_math_steps_simplify_prompt(
             target.MATH_STEPS_DEFAULTS, is_substep=True, simplify_depth=2
@@ -266,11 +290,11 @@ class MathStepsServerTests(unittest.TestCase):
         for phrase in (
             "小ステップの再説明 Lv.2",
             "すでに分割された小ステップのルール",
-            "原則 **1〜2ステップ**",
-            "日常のたとえ",
+            "数学と無関係な日常たとえ話は使わず",
             "すでに説明した内容のやり直し・重複は厳禁",
         ):
             self.assertIn(phrase, substep_prompt)
+        self.assertNotIn("お菓子を同じ数ずつ", substep_prompt)
 
         deep_prompt = target.build_math_steps_simplify_prompt(
             target.MATH_STEPS_DEFAULTS, is_substep=True, simplify_depth=3
@@ -278,9 +302,10 @@ class MathStepsServerTests(unittest.TestCase):
         for phrase in (
             "超かみくだき Lv.3",
             "3回目以降の超かみくだきルール",
-            "150〜250文字以内",
+            "説明を無理に削って短く済ませず",
         ):
             self.assertIn(phrase, deep_prompt)
+        self.assertNotIn("150〜250文字以内", deep_prompt)
 
         all_prompt = target.build_math_steps_simplify_all_prompt(
             target.MATH_STEPS_DEFAULTS,
@@ -375,7 +400,8 @@ class MathStepsServerTests(unittest.TestCase):
             target.db.session.commit()
             extracted = target.extract_math_steps(target._math_steps_message_content(a_msg))
             ctx, _ = target._build_math_steps_simplify_context(a_msg, extracted, {}, 0, None)
-            self.assertIn("問題文は画像で送られておりテキストはありません", ctx)
+            self.assertIn("問題文や学習者のノートは画像で送られておりテキストはありません", ctx)
+            self.assertIn("ノートの修正指示", ctx)
             self.assertIn("この回答の全体見出し一覧", ctx)
             self.assertIn("1. 整理する ← 今回の対象", ctx)
             self.assertIn("2. 答え", ctx)

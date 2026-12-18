@@ -31,16 +31,16 @@ data class MathStepsConfig(
             "OFF。冒頭に前提の復習ステップは作らず、問題の整理から始める。公式を使うときは立式直前に公式名と実際の公式を簡潔に示してから当てはめる（引用への追加質問のときは、引用部分の説明から始める。ノートの続きから説明するときは、ノートの確認から始める）。"
         },
         "math_level" to when (level) {
-            "detailed" -> "最重視で丁寧に説明する。王道手順の着眼点、使う値や条件の出どころ、なぜその変形をするかの目的・根拠、抽象概念の小さな具体例、1操作ごとの途中計算（移項・符号変化・因数分解の求め方など）を1つも省略せず、すべての行のあいだに言葉で理由を添える。ただし1ステップ1話題は守る。"
-            "normal" -> "高校生くらいの標準的な言葉づかい。参考書の王道手順を使い、数や条件の出どころ・着眼点（なぜそうするか）・途中計算は省略せず、式変形のやり方を毎回明示する。"
-            else -> "小学高学年でも追えるやさしさ。gcd・lcm などの英語流の記号は使わず日本語で書き、専門用語はその場で言い換え、抽象的な考え方では小さな具体的な数の例を添え、数や条件の出どころ・なぜそうするか・途中計算を1操作も省かず書く。"
+            "detailed" -> "最重視で丁寧に説明する。王道手順の着眼点、使う値や条件の出どころ、なぜその変形をするかの目的・根拠、そうすると何が分かり次へどうつながるか、抽象概念の小さな具体例、1操作ごとの途中計算（移項・符号変化・因数分解の求め方など）を1つも省略せず、すべての行のあいだに言葉で理由を添える。ただし1ステップ1話題は守る。"
+            "normal" -> "高校生くらいの標準的な言葉づかい。参考書の王道手順を使い、数や条件の出どころ・着眼点（なぜそうするか）・理屈（なぜそうなるか）・意味（そうすると何が分かり次にどうつながるか）・途中計算は省略せず、式変形のやり方を毎回明示する。"
+            else -> "小学高学年でも追えるやさしさ。gcd・lcm などの英語流の記号は使わず日本語で書き、専門用語はその場で言い換え、なぜそうするか・なぜそうなるか・そうすると何が分かり次にどうつながるかを小さな具体的な数の例つきで丁寧に説明し、数や条件の出どころ・途中計算を1操作も省かず書く。"
         },
         "math_step_size" to when (stepSize) {
-            "small" -> "小さめ（1ステップはごく短く2〜3文程度。代入・移項・因数分解・符号判定など1操作ごとに細かく分ける。途中式は省略しない）"
-            "large" -> "大きめ（関連する短い計算はまとめてよいが、長くなりすぎないよう適度に分け、出どころ・理由・途中式は省略しない）"
-            else -> "標準（1ステップは短く2〜4文＋数式数行を目安にする。1ステップ1操作を徹底し、長くなりそうなら遠慮なくステップを分ける。途中式は省略しない）"
+            "small" -> "小さめ（代入・移項・因数分解・符号判定など1操作ごとに細かく分ける。説明を無理に短く削らず、なぜそうするか・なぜそうなるか・そうすると何が分かるかを空行で読みやすく区切って丁寧に書き、途中式は省略しない）"
+            "large" -> "大きめ（関連する短い計算はまとめてよいが、長くなりすぎないよう適度に分け、出どころ・なぜそうするか・なぜそうなるか・そうすると何が分かるか・途中式は省略しない）"
+            else -> "標準（1ステップ1操作を徹底し、長くなりそうなら遠慮なくステップを分ける。説明は簡潔にしすぎず、なぜそうするか・なぜそうなるか・そうすると何が分かり次にどうつながるかが腑に落ちるまで丁寧に書き、途中式は省略しない）"
         },
-        "math_diagrams" to if (diagrams == "off") "図は使わない（mathsvg を出力しない。ただし増減表などの表は省略しない）" else "積極的に使う（図形・立体・グラフ・交点・最大最小・面積・数直線など図が役立つ問題では必ず使う。最大2個）",
+        "math_diagrams" to if (diagrams == "off") "図は使わない（mathsvg を出力しない。ただし増減表などの表は省略しない）" else "積極的に使う（図形・立体・グラフ・交点・接点・範囲・最大最小・面積・数直線など図が役立つステップでは、前のステップに図があっても必ず描く。個数制限なし）",
         "math_animation" to if (animation) "使ってよい" else "使わない（静止画のみ）",
     )
 
@@ -386,6 +386,260 @@ fun parseMathSteps(text: String): List<MathStep> {
     }
     flush()
     return steps
+}
+
+private val SLASH_FRAC_TEXT_CMD_RE = Regex("""^\\(?:text|mathrm|operatorname|mbox|textrm|textbf|textit|mathsf|mathtt)\b""")
+private val SLASH_FRAC_DELIM_CMD_RE = Regex("""\\(?:left|right|middle|big|Big|bigg|Bigg|bigl|bigr|Bigl|Bigr|biggl|biggr|Biggl|Biggr)$""")
+private val SLASH_FRAC_ATOM_END_RE = Regex("""(?:(?:\\(?:pi|theta|alpha|beta|gamma|delta|phi|omega|sqrt\{[^{}]+\})|[0-9]+(?:\.[0-9]+)?|[A-Za-z])(?:(?:\^|_)(?:\{[^{}]+\}|[0-9A-Za-z]))*)+$""")
+private val SLASH_FRAC_ATOM_START_RE = Regex("""^(?:(?:\\(?:pi|theta|alpha|beta|gamma|delta|phi|omega|sqrt\{[^{}]+\})|[0-9]+(?:\.[0-9]+)?|[A-Za-z])(?:(?:\^|_)(?:\{[^{}]+\}|[0-9A-Za-z]))*)+""")
+
+private data class SlashFracNumerator(val start: Int, val value: String)
+private data class SlashFracDenominator(val value: String, val end: Int)
+
+private fun isSlashFracPrevBlocked(ch: Char): Boolean =
+    ch == '/' || ch in 'A'..'Z' || ch in 'a'..'z' || ch in '0'..'9' || ch == '_' || ch == '}' || ch == ')'
+
+private fun extractSlashFractionNumerator(out: StringBuilder): SlashFracNumerator? {
+    var end = out.length
+    while (end > 0 && out[end - 1] == ' ') end--
+    if (end <= 0) return null
+    val head = out.substring(0, end)
+    if (SLASH_FRAC_DELIM_CMD_RE.containsMatchIn(head)) return null
+    if (head.endsWith(")")) {
+        var depth = 0
+        var openIdx = -1
+        for (k in end - 1 downTo 0) {
+            if (head[k] == ')') depth++
+            else if (head[k] == '(') {
+                depth--
+                if (depth == 0) {
+                    openIdx = k
+                    break
+                }
+            }
+        }
+        if (openIdx < 0) return null
+        var groupStart = openIdx
+        var innerEnd = end - 1
+        val beforeOpen = head.substring(0, openIdx)
+        if (beforeOpen.endsWith("\\left") && head.substring(openIdx, end - 1).endsWith("\\right")) {
+            groupStart = openIdx - 5
+            innerEnd = end - 7
+        }
+        if (groupStart > 0 && isSlashFracPrevBlocked(head[groupStart - 1])) return null
+        val inner = head.substring(openIdx + 1, innerEnd).trim()
+        if (inner.isEmpty()) return null
+        return SlashFracNumerator(groupStart, inner)
+    }
+    val match = SLASH_FRAC_ATOM_END_RE.find(head) ?: return null
+    val start = end - match.value.length
+    if (start > 0 && (head[start - 1] == '/' || head[start - 1] == '\\')) return null
+    if (start > 1 && head[start - 1] == ' ' && head.substring(0, start).trimEnd().endsWith("/")) return null
+    return SlashFracNumerator(start, match.value)
+}
+
+private fun extractSlashFractionDenominator(expr: String, fromIndex: Int): SlashFracDenominator? {
+    var i = fromIndex
+    val n = expr.length
+    while (i < n && expr[i] == ' ') i++
+    if (i >= n) return null
+    val value: String
+    val nextIdx: Int
+    if (expr.startsWith("\\left(", i) || expr[i] == '(') {
+        val isLeft = expr.startsWith("\\left(", i)
+        val openPos = if (isLeft) i + 5 else i
+        var depth = 0
+        var closePos = -1
+        for (k in openPos until n) {
+            if (expr[k] == '(') depth++
+            else if (expr[k] == ')') {
+                depth--
+                if (depth == 0) {
+                    closePos = k
+                    break
+                }
+            }
+        }
+        if (closePos < 0) return null
+        if (isLeft && !expr.substring(openPos, closePos).endsWith("\\right")) return null
+        val innerEnd = if (isLeft) closePos - 6 else closePos
+        value = expr.substring(openPos + 1, innerEnd).trim()
+        if (value.isEmpty()) return null
+        nextIdx = closePos + 1
+    } else {
+        val match = SLASH_FRAC_ATOM_START_RE.find(expr.substring(i)) ?: return null
+        value = match.value
+        nextIdx = i + value.length
+    }
+    var look = nextIdx
+    while (look < n && expr[look] == ' ') look++
+    if (look < n && expr[look] == '/') return null
+    return SlashFracDenominator(value, nextIdx)
+}
+
+private fun convertSlashFractionsInLatex(expr: String): String {
+    if (!expr.contains('/')) return expr
+    val out = StringBuilder(expr.length + 16)
+    var i = 0
+    val n = expr.length
+    while (i < n) {
+        val textCmd = SLASH_FRAC_TEXT_CMD_RE.find(expr.substring(i))
+        if (textCmd != null) {
+            var j = i + textCmd.value.length
+            while (j < n && expr[j] == ' ') j++
+            if (j < n && expr[j] == '{') {
+                var depth = 0
+                var k = j
+                while (k < n) {
+                    if (expr[k] == '\\' && k + 1 < n) {
+                        k += 2
+                        continue
+                    }
+                    if (expr[k] == '{') depth++
+                    else if (expr[k] == '}') {
+                        depth--
+                        if (depth == 0) {
+                            k++
+                            break
+                        }
+                    }
+                    k++
+                }
+                out.append(expr, i, k)
+                i = k
+                continue
+            }
+        }
+        if (expr[i] == '\\' && i + 1 < n) {
+            out.append(expr, i, i + 2)
+            i += 2
+            continue
+        }
+        if (expr[i] == '/') {
+            val num = extractSlashFractionNumerator(out)
+            val den = if (num != null) extractSlashFractionDenominator(expr, i + 1) else null
+            if (num != null && den != null) {
+                out.setLength(num.start)
+                out.append("\\frac{").append(num.value).append("}{").append(den.value).append('}')
+                i = den.end
+                continue
+            }
+        }
+        out.append(expr[i])
+        i++
+    }
+    return out.toString()
+}
+
+/**
+ * Converts slash fractions inside LaTeX delimiters (e.g. `3/2`, `(0+2)/2`, `f(-1/3)`) to
+ * vertical `\frac{...}{...}` while leaving fenced code, inline code and prose untouched.
+ * Mirrors Web `normalizeMathStepSlashFractions`.
+ */
+fun normalizeMathStepSlashFractions(markdown: String): String {
+    if (!markdown.contains('/')) return markdown
+    val lines = markdown.replace("\r\n", "\n").replace('\r', '\n').split('\n')
+    var fence: String? = null
+    var inDisplayBlock: String? = null
+
+    fun convertLine(line: String): String {
+        val out = StringBuilder(line.length + 16)
+        var i = 0
+        val n = line.length
+        while (i < n) {
+            if (line[i] == '`') {
+                var tickEnd = i
+                while (tickEnd < n && line[tickEnd] == '`') tickEnd++
+                val ticks = line.substring(i, tickEnd)
+                val close = line.indexOf(ticks, tickEnd)
+                if (close >= 0) {
+                    out.append(line, i, close + ticks.length)
+                    i = close + ticks.length
+                    continue
+                }
+            }
+            if (line[i] == '\\' && i + 1 < n && (line[i + 1] == '(' || line[i + 1] == '[')) {
+                val closeToken = if (line[i + 1] == '(') "\\)" else "\\]"
+                val close = line.indexOf(closeToken, i + 2)
+                if (close >= 0) {
+                    out.append(line, i, i + 2)
+                    out.append(convertSlashFractionsInLatex(line.substring(i + 2, close)))
+                    out.append(closeToken)
+                    i = close + 2
+                    continue
+                }
+            }
+            if (line[i] == '$' && (i == 0 || line[i - 1] != '\\')) {
+                val isDouble = i + 1 < n && line[i + 1] == '$'
+                val delimLen = if (isDouble) 2 else 1
+                var close = -1
+                var k = i + delimLen
+                while (k < n) {
+                    if (line[k] == '\\') {
+                        k += 2
+                        continue
+                    }
+                    if (line[k] == '$') {
+                        if (isDouble) {
+                            if (k + 1 < n && line[k + 1] == '$') {
+                                close = k
+                                break
+                            }
+                        } else if (k + 1 >= n || line[k + 1] != '$') {
+                            close = k
+                            break
+                        }
+                    }
+                    k++
+                }
+                if (close > i + delimLen) {
+                    val inner = line.substring(i + delimLen, close)
+                    if (inner.isNotBlank()) {
+                        out.append(line, i, i + delimLen)
+                        out.append(convertSlashFractionsInLatex(inner))
+                        out.append(line, close, close + delimLen)
+                        i = close + delimLen
+                        continue
+                    }
+                }
+            }
+            out.append(line[i])
+            i++
+        }
+        return out.toString()
+    }
+
+    return lines.joinToString("\n") { line ->
+        val fenceMatch = FENCE_LINE.find(line)
+        if (fence == null && fenceMatch != null) {
+            val marker = fenceMatch.groupValues[1]
+            val rest = line.substring(fenceMatch.range.last + 1)
+            if (!(marker[0] == '`' && rest.contains('`'))) {
+                fence = marker
+                return@joinToString line
+            }
+        }
+        if (fence != null) {
+            val trimmed = line.trim()
+            if (trimmed.length >= fence!!.length && trimmed.all { it == fence!![0] }) {
+                fence = null
+            }
+            return@joinToString line
+        }
+        val trimmed = line.trim()
+        if (inDisplayBlock == null) {
+            if (trimmed == "$$" || trimmed == "\\[") {
+                inDisplayBlock = if (trimmed == "$$") "$$" else "\\]"
+                return@joinToString line
+            }
+            return@joinToString convertLine(line)
+        }
+        if (trimmed == inDisplayBlock) {
+            inDisplayBlock = null
+            return@joinToString line
+        }
+        convertSlashFractionsInLatex(line)
+    }
 }
 
 private val MATHSVG_FENCE = Regex("""(?s)(`{3,}|~{3,})mathsvg[^\n]*\n.*?\n\1[ \t]*""")

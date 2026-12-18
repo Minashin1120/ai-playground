@@ -285,7 +285,10 @@
 
         // Only the current step is drawn; keep the parsed text on the root.
         function renderMathStepsBodyHtml(markdown) {
-            const text = String(markdown || '').trim();
+            const rawText = String(markdown || '').trim();
+            const text = (typeof window.normalizeMathStepSlashFractions === 'function')
+                ? window.normalizeMathStepSlashFractions(rawText)
+                : rawText;
             if (!text) return '<div class="math-steps-empty">このステップの本文を準備しています…</div>';
             const sections = parseMathStepSections(text);
             if (!sections) return `<div class="math-steps-plain">${sanitizeMarkdownHtml(text)}</div>`;

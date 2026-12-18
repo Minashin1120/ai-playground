@@ -33,7 +33,7 @@ data class MathStepsConfig(
         "math_level" to when (level) {
             "detailed" -> "最重視で丁寧に説明する。王道手順の着眼点、使う値や条件の出どころ、なぜその変形をするかの目的・根拠、抽象概念の小さな具体例、1操作ごとの途中計算（移項・符号変化・因数分解の求め方など）を1つも省略せず、すべての行のあいだに言葉で理由を添える。ただし1ステップ1話題は守る。"
             "normal" -> "高校生くらいの標準的な言葉づかい。参考書の王道手順を使い、数や条件の出どころ・着眼点（なぜそうするか）・途中計算は省略せず、式変形のやり方を毎回明示する。"
-            else -> "小学高学年でも追えるやさしさ。専門用語を言い換え、抽象的な考え方では小さな具体的な数の例を添え、数や条件の出どころ・なぜそうするか・途中計算を1操作も省かず書く。"
+            else -> "小学高学年でも追えるやさしさ。gcd・lcm などの英語流の記号は使わず日本語で書き、専門用語はその場で言い換え、抽象的な考え方では小さな具体的な数の例を添え、数や条件の出どころ・なぜそうするか・途中計算を1操作も省かず書く。"
         },
         "math_step_size" to when (stepSize) {
             "small" -> "小さめ（1ステップはごく短く2〜3文程度。代入・移項・因数分解・符号判定など1操作ごとに細かく分ける。途中式は省略しない）"
@@ -76,7 +76,7 @@ fun JSONObject.mathStepsConfig(): MathStepsConfig = MathStepsConfig.parse(opt("m
  * `current` is 0-based into the displayed steps (expanded steps included); `max_reached` never decreases.
  * `expanded` replaces an original step with smaller easier steps.
  */
-data class MathStepPart(val title: String = "", val body: String = "")
+data class MathStepPart(val title: String = "", val body: String = "", val depth: Int = 1)
 
 data class MathStepsState(
     val current: Int = 0,
@@ -111,7 +111,12 @@ data class MathStepsState(
                     if (budget <= 0) break
                     val body = part.body.take(minOf(MAX_SIMPLIFIED_CHARS, budget))
                     if (body.isBlank()) continue
-                    rows.put(JSONObject().put("title", part.title.take(MAX_EXPANDED_TITLE)).put("body", body))
+                    rows.put(
+                        JSONObject()
+                            .put("title", part.title.take(MAX_EXPANDED_TITLE))
+                            .put("body", body)
+                            .put("depth", part.depth.coerceIn(1, MAX_SIMPLIFY_DEPTH))
+                    )
                     budget -= body.length
                 }
                 if (rows.length() > 0) put(index.toString(), rows)
@@ -124,6 +129,7 @@ data class MathStepsState(
         const val MAX_SIMPLIFIED_TOTAL = 100_000
         const val MAX_EXPANDED_PER_STEP = 24
         const val MAX_EXPANDED_TITLE = 120
+        const val MAX_SIMPLIFY_DEPTH = 4
 
         /** Parses the message payload field; null when the server has no state for this message. */
         fun parse(raw: Any?): MathStepsState? {
@@ -162,7 +168,8 @@ data class MathStepsState(
                         val body = item.optString("body")
                         if (body.isBlank() || body == "null") continue
                         val value = body.take(minOf(MAX_SIMPLIFIED_CHARS, budget))
-                        parts += MathStepPart(item.optString("title").take(MAX_EXPANDED_TITLE), value)
+                        val partDepth = item.optInt("depth", 1).coerceIn(1, MAX_SIMPLIFY_DEPTH)
+                        parts += MathStepPart(item.optString("title").take(MAX_EXPANDED_TITLE), value, partDepth)
                         budget -= value.length
                     }
                     if (parts.isNotEmpty()) expanded[index] = parts
@@ -181,6 +188,8 @@ data class MathStepView(
     val expanded: Boolean,
     val title: String,
     val body: String,
+    val partCount: Int = 0,
+    val depth: Int = 0,
 )
 
 /** Flattens original steps plus saved expanded replacements (same contract as Web). */
@@ -200,6 +209,8 @@ fun buildMathStepViews(
                     expanded = true,
                     title = part.title.ifBlank { step.title },
                     body = part.body,
+                    partCount = parts.size,
+                    depth = part.depth.coerceIn(1, MathStepsState.MAX_SIMPLIFY_DEPTH),
                 )
             }
         } else {
@@ -210,10 +221,99 @@ fun buildMathStepViews(
                 expanded = false,
                 title = step.title,
                 body = step.body,
+                partCount = 0,
+                depth = 0,
             )
         }
     }
     return out.take(MathStepsState.MAX_STEP + 1)
+}
+
+/** Label badge shown on expanded steps (same wording as Web `mathStepsBadgeText`). */
+fun mathStepBadgeText(view: MathStepView): String {
+    if (!view.expanded) return ""
+    val lv = if (view.depth >= 2) " Lv.${view.depth}" else ""
+    val pos = if (view.partCount > 1) " ${(view.partIndex ?: 0) + 1}/${view.partCount}" else ""
+    return "やさしい説明$lv$pos"
+}
+
+/** Visual role of one section inside a step body (Web `parseMathStepSections`). */
+enum class MathStepSectionKind { EXPLAIN, CALC, ANSWER }
+
+/** One labeled card inside a step body (`### 説明` / `### ノートに書く式` / `### 答え`). */
+data class MathStepSection(
+    val kind: MathStepSectionKind,
+    val label: String,
+    val body: String,
+)
+
+private val SECTION_SUBHEADING = Regex("""^\s{0,3}#{3,6}\s+(.+?)\s*#*\s*$""")
+private val SECTION_ANSWER_RE = Regex("""^(?:最終的な?)?(?:答え|答えの確認|解答の確認|結論)(?:$|[\s（(：:・／/])""")
+private val SECTION_CALC_RE = Regex("""^(?:ノートに書く式|ノートに書く(?:こと|手順|計算)?|計算|途中式|式変形|式|書き直す式|解答)(?:$|[\s（(：:・／/])""")
+private val SECTION_EXPLAIN_RE = Regex("""^(?:説明|解説|考え方|ポイント|見取り図|方針|作戦|公式|例|具体例|確認|理由|メモ|おさらい|前提)(?:$|[\s（(：:・／/])""")
+
+private fun classifyMathStepSectionHeading(rawHeading: String): Pair<MathStepSectionKind, String>? {
+    val label = rawHeading.trim().trim('*').trimEnd(':', '：').trim()
+    if (label.isEmpty()) return null
+    return when {
+        SECTION_ANSWER_RE.containsMatchIn(label) -> MathStepSectionKind.ANSWER to label
+        SECTION_CALC_RE.containsMatchIn(label) -> MathStepSectionKind.CALC to label
+        SECTION_EXPLAIN_RE.containsMatchIn(label) -> MathStepSectionKind.EXPLAIN to label
+        else -> null
+    }
+}
+
+/**
+ * Splits a step body on `### 説明` / `### ノートに書く式` / `### 答え` headings outside fenced code.
+ * Returns emptyList() when no section heading is found so older answers render as a single block.
+ */
+fun parseMathStepSections(markdown: String): List<MathStepSection> {
+    if (markdown.isBlank()) return emptyList()
+    val lines = markdown.replace("\r\n", "\n").replace('\r', '\n').split('\n')
+    val sections = ArrayList<Triple<MathStepSectionKind, String, StringBuilder>>()
+    val leading = StringBuilder()
+    var current: Triple<MathStepSectionKind, String, StringBuilder>? = null
+    var fence: String? = null
+    for (line in lines) {
+        val fenceMatch = FENCE_LINE.find(line)
+        if (fence == null && fenceMatch != null) {
+            val marker = fenceMatch.groupValues[1]
+            val rest = line.substring(fenceMatch.range.last + 1)
+            if (!(marker[0] == '`' && rest.contains('`'))) {
+                fence = marker
+                (current?.third ?: leading).append(line).append('\n')
+                continue
+            }
+        }
+        if (fence != null) {
+            (current?.third ?: leading).append(line).append('\n')
+            val trimmed = line.trim()
+            if (trimmed.length >= fence.length && trimmed.all { it == fence!![0] }) fence = null
+            continue
+        }
+        val sub = SECTION_SUBHEADING.matchEntire(line)
+        val classified = sub?.let { classifyMathStepSectionHeading(it.groupValues[1]) }
+        if (classified != null) {
+            current?.let { sections += it }
+            current = Triple(classified.first, classified.second, StringBuilder())
+            continue
+        }
+        (current?.third ?: leading).append(line).append('\n')
+    }
+    current?.let { sections += it }
+    if (sections.isEmpty()) return emptyList()
+    val out = ArrayList<MathStepSection>()
+    val leadBody = leading.toString().trim()
+    if (leadBody.isNotEmpty()) {
+        out += MathStepSection(MathStepSectionKind.EXPLAIN, "説明", leadBody)
+    }
+    for (sec in sections) {
+        val body = sec.third.toString().trim()
+        if (body.isNotEmpty()) {
+            out += MathStepSection(sec.first, sec.second, body)
+        }
+    }
+    return out
 }
 
 /** One step of an answer: the heading title and the Markdown body below it. */

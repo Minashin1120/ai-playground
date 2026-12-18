@@ -5,6 +5,8 @@
         // ```mathsvg フェンスは画像だけを描き、コードUIは出さない。
         // ------------------------------------------------------------------
         const MATH_STEPS_HEADING_RE = /^\s{0,3}#{1,6}\s*(?:ステップ|Step)\s*(\d+)\s*(.*)$/i;
+        const MATH_STEPS_SUBHEADING_RE = /^\s{0,3}#{3,6}\s+(.+?)\s*#*\s*$/;
+        const MATH_STEPS_MAX_SIMPLIFY_DEPTH = 4;
         const MATH_STEPS_DEFAULT_CONFIG = Object.freeze({
             basics: false,
             level: 'easy',
@@ -57,6 +59,12 @@
             };
         }
 
+        function clampMathStepsDepth(value, fallback = 1) {
+            const n = Math.floor(Number(value));
+            if (!Number.isFinite(n) || n < 1) return fallback;
+            return Math.min(n, MATH_STEPS_MAX_SIMPLIFY_DEPTH);
+        }
+
         // 「もっとやさしく」 replaces an original step with smaller easier steps.
         // The map is keyed by the original step index; a sub-step can be split again.
         function normalizeMathStepsExpanded(value) {
@@ -72,7 +80,11 @@
                     const body = typeof item.body === 'string' ? item.body : '';
                     if (!body.trim()) return;
                     const title = typeof item.title === 'string' ? item.title : '';
-                    parts.push({ title: title.trim(), body });
+                    parts.push({
+                        title: title.trim(),
+                        body,
+                        depth: clampMathStepsDepth(item.depth, 1)
+                    });
                 });
                 if (parts.length) expanded[String(key)] = parts;
             });
@@ -114,6 +126,8 @@
                             index: out.length,
                             sourceIndex: step.index,
                             partIndex,
+                            partCount: parts.length,
+                            depth: clampMathStepsDepth(part.depth, 1),
                             expanded: true,
                             title: String(part.title || step.title || ''),
                             body: String(part.body || '')
@@ -125,6 +139,8 @@
                     index: out.length,
                     sourceIndex: step.index,
                     partIndex: null,
+                    partCount: 0,
+                    depth: 0,
                     expanded: false,
                     title: step.title || '',
                     body: step.body || ''
@@ -196,11 +212,81 @@
             }
         }
 
+        function classifyMathStepSectionHeading(rawHeading) {
+            const label = String(rawHeading || '').replace(/^\*+|\*+$/g, '').replace(/[：:]\s*$/, '').trim();
+            if (!label) return null;
+            if (/^(?:最終的な?)?(?:答え|答えの確認|解答の確認|結論)(?:$|[\s（(：:・／/])/.test(label)) {
+                return { kind: 'answer', label };
+            }
+            if (/^(?:ノートに書く式|ノートに書く(?:こと|手順|計算)?|計算|途中式|式変形|式|書き直す式|解答)(?:$|[\s（(：:・／/])/.test(label)) {
+                return { kind: 'calc', label };
+            }
+            if (/^(?:説明|解説|考え方|ポイント|見取り図|方針|作戦|公式|例|具体例|確認|理由|メモ|おさらい|前提)(?:$|[\s（(：:・／/])/.test(label)) {
+                return { kind: 'explain', label };
+            }
+            return null;
+        }
+
+        // Splits one step body into labeled UI cards (説明 / ノートに書く式 / 答え)
+        // outside fenced code blocks. Returns null when no section heading is present.
+        function parseMathStepSections(markdown) {
+            const source = String(markdown || '').replace(/\r\n?/g, '\n');
+            if (!source.trim()) return null;
+            const sections = [];
+            const leading = [];
+            let current = null;
+            let fence = null;
+            for (const line of source.split('\n')) {
+                if (!fence) {
+                    const open = line.match(/^\s{0,3}(`{3,}|~{3,})(.*)$/);
+                    if (open && !(open[1][0] === '`' && open[2].includes('`'))) {
+                        fence = open[1];
+                        (current ? current.lines : leading).push(line);
+                        continue;
+                    }
+                    const sub = line.match(MATH_STEPS_SUBHEADING_RE);
+                    const classified = sub ? classifyMathStepSectionHeading(sub[1]) : null;
+                    if (classified) {
+                        if (current) sections.push(current);
+                        current = { kind: classified.kind, label: classified.label, lines: [] };
+                        continue;
+                    }
+                } else {
+                    const trimmed = line.trim();
+                    if (trimmed.length >= fence.length && trimmed[0] === fence[0] && /^(`+|~+)$/.test(trimmed)) {
+                        fence = null;
+                    }
+                }
+                (current ? current.lines : leading).push(line);
+            }
+            if (current) sections.push(current);
+            if (!sections.length) return null;
+            const out = [];
+            const leadBody = leading.join('\n').trim();
+            if (leadBody) out.push({ kind: 'explain', label: '説明', body: leadBody });
+            sections.forEach((sec) => {
+                const body = sec.lines.join('\n').trim();
+                if (body) out.push({ kind: sec.kind, label: sec.label, body });
+            });
+            return out.length ? out : null;
+        }
+        window.parseMathStepSections = parseMathStepSections;
+
         // Only the current step is drawn; keep the parsed text on the root.
         function renderMathStepsBodyHtml(markdown) {
             const text = String(markdown || '').trim();
             if (!text) return '<div class="math-steps-empty">このステップの本文を準備しています…</div>';
-            return sanitizeMarkdownHtml(text);
+            const sections = parseMathStepSections(text);
+            if (!sections) return `<div class="math-steps-plain">${sanitizeMarkdownHtml(text)}</div>`;
+            const icons = { explain: 'fa-comment-dots', calc: 'fa-pen', answer: 'fa-check-circle' };
+            return '<div class="math-steps-sections">' + sections.map((sec) => {
+                const icon = icons[sec.kind] || 'fa-comment-dots';
+                return `<section class="math-steps-sec math-steps-sec-${sec.kind}" data-sec-kind="${sec.kind}">`
+                    + `<div class="math-steps-sec-head"><i class="fas ${icon}" aria-hidden="true"></i>`
+                    + `<span class="math-steps-sec-label">${escapeHtml(sec.label)}</span></div>`
+                    + `<div class="math-steps-sec-body">${sanitizeMarkdownHtml(sec.body)}</div>`
+                    + `</section>`;
+            }).join('') + '</div>';
         }
 
         // A mathsvg fence becomes an image only: no code header, preview or download UI.
@@ -325,15 +411,24 @@
             return !!state.streaming && state.current >= state.steps.length - 1;
         }
 
+        function mathStepsBadgeText(step) {
+            if (!step || !step.expanded) return '';
+            const lv = step.depth >= 2 ? ` Lv.${step.depth}` : '';
+            const pos = step.partCount > 1 ? ` ${(step.partIndex || 0) + 1}/${step.partCount}` : '';
+            return `やさしい説明${lv}${pos}`;
+        }
+
         function buildMathStepsAllBodyHtml(state) {
             return `<div class="math-steps-all-list">` + state.steps.map((item, idx) => {
                 const md = mathStepsStepMarkdown(state, idx);
                 const activeClass = idx === state.current ? ' is-current' : '';
                 const label = `ステップ ${idx + 1}`;
+                const badge = mathStepsBadgeText(item);
+                const badgeHtml = badge ? `<span class="math-steps-badge">${escapeHtml(badge)}</span>` : '';
                 const titleHtml = item.title ? `<span class="math-steps-all-title">${escapeHtml(item.title)}</span>` : '';
                 return `<div class="math-steps-all-item${activeClass}" data-step-index="${idx}">`
                     + `<button type="button" class="math-steps-all-head" data-math-steps-action="jump" data-step-index="${idx}" title="このステップを1つずつ表示で開く">`
-                    + `<span class="math-steps-all-num">${label}</span>${titleHtml}<span class="math-steps-all-jump">ここから</span>`
+                    + `<span class="math-steps-all-num">${label}</span>${badgeHtml}${titleHtml}<span class="math-steps-all-jump">ここから</span>`
                     + `</button>`
                     + `<div class="prose prose-invert text-sm break-words math-steps-prose">${renderMathStepsBodyHtml(md)}</div>`
                     + `</div>`;
@@ -385,8 +480,10 @@
                 jobId ? `data-job-id="${escapeHtml(jobId)}"` : '',
                 `data-math-steps-state="${mathStepsStateAttr({ current: incoming.current, max_reached: incoming.max_reached, simplified: incoming.simplified, expanded: incoming.expanded })}"`
             ].filter(Boolean).join(' ');
+            const badgeText = state.showAll ? '' : mathStepsBadgeText(step);
             return `<div class="math-steps content-area" role="group" aria-label="数学ステップ解説" ${attrs}>`
                 + `<div class="math-steps-header"><span class="math-steps-counter">${counterText}</span>`
+                + `<span class="math-steps-badge"${badgeText ? '' : ' hidden'}>${escapeHtml(badgeText)}</span>`
                 + `<span class="math-steps-title">${state.showAll ? '' : escapeHtml(step.title || '')}</span>`
                 + (showToggle ? `<button type="button" class="math-steps-toggle-all" data-math-steps-action="toggle-all" aria-pressed="${state.showAll ? 'true' : 'false'}">${state.showAll ? '1つずつ' : 'すべて表示'}</button>` : '')
                 + `</div>`
@@ -468,6 +565,12 @@
                 counter.textContent = state.showAll
                     ? `全 ${state.steps.length}${state.streaming ? '+' : ''} ステップ`
                     : `ステップ ${mathStepsTotalLabel(state)}`;
+            }
+            const badgeEl = root.querySelector('.math-steps-badge');
+            if (badgeEl) {
+                const badgeText = state.showAll ? '' : mathStepsBadgeText(step);
+                badgeEl.textContent = badgeText;
+                badgeEl.hidden = !badgeText;
             }
             const title = root.querySelector('.math-steps-title');
             if (title) title.textContent = state.showAll ? '' : (step.title || '');
@@ -804,7 +907,17 @@
                     button.disabled = false;
                     button.innerHTML = '<i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>もっとやさしく';
                 }
-                mathStepsStatus(root, `やさしい説明に分けました（${parts.length}ステップ）`);
+                const focusPart = parts[prevPartIndex !== null ? prevPartIndex : 0] || parts[0];
+                const returnedDepth = clampMathStepsDepth(
+                    (data && data.depth) || (focusPart && focusPart.depth),
+                    prevPartIndex !== null ? 2 : 1
+                );
+                const doneMsg = prevPartIndex !== null
+                    ? (returnedDepth >= 3
+                        ? `さらにやさしく書き直しました（Lv.${returnedDepth}・${parts.length}ステップ）。気になる箇所を選んで「わからない」でも聞けます`
+                        : `さらにやさしく書き直しました（Lv.${returnedDepth}・${parts.length}ステップ）`)
+                    : `やさしい説明に分けました（${parts.length}ステップ）`;
+                mathStepsStatus(root, doneMsg);
                 paintMathStepsRoot(root);
             }).catch((error) => {
                 mathStepsStatus(root, '');
@@ -1036,7 +1149,7 @@
                 const body = step.expanded ? step.body : ((simplified && simplified.trim()) ? simplified : step.body);
                 return `<div class="math-steps-pdf-step">`
                     + `<h3 class="math-steps-pdf-heading">ステップ ${step.index + 1}${step.title ? ` ${pdfEscapeAttr(step.title)}` : ''}</h3>`
-                    + `<div class="math-steps-pdf-body">${sanitizeMarkdownHtml(body)}</div>`
+                    + `<div class="math-steps-pdf-body">${renderMathStepsBodyHtml(body)}</div>`
                     + ((step.expanded || (simplified && simplified.trim())) ? '<div class="math-steps-pdf-note">（やさしい説明）</div>' : '')
                     + `</div>`;
             }).join('');

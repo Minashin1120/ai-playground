@@ -171,10 +171,16 @@ class MathStepsServerTests(unittest.TestCase):
             "抽象的な考え方は小さな具体例で先に腑に落とす",
             "冒頭の見取り図（最初から解くとき）",
             "この系統の問題（〇〇を求める問題／〇〇の形の因数分解など）は、①〇〇 → ②〇〇 → ③〇〇 という流れで解きます",
+            "見取り図では抽象的な文字式や専門記号",
             "同じ種類の問題に共通する王道の解き方の流れ",
             "複数の小問（(1)〜(5)など）があるとき",
             "小問ごとに系統・型が変わる場合は各小問の最初のステップの冒頭でも",
             "1ステップ完結（前の式を省略しない）",
+            "説明とノートに書く式の書き分け",
+            "### 説明",
+            "### ノートに書く式",
+            "### 答え",
+            "英語流の記号",
             "オウム返し厳禁",
             "必ず小さな具体的な数字の例",
         ):
@@ -227,13 +233,15 @@ class MathStepsServerTests(unittest.TestCase):
         prompt = target.build_math_steps_simplify_prompt(target.MATH_STEPS_DEFAULTS)
         for phrase in (
             "オウム返し厳禁",
+            "新しい文字の勝手な導入・背理法や一般文字の厳密証明は禁止",
             "無意味な水増し・回り道・往復変形は禁止",
             "小さな具体的な数の例",
             "すでに説明した内容のやり直し・重複は厳禁",
             "もう一度説明し直したり",
             "1ステップのまま",
-            "情報の削除・圧縮は厳禁",
-            "元のステップより情報が減る書き換えは禁止",
+            "数学的な中身は保ちつつ、分かりにくい文章は捨てて短く書き直す",
+            "### 説明",
+            "### ノートに書く式",
             "なぜこうなる？",
             "1つの項ずつ計算して見せる",
             "検算だけでやり方を代用しない",
@@ -249,15 +257,26 @@ class MathStepsServerTests(unittest.TestCase):
             self.assertIn(phrase, prompt)
 
         substep_prompt = target.build_math_steps_simplify_prompt(
-            target.MATH_STEPS_DEFAULTS, is_substep=True
+            target.MATH_STEPS_DEFAULTS, is_substep=True, simplify_depth=2
         )
         for phrase in (
-            "小ステップの再説明",
+            "小ステップの再説明 Lv.2",
             "すでに分割された小ステップのルール",
             "原則 **1〜2ステップ**",
+            "日常のたとえ",
             "すでに説明した内容のやり直し・重複は厳禁",
         ):
             self.assertIn(phrase, substep_prompt)
+
+        deep_prompt = target.build_math_steps_simplify_prompt(
+            target.MATH_STEPS_DEFAULTS, is_substep=True, simplify_depth=3
+        )
+        for phrase in (
+            "超かみくだき Lv.3",
+            "3回目以降の超かみくだきルール",
+            "150〜250文字以内",
+        ):
+            self.assertIn(phrase, deep_prompt)
 
         all_prompt = target.build_math_steps_simplify_all_prompt(
             target.MATH_STEPS_DEFAULTS,
@@ -487,7 +506,9 @@ class MathStepsServerTests(unittest.TestCase):
             })
         self.assertEqual(done.status_code, 200, done.get_data(as_text=True))
         body = done.get_json()
+        self.assertEqual(body["depth"], 1)
         self.assertEqual([step["title"] for step in body["steps"]], ["やさしく整理", "やさしく計算"])
+        self.assertEqual([step["depth"] for step in body["steps"]], [1, 1])
         self.assertIn("やさしい本文1", body["text"])
         self.assertIn("やさしい本文2", body["text"])
         self.assertNotIn("1", body["math_steps_state"]["simplified"])
@@ -495,23 +516,39 @@ class MathStepsServerTests(unittest.TestCase):
             body["math_steps_state"]["expanded"]["1"][1]["body"], "やさしい本文2"
         )
 
-        # Splitting one of the new sub-steps again replaces only that part.
-        with mock.patch.object(
-            target, "_call_math_steps_simplify_model",
-            return_value=(
+        # Splitting one of the new sub-steps again replaces only that part and escalates depth.
+        seen_substep_prompts = []
+
+        def fake_substep(user, model_key, prompt, gemini_free_tier=False):
+            seen_substep_prompts.append(prompt)
+            return (
                 "## ステップ 1 さらに分ける\nさらに本文A\n\n"
                 "## ステップ 2 続き\nさらに本文B",
                 None,
-            ),
+            )
+
+        with mock.patch.object(
+            target, "_call_math_steps_simplify_model", side_effect=fake_substep
         ):
             again = self.call(client, "POST", "/api/math_steps/simplify", json={
                 "message_id": self.message_id, "step_index": 1, "part_index": 0,
             })
+            again_deep = self.call(client, "POST", "/api/math_steps/simplify", json={
+                "message_id": self.message_id, "step_index": 1, "part_index": 0,
+            })
         self.assertEqual(again.status_code, 200, again.get_data(as_text=True))
+        self.assertEqual(again.get_json()["depth"], 2)
+        self.assertIn("小ステップの再説明 Lv.2", seen_substep_prompts[0])
         parts = again.get_json()["math_steps_state"]["expanded"]["1"]
         self.assertEqual(len(parts), 3)
         self.assertEqual(parts[0]["body"], "さらに本文A")
+        self.assertEqual(parts[0]["depth"], 2)
         self.assertEqual(parts[2]["body"], "やさしい本文2")
+        self.assertEqual(parts[2]["depth"], 1)
+        self.assertEqual(again_deep.status_code, 200, again_deep.get_data(as_text=True))
+        self.assertEqual(again_deep.get_json()["depth"], 3)
+        self.assertIn("超かみくだき Lv.3", seen_substep_prompts[1])
+        self.assertEqual(again_deep.get_json()["math_steps_state"]["expanded"]["1"][0]["depth"], 3)
 
         invalid_part = self.call(client, "POST", "/api/math_steps/simplify", json={
             "message_id": self.message_id, "step_index": 1, "part_index": 9,

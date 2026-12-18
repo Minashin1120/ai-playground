@@ -106,6 +106,8 @@ internal class ChatMathSteps(
                 val payload = JSONObject().put("message_id", id).put("step_index", index)
                 if (partIndex != null) payload.put("part_index", partIndex)
                 val reply = backend().post("/api/math_steps/simplify", payload, token())
+                val fallbackDepth = reply.optInt("depth", if (partIndex != null) 2 else 1)
+                    .coerceIn(1, MathStepsState.MAX_SIMPLIFY_DEPTH)
                 val rows = reply.optJSONArray("steps")
                 val parts = ArrayList<MathStepPart>()
                 if (rows != null) {
@@ -113,7 +115,9 @@ internal class ChatMathSteps(
                         val row = rows.optJSONObject(i) ?: continue
                         val body = row.optString("body")
                         if (body.isBlank() || body == "null") continue
-                        parts += MathStepPart(row.optString("title"), body)
+                        val partDepth = row.optInt("depth", fallbackDepth)
+                            .coerceIn(1, MathStepsState.MAX_SIMPLIFY_DEPTH)
+                        parts += MathStepPart(row.optString("title"), body, partDepth)
                     }
                 }
                 if (parts.isEmpty()) { done(null, "やさしい説明を作れませんでした"); return@launch }

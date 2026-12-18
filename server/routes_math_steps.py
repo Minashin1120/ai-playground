@@ -12,8 +12,16 @@ def _math_steps_int(value, low, high, default=0):
     return max(low, min(high, number))
 
 
-def _clean_math_steps_parts(value, fallback_title=""):
-    """Normalize one stored/returned replacement list (title + Markdown body)."""
+def _math_steps_part_depth(value, default=1):
+    try:
+        depth = int(value)
+    except (TypeError, ValueError):
+        depth = default
+    return max(1, min(MATH_STEPS_MAX_SIMPLIFY_DEPTH, depth))
+
+
+def _clean_math_steps_parts(value, fallback_title="", depth=None):
+    """Normalize one stored/returned replacement list (title + Markdown body + depth)."""
     if not isinstance(value, list):
         return []
     fallback = str(fallback_title or "").strip()[:MATH_STEPS_MAX_EXPANDED_TITLE]
@@ -25,7 +33,12 @@ def _clean_math_steps_parts(value, fallback_title=""):
         if not body:
             continue
         title = str(item.get("title") or "").strip()[:MATH_STEPS_MAX_EXPANDED_TITLE]
-        parts.append({"title": title or fallback, "body": body})
+        part_depth = (
+            _math_steps_part_depth(depth)
+            if depth is not None
+            else _math_steps_part_depth(item.get("depth"), default=1)
+        )
+        parts.append({"title": title or fallback, "body": body, "depth": part_depth})
     return parts
 
 
@@ -74,7 +87,7 @@ def _load_math_steps_state(raw):
                 if remaining <= 0:
                     break
                 body = part["body"][:min(MATH_STEPS_MAX_SIMPLIFIED_PER_STEP, remaining)]
-                parts.append({"title": part["title"], "body": body})
+                parts.append({"title": part["title"], "body": body, "depth": part["depth"]})
                 total_chars += len(body)
             if parts:
                 expanded[key_text] = parts
@@ -469,11 +482,13 @@ def _dedupe_math_steps_parts(parts):
     return unique
 
 
-def _parse_math_steps_simplify_parts(raw_text, fallback_title):
+def _parse_math_steps_simplify_parts(raw_text, fallback_title, depth=1):
     text = str(raw_text or "").strip()
     if not text:
         return []
-    parts = _dedupe_math_steps_parts(_clean_math_steps_parts(extract_math_steps(text), fallback_title))
+    parts = _dedupe_math_steps_parts(
+        _clean_math_steps_parts(extract_math_steps(text), fallback_title, depth=depth)
+    )
     if parts:
         return parts
     # A model may ignore the heading rule. Keep the reader moving by treating
@@ -487,7 +502,9 @@ def _parse_math_steps_simplify_parts(raw_text, fallback_title):
     ).strip()
     if not fallback:
         return []
-    return _clean_math_steps_parts([{"title": fallback_title, "body": fallback}], fallback_title)
+    return _clean_math_steps_parts(
+        [{"title": fallback_title, "body": fallback}], fallback_title, depth=depth
+    )
 
 
 def _math_steps_display_total(steps_count, expanded_map):
@@ -560,7 +577,9 @@ def math_steps_simplify():
             ctx_text, _ = _build_math_steps_simplify_context(
                 message, steps, state, idx, None, use_existing_variants=True
             )
-            step_prompt = build_math_steps_simplify_prompt(config, context=ctx_text) + step_text
+            step_prompt = build_math_steps_simplify_prompt(
+                config, context=ctx_text, simplify_depth=1
+            ) + step_text
             step_jobs.append((idx, step_title, step_prompt))
         if not step_jobs:
             if existing:
@@ -619,7 +638,7 @@ def math_steps_simplify():
                     current_user.id, message.id, idx, type(exc).__name__,
                 )
                 continue
-            parts = _parse_math_steps_simplify_parts(raw_text, step_title)
+            parts = _parse_math_steps_simplify_parts(raw_text, step_title, depth=1)
             if parts:
                 existing[str(idx)] = parts
                 newly_expanded += 1
@@ -665,9 +684,12 @@ def math_steps_simplify():
         part = entry[part_index]
         step_title = part.get('title') or step.get('title', '')
         step_body = part.get('body', '')
+        cur_depth = _math_steps_part_depth(part.get('depth'), default=1)
+        next_depth = min(cur_depth + 1, MATH_STEPS_MAX_SIMPLIFY_DEPTH)
     else:
         step_title = step.get('title', '')
         step_body = step.get('body', '')
+        next_depth = 1
     step_text = (str(step_title) + "\n" + str(step_body)).strip()
     if not step_text:
         return jsonify({'error': 'empty_step'}), 400
@@ -678,11 +700,11 @@ def math_steps_simplify():
         message, steps, state, step_index, part_index
     )
     prompt = build_math_steps_simplify_prompt(
-        config, context=context_text, is_substep=is_substep
+        config, context=context_text, is_substep=is_substep, simplify_depth=next_depth
     ) + step_text
     logger.info(
-        "math_steps simplify start user=%s message=%s step=%s part=%s substep=%s model=%s ctx_steps=%s ctx_chars=%s",
-        current_user.id, message.id, step_index, part_index, is_substep, model_key,
+        "math_steps simplify start user=%s message=%s step=%s part=%s substep=%s depth=%s model=%s ctx_steps=%s ctx_chars=%s",
+        current_user.id, message.id, step_index, part_index, is_substep, next_depth, model_key,
         ctx_steps, len(context_text),
     )
     try:
@@ -694,11 +716,11 @@ def math_steps_simplify():
         )
     except Exception as exc:
         logger.warning(
-            "math_steps simplify failed user=%s message=%s step=%s error=%s",
-            current_user.id, message.id, step_index, type(exc).__name__,
+            "math_steps simplify failed user=%s message=%s step=%s depth=%s error=%s",
+            current_user.id, message.id, step_index, next_depth, type(exc).__name__,
         )
         return jsonify({'error': 'simplify_failed'}), 502
-    parts = _parse_math_steps_simplify_parts(simplified, step_title)
+    parts = _parse_math_steps_simplify_parts(simplified, step_title, depth=next_depth)
     if not parts:
         return jsonify({'error': 'empty_result'}), 502
     existing = dict(state['expanded'])
@@ -729,8 +751,8 @@ def math_steps_simplify():
     _append_math_steps_usage(message, usage_call)
     safe_db_commit()
     logger.info(
-        "math_steps simplify done user=%s message=%s step=%s part=%s parts=%s chars=%s",
-        current_user.id, message.id, step_index, part_index, len(existing[key]),
+        "math_steps simplify done user=%s message=%s step=%s part=%s depth=%s parts=%s chars=%s",
+        current_user.id, message.id, step_index, part_index, next_depth, len(existing[key]),
         new_total,
     )
     return jsonify({
@@ -738,5 +760,6 @@ def math_steps_simplify():
         'text': "\n\n".join(part['body'] for part in existing[key]),
         'steps': existing[key],
         'step_index': step_index,
+        'depth': next_depth,
         'math_steps_state': _read_math_steps_state(message),
     })

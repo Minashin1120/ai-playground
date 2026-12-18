@@ -37,7 +37,7 @@ class MathStepsSourceContractTests(unittest.TestCase):
         parts = sorted((APP_ROOT / 'static/js/chat_core_parts').glob('chat_core.part*.js'))
         self.assertTrue(any(p.name.startswith('chat_core.part32_') for p in parts), [p.name for p in parts])
         source = _read('static/js/chat_core_parts/chat_core.part32_mathsteps.js')
-        for name in ('parseMathSteps', 'buildMathStepsHtml', 'renderMathStepsInto',
+        for name in ('parseMathSteps', 'parseMathStepSections', 'buildMathStepsHtml', 'renderMathStepsInto',
                      'buildMathSvgRenderHtml', 'buildMathStepsPdfHtml', 'prepareMathStepsCopyText',
                      'openMathStepsModal', 'saveMathStepsConfig', 'applyMathStepsChatDefaults'):
             self.assertIn(f'window.{name} =', source, name)
@@ -494,6 +494,65 @@ class MathStepsBrowserTests(unittest.TestCase):
         self.assertEqual(toggle.inner_text(), 'すべて表示')
         self.assertIn('2 / 3', page.inner_text('#math-steps-test-host .math-steps-counter'))
         self.assertIn('式を作ります', page.inner_text('#math-steps-test-host .math-steps-prose'))
+        self.assertNoPageErrors(errors)
+
+    def test_step_sections_render_as_distinct_cards_and_depth_badge(self):
+        sectioned_text = '\n'.join([
+            '## ステップ 1 公式に当てはめる',
+            '### 説明',
+            '乗法公式を使います。',
+            '',
+            '```text',
+            '### ノートに書く式',
+            'これはフェンス内',
+            '```',
+            '',
+            '### ノートに書く式',
+            '$(x + 3)^2 = x^2 + 6x + 9$',
+            '',
+            '## ステップ 2 答え',
+            '### 答え',
+            '$x^2 + 6x + 9$',
+        ])
+        page, errors = self.open_page()
+        self.render(page, sectioned_text, streaming=False)
+        self.assertEqual(page.locator('#math-steps-test-host .math-steps-body .math-steps-prose').count(), 1)
+        self.assertEqual(page.locator('#math-steps-test-host .math-steps-sec-explain').count(), 1)
+        self.assertEqual(page.locator('#math-steps-test-host .math-steps-sec-calc').count(), 1)
+        self.assertIn('説明', page.inner_text('#math-steps-test-host .math-steps-sec-explain .math-steps-sec-label'))
+        self.assertIn('これはフェンス内', page.inner_text('#math-steps-test-host .math-steps-sec-explain'))
+        self.assertIn('ノートに書く式', page.inner_text('#math-steps-test-host .math-steps-sec-calc .math-steps-sec-label'))
+        # Step 2 renders answer card.
+        page.click('#math-steps-test-host .math-steps-next')
+        self.assertEqual(page.locator('#math-steps-test-host .math-steps-sec-answer').count(), 1)
+        self.assertIn('答え', page.inner_text('#math-steps-test-host .math-steps-sec-answer .math-steps-sec-label'))
+        # Show-all and PDF also preserve section cards.
+        page.click('#math-steps-test-host .math-steps-toggle-all')
+        self.assertEqual(page.locator('#math-steps-test-host .math-steps-sec-explain').count(), 1)
+        self.assertEqual(page.locator('#math-steps-test-host .math-steps-sec-calc').count(), 1)
+        self.assertEqual(page.locator('#math-steps-test-host .math-steps-sec-answer').count(), 1)
+        pdf_html = page.evaluate('(text) => window.buildMathStepsPdfHtml(text, {})', sectioned_text)
+        self.assertIn('math-steps-sec-explain', pdf_html)
+        self.assertIn('math-steps-sec-calc', pdf_html)
+        self.assertIn('math-steps-sec-answer', pdf_html)
+        # Expanded step with depth=2 displays the level and position badge.
+        page.evaluate(
+            "([text]) => {"
+            "  const host = document.getElementById('math-steps-test-host');"
+            "  host.innerHTML = '';"
+            "  window.renderMathStepsInto(host, text, {"
+            "    streaming: false,"
+            "    state: {"
+            "      current: 0, max_reached: 0, simplified: {},"
+            "      expanded: {'0': [{ title: '小さい数で考える', body: '### 説明\\nたとえ話', depth: 2 }, { title: '式にする', body: '### ノートに書く式\\n$1+1=2$', depth: 2 }]}"
+            "    }"
+            "  });"
+            "}",
+            [sectioned_text],
+        )
+        badge = page.locator('#math-steps-test-host .math-steps-header .math-steps-badge')
+        self.assertTrue(badge.is_visible())
+        self.assertEqual(badge.inner_text(), 'やさしい説明 Lv.2 1/2')
         self.assertNoPageErrors(errors)
 
 

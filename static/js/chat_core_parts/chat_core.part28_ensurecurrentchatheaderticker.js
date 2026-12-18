@@ -630,6 +630,15 @@
         .math-steps-pdf-step { margin: 0 0 18px; }
         .math-steps-pdf-heading { margin: 0 0 8px; font-size: 15px; font-weight: 800; color: var(--accent); }
         .math-steps-pdf-note { color: var(--muted); font-size: 11px; margin-top: 4px; }
+        .math-steps-sections { display: flex; flex-direction: column; gap: 8px; }
+        .math-steps-sec { padding: 8px 11px; border-radius: 10px; border: 1px solid rgba(148,163,184,0.3); border-left-width: 3px; background: #f8fafc; }
+        .math-steps-sec-calc { border-color: rgba(13,148,136,0.35); border-left-color: #0f766e; background: rgba(13,148,136,0.06); }
+        .math-steps-sec-answer { border-color: rgba(16,185,129,0.4); border-left-color: #059669; background: rgba(16,185,129,0.07); }
+        .math-steps-sec-head { font-size: 11px; font-weight: 800; margin-bottom: 4px; color: #475569; }
+        .math-steps-sec-calc .math-steps-sec-head { color: #0f766e; }
+        .math-steps-sec-answer .math-steps-sec-head { color: #047857; }
+        .math-steps-sec-body > :first-child { margin-top: 0; }
+        .math-steps-sec-body > :last-child { margin-bottom: 0; }
         .mathsvg-render { display:block; text-align:center; margin: 10px 0; }
         .mathsvg-render img { max-width:100%; height:auto; border-radius:12px; border:1px solid rgba(148,163,184,0.28); }
         .attachments { margin-top: 14px; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }

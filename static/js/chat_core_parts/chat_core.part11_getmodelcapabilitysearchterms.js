@@ -1,3 +1,4 @@
+        //! @chat-core-bundle-split: scripts/build_frontend.sh starts the next browser file here (see README.md).
         function getModelCapabilitySearchTerms(m) {
             const model = String(m.id || '').toLowerCase();
             const terms = [];
@@ -583,8 +584,6 @@
             'gemini-3-flash-preview', 'gemini-2.5-pro', 'gemini-2.5-flash',
             'gemini-2.5-flash-lite', 'gemini-3-pro-image', 'gemini-2.5-flash-image'
         ]);
-
-        //! @chat-core-bundle-split: scripts/build_frontend.sh starts the next browser file here (see README.md).
 
         function isGeminiFlexModel(model) {
             return GEMINI_FLEX_MODELS.has(String(model || '').trim().toLowerCase());

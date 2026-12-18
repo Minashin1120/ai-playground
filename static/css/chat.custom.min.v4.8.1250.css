@@ -7504,6 +7504,20 @@ body:not(.liquid-glass-mode) #send-btn.pulse-ready {
     letter-spacing: 0.02em;
     color: var(--theme-300, #7dd3fc);
 }
+.math-steps-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.1rem 0.45rem;
+    border-radius: 999px;
+    border: 1px solid rgba(var(--theme-rgb, 13, 212, 191), 0.35);
+    background: rgba(var(--theme-rgb, 13, 212, 191), 0.12);
+    color: var(--theme-200, #bae6fd);
+    font-size: 0.64rem;
+    font-weight: 700;
+    line-height: 1.3;
+    white-space: nowrap;
+}
+.math-steps-badge[hidden] { display: none; }
 .math-steps-title {
     font-size: 0.72rem;
     color: var(--muted, #94a3b8);
@@ -7577,6 +7591,58 @@ body:not(.liquid-glass-mode) #send-btn.pulse-ready {
 }
 .math-steps-prose > :first-child { margin-top: 0; }
 .math-steps-prose > :last-child { margin-bottom: 0; }
+.math-steps-plain {
+    padding: 0.65rem 0.8rem;
+    border-radius: 0.7rem;
+    border: 1px solid var(--line-soft, rgba(148, 163, 184, 0.2));
+    background: rgba(148, 163, 184, 0.04);
+}
+.math-steps-plain > :first-child { margin-top: 0; }
+.math-steps-plain > :last-child { margin-bottom: 0; }
+.math-steps-sections {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+}
+.math-steps-sec {
+    padding: 0.65rem 0.8rem;
+    border-radius: 0.7rem;
+    border: 1px solid var(--line-soft, rgba(148, 163, 184, 0.22));
+    border-left-width: 3px;
+    background: rgba(148, 163, 184, 0.05);
+}
+.math-steps-sec-explain {
+    border-left-color: rgba(148, 163, 184, 0.6);
+    background: rgba(148, 163, 184, 0.06);
+}
+.math-steps-sec-calc {
+    border-color: rgba(var(--theme-rgb, 13, 212, 191), 0.34);
+    border-left-color: rgba(var(--theme-rgb, 13, 212, 191), 0.9);
+    background: rgba(var(--theme-rgb, 13, 212, 191), 0.08);
+}
+.math-steps-sec-answer {
+    border-color: rgba(16, 185, 129, 0.42);
+    border-left-color: #10b981;
+    background: rgba(16, 185, 129, 0.09);
+}
+.math-steps-sec-head {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin-bottom: 0.4rem;
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    color: var(--muted, #94a3b8);
+}
+.math-steps-sec-calc .math-steps-sec-head {
+    color: var(--theme-200, #99f6e4);
+}
+.math-steps-sec-answer .math-steps-sec-head {
+    color: #6ee7b7;
+}
+.math-steps-sec-body > :first-child { margin-top: 0; }
+.math-steps-sec-body > :last-child { margin-bottom: 0; }
 .math-steps-empty {
     font-size: 0.78rem;
     color: var(--muted, #94a3b8);
@@ -7690,6 +7756,33 @@ body:not(.liquid-glass-mode) #send-btn.pulse-ready {
     .math-steps-counter,
     .math-steps-all-num,
     .math-steps-all-jump { color: #0f766e; }
+    .math-steps-badge {
+        color: #0f766e;
+        border-color: rgba(15, 118, 110, 0.3);
+        background: rgba(13, 148, 136, 0.1);
+    }
+    .math-steps-plain {
+        border-color: rgba(15, 23, 42, 0.12);
+        background: rgba(15, 23, 42, 0.025);
+    }
+    .math-steps-sec-explain {
+        border-color: rgba(15, 23, 42, 0.12);
+        border-left-color: #64748b;
+        background: rgba(15, 23, 42, 0.03);
+    }
+    .math-steps-sec-calc {
+        border-color: rgba(15, 118, 110, 0.28);
+        border-left-color: #0f766e;
+        background: rgba(13, 148, 136, 0.06);
+    }
+    .math-steps-sec-answer {
+        border-color: rgba(5, 150, 105, 0.32);
+        border-left-color: #059669;
+        background: rgba(16, 185, 129, 0.08);
+    }
+    .math-steps-sec-head { color: #475569; }
+    .math-steps-sec-calc .math-steps-sec-head { color: #0f766e; }
+    .math-steps-sec-answer .math-steps-sec-head { color: #047857; }
     .math-steps-title,
     .math-steps-all-title,
     .math-steps-status,

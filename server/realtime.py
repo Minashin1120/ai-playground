@@ -37,7 +37,9 @@ OPENAI_TRANSLATE_TRANSCRIPTION_MODEL = "gpt-realtime-whisper"
 OPENAI_RT_REASONING_MODELS = {"gpt-realtime-2", "gpt-realtime-2.1", "gpt-realtime-2.1-mini"}
 OPENAI_RT_REASONING_EFFORTS = ("minimal", "low", "medium", "high", "xhigh")
 # GPT-Live: full-duplex voice on /v1/live/sessions with Responses delegation.
-OPENAI_LIVE_MODELS = {"gpt-live-1"}
+OPENAI_LIVE_MODELS = {"gpt-live-1", "gpt-live-1.1", "gpt-live-1.2"}
+OPENAI_LIVE_SPEECH_EAGERNESS_MODELS = {"gpt-live-1.1", "gpt-live-1.2"}
+OPENAI_LIVE_SPEECH_EAGERNESS_VALUES = ("low", "medium", "high")
 OPENAI_LIVE_DELEGATION_MODEL = "gpt-5.6-luna"
 OPENAI_LIVE_MODES = ("conversation", "translate")
 
@@ -522,6 +524,10 @@ def _normalize_rt_params(provider, model_key, data):
             raw_lang = str(data.get("target_lang") or "ja").strip().replace("_", "-")
             clean_lang = "".join(ch for ch in raw_lang if ch.isalnum() or ch == "-")[:16]
             params["target_lang"] = clean_lang or "ja"
+            if model_key in OPENAI_LIVE_SPEECH_EAGERNESS_MODELS:
+                eagerness = str(data.get("speech_eagerness") or "").strip().lower()
+                if eagerness in OPENAI_LIVE_SPEECH_EAGERNESS_VALUES:
+                    params["speech_eagerness"] = eagerness
         else:
             v = str(data.get("voice") or "alloy").lower()
             params["voice"] = v if v in OPENAI_STS_VOICES else "alloy"

@@ -185,6 +185,7 @@ def realtime_start():
         logger.info(
             f"Realtime GPT-Live start sid={session_id} model={model_key} user={current_user.id} "
             f"live_mode={params.get('live_mode', 'conversation')} target_lang={params.get('target_lang', '')} "
+            f"speech_eagerness={params.get('speech_eagerness', '')} "
             f"has_instructions={bool(params.get('instructions'))}"
         )
     return jsonify({

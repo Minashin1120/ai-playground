@@ -532,7 +532,7 @@ async def _openai_sts_realtime(pcm_bytes, api_key, model_key, voice="alloy", spe
     if model_key in OPENAI_TRANSLATE_MODELS:
         raise ValueError("gpt-realtime-translate はリアルタイム会話（マイクの連続入力）で利用してください。")
     if model_key in OPENAI_LIVE_MODELS:
-        raise ValueError("gpt-live-1 はリアルタイム会話（マイクの連続入力）で利用してください。")
+        raise ValueError(f"{model_key} はリアルタイム会話（マイクの連続入力）で利用してください。")
     # OpenAI Realtime accepts 24 kHz PCM only.
     rate = 24000
     url = f"wss://api.openai.com/v1/realtime?model={model_key}"

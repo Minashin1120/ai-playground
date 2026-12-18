@@ -552,12 +552,15 @@ internal val OPENAI_LIVE_VOICES = OPENAI_REALTIME_VOICES + listOf(
     "pearl", "quartz", "ripple", "halo", "vesper", "willow", "stone", "gleam", "meridian", "bossa", "tempo",
     "beacon", "delta", "cinder", "calandria", "compas", "hornero", "luciernaga", "destello", "nuri", "juni",
     "flitz", "brise", "sillage", "nira", "harema", "shida", "noeul",
+    "tanyang", "bailin", "senda", "lino", "yaz", "orkun", "sandeul", "aabha", "yomna", "nader",
 )
 /** Web `OPENAI_REASONING_STS_MODELS` and the `#sts-reasoning-effort` choices. */
 internal val OPENAI_REASONING_REALTIME_MODELS = setOf("gpt-realtime-2", "gpt-realtime-2.1", "gpt-realtime-2.1-mini")
 internal val REALTIME_REASONING_EFFORTS = listOf("minimal", "low", "medium", "high", "xhigh")
 
-internal fun isOpenAiLive(model: String): Boolean = model == "gpt-live-1"
+internal val OPENAI_LIVE_MODELS = setOf("gpt-live-1", "gpt-live-1.1", "gpt-live-1.2")
+internal val OPENAI_LIVE_EAGERNESS_MODELS = setOf("gpt-live-1.1", "gpt-live-1.2")
+internal fun isOpenAiLive(model: String): Boolean = model in OPENAI_LIVE_MODELS
 
 internal val OPENAI_LIVE_MODES = listOf(
     "conversation" to "通常会話（全二重）",

@@ -218,7 +218,9 @@
                         }
                     }
                     const isOpenAiLiveModel = typeof OPENAI_LIVE_STS_MODELS !== 'undefined' && OPENAI_LIVE_STS_MODELS.has(model);
+                    const isOpenAiLiveEagernessModel = typeof OPENAI_LIVE_EAGERNESS_MODELS !== 'undefined' && OPENAI_LIVE_EAGERNESS_MODELS.has(model);
                     const liveMode = (isOpenAiLiveModel && get('sts-live-mode')) ? (get('sts-live-mode').value || 'conversation') : 'conversation';
+                    const speechEagerness = (isOpenAiLiveEagernessModel && get('sts-speech-eagerness')) ? (get('sts-speech-eagerness').value || '') : '';
                     const payload = {
                         model,
                         thread_id: currentThreadId,
@@ -230,6 +232,7 @@
                         include_thoughts: get('sts-include-thoughts') ? get('sts-include-thoughts').checked : false,
                         reasoning_effort: get('sts-reasoning-effort') ? get('sts-reasoning-effort').value : '',
                         live_mode: isOpenAiLiveModel ? liveMode : '',
+                        speech_eagerness: speechEagerness,
                         target_lang: ((isGeminiLiveTranslateModel() || model === 'gpt-realtime-translate' || (isOpenAiLiveModel && liveMode === 'translate')) && get('sts-target-lang')) ? get('sts-target-lang').value : ''
                     };
                     if (isXaiLiveTranscribeModel() && get('sts-custom-vocab')) payload.custom_vocabulary = get('sts-custom-vocab').value.split(/[,、\n]/);

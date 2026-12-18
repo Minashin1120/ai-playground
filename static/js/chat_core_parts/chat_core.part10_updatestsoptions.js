@@ -18,9 +18,11 @@
             const langWrap = get('sts-lang-wrap');
             const liveModeWrap = get('sts-live-mode-wrap');
             const liveModeSel = get('sts-live-mode');
+            const eagernessWrap = get('sts-speech-eagerness-wrap');
             const reasoningWrap = get('sts-reasoning-wrap');
             if (reasoningWrap) reasoningWrap.classList.toggle('hidden', !OPENAI_REASONING_STS_MODELS.has(model));
             if (liveModeWrap) liveModeWrap.classList.toggle('hidden', !OPENAI_LIVE_STS_MODELS.has(model));
+            if (eagernessWrap) eagernessWrap.classList.toggle('hidden', !(typeof OPENAI_LIVE_EAGERNESS_MODELS !== 'undefined' && OPENAI_LIVE_EAGERNESS_MODELS.has(model)));
 
             if (transcription) {
                 if (modeLabel) modeLabel.textContent = 'Realtime Speech-to-Text';
@@ -73,9 +75,14 @@
                     if (langWrap) langWrap.classList.toggle('hidden', !isLiveTranslate);
                     if (modeLabel) modeLabel.textContent = isLiveTranslate ? 'Simultaneous Translation' : 'Speech-to-Speech Live';
                     if (note) {
+                        const isLive12 = model === 'gpt-live-1.2';
+                        const isLive11 = model === 'gpt-live-1.1';
+                        const extra = isLive12
+                            ? '・Eagerness調整対応（ライブ動画入力はWebRTC専用）'
+                            : (isLive11 ? '・Eagerness調整対応' : '');
                         note.textContent = isLiveTranslate
-                            ? 'GPT-Live 同時通訳モード（話しながら選択言語へリアルタイム翻訳・24kHz PCM・音声選択可）'
-                            : 'GPT-Liveは全二重の音声会話（24kHz PCM・速度変更非対応・推論はgpt-5.6-lunaに委任・Modeで同時通訳に切替可）';
+                            ? `GPT-Live 同時通訳モード（話しながら選択言語へリアルタイム翻訳・24kHz PCM・音声選択可${extra}）`
+                            : `GPT-Liveは全二重の音声会話（24kHz PCM・速度変更非対応・推論はgpt-5.6-lunaに委任・Modeで同時通訳に切替可${extra}）`;
                     }
                 }
                 if (model === 'gpt-realtime-translate') {

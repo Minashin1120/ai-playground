@@ -53,6 +53,15 @@
                                                 <option value="translate">同時通訳（話しながら翻訳）</option>
                                             </select>
                                         </label>
+                                        <label id="sts-speech-eagerness-wrap" class="flex items-center gap-1.5 hidden" title="GPT-Live 1.1 / 1.2 の応答開始の早さ（low: 間を長めに待つ / medium: 標準 / high: 素早く応答）">
+                                            <span class="text-gray-400">Eagerness</span>
+                                            <select id="sts-speech-eagerness" class="bg-gray-800 border border-gray-700 rounded px-1.5 py-1 text-[11px] text-white outline-none">
+                                                <option value="">Default</option>
+                                                <option value="low">Low</option>
+                                                <option value="medium">Medium</option>
+                                                <option value="high">High</option>
+                                            </select>
+                                        </label>
                                         <label id="sts-lang-wrap" class="flex items-center gap-1.5 hidden">
                                             <span class="text-gray-400">Target Lang</span>
                                             <select id="sts-target-lang" class="bg-gray-800 border border-gray-700 rounded px-1.5 py-1 text-[11px] text-white outline-none">

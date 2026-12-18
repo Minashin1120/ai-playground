@@ -5,6 +5,7 @@
                 description: "Google's latest multimodal models",
                 items: [
                     { id: "gemini-4-neon", implementedAt: "2026-12-12", implementedRank: 12371, quickEmoji: "🌃", name: "Gemini 4 Neon", desc: "Frontier-level Gemini 4 model for complex coding, analytical reasoning, and high-frequency enterprise workflows, with a 1M-token context window, long decodes, and thinking levels up to xhigh.", price: "In $3.00/1M, Out $15.00/1M", agenticView: true },
+                    { id: "gemini-4-helium", implementedAt: "2026-12-19", implementedRank: 12441, quickEmoji: "🎈", name: "Gemini 4 Helium", desc: "High-efficiency Gemini 4 model succeeding Gemini 4 Hydrogen for high-volume coding, document analysis, and parallel subagent workflows, with a 1M-token context window, 64K default output, and thinking levels from minimal to xhigh.", price: "In $1.50/1M, Out $7.50/1M", agenticView: true },
                     { id: "gemini-4-hydrogen", implementedAt: "2026-11-13", implementedRank: 11652, quickEmoji: "💧", name: "Gemini 4 Hydrogen", desc: "Fast, efficient Gemini 4 model for everyday coding, agentic workflows, and multimodal knowledge work, with a 1M-token context window, long decodes, and thinking levels up to xhigh.", price: "In $1.50/1M, Out $7.50/1M", agenticView: true },
                     { id: "gemini-4-carbon", implementedAt: "2026-11-13", implementedRank: 11651, quickEmoji: "💠", name: "Gemini 4 Carbon", desc: "Strongest reasoning model for complex software engineering, multimodal knowledge work, scientific reasoning, and cybersecurity defense, with a 1M-token context window and long decodes.", price: "In $2.00/1M, Out $10.00/1M (through 2026-11-30)", agenticView: true },
                     { id: "gemini-4-argon", implementedAt: "2026-10-16", implementedRank: 10921, quickEmoji: "⚛️", name: "Gemini 4 Argon", desc: "Flagship reasoning model for complex coding, agentic workflows, and multimodal tasks, with a 1M-token context window and long decodes.", price: "In $2.00/1M, Out $10.00/1M (through 2026-11-30)", agenticView: true },
@@ -239,6 +240,8 @@
                 icon: "fas fa-headset text-cyan-400",
                 description: "Realtime voice models (audio in / audio out)",
                 items: [
+                    { id: "gpt-live-1.2", implementedAt: "2026-12-19", implementedRank: 12442, quickEmoji: "📞", name: "GPT-Live 1.2", desc: "Full-duplex voice model with live video capability (WebRTC), speech eagerness control, and expanded regional voices; reasoning is delegated to GPT-5.6 Luna.", price: "$0.05 / min audio ($0.07 / min video) + backend usage" },
+                    { id: "gpt-live-1.1", implementedAt: "2026-12-19", implementedRank: 12443, quickEmoji: "📞", name: "GPT-Live 1.1", desc: "Full-duplex voice model with improved multilingual consistency, speech eagerness control, and expanded regional voices; reasoning is delegated to GPT-5.6 Luna.", price: "$0.05 / minute + backend usage" },
                     { id: "gpt-live-1", implementedAt: "2026-09-29", implementedRank: 10425, quickEmoji: "📞", name: "GPT-Live 1", desc: "Full-duplex voice conversations with smooth interruption handling; reasoning is delegated to GPT-5.6 Luna.", price: "$0.05 / minute + backend usage" },
                     { id: "gpt-realtime-2.1", implementedAt: "2026-09-29", implementedRank: 10421, quickEmoji: "🎙️", name: "OpenAI Realtime 2.1", desc: "Speech-to-speech reasoning model with improved alphanumeric recognition, noise handling and interruptions.", price: "Audio In $32/1M, Audio Out $64/1M" },
                     { id: "gpt-realtime-2.1-mini", implementedAt: "2026-09-29", implementedRank: 10422, name: "OpenAI Realtime 2.1 Mini", desc: "Faster, lower-cost realtime voice model.", price: "Audio In $10/1M, Audio Out $20/1M" },
@@ -677,6 +680,8 @@
         const STS_MODELS = new Set([
             'gpt-transcribe',
             'gpt-live-transcribe',
+            'gpt-live-1.2',
+            'gpt-live-1.1',
             'gpt-live-1',
             'gpt-realtime-2.1',
             'gpt-realtime-2.1-mini',
@@ -882,8 +887,10 @@
         // GPT-Live adds regional voices to the standard set (default: marin).
         const OPENAI_LIVE_VOICES = [...OPENAI_STS_VOICES,
             'pearl','quartz','ripple','halo','vesper','willow','stone','gleam','meridian','bossa','tempo','beacon','delta','cinder',
-            'calandria','compas','hornero','luciernaga','destello','nuri','juni','flitz','brise','sillage','nira','harema','shida','noeul'];
-        const OPENAI_LIVE_STS_MODELS = new Set(['gpt-live-1']);
+            'calandria','compas','hornero','luciernaga','destello','nuri','juni','flitz','brise','sillage','nira','harema','shida','noeul',
+            'tanyang','bailin','senda','lino','yaz','orkun','sandeul','aabha','yomna','nader'];
+        const OPENAI_LIVE_STS_MODELS = new Set(['gpt-live-1', 'gpt-live-1.1', 'gpt-live-1.2']);
+        const OPENAI_LIVE_EAGERNESS_MODELS = new Set(['gpt-live-1.1', 'gpt-live-1.2']);
         const OPENAI_REASONING_STS_MODELS = new Set(['gpt-realtime-2', 'gpt-realtime-2.1', 'gpt-realtime-2.1-mini']);
         const GEMINI_INTERACTIONS_TTS_MODELS = new Set(['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts']);
         const GROK_STS_VOICES = ['Ara','Rex','Sal','Eve','Leo'];

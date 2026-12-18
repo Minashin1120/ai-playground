@@ -139,6 +139,8 @@ def background_stream_gemini_chat(local):
         rm = "gemini-3.8-flash-cyber"
     elif "gemini-4-neon" in model_key:
         rm = "gemini-4-neon"
+    elif "gemini-4-helium" in model_key or "gemini-helium" in model_key:
+        rm = "gemini-4-helium"
     elif "gemini-4-hydrogen" in model_key:
         rm = "gemini-4-hydrogen"
     elif "gemini-4-carbon" in model_key:
@@ -172,7 +174,7 @@ def background_stream_gemini_chat(local):
     elif "gemini-2.5" in model_key:
         rm = "gemini-2.5-flash"
 
-    is_latest_flash = rm in ("gemini-4-neon", "gemini-4-hydrogen", "gemini-4-carbon", "gemini-4-argon", "gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite")
+    is_latest_flash = rm in ("gemini-4-neon", "gemini-4-helium", "gemini-4-hydrogen", "gemini-4-carbon", "gemini-4-argon", "gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite")
     # Gemini 4 Neon/Hydrogen/Carbon/Argon, 3.8/3.7/3.6 Flash and 3.5 Flash-Lite deprecate sampling
     # parameters. Omit them so future API generations do not
     # reject otherwise valid requests.
@@ -196,7 +198,9 @@ def background_stream_gemini_chat(local):
     if options.get('enable_thinking'):
         raw_lvl = (options.get('thinking_level') or 'high').lower()
         lvl = raw_lvl if raw_lvl in ("minimal", "low", "medium", "high", "xhigh") else "high"
-        if rm == "gemini-4-hydrogen" and lvl not in ("low", "medium", "high", "xhigh"):
+        if rm == "gemini-4-helium" and lvl not in ("minimal", "low", "medium", "high", "xhigh"):
+            lvl = "high"
+        elif rm == "gemini-4-hydrogen" and lvl not in ("low", "medium", "high", "xhigh"):
             lvl = "high"
         elif rm == "gemini-4-neon" and lvl not in ("low", "medium", "high", "xhigh"):
             lvl = "high"

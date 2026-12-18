@@ -26,7 +26,7 @@ if(!c||c.tagName!=="IMG")return;const d=c.currentSrc||c.src||"";if(!t(d)){const 
 ".svg-code-render");if(k){k.dataset.svgState="error";return}const S=c.closest&&c.closest(".chat-imag\
 e-frame");if(S){S.dataset.chatImageState="error",S.removeAttribute("aria-busy");const C=S.querySelector(
 ".chat-image-loading"),E=C&&C.querySelector("span");E&&(E.textContent="\u753B\u50CF\u3092\u8AAD\u307F\u8FBC\u3081\u307E\u305B\u3093\u3067\u3057\u305F");
-const R=C&&C.querySelector("i");R&&(R.className="fas fa-image")}return}r.stopImmediatePropagation(),
+const B=C&&C.querySelector("i");B&&(B.className="fas fa-image")}return}r.stopImmediatePropagation(),
 r.preventDefault();const u=String(d).split("?")[0],h=c.getAttribute("data-viewer-filename")||u.split(
 "/").pop(),g=l(k=>{const S=c.closest&&c.closest(".chat-image-frame");S&&(S.dataset.chatImageState="f\
 ailed",S.removeAttribute("aria-busy"));const C=i(h,!!k);try{c.replaceWith(C)}catch{}},"showWarning"),
@@ -366,10 +366,10 @@ rgbToHex(mix(t,0,.18),mix(n,0,.18),mix(i,0,.18)),b=o?rgbToHex(mix(t,255,r*.22),m
 i,255,r*.22)):rgbToHex(mix(t,0,.32),mix(n,0,.32),mix(i,0,.32)),w=o?"#ffffff":"#031413",x=o?"rgba(255\
 , 255, 255, 0.18)":`rgba(${t}, ${n}, ${i}, 0.28)`,k=o?"rgba(255, 255, 255, 0.28)":`rgba(${t}, ${n}, ${i}\
 , 0.4)`,S=o?rgbToHex(mix(t,255,r*.18),mix(n,255,r*.18),mix(i,255,r*.18)):e,C=o?rgbToHex(mix(t,255,r*
-.28),mix(n,255,r*.28),mix(n,255,r*.28)):g,E=`linear-gradient(135deg, ${S}, ${C})`,R=o?"rgba(255, 255\
+.28),mix(n,255,r*.28),mix(n,255,r*.28)):g,E=`linear-gradient(135deg, ${S}, ${C})`,B=o?"rgba(255, 255\
 , 255, 0.09)":`rgba(${t}, ${n}, ${i}, 0.14)`,D=o?"rgba(255, 255, 255, 0.20)":`rgba(${t}, ${n}, ${i},\
  0.28)`;return{base:e,light:u,lighter:h,dark:g,darker:b,rgb:`${t}, ${n}, ${i}`,textInverse:w,bubbleBorder:x,
-btnBorder:k,btnBg:E,btnBgStart:S,btnBgEnd:C,tabActiveBg:R,tabActiveBorder:D}},"deriveTheme"),applyThemeColor=l(
+btnBorder:k,btnBg:E,btnBgStart:S,btnBgEnd:C,tabActiveBg:B,tabActiveBorder:D}},"deriveTheme"),applyThemeColor=l(
 (e,t=!1)=>{const n=normalizeHex(e)||THEME_DEFAULT,i=deriveTheme(n),a=document.documentElement;[["--t\
 heme-500",i.base],["--theme-600",i.dark],["--theme-700",i.darker],["--theme-300",i.light],["--theme-\
 200",i.lighter],["--theme-rgb",i.rgb],["--text-inverse",i.textInverse],["--theme-bubble-border",i.bubbleBorder],
@@ -596,11 +596,11 @@ ransparent",a.appendChild(i.content.cloneNode(!0)),document.body.appendChild(a);
 from(a.querySelectorAll("*")).slice(0,5e3)],r=[],c=new Map;let d=0;const u=l(x=>Array.from(x.childNodes||
 []).reduce((k,S)=>S&&S.nodeType===Node.TEXT_NODE?k+String(S.textContent||"").replace(/\s+/g," ").trim().
 length:k,0),"directTextLength");o.forEach(x=>{if(!x||x===a||!x.style)return;const k=window.getComputedStyle(
-x),S=u(x);if(S>0){const E=parseRichPasteCssColor(k.color);if(E&&E.a>=.5){const R=richPasteColorCss(E),
-D=c.get(R)||{color:E,weight:0};D.weight+=S,c.set(R,D),d+=S}}if(!!(String(x.style.backgroundColor||"").
+x),S=u(x);if(S>0){const E=parseRichPasteCssColor(k.color);if(E&&E.a>=.5){const B=richPasteColorCss(E),
+D=c.get(B)||{color:E,weight:0};D.weight+=S,c.set(B,D),d+=S}}if(!!(String(x.style.backgroundColor||"").
 trim()||String(x.style.background||"").trim())){const E=parseRichPasteCssColor(k.backgroundColor);if(E&&
-E.a>=.72){const R=String(x.textContent||"").replace(/\s+/g," ").trim().length;r.push({color:E,weight:Math.
-max(1,R)})}}});const h=Array.from(c.values()).sort((x,k)=>k.weight-x.weight),g=h.length?h[0].color:null,
+E.a>=.72){const B=String(x.textContent||"").replace(/\s+/g," ").trim().length;r.push({color:E,weight:Math.
+max(1,B)})}}});const h=Array.from(c.values()).sort((x,k)=>k.weight-x.weight),g=h.length?h[0].color:null,
 b=h.reduce((x,k)=>x+(richPasteColorLuminance(k.color)>=.6?k.weight:0),0);r.sort((x,k)=>k.weight-x.weight);
 let w=r.length?r[0].color:null;return w||(w=d>0&&b/d>=.55?{r:11,g:11,b:12,a:1}:t),makeRichPasteTheme(
 w,g||n)}catch{return makeRichPasteTheme(t,n)}finally{a.parentNode&&a.parentNode.removeChild(a)}},"de\
@@ -977,16 +977,16 @@ nd); font-weight: bold; }
                 </div>
             `,document.body.appendChild(g),await waitForRichPasteMedia(g,4e3),i(15);try{const b=new u(
 {unit:"mm",format:"a4",orientation:"portrait",compress:!0}),w=b.internal.pageSize.getWidth(),x=b.internal.
-pageSize.getHeight(),k=794,S=Math.floor(x/w*k),C=g.scrollHeight||g.offsetHeight;let E=0,R=!0;const D=Math.
-ceil(C/S);let W=0;for(;E<C;){if(richPasteAbortController&&richPasteAbortController.signal.aborted)throw new DOMException(
-"Aborted","AbortError");const I=Math.min(S,C-E),P=(await new Promise((j,G)=>{const Y=setTimeout(()=>G(
+pageSize.getHeight(),k=794,S=Math.floor(x/w*k),C=g.scrollHeight||g.offsetHeight;let E=0,B=!0;const D=Math.
+ceil(C/S);let q=0;for(;E<C;){if(richPasteAbortController&&richPasteAbortController.signal.aborted)throw new DOMException(
+"Aborted","AbortError");const I=Math.min(S,C-E),P=(await new Promise((j,W)=>{const Q=setTimeout(()=>W(
 new Error("PDF chunk rendering timed out")),12e4);h(g,{scale:1,useCORS:!0,allowTaint:!1,backgroundColor:c.
 background,logging:!1,imageTimeout:5e3,x:0,y:E,width:k,height:I,windowWidth:k,scrollX:0,scrollY:0,signal:richPasteAbortController?
-richPasteAbortController.signal:void 0,onclone:l(U=>{prepareRichPastePdfClone(U,c);const J=U.querySelector(
-".pdf-root-wrapper");J&&(J.style.position="relative",J.style.left="0",J.style.top="0")},"onclone")}).
-then(U=>{clearTimeout(Y),j(U)}).catch(U=>{clearTimeout(Y),G(U)})})).toDataURL("image/jpeg",.95),B=b.
-getImageProperties(P),H=Math.min(x,B.height*w/B.width);R||b.addPage(),b.addImage(P,"JPEG",0,0,w,H),R=
-!1,E+=I,W++;const q=Math.min(100,15+Math.round(W/D*85));i(q),await new Promise(j=>setTimeout(j,100))}
+richPasteAbortController.signal:void 0,onclone:l(U=>{prepareRichPastePdfClone(U,c);const K=U.querySelector(
+".pdf-root-wrapper");K&&(K.style.position="relative",K.style.left="0",K.style.top="0")},"onclone")}).
+then(U=>{clearTimeout(Q),j(U)}).catch(U=>{clearTimeout(Q),W(U)})})).toDataURL("image/jpeg",.95),F=b.
+getImageProperties(P),H=Math.min(x,F.height*w/F.width);B||b.addPage(),b.addImage(P,"JPEG",0,0,w,H),B=
+!1,E+=I,q++;const G=Math.min(100,15+Math.round(q/D*85));i(G),await new Promise(j=>setTimeout(j,100))}
 return i(100),{blob:b.output("blob"),fileName:buildRichPastePdfFilename()}}finally{e&&(e.classList.add(
 "hidden"),e.style.display="none"),g&&g.parentNode&&document.body.removeChild(g)}},"renderRichPastePd\
 fBlob"),createRichPastePdfBlob=l(async()=>await renderRichPastePdfBlob(),"createRichPastePdfBlob"),buildRichPasteServerPayload=l(
@@ -2120,8 +2120,8 @@ ordKey"),r=l(b=>{const w=performance.now();if(!(w-e.lastMoveSample<80)){if(e.las
 sqrt(x*x+k*k)/(S/1e3);e.speedMax=Math.max(e.speedMax,C),e.speedSum+=C,e.speedSamples+=1}}e.lastMove=
 {x:b.clientX,y:b.clientY,t:w}}},"recordMove"),c=l(()=>{const b=Math.max(1,performance.now()-e.windowStart),
 w=e.clickTimes.length,x=e.keyTimes.length,k=e.speedSamples?e.speedSum/e.speedSamples:0;let S=0,C=1;if(e.
-clickIntervals.length>=3){const E=e.clickIntervals.reduce((D,W)=>D+W,0)/e.clickIntervals.length,R=e.
-clickIntervals.reduce((D,W)=>D+Math.pow(W-E,2),0)/e.clickIntervals.length;S=E,C=E>0?Math.sqrt(R)/E:1}
+clickIntervals.length>=3){const E=e.clickIntervals.reduce((D,q)=>D+q,0)/e.clickIntervals.length,B=e.
+clickIntervals.reduce((D,q)=>D+Math.pow(q-E,2),0)/e.clickIntervals.length;S=E,C=E>0?Math.sqrt(B)/E:1}
 return{window_ms:Math.round(b),clicks:e.clicks,keys:e.keys,moves:e.moves,fast_clicks:e.fastClicks,fast_keys:e.
 fastKeys,untrusted_input:!!e.untrustedInput,click_burst:w,key_burst:x,avg_click_ms:S,click_cv:C,event_rate:(e.
 clicks+e.keys+e.moves)/(b/1e3),pointer_speed_max:e.speedMax,pointer_speed_avg:k}},"computeStats"),d=l(
@@ -2443,14 +2443,18 @@ Google's latest multimodal models",items:[{id:"gemini-4-neon",implementedAt:"202
 quickEmoji:"\u{1F303}",name:"Gemini 4 Neon",desc:"Frontier-level Gemini 4 model for complex coding, \
 analytical reasoning, and high-frequency enterprise workflows, with a 1M-token context window, long \
 decodes, and thinking levels up to xhigh.",price:"In $3.00/1M, Out $15.00/1M",agenticView:!0},{id:"g\
-emini-4-hydrogen",implementedAt:"2026-11-13",implementedRank:11652,quickEmoji:"\u{1F4A7}",name:"Gemi\
-ni 4 Hydrogen",desc:"Fast, efficient Gemini 4 model for everyday coding, agentic workflows, and mult\
-imodal knowledge work, with a 1M-token context window, long decodes, and thinking levels up to xhigh\
-.",price:"In $1.50/1M, Out $7.50/1M",agenticView:!0},{id:"gemini-4-carbon",implementedAt:"2026-11-13",
-implementedRank:11651,quickEmoji:"\u{1F4A0}",name:"Gemini 4 Carbon",desc:"Strongest reasoning model \
-for complex software engineering, multimodal knowledge work, scientific reasoning, and cybersecurity\
- defense, with a 1M-token context window and long decodes.",price:"In $2.00/1M, Out $10.00/1M (throu\
-gh 2026-11-30)",agenticView:!0},{id:"gemini-4-argon",implementedAt:"2026-10-16",implementedRank:10921,
+emini-4-helium",implementedAt:"2026-12-19",implementedRank:12441,quickEmoji:"\u{1F388}",name:"Gemini\
+ 4 Helium",desc:"High-efficiency Gemini 4 model succeeding Gemini 4 Hydrogen for high-volume coding,\
+ document analysis, and parallel subagent workflows, with a 1M-token context window, 64K default out\
+put, and thinking levels from minimal to xhigh.",price:"In $1.50/1M, Out $7.50/1M",agenticView:!0},{
+id:"gemini-4-hydrogen",implementedAt:"2026-11-13",implementedRank:11652,quickEmoji:"\u{1F4A7}",name:"\
+Gemini 4 Hydrogen",desc:"Fast, efficient Gemini 4 model for everyday coding, agentic workflows, and \
+multimodal knowledge work, with a 1M-token context window, long decodes, and thinking levels up to x\
+high.",price:"In $1.50/1M, Out $7.50/1M",agenticView:!0},{id:"gemini-4-carbon",implementedAt:"2026-1\
+1-13",implementedRank:11651,quickEmoji:"\u{1F4A0}",name:"Gemini 4 Carbon",desc:"Strongest reasoning \
+model for complex software engineering, multimodal knowledge work, scientific reasoning, and cyberse\
+curity defense, with a 1M-token context window and long decodes.",price:"In $2.00/1M, Out $10.00/1M \
+(through 2026-11-30)",agenticView:!0},{id:"gemini-4-argon",implementedAt:"2026-10-16",implementedRank:10921,
 quickEmoji:"\u269B\uFE0F",name:"Gemini 4 Argon",desc:"Flagship reasoning model for complex coding, a\
 gentic workflows, and multimodal tasks, with a 1M-token context window and long decodes.",price:"In \
 $2.00/1M, Out $10.00/1M (through 2026-11-30)",agenticView:!0},{id:"gemini-3.8-flash",implementedAt:"\
@@ -2710,55 +2714,62 @@ pt-transcribe",implementedAt:"2026-07-29",implementedRank:6330,name:"GPT Transcr
 racy file and committed-turn transcription.",price:"$0.0045 / minute"},{id:"gpt-live-transcribe",implementedAt:"\
 2026-07-29",implementedRank:6331,name:"GPT Live Transcribe",desc:"Low-latency realtime transcription\
 .",price:"$0.017 / minute"}]},{category:"Realtime Audio (STS)",icon:"fas fa-headset text-cyan-400",description:"\
-Realtime voice models (audio in / audio out)",items:[{id:"gpt-live-1",implementedAt:"2026-09-29",implementedRank:10425,
-quickEmoji:"\u{1F4DE}",name:"GPT-Live 1",desc:"Full-duplex voice conversations with smooth interrupt\
-ion handling; reasoning is delegated to GPT-5.6 Luna.",price:"$0.05 / minute + backend usage"},{id:"\
-gpt-realtime-2.1",implementedAt:"2026-09-29",implementedRank:10421,quickEmoji:"\u{1F399}\uFE0F",name:"\
-OpenAI Realtime 2.1",desc:"Speech-to-speech reasoning model with improved alphanumeric recognition, \
-noise handling and interruptions.",price:"Audio In $32/1M, Audio Out $64/1M"},{id:"gpt-realtime-2.1-\
-mini",implementedAt:"2026-09-29",implementedRank:10422,name:"OpenAI Realtime 2.1 Mini",desc:"Faster,\
- lower-cost realtime voice model.",price:"Audio In $10/1M, Audio Out $20/1M"},{id:"gpt-realtime-2",implementedAt:"\
-2026-05-11",implementedRank:5080,name:"OpenAI Realtime 2",desc:"Previous-generation speech-to-speech\
- reasoning model.",price:"Audio In $32/1M, Audio Out $64/1M"},{id:"gpt-realtime-translate",implementedAt:"\
-2026-05-11",implementedRank:5081,name:"OpenAI Realtime Translate",desc:"Streaming speech-to-speech t\
-ranslation.",price:"$0.034 / minute"},{id:"gpt-realtime-whisper",implementedAt:"2026-05-11",implementedRank:5082,
-name:"OpenAI Realtime Whisper",desc:"Streaming speech-to-text (transcription).",price:"$0.017 / minu\
-te"},{id:"gpt-realtime-1.5",implementedAt:"2026-02-24",implementedRank:2530,name:"OpenAI Realtime 1.\
-5",desc:"Latest OpenAI speech-to-speech flagship model.",price:"Audio In $32/1M, Audio Out $64/1M"},
-{id:"gpt-realtime",implementedAt:"2026-02-24",implementedRank:2531,name:"OpenAI Realtime",desc:"Open\
-AI realtime speech-to-speech model.",price:"Audio In $32/1M, Audio Out $64/1M"},{id:"gpt-realtime-mi\
-ni",implementedAt:"2026-02-24",implementedRank:2532,name:"OpenAI Realtime Mini",desc:"Lower-latency,\
- smaller realtime model.",price:"Audio In $10/1M, Audio Out $20/1M"},{id:"gemini-2.5-flash-native-au\
-dio-preview-12-2025",implementedAt:"2026-01-15",implementedRank:90,name:"Gemini 2.5 Flash Native Aud\
-io (Live)",desc:"Google Live native audio model.",price:"Audio In $3.00/1M, Audio Out $12.00/1M"},{id:"\
-gemini-3.1-flash-live-preview",implementedAt:"2026-03-29",implementedRank:3870,name:"Gemini 3.1 Flas\
-h Live",desc:"Google Live native audio model.",price:"Audio In $3.00/1M (~$0.005/min), Out $12.00/1M"},
-{id:"gemini-3.8-live",implementedAt:"2026-09-20",implementedRank:9181,quickEmoji:"\u{1F534}",name:"G\
-emini 3.8 Flash Live",desc:"Low-latency audio-to-audio Live API model with interleaved reasoning and\
- asynchronous function calling.",price:"See Gemini API pricing"},{id:"gemini-3.8-live-extended-think\
-ing",implementedAt:"2026-09-20",implementedRank:9182,quickEmoji:"\u{1F9E0}",name:"Gemini 3.8 Live Ex\
-tended Thinking",desc:"Live audio-to-audio model with configurable background reasoning for complex \
-multi-step interactions.",price:"See Gemini API pricing"},{id:"gemini-3.5-live-translate-preview",implementedAt:"\
-2026-08-25",implementedRank:8523,quickEmoji:"\u{1F310}",name:"Gemini 3.5 Live Translate",desc:"Low-l\
-atency real-time speech-to-speech translation supporting 70+ languages.",price:"Audio In $3.50/1M, A\
-udio Out $21.00/1M"},{id:"grok-voice-3.0",implementedAt:"2026-10-15",implementedRank:10911,quickEmoji:"\
-\u{1F3A4}",name:"Grok Voice 3.0",desc:"Current xAI speech-to-speech model.",price:"$0.08 / min ($4.8\
-0 / hr) audio + $0.004 / text input"},{id:"grok-voice-think-fast-2.0",implementedAt:"2026-08-25",implementedRank:8502,
-name:"Grok Voice Think Fast 2.0",desc:"Previous xAI speech-to-speech model.",price:"$0.08 / min ($4.\
-80 / hr) audio + $0.004 / text input"},{id:"grok-voice-transcribe-2.0",implementedAt:"2026-09-24",implementedRank:10261,
-name:"Grok Voice Transcribe 2.0 (Live)",desc:"xAI streaming speech-to-text.",price:"$0.20 / hr"},{id:"\
-grok-voice-transcribe-2.0-file",implementedAt:"2026-10-09",implementedRank:10721,name:"Grok Voice Tr\
-anscribe 2.0",desc:"xAI speech-to-text for recorded clips and files.",price:"$0.10 / hr"},{id:"grok-\
-voice-latest",implementedAt:"2026-05-27",implementedRank:5550,name:"Grok Voice Latest",desc:"Alias f\
-or Grok Voice 3.0.",price:"$0.08 / min ($4.80 / hr) audio + $0.004 / text input"},{id:"grok-voice-th\
-ink-fast-1.0",implementedAt:"2026-05-11",implementedRank:5140,name:"Grok Voice Think Fast 1.0",desc:"\
-Deprecated xAI realtime voice model retained for history compatibility.",price:"$0.05 / min ($3.00 /\
- hr)",deprecated:!0},{id:"grok-voice-fast-1.0",implementedAt:"2026-05-01",implementedRank:500,name:"\
-Grok Voice Fast 1.0",desc:"Legacy xAI realtime voice model retained for history compatibility.",price:"\
-$0.05 / min ($3.00 / hr)",deprecated:!0},{id:"grok-voice-agent",implementedAt:"2026-04-01",implementedRank:380,
-name:"Grok Voice Agent",desc:"xAI realtime voice agent API.",price:"$0.05 / min (Realtime)",deprecated:!0}]},
-{category:"Gemini Agent / Specialized",icon:"fas fa-robot text-indigo-400",description:"Gemini agent\
- and specialized models",items:[{id:"gemini-robotics-er-2-preview",implementedAt:"2026-08-25",implementedRank:8515,
+Realtime voice models (audio in / audio out)",items:[{id:"gpt-live-1.2",implementedAt:"2026-12-19",implementedRank:12442,
+quickEmoji:"\u{1F4DE}",name:"GPT-Live 1.2",desc:"Full-duplex voice model with live video capability \
+(WebRTC), speech eagerness control, and expanded regional voices; reasoning is delegated to GPT-5.6 \
+Luna.",price:"$0.05 / min audio ($0.07 / min video) + backend usage"},{id:"gpt-live-1.1",implementedAt:"\
+2026-12-19",implementedRank:12443,quickEmoji:"\u{1F4DE}",name:"GPT-Live 1.1",desc:"Full-duplex voice\
+ model with improved multilingual consistency, speech eagerness control, and expanded regional voice\
+s; reasoning is delegated to GPT-5.6 Luna.",price:"$0.05 / minute + backend usage"},{id:"gpt-live-1",
+implementedAt:"2026-09-29",implementedRank:10425,quickEmoji:"\u{1F4DE}",name:"GPT-Live 1",desc:"Full\
+-duplex voice conversations with smooth interruption handling; reasoning is delegated to GPT-5.6 Lun\
+a.",price:"$0.05 / minute + backend usage"},{id:"gpt-realtime-2.1",implementedAt:"2026-09-29",implementedRank:10421,
+quickEmoji:"\u{1F399}\uFE0F",name:"OpenAI Realtime 2.1",desc:"Speech-to-speech reasoning model with \
+improved alphanumeric recognition, noise handling and interruptions.",price:"Audio In $32/1M, Audio \
+Out $64/1M"},{id:"gpt-realtime-2.1-mini",implementedAt:"2026-09-29",implementedRank:10422,name:"Open\
+AI Realtime 2.1 Mini",desc:"Faster, lower-cost realtime voice model.",price:"Audio In $10/1M, Audio \
+Out $20/1M"},{id:"gpt-realtime-2",implementedAt:"2026-05-11",implementedRank:5080,name:"OpenAI Realt\
+ime 2",desc:"Previous-generation speech-to-speech reasoning model.",price:"Audio In $32/1M, Audio Ou\
+t $64/1M"},{id:"gpt-realtime-translate",implementedAt:"2026-05-11",implementedRank:5081,name:"OpenAI\
+ Realtime Translate",desc:"Streaming speech-to-speech translation.",price:"$0.034 / minute"},{id:"gp\
+t-realtime-whisper",implementedAt:"2026-05-11",implementedRank:5082,name:"OpenAI Realtime Whisper",desc:"\
+Streaming speech-to-text (transcription).",price:"$0.017 / minute"},{id:"gpt-realtime-1.5",implementedAt:"\
+2026-02-24",implementedRank:2530,name:"OpenAI Realtime 1.5",desc:"Latest OpenAI speech-to-speech fla\
+gship model.",price:"Audio In $32/1M, Audio Out $64/1M"},{id:"gpt-realtime",implementedAt:"2026-02-2\
+4",implementedRank:2531,name:"OpenAI Realtime",desc:"OpenAI realtime speech-to-speech model.",price:"\
+Audio In $32/1M, Audio Out $64/1M"},{id:"gpt-realtime-mini",implementedAt:"2026-02-24",implementedRank:2532,
+name:"OpenAI Realtime Mini",desc:"Lower-latency, smaller realtime model.",price:"Audio In $10/1M, Au\
+dio Out $20/1M"},{id:"gemini-2.5-flash-native-audio-preview-12-2025",implementedAt:"2026-01-15",implementedRank:90,
+name:"Gemini 2.5 Flash Native Audio (Live)",desc:"Google Live native audio model.",price:"Audio In $\
+3.00/1M, Audio Out $12.00/1M"},{id:"gemini-3.1-flash-live-preview",implementedAt:"2026-03-29",implementedRank:3870,
+name:"Gemini 3.1 Flash Live",desc:"Google Live native audio model.",price:"Audio In $3.00/1M (~$0.00\
+5/min), Out $12.00/1M"},{id:"gemini-3.8-live",implementedAt:"2026-09-20",implementedRank:9181,quickEmoji:"\
+\u{1F534}",name:"Gemini 3.8 Flash Live",desc:"Low-latency audio-to-audio Live API model with interle\
+aved reasoning and asynchronous function calling.",price:"See Gemini API pricing"},{id:"gemini-3.8-l\
+ive-extended-thinking",implementedAt:"2026-09-20",implementedRank:9182,quickEmoji:"\u{1F9E0}",name:"\
+Gemini 3.8 Live Extended Thinking",desc:"Live audio-to-audio model with configurable background reas\
+oning for complex multi-step interactions.",price:"See Gemini API pricing"},{id:"gemini-3.5-live-tra\
+nslate-preview",implementedAt:"2026-08-25",implementedRank:8523,quickEmoji:"\u{1F310}",name:"Gemini \
+3.5 Live Translate",desc:"Low-latency real-time speech-to-speech translation supporting 70+ language\
+s.",price:"Audio In $3.50/1M, Audio Out $21.00/1M"},{id:"grok-voice-3.0",implementedAt:"2026-10-15",
+implementedRank:10911,quickEmoji:"\u{1F3A4}",name:"Grok Voice 3.0",desc:"Current xAI speech-to-speec\
+h model.",price:"$0.08 / min ($4.80 / hr) audio + $0.004 / text input"},{id:"grok-voice-think-fast-2\
+.0",implementedAt:"2026-08-25",implementedRank:8502,name:"Grok Voice Think Fast 2.0",desc:"Previous \
+xAI speech-to-speech model.",price:"$0.08 / min ($4.80 / hr) audio + $0.004 / text input"},{id:"grok\
+-voice-transcribe-2.0",implementedAt:"2026-09-24",implementedRank:10261,name:"Grok Voice Transcribe \
+2.0 (Live)",desc:"xAI streaming speech-to-text.",price:"$0.20 / hr"},{id:"grok-voice-transcribe-2.0-\
+file",implementedAt:"2026-10-09",implementedRank:10721,name:"Grok Voice Transcribe 2.0",desc:"xAI sp\
+eech-to-text for recorded clips and files.",price:"$0.10 / hr"},{id:"grok-voice-latest",implementedAt:"\
+2026-05-27",implementedRank:5550,name:"Grok Voice Latest",desc:"Alias for Grok Voice 3.0.",price:"$0\
+.08 / min ($4.80 / hr) audio + $0.004 / text input"},{id:"grok-voice-think-fast-1.0",implementedAt:"\
+2026-05-11",implementedRank:5140,name:"Grok Voice Think Fast 1.0",desc:"Deprecated xAI realtime voic\
+e model retained for history compatibility.",price:"$0.05 / min ($3.00 / hr)",deprecated:!0},{id:"gr\
+ok-voice-fast-1.0",implementedAt:"2026-05-01",implementedRank:500,name:"Grok Voice Fast 1.0",desc:"L\
+egacy xAI realtime voice model retained for history compatibility.",price:"$0.05 / min ($3.00 / hr)",
+deprecated:!0},{id:"grok-voice-agent",implementedAt:"2026-04-01",implementedRank:380,name:"Grok Voic\
+e Agent",desc:"xAI realtime voice agent API.",price:"$0.05 / min (Realtime)",deprecated:!0}]},{category:"\
+Gemini Agent / Specialized",icon:"fas fa-robot text-indigo-400",description:"Gemini agent and specia\
+lized models",items:[{id:"gemini-robotics-er-2-preview",implementedAt:"2026-08-25",implementedRank:8515,
 name:"Gemini Robotics ER 2",desc:"Embodied reasoning model for robots with advanced video understand\
 ing.",price:"In $2.00/1M, Out $8.00/1M"},{id:"deep-research-preview-04-2026",implementedAt:"2026-08-\
 25",implementedRank:8514,quickEmoji:"\u{1F50E}",name:"Gemini Deep Research",desc:"Agentic multi-step\
@@ -2986,37 +2997,38 @@ a=n.map(([o,r])=>`${o}: ${formatAiSettingValue(r).slice(0,180)}`).join(`
 `);return`${i}${a?`
 ${a}`:""}`.slice(0,1600)}l(summarizeAiSettingsConversationValues,"summarizeAiSettingsConversationVal\
 ues");let skillSuggestionsVisible=!1,skillSelectedIndex=0;const STS_MODELS=new Set(["gpt-transcribe",
-"gpt-live-transcribe","gpt-live-1","gpt-realtime-2.1","gpt-realtime-2.1-mini","gpt-realtime-2","gpt-\
-realtime-translate","gpt-realtime-whisper","gpt-realtime-1.5","gpt-realtime","gpt-realtime-mini","ge\
-mini-2.5-flash-native-audio-preview-12-2025","gemini-3.1-flash-live-preview","gemini-3.8-live","gemi\
-ni-3.8-live-extended-thinking","gemini-3.5-live-translate-preview","gemini-3.5-transcribe-live","gro\
-k-voice-3.0","grok-voice-think-fast-2.0","grok-voice-latest","grok-voice-think-fast-1.0","grok-voice\
--fast-1.0","grok-voice-agent","grok-voice-transcribe-2.0","grok-voice-transcribe-2.0-file"]),FILE_BASE_URL=CHAT_CONFIG.
-urls.serveFileBase,FILE_THUMB_BASE_URL=CHAT_CONFIG.urls.serveFileThumbBase,RICH_PASTE_PDF_SERVER_ROUTE=CHAT_CONFIG.
-urls.richPastePdfServer,IMAGE_EXTS=["png","jpg","jpeg","webp","gif","bmp","avif","heic","heif"],AUDIO_EXTS=[
-"mp3","wav","aac","ogg","flac","aiff","aif","m4a","opus","oga","weba","webm"],VIDEO_EXTS=["mp4","mov",
-"avi","mkv","m4v","webm","mpg","mpeg","wmv","3gp","3gpp","flv"],getFileExt=l(e=>{const t=typeof e=="\
-string"?e:e==null?"":String(e);if(!t)return"";const n=t.lastIndexOf(".");return n===-1?"":t.slice(n+
-1).toLowerCase()},"getFileExt"),normalizeAttachmentPath=l(e=>{if(!e)return"";let t="";if(typeof e=="\
-string"?t=e:typeof e=="object"&&(t=String(e.path||e.url||e.name||e.filename||e.filepath||"")),!t)return"";
-try{t.includes("://")&&(t=new URL(t,window.location.origin).pathname||"")}catch{}t.includes("?")&&(t=
-t.split("?",1)[0]),t.includes("#")&&(t=t.split("#",1)[0]),t=t.replace(/^\/+/,""),t.startsWith("files\
-/")&&(t=t.slice(6));try{t=decodeURIComponent(t)}catch{}return t},"normalizeAttachmentPath"),isGeminiImageModelKey=l(
-e=>{const t=(e||"").toLowerCase();return t.includes("gemini")&&(t.includes("image")||t.includes("nan\
-o"))},"isGeminiImageModelKey"),isClaudeModelKey=l(e=>(e||"").toLowerCase().includes("claude"),"isCla\
-udeModelKey"),getModelApiProvider=l(e=>{const t=String(e||"").toLowerCase().trim();return t?t.includes(
-"claude")?"anthropic":t.includes("deepseek")?"deepseek":t.startsWith("glm-")?"zai":t.includes("grok")&&
-!t.includes("gpt")?"xai":t.includes("google-tts")?"google":t.includes("gemini")||t.startsWith("veo-")||
-t.startsWith("lyria-")||t.startsWith("deep-research-")||t.startsWith("antigravity-")?"gemini":t==="w\
-aifu2x"||t==="realesrgan"||t==="anime-denoise"?"local":"openai":null},"getModelApiProvider"),PROVIDER_LABELS={
-openai:"OpenAI",gemini:"Gemini",anthropic:"Anthropic (Claude)",xai:"xAI (Grok)",deepseek:"DeepSeek",
-zai:"Z.AI (GLM)",google:"Google Cloud",local:"Local (On-Device)"},isPromptCacheEnabled=l(()=>{const e=get(
-"enable-prompt-cache");return!!(e&&e.checked)},"isPromptCacheEnabled"),getPromptCacheLockedProvider=l(
-()=>{if(!isPromptCacheEnabled())return null;const e=get("model-select");return getModelApiProvider(e?
-e.value:"")},"getPromptCacheLockedProvider"),updatePromptCacheUi=l(()=>{const e=get("prompt-cache-co\
-ntainer"),t=get("enable-prompt-cache"),n=get("model-selector-btn");if(!t)return;const i=!!t.checked;
-e&&(e.classList.toggle("ring-1",i),e.classList.toggle("ring-teal-500/50",i),e.classList.toggle("roun\
-ded",i),e.classList.toggle("px-1",i)),n&&(i?(n.title="PromptCache\u6709\u52B9: \u540C\u4E00API\u30D7\u30ED\u30D0\u30A4\u30C0\u306E\u30E2\u30C7\u30EB\u306E\u307F\u9078\u629E\u53EF\u80FD",
+"gpt-live-transcribe","gpt-live-1.2","gpt-live-1.1","gpt-live-1","gpt-realtime-2.1","gpt-realtime-2.\
+1-mini","gpt-realtime-2","gpt-realtime-translate","gpt-realtime-whisper","gpt-realtime-1.5","gpt-rea\
+ltime","gpt-realtime-mini","gemini-2.5-flash-native-audio-preview-12-2025","gemini-3.1-flash-live-pr\
+eview","gemini-3.8-live","gemini-3.8-live-extended-thinking","gemini-3.5-live-translate-preview","ge\
+mini-3.5-transcribe-live","grok-voice-3.0","grok-voice-think-fast-2.0","grok-voice-latest","grok-voi\
+ce-think-fast-1.0","grok-voice-fast-1.0","grok-voice-agent","grok-voice-transcribe-2.0","grok-voice-\
+transcribe-2.0-file"]),FILE_BASE_URL=CHAT_CONFIG.urls.serveFileBase,FILE_THUMB_BASE_URL=CHAT_CONFIG.
+urls.serveFileThumbBase,RICH_PASTE_PDF_SERVER_ROUTE=CHAT_CONFIG.urls.richPastePdfServer,IMAGE_EXTS=[
+"png","jpg","jpeg","webp","gif","bmp","avif","heic","heif"],AUDIO_EXTS=["mp3","wav","aac","ogg","fla\
+c","aiff","aif","m4a","opus","oga","weba","webm"],VIDEO_EXTS=["mp4","mov","avi","mkv","m4v","webm","\
+mpg","mpeg","wmv","3gp","3gpp","flv"],getFileExt=l(e=>{const t=typeof e=="string"?e:e==null?"":String(
+e);if(!t)return"";const n=t.lastIndexOf(".");return n===-1?"":t.slice(n+1).toLowerCase()},"getFileEx\
+t"),normalizeAttachmentPath=l(e=>{if(!e)return"";let t="";if(typeof e=="string"?t=e:typeof e=="objec\
+t"&&(t=String(e.path||e.url||e.name||e.filename||e.filepath||"")),!t)return"";try{t.includes("://")&&
+(t=new URL(t,window.location.origin).pathname||"")}catch{}t.includes("?")&&(t=t.split("?",1)[0]),t.includes(
+"#")&&(t=t.split("#",1)[0]),t=t.replace(/^\/+/,""),t.startsWith("files/")&&(t=t.slice(6));try{t=decodeURIComponent(
+t)}catch{}return t},"normalizeAttachmentPath"),isGeminiImageModelKey=l(e=>{const t=(e||"").toLowerCase();
+return t.includes("gemini")&&(t.includes("image")||t.includes("nano"))},"isGeminiImageModelKey"),isClaudeModelKey=l(
+e=>(e||"").toLowerCase().includes("claude"),"isClaudeModelKey"),getModelApiProvider=l(e=>{const t=String(
+e||"").toLowerCase().trim();return t?t.includes("claude")?"anthropic":t.includes("deepseek")?"deepse\
+ek":t.startsWith("glm-")?"zai":t.includes("grok")&&!t.includes("gpt")?"xai":t.includes("google-tts")?
+"google":t.includes("gemini")||t.startsWith("veo-")||t.startsWith("lyria-")||t.startsWith("deep-rese\
+arch-")||t.startsWith("antigravity-")?"gemini":t==="waifu2x"||t==="realesrgan"||t==="anime-denoise"?
+"local":"openai":null},"getModelApiProvider"),PROVIDER_LABELS={openai:"OpenAI",gemini:"Gemini",anthropic:"\
+Anthropic (Claude)",xai:"xAI (Grok)",deepseek:"DeepSeek",zai:"Z.AI (GLM)",google:"Google Cloud",local:"\
+Local (On-Device)"},isPromptCacheEnabled=l(()=>{const e=get("enable-prompt-cache");return!!(e&&e.checked)},
+"isPromptCacheEnabled"),getPromptCacheLockedProvider=l(()=>{if(!isPromptCacheEnabled())return null;const e=get(
+"model-select");return getModelApiProvider(e?e.value:"")},"getPromptCacheLockedProvider"),updatePromptCacheUi=l(
+()=>{const e=get("prompt-cache-container"),t=get("enable-prompt-cache"),n=get("model-selector-btn");
+if(!t)return;const i=!!t.checked;e&&(e.classList.toggle("ring-1",i),e.classList.toggle("ring-teal-50\
+0/50",i),e.classList.toggle("rounded",i),e.classList.toggle("px-1",i)),n&&(i?(n.title="PromptCache\u6709\u52B9\
+: \u540C\u4E00API\u30D7\u30ED\u30D0\u30A4\u30C0\u306E\u30E2\u30C7\u30EB\u306E\u307F\u9078\u629E\u53EF\u80FD",
 n.classList.add("border-teal-500/60")):(n.title="",n.classList.remove("border-teal-500/60")))},"upda\
 tePromptCacheUi"),clearPromptCache=l(async(e=!1)=>{const t=get("enable-prompt-cache"),n=e||!!(t&&t.checked);
 if(t&&(t.checked=!1),updatePromptCacheUi(),typeof currentThreadId!="undefined"&&currentThreadId)try{
@@ -3048,23 +3060,25 @@ hbia","Sadaltager","Sulafat"],OPENAI_STS_VOICES=["alloy","ash","ballad","coral",
 er","verse","marin","cedar"],OPENAI_LIVE_VOICES=[...OPENAI_STS_VOICES,"pearl","quartz","ripple","hal\
 o","vesper","willow","stone","gleam","meridian","bossa","tempo","beacon","delta","cinder","calandria",
 "compas","hornero","luciernaga","destello","nuri","juni","flitz","brise","sillage","nira","harema","\
-shida","noeul"],OPENAI_LIVE_STS_MODELS=new Set(["gpt-live-1"]),OPENAI_REASONING_STS_MODELS=new Set([
-"gpt-realtime-2","gpt-realtime-2.1","gpt-realtime-2.1-mini"]),GEMINI_INTERACTIONS_TTS_MODELS=new Set(
-["gemini-3.8-flash-tts","gemini-3.8-flash-lite-tts"]),GROK_STS_VOICES=["Ara","Rex","Sal","Eve","Leo"],
-GROK_TTS_VOICES=["Eve","Ara","Rex","Sal","Leo"],GEMINI_STS_VOICES=["Zephyr","Puck","Charon","Kore","\
-Fenrir","Leda","Orus","Aoede","Callirrhoe","Autonoe","Enceladus","Iapetus","Umbriel","Algieba","Desp\
-ina","Erinome","Algenib","Rasalgethi","Laomedeia","Achernar","Alnilam","Schedar","Gacrux","Pulcherri\
-ma","Achird","Zubenelgenubi","Vindemiatrix","Sadachbia","Sadaltager","Sulafat"],GROK_PCM_RATES=[8e3,
-16e3,22050,24e3,32e3,44100,48e3],isTtsModel=l(()=>get("model-select").value.includes("tts"),"isTtsMo\
-del"),isGptImageModel=l(()=>(get("model-select").value||"").includes("gpt-image"),"isGptImageModel"),
-isGeminiImageModel=l(()=>isGeminiImageModelKey(get("model-select").value),"isGeminiImageModel"),isMistralOcrModel=l(
-e=>{const t=String(e!=null?e:get("model-select")&&get("model-select").value||"").toLowerCase();return t===
-"mistral-ocr-4-0"||t==="mistral-ocr-latest"||t.startsWith("mistral-ocr")},"isMistralOcrModel"),_sarKey=l(
-e=>String(e!=null?e:get("model-select")&&get("model-select").value||"").toLowerCase().trim(),"_sarKe\
-y"),isSarashinaModelKey=l(e=>_sarKey(e).startsWith("sarashina"),"isSarashinaModelKey"),isSarashinaThinkingModel=l(
-e=>["sarashina3.2-mini-thinking","sarashina3.2v-nano-thinking"].includes(_sarKey(e)),"isSarashinaThi\
-nkingModel"),isSarashinaNonChatModel=l(e=>["sarashina3-embedding","sarashina3-rerank","sarashina3.2-\
-translate","sarashina3.2-asr","sarashina3.2-tts"].includes(_sarKey(e)),"isSarashinaNonChatModel"),updateSarashinaTaskUi=l(
+shida","noeul","tanyang","bailin","senda","lino","yaz","orkun","sandeul","aabha","yomna","nader"],OPENAI_LIVE_STS_MODELS=new Set(
+["gpt-live-1","gpt-live-1.1","gpt-live-1.2"]),OPENAI_LIVE_EAGERNESS_MODELS=new Set(["gpt-live-1.1","\
+gpt-live-1.2"]),OPENAI_REASONING_STS_MODELS=new Set(["gpt-realtime-2","gpt-realtime-2.1","gpt-realti\
+me-2.1-mini"]),GEMINI_INTERACTIONS_TTS_MODELS=new Set(["gemini-3.8-flash-tts","gemini-3.8-flash-lite\
+-tts"]),GROK_STS_VOICES=["Ara","Rex","Sal","Eve","Leo"],GROK_TTS_VOICES=["Eve","Ara","Rex","Sal","Le\
+o"],GEMINI_STS_VOICES=["Zephyr","Puck","Charon","Kore","Fenrir","Leda","Orus","Aoede","Callirrhoe","\
+Autonoe","Enceladus","Iapetus","Umbriel","Algieba","Despina","Erinome","Algenib","Rasalgethi","Laome\
+deia","Achernar","Alnilam","Schedar","Gacrux","Pulcherrima","Achird","Zubenelgenubi","Vindemiatrix",
+"Sadachbia","Sadaltager","Sulafat"],GROK_PCM_RATES=[8e3,16e3,22050,24e3,32e3,44100,48e3],isTtsModel=l(
+()=>get("model-select").value.includes("tts"),"isTtsModel"),isGptImageModel=l(()=>(get("model-select").
+value||"").includes("gpt-image"),"isGptImageModel"),isGeminiImageModel=l(()=>isGeminiImageModelKey(get(
+"model-select").value),"isGeminiImageModel"),isMistralOcrModel=l(e=>{const t=String(e!=null?e:get("m\
+odel-select")&&get("model-select").value||"").toLowerCase();return t==="mistral-ocr-4-0"||t==="mistr\
+al-ocr-latest"||t.startsWith("mistral-ocr")},"isMistralOcrModel"),_sarKey=l(e=>String(e!=null?e:get(
+"model-select")&&get("model-select").value||"").toLowerCase().trim(),"_sarKey"),isSarashinaModelKey=l(
+e=>_sarKey(e).startsWith("sarashina"),"isSarashinaModelKey"),isSarashinaThinkingModel=l(e=>["sarashi\
+na3.2-mini-thinking","sarashina3.2v-nano-thinking"].includes(_sarKey(e)),"isSarashinaThinkingModel"),
+isSarashinaNonChatModel=l(e=>["sarashina3-embedding","sarashina3-rerank","sarashina3.2-translate","s\
+arashina3.2-asr","sarashina3.2-tts"].includes(_sarKey(e)),"isSarashinaNonChatModel"),updateSarashinaTaskUi=l(
 e=>{const t=get("sarashina-task-options"),n=_sarKey(e);if(!t)return;const i={"sarashina-emb-wrap":n===
 "sarashina3-embedding","sarashina-rerank-wrap":n==="sarashina3-rerank","sarashina-translate-wrap":n===
 "sarashina3.2-translate"};t.classList.toggle("hidden",!Object.values(i).some(Boolean)),Object.entries(
@@ -3215,14 +3229,15 @@ syncModel(t),window.VoiceStudio&&window.VoiceStudio.syncDock&&window.VoiceStudio
 d-label"),r=get("sts-rate-wrap"),c=get("sts-rate-in"),d=get("sts-rate-out"),u=get("sts-thinking-wrap"),
 h=get("sts-note"),g=get("sts-voice-wrap"),b=get("sts-auto-play-wrap"),w=get("sts-mode-label"),x=isTranscriptionModel()||
 isGeminiLiveTranscribeModel()||isXaiLiveTranscribeModel(),k=get("sts-lang-wrap"),S=get("sts-live-mod\
-e-wrap"),C=get("sts-live-mode"),E=get("sts-reasoning-wrap");if(E&&E.classList.toggle("hidden",!OPENAI_REASONING_STS_MODELS.
-has(e)),S&&S.classList.toggle("hidden",!OPENAI_LIVE_STS_MODELS.has(e)),x){w&&(w.textContent="Realtim\
-e Speech-to-Text"),g&&g.classList.add("hidden"),b&&b.classList.add("hidden"),i&&i.classList.add("hid\
-den"),r&&r.classList.add("hidden"),u&&u.classList.add("hidden"),k&&k.classList.add("hidden");const R=get(
-"sts-transcribe-wrap"),D=get("sts-custom-vocab-wrap");R&&R.classList.toggle("hidden",!isGeminiLiveTranscribeModel()),
-D&&D.classList.toggle("hidden",!isGeminiLiveTranscribeModel()&&!isXaiLiveTranscribeModel()),h&&(h.textContent=
-isGeminiLiveTranscribeModel()?"\u30EA\u30A2\u30EB\u30BF\u30A4\u30E0\u4F4E\u9045\u5EF6\u6587\u5B57\u8D77\u3053\u3057\uFF0816kHz PCM / \u6700\u592710\u5206\uFF09":
-isXaiLiveTranscribeModel()?"xAI \u30B9\u30C8\u30EA\u30FC\u30DF\u30F3\u30B0\u6587\u5B57\u8D77\u3053\u3057\uFF0816kHz PCM\uFF09":
+e-wrap"),C=get("sts-live-mode"),E=get("sts-speech-eagerness-wrap"),B=get("sts-reasoning-wrap");if(B&&
+B.classList.toggle("hidden",!OPENAI_REASONING_STS_MODELS.has(e)),S&&S.classList.toggle("hidden",!OPENAI_LIVE_STS_MODELS.
+has(e)),E&&E.classList.toggle("hidden",!(typeof OPENAI_LIVE_EAGERNESS_MODELS!="undefined"&&OPENAI_LIVE_EAGERNESS_MODELS.
+has(e))),x){w&&(w.textContent="Realtime Speech-to-Text"),g&&g.classList.add("hidden"),b&&b.classList.
+add("hidden"),i&&i.classList.add("hidden"),r&&r.classList.add("hidden"),u&&u.classList.add("hidden"),
+k&&k.classList.add("hidden");const D=get("sts-transcribe-wrap"),q=get("sts-custom-vocab-wrap");D&&D.
+classList.toggle("hidden",!isGeminiLiveTranscribeModel()),q&&q.classList.toggle("hidden",!isGeminiLiveTranscribeModel()&&
+!isXaiLiveTranscribeModel()),h&&(h.textContent=isGeminiLiveTranscribeModel()?"\u30EA\u30A2\u30EB\u30BF\u30A4\u30E0\u4F4E\u9045\u5EF6\u6587\u5B57\u8D77\u3053\u3057\uFF0816kHz P\
+CM / \u6700\u592710\u5206\uFF09":isXaiLiveTranscribeModel()?"xAI \u30B9\u30C8\u30EA\u30FC\u30DF\u30F3\u30B0\u6587\u5B57\u8D77\u3053\u3057\uFF0816kHz PCM\uFF09":
 e==="grok-voice-transcribe-2.0-file"?"xAI \u97F3\u58F0\u30D5\u30A1\u30A4\u30EB\u6587\u5B57\u8D77\u3053\u3057\uFF08\u9332\u97F3\u5358\u4F4D\uFF09":
 e==="gpt-live-transcribe"?"\u4F4E\u9045\u5EF6\u30E9\u30A4\u30D6\u6587\u5B57\u8D77\u3053\u3057\uFF0824kHz PCM\uFF09":
 e==="gpt-realtime-whisper"?"\u30B9\u30C8\u30EA\u30FC\u30DF\u30F3\u30B0\u97F3\u58F0\u8A8D\u8B58\u30E2\u30C7\u30EB\u306B\u3088\u308B\u6587\u5B57\u8D77\u3053\u3057\uFF0824kHz PCM\uFF09":
@@ -3234,13 +3249,15 @@ a.value)>1.5&&(a.value=1.5)),r&&r.classList.add("hidden"),u&&u.classList.add("hi
 add("hidden"),h&&(h.textContent="OpenAI Realtime\u306F24kHz PCM\u56FA\u5B9A"),OPENAI_REASONING_STS_MODELS.
 has(e)&&h&&(h.textContent="OpenAI Realtime\u306F24kHz PCM\u56FA\u5B9A\uFF08Reasoning\u3067\u63A8\u8AD6\u306E\u5F37\u3055\u3092\u6307\u5B9A\uFF09"),
 OPENAI_LIVE_STS_MODELS.has(e)){setSelectOptions(n,OPENAI_LIVE_VOICES,OPENAI_LIVE_VOICES.includes(n.value)?
-n.value:"marin"),i&&i.classList.add("hidden");const R=!!(C&&C.value==="translate");k&&k.classList.toggle(
-"hidden",!R),w&&(w.textContent=R?"Simultaneous Translation":"Speech-to-Speech Live"),h&&(h.textContent=
-R?"GPT-Live \u540C\u6642\u901A\u8A33\u30E2\u30FC\u30C9\uFF08\u8A71\u3057\u306A\u304C\u3089\u9078\u629E\u8A00\u8A9E\u3078\u30EA\u30A2\u30EB\u30BF\u30A4\u30E0\u7FFB\u8A33\u30FB24kHz PCM\u30FB\u97F3\u58F0\u9078\u629E\u53EF\uFF09":
-"GPT-Live\u306F\u5168\u4E8C\u91CD\u306E\u97F3\u58F0\u4F1A\u8A71\uFF0824kHz PCM\u30FB\u901F\u5EA6\u5909\u66F4\u975E\u5BFE\u5FDC\u30FB\u63A8\u8AD6\u306Fgpt-5.6-luna\u306B\u59D4\u4EFB\u30FBMode\u3067\u540C\u6642\u901A\u8A33\u306B\u5207\u66FF\u53EF\uFF09")}
-e==="gpt-realtime-translate"&&(w&&(w.textContent="Realtime Translation"),g&&g.classList.add("hidden"),
-i&&i.classList.add("hidden"),k&&k.classList.remove("hidden"),h&&(h.textContent="\u8A71\u3057\u305F\u5185\u5BB9\u3092\u9078\u629E\u3057\u305F\u8A00\u8A9E\u3078\u30EA\u30A2\u30EB\u30BF\u30A4\u30E0\u3067\
-\u97F3\u58F0\u7FFB\u8A33\uFF0824kHz PCM\u30FB\u97F3\u58F0\u9078\u629E\u4E0D\u53EF\uFF09"))}else if(t===
+n.value:"marin"),i&&i.classList.add("hidden");const D=!!(C&&C.value==="translate");if(k&&k.classList.
+toggle("hidden",!D),w&&(w.textContent=D?"Simultaneous Translation":"Speech-to-Speech Live"),h){const I=e===
+"gpt-live-1.2"?"\u30FBEagerness\u8ABF\u6574\u5BFE\u5FDC\uFF08\u30E9\u30A4\u30D6\u52D5\u753B\u5165\u529B\u306FWebRTC\u5C02\u7528\uFF09":
+e==="gpt-live-1.1"?"\u30FBEagerness\u8ABF\u6574\u5BFE\u5FDC":"";h.textContent=D?`GPT-Live \u540C\u6642\u901A\u8A33\u30E2\u30FC\u30C9\uFF08\u8A71\u3057\
+\u306A\u304C\u3089\u9078\u629E\u8A00\u8A9E\u3078\u30EA\u30A2\u30EB\u30BF\u30A4\u30E0\u7FFB\u8A33\u30FB24kHz PCM\u30FB\u97F3\u58F0\u9078\u629E\u53EF${I}\
+\uFF09`:`GPT-Live\u306F\u5168\u4E8C\u91CD\u306E\u97F3\u58F0\u4F1A\u8A71\uFF0824kHz PCM\u30FB\u901F\u5EA6\u5909\u66F4\u975E\u5BFE\u5FDC\u30FB\u63A8\u8AD6\u306Fgpt-5.6-luna\u306B\u59D4\u4EFB\u30FBMode\u3067\u540C\u6642\u901A\u8A33\u306B\u5207\u66FF\u53EF${I}\
+\uFF09`}}e==="gpt-realtime-translate"&&(w&&(w.textContent="Realtime Translation"),g&&g.classList.add(
+"hidden"),i&&i.classList.add("hidden"),k&&k.classList.remove("hidden"),h&&(h.textContent="\u8A71\u3057\u305F\u5185\u5BB9\u3092\u9078\u629E\u3057\u305F\
+\u8A00\u8A9E\u3078\u30EA\u30A2\u30EB\u30BF\u30A4\u30E0\u3067\u97F3\u58F0\u7FFB\u8A33\uFF0824kHz PCM\u30FB\u97F3\u58F0\u9078\u629E\u4E0D\u53EF\uFF09"))}else if(t===
 "xai")w&&(w.textContent="Speech-to-Speech Live"),g&&g.classList.remove("hidden"),b&&b.classList.remove(
 "hidden"),setSelectOptions(n,GROK_STS_VOICES,n.value||"Ara"),i&&i.classList.add("hidden"),r&&r.classList.
 remove("hidden"),u&&u.classList.add("hidden"),k&&k.classList.add("hidden"),setSelectOptions(c,GROK_PCM_RATES,
@@ -3249,14 +3266,14 @@ AI\u306FPCM\u30B5\u30F3\u30D7\u30EB\u30EC\u30FC\u30C8\u5909\u66F4\u53EF");else i
 textContent="Speech-to-Speech Live"),g&&g.classList.remove("hidden"),b&&b.classList.remove("hidden"),
 setSelectOptions(n,GEMINI_STS_VOICES,n.value||"Kore"),i&&i.classList.add("hidden"),r&&r.classList.add(
 "hidden"),u&&u.classList.remove("hidden"),k&&k.classList.add("hidden"),h&&(h.textContent="Gemini Liv\
-e\u306F\u97F3\u58F0\u901F\u5EA6\u5909\u66F4\u975E\u5BFE\u5FDC");const R=get("sts-thinking-level");if(Array.
-from(R&&R.options||[]).forEach(D=>{D.disabled=!1}),e==="gemini-2.5-flash-native-audio-preview-12-202\
+e\u306F\u97F3\u58F0\u901F\u5EA6\u5909\u66F4\u975E\u5BFE\u5FDC");const D=get("sts-thinking-level");if(Array.
+from(D&&D.options||[]).forEach(q=>{q.disabled=!1}),e==="gemini-2.5-flash-native-audio-preview-12-202\
 5")u&&u.classList.add("hidden");else if(e==="gemini-3.8-live")u&&u.classList.add("hidden"),h&&(h.textContent=
 "Gemini 3.8 Flash Live\u306F\u56FA\u5B9A\u30EC\u30A4\u30C6\u30F3\u30B7\u306ELive API\u30E2\u30C7\u30EB\uFF08Thinking level\u975E\u5BFE\u5FDC\uFF09");else if(e===
 "gemini-3.8-live-extended-thinking"){h&&(h.textContent="Gemini 3.8 Live Extended Thinking\u306Flow / medi\
-um / high\u306E\u30D0\u30C3\u30AF\u30B0\u30E9\u30A6\u30F3\u30C9\u63A8\u8AD6\u306B\u5BFE\u5FDC");const D=get(
-"sts-thinking-level");Array.from(D&&D.options||[]).forEach(W=>{W.disabled=W.value==="minimal"}),D&&![
-"low","medium","high"].includes(D.value)&&(D.value="medium")}e==="gemini-3.5-live-translate-preview"&&
+um / high\u306E\u30D0\u30C3\u30AF\u30B0\u30E9\u30A6\u30F3\u30C9\u63A8\u8AD6\u306B\u5BFE\u5FDC");const q=get(
+"sts-thinking-level");Array.from(q&&q.options||[]).forEach(O=>{O.disabled=O.value==="minimal"}),q&&![
+"low","medium","high"].includes(q.value)&&(q.value="medium")}e==="gemini-3.5-live-translate-preview"&&
 (w&&(w.textContent="Realtime Translation"),u&&u.classList.add("hidden"),g&&g.classList.add("hidden"),
 k&&k.classList.remove("hidden"),h&&(h.textContent="70\u4EE5\u4E0A\u306E\u8A00\u8A9E\u306B\u5BFE\u5FDC\u3059\u308B\u30EA\u30A2\u30EB\u30BF\u30A4\u30E0\u97F3\u58F0\u7FFB\u8A33\uFF08Think\u975E\u5BFE\u5FDC\u30FB\u97F3\u58F0\u9078\u629E\u4E0D\u53EF\uFF09"))}
 i&&o&&a&&!i.classList.contains("hidden")&&(o.textContent=`${Number(a.value||1).toFixed(2)}x`)}l(updateStsOptions,

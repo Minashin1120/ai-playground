@@ -27,8 +27,10 @@ import java.util.concurrent.atomic.AtomicInteger
 
 private const val REALTIME_ROUTING_TAG = "RealtimeAudioRouting"
 
+private val FULL_DUPLEX_REALTIME_MODELS = setOf("gpt-live-1", "gpt-live-1.1", "gpt-live-1.2")
+
 /** Return true for full-duplex live models where user and model speak concurrently. */
-internal fun isFullDuplexRealtimeModel(modelId: String): Boolean = modelId.trim() == "gpt-live-1"
+internal fun isFullDuplexRealtimeModel(modelId: String): Boolean = modelId.trim() in FULL_DUPLEX_REALTIME_MODELS
 
 /** Upsert a live transcript turn in chronological order by [turnId]. */
 internal fun upsertRealtimeTurn(

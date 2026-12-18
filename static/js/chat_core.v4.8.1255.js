@@ -7895,6 +7895,7 @@
                 description: "Google's latest multimodal models",
                 items: [
                     { id: "gemini-4-neon", implementedAt: "2026-12-12", implementedRank: 12371, quickEmoji: "🌃", name: "Gemini 4 Neon", desc: "Frontier-level Gemini 4 model for complex coding, analytical reasoning, and high-frequency enterprise workflows, with a 1M-token context window, long decodes, and thinking levels up to xhigh.", price: "In $3.00/1M, Out $15.00/1M", agenticView: true },
+                    { id: "gemini-4-helium", implementedAt: "2026-12-19", implementedRank: 12441, quickEmoji: "🎈", name: "Gemini 4 Helium", desc: "High-efficiency Gemini 4 model succeeding Gemini 4 Hydrogen for high-volume coding, document analysis, and parallel subagent workflows, with a 1M-token context window, 64K default output, and thinking levels from minimal to xhigh.", price: "In $1.50/1M, Out $7.50/1M", agenticView: true },
                     { id: "gemini-4-hydrogen", implementedAt: "2026-11-13", implementedRank: 11652, quickEmoji: "💧", name: "Gemini 4 Hydrogen", desc: "Fast, efficient Gemini 4 model for everyday coding, agentic workflows, and multimodal knowledge work, with a 1M-token context window, long decodes, and thinking levels up to xhigh.", price: "In $1.50/1M, Out $7.50/1M", agenticView: true },
                     { id: "gemini-4-carbon", implementedAt: "2026-11-13", implementedRank: 11651, quickEmoji: "💠", name: "Gemini 4 Carbon", desc: "Strongest reasoning model for complex software engineering, multimodal knowledge work, scientific reasoning, and cybersecurity defense, with a 1M-token context window and long decodes.", price: "In $2.00/1M, Out $10.00/1M (through 2026-11-30)", agenticView: true },
                     { id: "gemini-4-argon", implementedAt: "2026-10-16", implementedRank: 10921, quickEmoji: "⚛️", name: "Gemini 4 Argon", desc: "Flagship reasoning model for complex coding, agentic workflows, and multimodal tasks, with a 1M-token context window and long decodes.", price: "In $2.00/1M, Out $10.00/1M (through 2026-11-30)", agenticView: true },
@@ -8129,6 +8130,8 @@
                 icon: "fas fa-headset text-cyan-400",
                 description: "Realtime voice models (audio in / audio out)",
                 items: [
+                    { id: "gpt-live-1.2", implementedAt: "2026-12-19", implementedRank: 12442, quickEmoji: "📞", name: "GPT-Live 1.2", desc: "Full-duplex voice model with live video capability (WebRTC), speech eagerness control, and expanded regional voices; reasoning is delegated to GPT-5.6 Luna.", price: "$0.05 / min audio ($0.07 / min video) + backend usage" },
+                    { id: "gpt-live-1.1", implementedAt: "2026-12-19", implementedRank: 12443, quickEmoji: "📞", name: "GPT-Live 1.1", desc: "Full-duplex voice model with improved multilingual consistency, speech eagerness control, and expanded regional voices; reasoning is delegated to GPT-5.6 Luna.", price: "$0.05 / minute + backend usage" },
                     { id: "gpt-live-1", implementedAt: "2026-09-29", implementedRank: 10425, quickEmoji: "📞", name: "GPT-Live 1", desc: "Full-duplex voice conversations with smooth interruption handling; reasoning is delegated to GPT-5.6 Luna.", price: "$0.05 / minute + backend usage" },
                     { id: "gpt-realtime-2.1", implementedAt: "2026-09-29", implementedRank: 10421, quickEmoji: "🎙️", name: "OpenAI Realtime 2.1", desc: "Speech-to-speech reasoning model with improved alphanumeric recognition, noise handling and interruptions.", price: "Audio In $32/1M, Audio Out $64/1M" },
                     { id: "gpt-realtime-2.1-mini", implementedAt: "2026-09-29", implementedRank: 10422, name: "OpenAI Realtime 2.1 Mini", desc: "Faster, lower-cost realtime voice model.", price: "Audio In $10/1M, Audio Out $20/1M" },
@@ -8567,6 +8570,8 @@
         const STS_MODELS = new Set([
             'gpt-transcribe',
             'gpt-live-transcribe',
+            'gpt-live-1.2',
+            'gpt-live-1.1',
             'gpt-live-1',
             'gpt-realtime-2.1',
             'gpt-realtime-2.1-mini',
@@ -8772,8 +8777,10 @@
         // GPT-Live adds regional voices to the standard set (default: marin).
         const OPENAI_LIVE_VOICES = [...OPENAI_STS_VOICES,
             'pearl','quartz','ripple','halo','vesper','willow','stone','gleam','meridian','bossa','tempo','beacon','delta','cinder',
-            'calandria','compas','hornero','luciernaga','destello','nuri','juni','flitz','brise','sillage','nira','harema','shida','noeul'];
-        const OPENAI_LIVE_STS_MODELS = new Set(['gpt-live-1']);
+            'calandria','compas','hornero','luciernaga','destello','nuri','juni','flitz','brise','sillage','nira','harema','shida','noeul',
+            'tanyang','bailin','senda','lino','yaz','orkun','sandeul','aabha','yomna','nader'];
+        const OPENAI_LIVE_STS_MODELS = new Set(['gpt-live-1', 'gpt-live-1.1', 'gpt-live-1.2']);
+        const OPENAI_LIVE_EAGERNESS_MODELS = new Set(['gpt-live-1.1', 'gpt-live-1.2']);
         const OPENAI_REASONING_STS_MODELS = new Set(['gpt-realtime-2', 'gpt-realtime-2.1', 'gpt-realtime-2.1-mini']);
         const GEMINI_INTERACTIONS_TTS_MODELS = new Set(['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts']);
         const GROK_STS_VOICES = ['Ara','Rex','Sal','Eve','Leo'];
@@ -9165,9 +9172,11 @@
             const langWrap = get('sts-lang-wrap');
             const liveModeWrap = get('sts-live-mode-wrap');
             const liveModeSel = get('sts-live-mode');
+            const eagernessWrap = get('sts-speech-eagerness-wrap');
             const reasoningWrap = get('sts-reasoning-wrap');
             if (reasoningWrap) reasoningWrap.classList.toggle('hidden', !OPENAI_REASONING_STS_MODELS.has(model));
             if (liveModeWrap) liveModeWrap.classList.toggle('hidden', !OPENAI_LIVE_STS_MODELS.has(model));
+            if (eagernessWrap) eagernessWrap.classList.toggle('hidden', !(typeof OPENAI_LIVE_EAGERNESS_MODELS !== 'undefined' && OPENAI_LIVE_EAGERNESS_MODELS.has(model)));
 
             if (transcription) {
                 if (modeLabel) modeLabel.textContent = 'Realtime Speech-to-Text';
@@ -9220,9 +9229,14 @@
                     if (langWrap) langWrap.classList.toggle('hidden', !isLiveTranslate);
                     if (modeLabel) modeLabel.textContent = isLiveTranslate ? 'Simultaneous Translation' : 'Speech-to-Speech Live';
                     if (note) {
+                        const isLive12 = model === 'gpt-live-1.2';
+                        const isLive11 = model === 'gpt-live-1.1';
+                        const extra = isLive12
+                            ? '・Eagerness調整対応（ライブ動画入力はWebRTC専用）'
+                            : (isLive11 ? '・Eagerness調整対応' : '');
                         note.textContent = isLiveTranslate
-                            ? 'GPT-Live 同時通訳モード（話しながら選択言語へリアルタイム翻訳・24kHz PCM・音声選択可）'
-                            : 'GPT-Liveは全二重の音声会話（24kHz PCM・速度変更非対応・推論はgpt-5.6-lunaに委任・Modeで同時通訳に切替可）';
+                            ? `GPT-Live 同時通訳モード（話しながら選択言語へリアルタイム翻訳・24kHz PCM・音声選択可${extra}）`
+                            : `GPT-Liveは全二重の音声会話（24kHz PCM・速度変更非対応・推論はgpt-5.6-lunaに委任・Modeで同時通訳に切替可${extra}）`;
                     }
                 }
                 if (model === 'gpt-realtime-translate') {
@@ -10198,7 +10212,9 @@
                 add('thinking', '思考', 'minimal', 'high', 'thinking level');
             } else if (model.includes('gemini') && !isNonTextModel) {
                 add('thinking', '思考', 'thinking level');
-                if (model === 'gemini-4-hydrogen' || model === 'gemini-4-neon') {
+                if (model === 'gemini-4-helium') {
+                    add('minimal', 'low', 'medium', 'high', 'xhigh');
+                } else if (model === 'gemini-4-hydrogen' || model === 'gemini-4-neon') {
                     add('low', 'medium', 'high', 'xhigh');
                 } else if (model === 'gemini-4-carbon' || model === 'gemini-4-argon' || model === 'gemini-3.8-flash' || model === 'gemini-3.7-flash') {
                     add('low', 'medium', 'high');
@@ -10748,7 +10764,7 @@
         // sync with GEMINI_FLEX_MODEL_KEYS in server/providers.py and the Android
         // ComposerRules.
         const GEMINI_FLEX_MODELS = new Set([
-            'gemini-4-carbon', 'gemini-4-argon', 'gemini-4-hydrogen', 'gemini-4-neon',
+            'gemini-4-carbon', 'gemini-4-argon', 'gemini-4-hydrogen', 'gemini-4-helium', 'gemini-4-neon',
             'gemini-3.8-flash', 'gemini-3.8-flash-cyber', 'gemini-3.6-flash',
             'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.1-pro-preview',
             'gemini-3-flash-preview', 'gemini-2.5-pro', 'gemini-2.5-flash',
@@ -11712,10 +11728,13 @@
                         }
                     }
                     const isFlash = model.includes('flash');
+                    const isHelium = model === 'gemini-4-helium';
                     const isHydrogen = model === 'gemini-4-hydrogen';
                     const isNeon = model === 'gemini-4-neon';
                     Array.from(thinkLvl.options).forEach(opt => {
-                        if (isHydrogen || isNeon) {
+                        if (isHelium) {
+                            opt.disabled = !['minimal', 'low', 'medium', 'high', 'xhigh'].includes(opt.value);
+                        } else if (isHydrogen || isNeon) {
                             opt.disabled = !['low', 'medium', 'high', 'xhigh'].includes(opt.value);
                         } else if (model === 'gemini-4-carbon' || model === 'gemini-4-argon' || model === 'gemini-3.8-flash' || model === 'gemini-3.7-flash') {
                             opt.disabled = !['low', 'medium', 'high'].includes(opt.value);
@@ -11731,7 +11750,9 @@
                             opt.disabled = false;
                         }
                     });
-                    if ((isHydrogen || isNeon) && !['low', 'medium', 'high', 'xhigh'].includes(thinkLvl.value)) {
+                    if (isHelium && !['minimal', 'low', 'medium', 'high', 'xhigh'].includes(thinkLvl.value)) {
+                        thinkLvl.value = 'high';
+                    } else if ((isHydrogen || isNeon) && !['low', 'medium', 'high', 'xhigh'].includes(thinkLvl.value)) {
                         thinkLvl.value = 'high';
                     } else if ((model === 'gemini-4-carbon' || model === 'gemini-4-argon' || model === 'gemini-3.8-flash' || model === 'gemini-3.7-flash') && !['low', 'medium', 'high'].includes(thinkLvl.value)) {
                         thinkLvl.value = 'medium';
@@ -16367,7 +16388,9 @@
                         }
                     }
                     const isOpenAiLiveModel = typeof OPENAI_LIVE_STS_MODELS !== 'undefined' && OPENAI_LIVE_STS_MODELS.has(model);
+                    const isOpenAiLiveEagernessModel = typeof OPENAI_LIVE_EAGERNESS_MODELS !== 'undefined' && OPENAI_LIVE_EAGERNESS_MODELS.has(model);
                     const liveMode = (isOpenAiLiveModel && get('sts-live-mode')) ? (get('sts-live-mode').value || 'conversation') : 'conversation';
+                    const speechEagerness = (isOpenAiLiveEagernessModel && get('sts-speech-eagerness')) ? (get('sts-speech-eagerness').value || '') : '';
                     const payload = {
                         model,
                         thread_id: currentThreadId,
@@ -16379,6 +16402,7 @@
                         include_thoughts: get('sts-include-thoughts') ? get('sts-include-thoughts').checked : false,
                         reasoning_effort: get('sts-reasoning-effort') ? get('sts-reasoning-effort').value : '',
                         live_mode: isOpenAiLiveModel ? liveMode : '',
+                        speech_eagerness: speechEagerness,
                         target_lang: ((isGeminiLiveTranslateModel() || model === 'gpt-realtime-translate' || (isOpenAiLiveModel && liveMode === 'translate')) && get('sts-target-lang')) ? get('sts-target-lang').value : ''
                     };
                     if (isXaiLiveTranscribeModel() && get('sts-custom-vocab')) payload.custom_vocabulary = get('sts-custom-vocab').value.split(/[,、\n]/);

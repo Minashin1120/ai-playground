@@ -175,6 +175,8 @@ STS_MODELS = {
     "gpt-transcribe": {"provider": "openai", "mode": "transcription", "rate_in": 24000, "rate_out": 24000},
     "gpt-live-transcribe": {"provider": "openai", "mode": "transcription", "rate_in": 24000, "rate_out": 24000},
     "gpt-live-1": {"provider": "openai", "rate_in": 24000, "rate_out": 24000},
+    "gpt-live-1.1": {"provider": "openai", "rate_in": 24000, "rate_out": 24000},
+    "gpt-live-1.2": {"provider": "openai", "rate_in": 24000, "rate_out": 24000},
     "gpt-realtime-2.1": {"provider": "openai", "rate_in": 24000, "rate_out": 24000},
     "gpt-realtime-2.1-mini": {"provider": "openai", "rate_in": 24000, "rate_out": 24000},
     "gpt-realtime-2": {"provider": "openai", "rate_in": 24000, "rate_out": 24000},
@@ -208,6 +210,7 @@ OPENAI_LIVE_VOICES = OPENAI_STS_VOICES | {
     "pearl","quartz","ripple","halo","vesper","willow","stone","gleam","meridian","bossa","tempo",
     "beacon","delta","cinder","calandria","compas","hornero","luciernaga","destello","nuri","juni",
     "flitz","brise","sillage","nira","harema","shida","noeul",
+    "tanyang","bailin","senda","lino","yaz","orkun","sandeul","aabha","yomna","nader",
 }
 XAI_STS_VOICES = {"ara", "rex", "sal", "eve", "leo"}
 GEMINI_STS_VOICES = {
@@ -222,7 +225,7 @@ XAI_PCM_RATES = {8000, 16000, 22050, 24000, 32000, 44100, 48000}
 # Includes deprecated models since existing threads may still reference them.
 ALL_VALID_MODEL_IDS = {
     # Gemini 4 / 3.8 / 3.7 / 3.6 / 3.5
-    "gemini-4-neon", "gemini-4-hydrogen", "gemini-4-carbon", "gemini-4-argon", "gemini-3.8-flash", "gemini-3.8-flash-cyber", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite",
+    "gemini-4-neon", "gemini-4-helium", "gemini-4-hydrogen", "gemini-4-carbon", "gemini-4-argon", "gemini-3.8-flash", "gemini-3.8-flash-cyber", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite",
     # Gemini 3.1 / previous Gemini 3.x
     "gemini-3.1-flash-lite", "gemini-3.1-pro-preview", "gemini-3.1-flash-lite-preview",
     "gemini-3-flash-preview", "gemini-3-pro-preview",
@@ -264,7 +267,7 @@ ALL_VALID_MODEL_IDS = {
     "google-tts-studio", "google-tts-neural", "grok-tts",
     # Realtime Audio (STS)
     "gpt-transcribe", "gpt-live-transcribe",
-    "gpt-live-1", "gpt-realtime-2.1", "gpt-realtime-2.1-mini",
+    "gpt-live-1", "gpt-live-1.1", "gpt-live-1.2", "gpt-realtime-2.1", "gpt-realtime-2.1-mini",
     "gpt-realtime-2", "gpt-realtime-translate", "gpt-realtime-whisper", "gpt-realtime-1.5",
     "gpt-realtime", "gpt-realtime-mini",
     "gemini-2.5-flash-native-audio-preview-12-2025", "gemini-3.1-flash-live-preview",

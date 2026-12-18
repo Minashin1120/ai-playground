@@ -325,6 +325,9 @@ def _rt_openai_live_session_config(session):
     }
     if instructions:
         config["instructions"] = instructions
+    eagerness = str(session.params.get("speech_eagerness") or "").strip().lower()
+    if eagerness in OPENAI_LIVE_SPEECH_EAGERNESS_VALUES and session.model_key in OPENAI_LIVE_SPEECH_EAGERNESS_MODELS:
+        config["speech_eagerness"] = eagerness
     if live_mode == "translate":
         # Simultaneous interpretation runs natively in GPT-Live without backend Responses delegation.
         config["delegation"] = {"type": "client"}

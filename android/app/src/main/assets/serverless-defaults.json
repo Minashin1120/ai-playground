@@ -815,6 +815,25 @@
     "batch"
    ],
    "deprecated": false,
+   "id": "gemini-4-helium",
+   "mode": "chat",
+   "name": "Gemini 4 Helium",
+   "provider": "gemini",
+   "provider_label": "Gemini",
+   "selectable": true
+  },
+  {
+   "capabilities": [
+    "chat",
+    "attachments",
+    "thinking",
+    "search",
+    "prompt_cache",
+    "python",
+    "mcp",
+    "batch"
+   ],
+   "deprecated": false,
    "id": "gemini-4-hydrogen",
    "mode": "chat",
    "name": "Gemini 4 Hydrogen",
@@ -1772,6 +1791,30 @@
    "id": "gpt-live-1",
    "mode": "realtime_audio",
    "name": "GPT Live 1",
+   "provider": "openai",
+   "provider_label": "OpenAI",
+   "selectable": true
+  },
+  {
+   "capabilities": [
+    "realtime_audio"
+   ],
+   "deprecated": false,
+   "id": "gpt-live-1.1",
+   "mode": "realtime_audio",
+   "name": "GPT Live 1.1",
+   "provider": "openai",
+   "provider_label": "OpenAI",
+   "selectable": true
+  },
+  {
+   "capabilities": [
+    "realtime_audio"
+   ],
+   "deprecated": false,
+   "id": "gpt-live-1.2",
+   "mode": "realtime_audio",
+   "name": "GPT Live 1.2",
    "provider": "openai",
    "provider_label": "OpenAI",
    "selectable": true

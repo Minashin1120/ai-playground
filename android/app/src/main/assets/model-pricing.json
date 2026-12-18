@@ -16,6 +16,7 @@
   },
   "aliases": {
     "Gemini 4 Neon": "gemini-4-neon",
+    "Gemini 4 Helium": "gemini-4-helium",
     "Gemini 4 Hydrogen": "gemini-4-hydrogen",
     "Gemini 4 Carbon": "gemini-4-carbon",
     "Gemini 4 Argon": "gemini-4-argon",
@@ -458,6 +459,16 @@
       "output": 15,
       "batch_multiplier": 0.5,
       "cached_input": 0.15,
+      "tool_rates": {
+        "grounding_query": 0.014
+      }
+    },
+    "gemini-4-helium": {
+      "provider": "google",
+      "input": 1.5,
+      "output": 7.5,
+      "batch_multiplier": 0.5,
+      "cached_input": 0.075,
       "tool_rates": {
         "grounding_query": 0.014
       }
@@ -2020,6 +2031,19 @@
       "provider": "openai",
       "unit": "duration",
       "duration_rate_per_minute": 0.034
+    },
+    "gpt-live-1.2": {
+      "provider": "openai",
+      "unit": "duration",
+      "duration_rate_per_minute": 0.05,
+      "video_duration_rate_per_minute": 0.07,
+      "standby_rate_per_minute": 0.02
+    },
+    "gpt-live-1.1": {
+      "provider": "openai",
+      "unit": "duration",
+      "duration_rate_per_minute": 0.05,
+      "standby_rate_per_minute": 0.02
     },
     "gpt-live-1": {
       "provider": "openai",

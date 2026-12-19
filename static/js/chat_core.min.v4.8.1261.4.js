@@ -1778,11 +1778,8 @@ window.getSelection():null;if(x&&String(x.toString()||"").trim()){d();return}}ca
 o=null),i===2){const x=b;o=setTimeout(()=>{o=null,i=0,n=null;const k=getMathStepsRootState(x);if(!k||
 k.showAll||k.streaming)return;const S=x.querySelector(".math-steps-simplify");!S||S.disabled||S.dataset.
 busy==="1"||requestMathStepsSimplify(x,S)},c)}else if(i>=3){const x=b;d();const k=getMathStepsRootState(
-x);if(!k||k.steps.length<=1)return;const S=!!k.showAll;k.showAll=!k.showAll;const C=k.current;mathStepsStatus(
-x,k.showAll?"\u5168\u30B9\u30C6\u30C3\u30D7\u3092\u8868\u793A\u3057\u3066\u3044\u307E\u3059":`\u30B9\u30C6\u30C3\u30D7 ${k.
-current+1} \u3092\u8868\u793A\u3057\u3066\u3044\u307E\u3059`),paintMathStepsRoot(x,{direction:"fade"}),
-!S&&k.showAll&&typeof window.scrollMathStepsAllItem=="function"&&window.requestAnimationFrame(()=>{window.
-requestAnimationFrame(()=>{try{window.scrollMathStepsAllItem(x,C)}catch{}})})}}catch(f){console.error(
-f)}})}l(initMathStepsContextAndRepair,"initMathStepsContextAndRepair"),window.initMathStepsContextAndRepair=
-initMathStepsContextAndRepair,document.addEventListener("DOMContentLoaded",()=>{try{initMathStepsContextAndRepair()}catch(e){
-console.error("math steps context/repair init failed",e)}},{once:!0});
+x);if(!k||k.streaming)return;const S=x.querySelector(".math-steps-simplify");if(S&&(S.disabled||S.dataset.
+busy==="1"))return;requestMathStepsSimplify(x,S,{allSteps:!0})}}catch(f){console.error(f)}})}l(initMathStepsContextAndRepair,
+"initMathStepsContextAndRepair"),window.initMathStepsContextAndRepair=initMathStepsContextAndRepair,
+document.addEventListener("DOMContentLoaded",()=>{try{initMathStepsContextAndRepair()}catch(e){console.
+error("math steps context/repair init failed",e)}},{once:!0});

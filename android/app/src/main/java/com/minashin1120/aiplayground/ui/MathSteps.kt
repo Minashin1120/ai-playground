@@ -623,8 +623,45 @@ internal fun MathStepsContent(
         }
     }
 
+    fun triggerSimplifyAll() {
+        if (simplifying || message.id.toIntOrNull() == null) return
+        val prevSourceIndex = view.sourceIndex
+        val prevPartIndex = view.partIndex
+        simplifying = true
+        simplifyingAll = true
+        simplifyError = null
+        simplifyStatus = null
+        actions.onSimplifyAll(message) { nextExpanded, error ->
+            simplifying = false
+            simplifyingAll = false
+            if (nextExpanded.isNullOrEmpty()) simplifyError = error ?: "やさしい説明を作れませんでした"
+            else {
+                expanded = nextExpanded
+                simplified = emptyMap()
+                val rebuilt = buildMathStepViews(original, nextExpanded)
+                val matched = (if (prevPartIndex != null) {
+                    rebuilt.indexOfFirst { it.sourceIndex == prevSourceIndex && it.partIndex == prevPartIndex }
+                } else -1).let { idx ->
+                    if (idx >= 0) idx else rebuilt.indexOfFirst { it.sourceIndex == prevSourceIndex }
+                }
+                val prevIndex = current
+                val targetIndex = (if (matched >= 0) matched else current).coerceIn(0, rebuilt.lastIndex)
+                current = targetIndex
+                if (targetIndex > maxReached) maxReached = targetIndex
+                if (maxReached > rebuilt.lastIndex) maxReached = rebuilt.lastIndex
+                savedCurrent = targetIndex
+                quoteRevealIndex = -1
+                quoteRevealOriginal = false
+                if (targetIndex != prevIndex) {
+                    actions.onProgress(message, targetIndex, maxReached)
+                }
+                simplifyStatus = "全ステップをやさしい説明に分けました（計${rebuilt.size}ステップ）"
+            }
+        }
+    }
+
     val latestTriggerSimplify = rememberUpdatedState(::triggerSimplify)
-    val latestToggleShowAll = rememberUpdatedState(::toggleShowAll)
+    val latestTriggerSimplifyAll = rememberUpdatedState(::triggerSimplifyAll)
     val tapJobRef = remember(stateKey) { arrayOfNulls<Job>(1) }
     val tapCountRef = remember(stateKey) { intArrayOf(0) }
     val tapLastMsRef = remember(stateKey) { longArrayOf(0L) }
@@ -673,7 +710,7 @@ internal fun MathStepsContent(
                     }
                 } else if (tapCountRef[0] >= 3) {
                     tapCountRef[0] = 0
-                    latestToggleShowAll.value()
+                    latestTriggerSimplifyAll.value()
                 }
             }
         }
@@ -1062,42 +1099,7 @@ internal fun MathStepsContent(
             Spacer(Modifier.weight(1f))
             WebButton(
                 onClick = { triggerSimplify() },
-                onLongClick = {
-                    if (simplifying) return@WebButton
-                    val prevSourceIndex = view.sourceIndex
-                    val prevPartIndex = view.partIndex
-                    simplifying = true
-                    simplifyingAll = true
-                    simplifyError = null
-                    simplifyStatus = null
-                    actions.onSimplifyAll(message) { nextExpanded, error ->
-                        simplifying = false
-                        simplifyingAll = false
-                        if (nextExpanded.isNullOrEmpty()) simplifyError = error ?: "やさしい説明を作れませんでした"
-                        else {
-                            expanded = nextExpanded
-                            simplified = emptyMap()
-                            val rebuilt = buildMathStepViews(original, nextExpanded)
-                            val matched = (if (prevPartIndex != null) {
-                                rebuilt.indexOfFirst { it.sourceIndex == prevSourceIndex && it.partIndex == prevPartIndex }
-                            } else -1).let { idx ->
-                                if (idx >= 0) idx else rebuilt.indexOfFirst { it.sourceIndex == prevSourceIndex }
-                            }
-                            val prevIndex = current
-                            val targetIndex = (if (matched >= 0) matched else current).coerceIn(0, rebuilt.lastIndex)
-                            current = targetIndex
-                            if (targetIndex > maxReached) maxReached = targetIndex
-                            if (maxReached > rebuilt.lastIndex) maxReached = rebuilt.lastIndex
-                            savedCurrent = targetIndex
-                            quoteRevealIndex = -1
-                            quoteRevealOriginal = false
-                            if (targetIndex != prevIndex) {
-                                actions.onProgress(message, targetIndex, maxReached)
-                            }
-                            simplifyStatus = "全ステップをやさしい説明に分けました（計${rebuilt.size}ステップ）"
-                        }
-                    }
-                },
+                onLongClick = { triggerSimplifyAll() },
                 variant = WebButtonVariant.Gray,
                 enabled = !simplifying && message.id.toIntOrNull() != null,
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),

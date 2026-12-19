@@ -36139,7 +36139,7 @@
                     }
                 });
             }
-            // Double-tap on the step body triggers 「もっとやさしく」; triple-tap toggles 「すべて表示」.
+            // Double-tap on the step body triggers 「もっとやさしく」; triple-tap simplifies all steps.
             let bodyTapRoot = null;
             let bodyTapCount = 0;
             let bodyTapLastAt = 0;
@@ -36204,19 +36204,10 @@
                         const targetRoot = root;
                         clearBodyTap();
                         const state = getMathStepsRootState(targetRoot);
-                        if (!state || state.steps.length <= 1) return;
-                        const wasShowAll = !!state.showAll;
-                        state.showAll = !state.showAll;
-                        const focusIdx = state.current;
-                        mathStepsStatus(targetRoot, state.showAll ? '全ステップを表示しています' : `ステップ ${state.current + 1} を表示しています`);
-                        paintMathStepsRoot(targetRoot, { direction: 'fade' });
-                        if (!wasShowAll && state.showAll && typeof window.scrollMathStepsAllItem === 'function') {
-                            window.requestAnimationFrame(() => {
-                                window.requestAnimationFrame(() => {
-                                    try { window.scrollMathStepsAllItem(targetRoot, focusIdx); } catch (e) {}
-                                });
-                            });
-                        }
+                        if (!state || state.streaming) return;
+                        const btn = targetRoot.querySelector('.math-steps-simplify');
+                        if (btn && (btn.disabled || btn.dataset.busy === '1')) return;
+                        requestMathStepsSimplify(targetRoot, btn, { allSteps: true });
                     }
                 } catch (e) { console.error(e); }
             });

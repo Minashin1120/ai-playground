@@ -231,27 +231,36 @@ internal class ChatFeedback(
     }
 
     /** Web `loadFeedback`: `all=1` returns every feedback to an administrator, otherwise the user's own. */
+    private suspend fun refreshFeedback(showLoading: Boolean = true) {
+        if (showLoading) mutable.update { it.copy(feedbackLoading = true, feedbackLoadFailed = false) }
+        try {
+            val list = parseFeedbackList(backend().get("/api/feedback?all=1", token()))
+            mutable.update {
+                it.copy(
+                    feedbackItems = list.items,
+                    feedbackAdmin = list.isAdmin,
+                    feedbackLoaded = true,
+                    feedbackLoadFailed = false,
+                )
+            }
+        } catch (e: Exception) {
+            mutable.update { it.copy(feedbackLoadFailed = true) }
+            report(e, null)
+        } finally {
+            if (showLoading) mutable.update { it.copy(feedbackLoading = false) }
+        }
+    }
+
+    /** Web `loadFeedback`: `all=1` returns every feedback to an administrator, otherwise the user's own. */
     fun loadFeedback() {
         scope.launch {
             if (notifyOffline("オフライン中はフィードバックを読み込めません。")) return@launch
-            mutable.update { it.copy(feedbackBusy = true, feedbackLoading = true, feedbackLoadFailed = false) }
-            // Web `loadFeedback`: `all=1` returns every feedback to an administrator, otherwise the user's own.
+            mutable.update { it.copy(feedbackBusy = true) }
             try {
-                val list = parseFeedbackList(backend().get("/api/feedback?all=1", token()))
-                mutable.update {
-                    it.copy(
-                        feedbackItems = list.items,
-                        feedbackAdmin = list.isAdmin,
-                        feedbackLoaded = true,
-                        feedbackLoadFailed = false,
-                    )
-                }
+                refreshFeedback(showLoading = true)
+            } finally {
+                mutable.update { it.copy(feedbackBusy = false) }
             }
-            catch (e: Exception) {
-                mutable.update { it.copy(feedbackLoadFailed = true) }
-                report(e, null)
-            }
-            finally { mutable.update { it.copy(feedbackBusy = false, feedbackLoading = false) } }
         }
     }
 
@@ -290,7 +299,10 @@ internal class ChatFeedback(
                 val chatCopy = chatId?.let { feedbackChatCopy(it) }
                 if (chatCopy != null) payload.put("chat_copy", chatCopy.payload)
                 val feedbackId = item.publicId.ifBlank { item.id.toString() }
-                val reply = backend().post("/api/feedback/$feedbackId/replies", payload, token())
+                // Replies carrying a chat copy or activity log can exceed the default 30s read timeout
+                // on the server (decryption/copy/file replication), causing a false failure on Android
+                // even when the server actually saved the reply and attachments.
+                val reply = client(ServerOrigin.current).postLong("/api/feedback/$feedbackId/replies", payload, token())
                 val replyId = reply.optInt("reply_id", 0)
                 val imagesSaved = images.isEmpty() || (replyId > 0 && uploadFeedbackImages(feedbackId, images, replyId))
                 var chatSaved = reply.optBoolean("chat_copy_saved", false)
@@ -311,9 +323,10 @@ internal class ChatFeedback(
                         finally { temporary.delete() }
                     }
                 }
-                loadFeedback()
+                refreshFeedback(showLoading = false)
                 notify(feedbackReplySentText(logs?.let { reply.optInt("logs_count", it.length()) }, reply.optBoolean("logs_saved", true), images.size, imagesSaved, chatCopy != null, chatSaved))
-            } catch (e: Exception) { report(e, "返信を送信できませんでした") }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { report(e, "返信を送信できませんでした") }
             finally { mutable.update { it.copy(feedbackBusy = false) } }
         }
     }

@@ -13,7 +13,7 @@ internal fun newChatAudioTrack(rate: Int, stereo: Boolean, voiceCommunication: B
     val frameBytes = if (stereo) 4 else 2
     val min = AudioTrack.getMinBufferSize(rate, channels, AudioFormat.ENCODING_PCM_16BIT).coerceAtLeast(4096)
     val bufferBytes = if (voiceCommunication) {
-        (min * 2).coerceAtLeast((rate / 8) * frameBytes)
+        (min * 3).coerceAtLeast((rate / 4) * frameBytes)
     } else {
         (min * 4).coerceAtLeast((rate / 2) * frameBytes)
     }

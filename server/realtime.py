@@ -362,7 +362,18 @@ def _rt_append_assistant_audio(session, audio_b64):
         binary = b""
     if not binary:
         return
+    raw_len = len(binary)
     with session.assistant_lock:
+        pending = getattr(session, "_assistant_audio_pending_byte", b"")
+        if pending:
+            binary = pending + binary
+        if len(binary) % 2:
+            session._assistant_audio_pending_byte = binary[-1:]
+            binary = binary[:-1]
+        else:
+            session._assistant_audio_pending_byte = b""
+        if not binary:
+            return
         if len(session.assistant_audio) + len(binary) <= RT_PCM_CAP:
             session.assistant_audio += binary
         if session.assistant_turn_break and not _rt_is_full_duplex_model(session.model_key):
@@ -374,9 +385,10 @@ def _rt_append_assistant_audio(session, audio_b64):
         if len(turn["audio"]) + len(binary) <= RT_PCM_CAP:
             turn["audio"] += binary
     session.last_output_audio_at = time.time()
+    aligned_b64 = base64.b64encode(binary).decode("ascii") if pending or len(binary) != raw_len else audio_b64
     _rt_push_event(session, {
         "type": "audio",
-        "data": audio_b64,
+        "data": aligned_b64,
         "gen": session._audio_gen,
         "turn_id": turn["id"],
     })

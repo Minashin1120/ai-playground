@@ -362,13 +362,25 @@ async def _rt_openai_live_send_loop(session, ws):
                     ev_type = "session.input_audio.mute" if item[1] else "session.input_audio.unmute"
                     await ws.send(json.dumps({"type": ev_type}))
             elif item[0] == "text":
-                if item[1] and not session.input_closed:
-                    # GPT-Live uses session.commentary.append for runtime context updates.
-                    await ws.send(json.dumps({
-                        "type": "session.commentary.append",
-                        "delegation_id": None,
-                        "content": item[1],
-                    }))
+                text = (item[1] or "").strip()
+                if text and not session.input_closed:
+                    # GPT-Live limits commentary.append to ~500 tokens per event and does not expose
+                    # conversation.item.create; split long inputs and tag each event so acks/errors
+                    # can be traced in server logs.
+                    chunk_size = 400
+                    for offset in range(0, len(text), chunk_size):
+                        chunk = text[offset:offset + chunk_size]
+                        event_id = f"txt_{secrets.token_hex(6)}"
+                        await ws.send(json.dumps({
+                            "type": "session.commentary.append",
+                            "event_id": event_id,
+                            "delegation_id": None,
+                            "content": chunk,
+                        }))
+                        logger.info(
+                            f"GPT-Live text sent sid={session.session_id} model={session.model_key} "
+                            f"event_id={event_id} chars={len(chunk)}"
+                        )
             elif item[0] == "commit" and not session.input_closed:
                 # Graceful close: pending speech drains, then session.closed.
                 session.input_closed = True
@@ -473,6 +485,11 @@ async def _rt_openai_live_receive_loop(session, ws):
                     msg.get("delta") or "",
                     start_ms=msg.get("start_ms"),
                     end_ms=msg.get("end_ms"),
+                )
+            elif mtype in ("session.commentary.appended", "session.thinking.appended", "session.instructions.appended"):
+                logger.info(
+                    f"GPT-Live context acknowledged sid={session.session_id} model={session.model_key} "
+                    f"type={mtype} event_id={msg.get('event_id') or ''}"
                 )
             elif mtype == "session.input_audio.muted":
                 _rt_push_event(session, {"type": "status", "status": "muted"})

@@ -814,10 +814,11 @@
                 if (!el || !publicId) return;
                 const idBtn = el.querySelector('.fb-id-copy');
                 if (!idBtn) return;
+                const copyText = `ID: ${publicId}`;
                 idBtn.onclick = () => {
                     copyToClipboard(
-                        String(publicId),
-                        () => showToast(`IDをコピーしました: ${publicId}`, 'success'),
+                        copyText,
+                        () => showToast(`コピーしました: ${copyText}`, 'success'),
                         () => showToast('IDのコピーに失敗しました', 'error', true),
                     );
                 };

@@ -831,8 +831,8 @@ private fun FeedbackReplies(item: FeedbackItem, admin: Boolean) {
                     Text("$who / ${reply.createdAt}", fontSize = 11.sp, color = Tw.gray400)
                     Text(reply.message, fontSize = 14.sp, color = if (reply.role == "admin") Tw.green300 else web.twText(Tw.gray200))
                     if (admin) {
-                        if (reply.chatFile.isNotBlank()) Text("チャットのコピー: ${reply.chatFile}", fontSize = 11.sp, color = Tw.amber300)
                         if (reply.logFile.isNotBlank()) Text("操作ログ: ${reply.logFile}", fontSize = 11.sp, color = Tw.amber300)
+                        if (reply.chatFile.isNotBlank()) Text("チャットのコピー: ${reply.chatFile}", fontSize = 11.sp, color = Tw.amber300)
                         if (reply.imageDir.isNotBlank()) Text("添付画像（${reply.imageCount}枚）: ${reply.imageDir}", fontSize = 11.sp, color = Tw.amber300)
                     } else if (reply.imageCount > 0) Text("添付画像: ${reply.imageCount}枚", fontSize = 11.sp, color = Tw.gray400)
                 }
@@ -1166,6 +1166,7 @@ private fun FeedbackIdLine(id: String, rest: String, notify: (String) -> Unit) {
         ) {
             Text("ID: ", fontSize = 11.sp, color = Tw.gray400)
             if (copyable) {
+                val copyText = "ID: $id"
                 Text(
                     id,
                     fontSize = 11.sp,
@@ -1173,8 +1174,8 @@ private fun FeedbackIdLine(id: String, rest: String, notify: (String) -> Unit) {
                     fontFamily = FontFamily.Monospace,
                     textDecoration = TextDecoration.Underline,
                     modifier = Modifier.clickable {
-                        clipboard.setText(AnnotatedString(id))
-                        notify("IDをコピーしました: $id")
+                        clipboard.setText(AnnotatedString(copyText))
+                        notify("コピーしました: $copyText")
                     },
                 )
             }

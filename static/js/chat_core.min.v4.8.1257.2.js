@@ -1943,10 +1943,10 @@ if(!m)return"";const f=escapeHtml(m);return`<button type="button" class="fb-id-c
 ine decoration-dotted underline-offset-2 hover:text-gray-200 cursor-pointer bg-transparent border-0 \
 p-0 text-inherit" data-feedback-copy-id="${f}" title="\u30BF\u30C3\u30D7\u3057\u3066ID\u3092\u30B3\u30D4\u30FC" aria-label="ID\u3092\u30B3\u30D4\u30FC: ${f}\
 ">${f}</button>`}l(Mi,"feedbackIdButtonHtml");function Ai(m,f){if(!m||!f)return;const y=m.querySelector(
-".fb-id-copy");y&&(y.onclick=()=>{copyToClipboard(String(f),()=>showToast(`ID\u3092\u30B3\u30D4\u30FC\u3057\u307E\u3057\u305F: ${f}`,
-"success"),()=>showToast("ID\u306E\u30B3\u30D4\u30FC\u306B\u5931\u6557\u3057\u307E\u3057\u305F","err\
-or",!0))})}l(Ai,"bindFeedbackIdCopy");async function gn(){const m=++ei,f=get("fb-list"),y=get("fb-ad\
-min-panel"),v=get("fb-admin-list"),_=!Ti||(!f||!f.querySelector("[data-feedback-id]"))&&(!v||!v.querySelector(
+".fb-id-copy");if(!y)return;const v=`ID: ${f}`;y.onclick=()=>{copyToClipboard(v,()=>showToast(`\u30B3\u30D4\u30FC\u3057\u307E\
+\u3057\u305F: ${v}`,"success"),()=>showToast("ID\u306E\u30B3\u30D4\u30FC\u306B\u5931\u6557\u3057\u307E\u3057\u305F",
+"error",!0))}}l(Ai,"bindFeedbackIdCopy");async function gn(){const m=++ei,f=get("fb-list"),y=get("fb\
+-admin-panel"),v=get("fb-admin-list"),_=!Ti||(!f||!f.querySelector("[data-feedback-id]"))&&(!v||!v.querySelector(
 "[data-feedback-id]"));_?ts():(f&&f.setAttribute("aria-busy","true"),v&&v.setAttribute("aria-busy","\
 true"));let M;try{const T=await apiFetch("/api/feedback?all=1");if(!T.ok)throw new Error(`HTTP ${T.status}`);
 M=await T.json()}catch(T){if(m!==ei)return;if(console.error("[feedback] load failed",T&&T.message?T.

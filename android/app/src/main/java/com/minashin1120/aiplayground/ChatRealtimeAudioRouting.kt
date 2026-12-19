@@ -182,9 +182,12 @@ internal class RealtimeAudioPlayback(private val scope: CoroutineScope) {
     private var job: Job? = null
     private val generation = AtomicInteger(0)
     private val trackLock = Any()
+    private val byteLock = Any()
+    private var pendingByte: Byte? = null
 
     fun start(rate: Int, voiceCommunication: Boolean) {
         stop()
+        synchronized(byteLock) { pendingByte = null }
         val created = newChatAudioTrack(rate, stereo = false, voiceCommunication = voiceCommunication)
         synchronized(trackLock) { track = created }
         val channel = Channel<Pair<Int, ByteArray>>(Channel.UNLIMITED)
@@ -211,11 +214,31 @@ internal class RealtimeAudioPlayback(private val scope: CoroutineScope) {
 
     fun enqueue(bytes: ByteArray) {
         if (bytes.isEmpty()) return
-        queue?.trySend(generation.get() to bytes)
+        val aligned = synchronized(byteLock) {
+            val prev = pendingByte
+            val merged = if (prev != null) {
+                ByteArray(bytes.size + 1).also {
+                    it[0] = prev
+                    System.arraycopy(bytes, 0, it, 1, bytes.size)
+                }
+            } else {
+                bytes
+            }
+            if (merged.size % 2 == 1) {
+                pendingByte = merged.last()
+                merged.copyOf(merged.size - 1)
+            } else {
+                pendingByte = null
+                merged
+            }
+        }
+        if (aligned.isEmpty()) return
+        queue?.trySend(generation.get() to aligned)
     }
 
     fun flush() {
         generation.incrementAndGet()
+        synchronized(byteLock) { pendingByte = null }
         val channel = queue
         while (channel != null && channel.tryReceive().isSuccess) {
             // Drain queued chunks from the interrupted turn.
@@ -227,6 +250,7 @@ internal class RealtimeAudioPlayback(private val scope: CoroutineScope) {
 
     fun stop() {
         generation.incrementAndGet()
+        synchronized(byteLock) { pendingByte = null }
         queue?.close()
         queue = null
         job?.cancel()

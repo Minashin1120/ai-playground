@@ -15429,6 +15429,25 @@
                 container.appendChild(box);
             }
 
+            function feedbackIdButtonHtml(publicId) {
+                if (!publicId) return '';
+                const escaped = escapeHtml(publicId);
+                return `<button type="button" class="fb-id-copy font-mono underline decoration-dotted underline-offset-2 hover:text-gray-200 cursor-pointer bg-transparent border-0 p-0 text-inherit" data-feedback-copy-id="${escaped}" title="タップしてIDをコピー" aria-label="IDをコピー: ${escaped}">${escaped}</button>`;
+            }
+
+            function bindFeedbackIdCopy(el, publicId) {
+                if (!el || !publicId) return;
+                const idBtn = el.querySelector('.fb-id-copy');
+                if (!idBtn) return;
+                idBtn.onclick = () => {
+                    copyToClipboard(
+                        String(publicId),
+                        () => showToast(`IDをコピーしました: ${publicId}`, 'success'),
+                        () => showToast('IDのコピーに失敗しました', 'error', true),
+                    );
+                };
+            }
+
             async function loadFeedback() {
                 const seq = ++fbLoadSeq;
                 const list = get('fb-list');
@@ -15479,7 +15498,8 @@
                         el.className = 'p-2 rounded border border-gray-700 bg-gray-800/50';
                         if (item.public_id) el.dataset.feedbackId = String(item.public_id);
                         else if (item.id !== undefined && item.id !== null) el.dataset.feedbackId = String(item.id);
-                        el.innerHTML = `<div class="text-[11px] text-gray-400">ID: <span class="select-all font-mono">${escapeHtml(item.public_id||'')}</span> / ${item.created_at}</div><div class="font-bold text-sm">${escapeHtml(item.title||'No Title')}</div><div class="text-sm whitespace-pre-wrap">${escapeHtml(item.message)}</div><div class="text-[11px] text-gray-400 mt-1">Status: ${escapeHtml(item.status === "resolved_unreleased" ? "resolved（non-released）" : item.status)}</div>${item.image_count ? `<div class="text-[11px] text-gray-400 mt-1">添付画像: ${item.image_count}枚</div>` : ''}${feedbackRepliesHtml(item, false)}${feedbackReplyFormHtml()}<div class="mt-2"><button type="button" class="fb-delete bg-red-700 hover:bg-red-600 text-white px-2 py-1 rounded text-[10px]">削除</button></div>`;
+                        el.innerHTML = `<div class="text-[11px] text-gray-400">ID: ${feedbackIdButtonHtml(item.public_id)} / ${item.created_at}</div><div class="font-bold text-sm">${escapeHtml(item.title||'No Title')}</div><div class="text-sm whitespace-pre-wrap">${escapeHtml(item.message)}</div><div class="text-[11px] text-gray-400 mt-1">Status: ${escapeHtml(item.status === "resolved_unreleased" ? "resolved（non-released）" : item.status)}</div>${item.image_count ? `<div class="text-[11px] text-gray-400 mt-1">添付画像: ${item.image_count}枚</div>` : ''}${feedbackRepliesHtml(item, false)}${feedbackReplyFormHtml()}<div class="mt-2"><button type="button" class="fb-delete bg-red-700 hover:bg-red-600 text-white px-2 py-1 rounded text-[10px]">削除</button></div>`;
+                        bindFeedbackIdCopy(el, item.public_id);
                         const delBtn = el.querySelector('.fb-delete');
                         if (delBtn) delBtn.onclick = () => deleteFeedback(item.public_id);
                         bindFeedbackReply(item, el);
@@ -15500,7 +15520,7 @@
                             if (item.public_id) el.dataset.feedbackId = String(item.public_id);
                             else if (item.id !== undefined && item.id !== null) el.dataset.feedbackId = String(item.id);
                             el.innerHTML = `
-                                <div class="text-[11px] text-gray-400">ID: <span class="select-all font-mono">${escapeHtml(item.public_id||'')}</span> / ${item.agent_name ? `agent:${escapeHtml(item.agent_name)}` : `user:${item.user_id}`} / ${item.created_at}${item.handled_by ? ` / 対応: ${escapeHtml(item.handled_by)}` : ''}</div>
+                                <div class="text-[11px] text-gray-400">ID: ${feedbackIdButtonHtml(item.public_id)} / ${item.agent_name ? `agent:${escapeHtml(item.agent_name)}` : `user:${item.user_id}`} / ${item.created_at}${item.handled_by ? ` / 対応: ${escapeHtml(item.handled_by)}` : ''}</div>
                                 <div class="font-bold text-sm">${escapeHtml(item.title||'No Title')}</div>
                                 <div class="text-sm whitespace-pre-wrap">${escapeHtml(item.message)}</div>
                                 ${[item.log_file && `操作ログ: ${item.log_file}`, item.chat_file && `チャットのコピー: ${item.chat_file}`, item.image_dir && `添付画像（${item.image_count}枚）: ${item.image_dir}`].filter(Boolean).map(t => `<div class="text-[11px] text-amber-300">${escapeHtml(t)}</div>`).join('')}
@@ -15529,6 +15549,7 @@
                             };
                             const delBtn = el.querySelector('.fb-delete');
                             if (delBtn) delBtn.onclick = () => deleteFeedback(item.public_id);
+                            bindFeedbackIdCopy(el, item.public_id);
                             bindFeedbackReply(item, el);
                             adminList.appendChild(el);
                         });

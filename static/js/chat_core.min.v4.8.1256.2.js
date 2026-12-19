@@ -272,7 +272,7 @@ clearKey:!1}),showToast("\u9AD8\u901F\u30E2\u30FC\u30C9\u3092\u6709\u52B9\u306B\
 deEnable"),document.addEventListener("DOMContentLoaded",()=>{get("menu-btn")&&(get("menu-btn").onclick=
 ()=>{get("sidebar").classList.toggle("open"),get("overlay").classList.toggle("active")}),get("overla\
 y")&&(get("overlay").onclick=()=>{get("sidebar").classList.remove("open"),get("overlay").classList.remove(
-"active")})}),document.addEventListener("DOMContentLoaded",()=>{var Bi,Fi;initThemeFromServer(),applyLiquidGlassMode(
+"active")})}),document.addEventListener("DOMContentLoaded",()=>{var Di,Hi;initThemeFromServer(),applyLiquidGlassMode(
 INITIAL_LIQUID_GLASS_ENABLED),updateCurrentChatHeaderUi();try{sessionStorage.removeItem("browser_fas\
 t_mode_gemini_key")}catch{}const e=get("enable-browser-fast-mode");e&&(e.checked=!1,e.onchange=()=>{
 if(e.checked){const m=get("enable-batch-mode");m&&m.checked&&(m.checked=!1),requestBrowserFastModeEnable()}else
@@ -639,12 +639,12 @@ button></div></div><div class="code-body"><pre><code class="hljs language-${v}">
 iv></div>`},link(m,f,y){return`<a href="${m}" title="${f||""}" target="_blank">${y}</a>`},image(m,f,y){
 return buildChatImageHtml(m,{alt:y,title:f})}},breaks:!0,gfm:!0}),threadObserver=new IntersectionObserver(
 m=>{m[0].isIntersecting&&hasMoreThreads&&loadThreads(!0)},{root:get("thread-list"),threshold:.1}),threadObserver.
-observe(get("scroll-sentinel")),initLowBandwidthMode(),checkVersion(),(Bi=get("version-update-dismis\
-s"))==null||Bi.addEventListener("click",()=>{const m=localStorage.getItem("app_version")||"";m&&localStorage.
+observe(get("scroll-sentinel")),initLowBandwidthMode(),checkVersion(),(Di=get("version-update-dismis\
+s"))==null||Di.addEventListener("click",()=>{const m=localStorage.getItem("app_version")||"";m&&localStorage.
 setItem("version_notified",m),hideModal("version-update-modal")});const F=get("version-update-clear-\
 cache");if(F&&(F.checked=!!(window.CHAT_CONFIG&&window.CHAT_CONFIG.clearCacheOnVersionUpdate),F.addEventListener(
 "change",()=>{versionUpdateCachePreferenceSavePromise=saveVersionUpdateCachePreference(F.checked)})),
-(Fi=get("version-update-reload"))==null||Fi.addEventListener("click",async()=>{var f;await versionUpdateCachePreferenceSavePromise.
+(Hi=get("version-update-reload"))==null||Hi.addEventListener("click",async()=>{var f;await versionUpdateCachePreferenceSavePromise.
 catch(()=>{}),!!((f=get("version-update-clear-cache"))!=null&&f.checked)?await clearSiteCacheAndReload(
 get("version-update-reload"),{scanFirst:!0}):location.reload()}),window.ConnectionMonitor&&(window.ConnectionMonitor.
 setVersionChangeHandler(m=>{m&&m!==appVersion&&(localStorage.getItem("version_notified")||"")!==m&&(localStorage.
@@ -1576,22 +1576,22 @@ get("marker-crop-reset")&&(get("marker-crop-reset").onclick=()=>clearCropRect())
 (get("marker-undo").onclick=()=>undoMarkerCanvas()),get("marker-clear")&&(get("marker-clear").onclick=
 ()=>clearMarkerCanvas()),get("marker-save")&&(get("marker-save").onclick=()=>saveMarkerToRow()),syncMarkerColorControls(),
 initMarkerCanvas(),initCropCanvas(),window.addEventListener("resize",()=>{const m=get("marker-modal");
-!m||m.classList.contains("hidden")||(applyMarkerTransform(),renderCropOverlay())});const Hi=l(()=>{const m=get(
+!m||m.classList.contains("hidden")||(applyMarkerTransform(),renderCropOverlay())});const Gi=l(()=>{const m=get(
 "upload-modal");return!!(m&&!m.classList.contains("hidden"))},"isUploadModalOpen"),fn=get("drop-over\
-lay");let kn=0;const qi=l(()=>{Hi()||fn&&(fn.classList.remove("hidden"),fn.classList.add("flex"))},"\
+lay");let kn=0;const Ui=l(()=>{Gi()||fn&&(fn.classList.remove("hidden"),fn.classList.add("flex"))},"\
 showDropOverlay"),_n=l(()=>{kn=0,fn&&(fn.classList.add("hidden"),fn.classList.remove("flex"))},"hide\
 DropOverlay");window.hideDropOverlay=_n;const Jt=get("upload-dropzone");Jt&&(Jt.addEventListener("dr\
 agover",m=>{m.preventDefault(),Jt.classList.add("dragover")}),Jt.addEventListener("dragleave",()=>{Jt.
 classList.remove("dragover")}),Jt.addEventListener("drop",m=>{m.preventDefault(),m.stopPropagation(),
 Jt.classList.remove("dragover"),_n();const f=m.dataTransfer?m.dataTransfer.files:null;f&&f.length&&handleFiles(
 f)})),window.addEventListener("dragenter",m=>{!m.dataTransfer||!m.dataTransfer.types||!m.dataTransfer.
-types.includes("Files")||(kn+=1,qi())}),window.addEventListener("dragover",m=>{!m.dataTransfer||!m.dataTransfer.
+types.includes("Files")||(kn+=1,Ui())}),window.addEventListener("dragover",m=>{!m.dataTransfer||!m.dataTransfer.
 types||!m.dataTransfer.types.includes("Files")||m.preventDefault()}),window.addEventListener("dragle\
 ave",m=>{!m.dataTransfer||!m.dataTransfer.types||!m.dataTransfer.types.includes("Files")||(kn=Math.max(
 0,kn-1),(kn===0||!m.relatedTarget||m.clientY<=0||m.clientX<=0||m.clientX>=window.innerWidth||m.clientY>=
 window.innerHeight)&&_n())}),window.addEventListener("dragend",()=>{_n()}),window.addEventListener("\
 drop",m=>{_n(),!(!m.dataTransfer||!m.dataTransfer.files||m.dataTransfer.files.length===0)&&(m.preventDefault(),
-!(Jt&&Jt.contains(m.target))&&handleFiles(m.dataTransfer.files))});const fi=get("bot-admin-modal"),Gi=l(
+!(Jt&&Jt.contains(m.target))&&handleFiles(m.dataTransfer.files))});const fi=get("bot-admin-modal"),Wi=l(
 m=>{const f=get("bot-admin-list");if(f){if(f.innerHTML="",!m||!m.length){f.innerHTML='<div class="te\
 xt-xs text-gray-400">\u8A72\u5F53\u30E6\u30FC\u30B6\u30FC\u304C\u3044\u307E\u305B\u3093\u3002</div>';
 return}m.forEach((y,v)=>{const _=!!y.is_bot_banned,M=y.bot_detection_enabled!==!1,A=Number(y.lock_remaining_seconds)||
@@ -1619,7 +1619,7 @@ r="${escapeHtml(y.username)}">\u9023\u9396\u89E3\u9664</button>`:""}
                     `,f.appendChild(T)})}},"renderBotUsers"),Sn=l(async(m="")=>{const f=get("bot-adm\
 in-list");f&&(f.innerHTML='<div class="text-xs text-gray-400 py-2"><i class="fas fa-spinner fa-spin \
 mr-1"></i>\u8AAD\u307F\u8FBC\u307F\u4E2D...</div>');try{const y=await apiFetch(`/api/bot/users?q=${encodeURIComponent(
-m)}`),v=await y.json();y.ok&&v&&v.users?Gi(v.users):(f&&(f.innerHTML='<div class="text-xs text-red-4\
+m)}`),v=await y.json();y.ok&&v&&v.users?Wi(v.users):(f&&(f.innerHTML='<div class="text-xs text-red-4\
 00">\u30E6\u30FC\u30B6\u30FC\u4E00\u89A7\u306E\u53D6\u5F97\u306B\u5931\u6557\u3057\u307E\u3057\u305F\u3002</div>'),
 showToast("\u30E6\u30FC\u30B6\u30FC\u4E00\u89A7\u53D6\u5F97\u306B\u5931\u6557\u3057\u307E\u3057\u305F",
 "error",!0))}catch{f&&(f.innerHTML='<div class="text-xs text-red-400">\u30E6\u30FC\u30B6\u30FC\u4E00\u89A7\u306E\u53D6\u5F97\u306B\u5931\u6557\u3057\u307E\u3057\u305F\u3002</div>'),
@@ -1666,7 +1666,7 @@ let _={};try{_=await v.json()}catch{}showToast(_.error==="admin_account"?"\u7BA1
 _.error||"\u30A8\u30E9\u30FC\u304C\u767A\u751F\u3057\u307E\u3057\u305F","error",!0)}await Sn(get("bo\
 t-admin-search")?get("bot-admin-search").value.trim():"")}});const tn={"/settings":{id:"settings-mod\
 al",open:l(()=>window.openSettingsModal(),"open")},"/upload":{id:"upload-modal",open:l(()=>openUploadModal(),
-"open")},"/library":{id:"lib-modal",open:l(()=>{Ni(!1),showModal("lib-modal"),loadLibraryFiles()},"o\
+"open")},"/library":{id:"lib-modal",open:l(()=>{Bi(!1),showModal("lib-modal"),loadLibraryFiles()},"o\
 pen")},"/history":{id:"history-modal",open:l(()=>window.showHistoryModal(),"open")},"/branch":{id:"b\
 ranch-modal",open:l(()=>window.showBranchModal(),"open")},"/batch":{id:"batch-modal",open:l(()=>window.
 showBatchModal(),"open")},"/paste":{id:"rich-paste-modal",open:l(()=>openRichPasteModal(),"open")},"\
@@ -1732,7 +1732,7 @@ return;const f=await(await apiFetch("/api/easy_login",{method:"POST",headers:{"C
 ation/json"},body:JSON.stringify({cancel:!0})})).json();if(f&&f.cancelled){const y=get("easy-login-r\
 esult");y&&y.classList.add("hidden"),showToast("\u7C21\u6613\u30ED\u30B0\u30A4\u30F3\u3092\u30AD\u30E3\u30F3\u30BB\u30EB\u3057\u307E\u3057\u305F",
 "success")}else showToast("\u30AD\u30E3\u30F3\u30BB\u30EB\u306B\u5931\u6557\u3057\u307E\u3057\u305F",
-"error",!0)});const Ui=4,Wi=5*1024*1024;function bi(m,f,y){let v=[];const _=l(()=>{y&&(y.innerHTML="",
+"error",!0)});const zi=4,Vi=5*1024*1024;function bi(m,f,y){let v=[];const _=l(()=>{y&&(y.innerHTML="",
 v.forEach((M,A)=>{const T=document.createElement("div");T.className="relative w-16 h-16 rounded bord\
 er border-gray-600 overflow-hidden";const $=document.createElement("img");$.src=M.url,$.alt=M.file.name,
 $.className="w-full h-full object-cover";const R=document.createElement("button");R.type="button",R.
@@ -1741,13 +1741,13 @@ className="absolute top-0 right-0 bg-black/70 text-white text-[10px] leading-non
 y.appendChild(T)}))},"render");return m&&f&&(m.onclick=()=>f.click(),f.onchange=M=>{for(const A of Array.
 from(M.target.files||[])){if(!/^image\/(png|jpeg|webp|gif)$/.test(A.type)){showToast("PNG\u30FBJPEG\u30FBWebP\u30FB\
 GIF \u306E\u753B\u50CF\u3092\u9078\u629E\u3057\u3066\u304F\u3060\u3055\u3044","error",!0);continue}if(A.
-size>Wi){showToast("\u753B\u50CF\u306F1\u679A5MB\u307E\u3067\u3067\u3059","error",!0);continue}if(v.
-length>=Ui){showToast("\u6DFB\u4ED8\u3067\u304D\u308B\u753B\u50CF\u306F4\u679A\u307E\u3067\u3067\u3059",
+size>Vi){showToast("\u753B\u50CF\u306F1\u679A5MB\u307E\u3067\u3067\u3059","error",!0);continue}if(v.
+length>=zi){showToast("\u6DFB\u4ED8\u3067\u304D\u308B\u753B\u50CF\u306F4\u679A\u307E\u3067\u3067\u3059",
 "error",!0);break}v.push({file:A,url:URL.createObjectURL(A)})}M.target.value="",_()}),{files:l(()=>v.
 map(M=>M.file),"files"),clear:l(()=>{v.forEach(M=>URL.revokeObjectURL(M.url)),v=[],_()},"clear")}}l(
 bi,"createFbImagePicker");async function yi(m,f){try{const y=new FormData;return f.forEach(v=>y.append(
 "images",v,v.name)),(await apiFetch(m,{method:"POST",body:y})).ok}catch{return!1}}l(yi,"uploadFbImag\
-es");const vi=bi(get("fb-images-add"),get("fb-images-input"),get("fb-images-list"));function zi(m){const f=String(
+es");const vi=bi(get("fb-images-add"),get("fb-images-input"),get("fb-images-list"));function Ji(m){const f=String(
 m||"");if(!f)return;const y=`[data-feedback-id="${f.replace(/["\\]/g,"\\$&")}"]`,v=l(()=>document.querySelector(
 y),"findRow"),_=l(()=>{const R=v();return R?(R.hidden&&(get("fb-search")&&(get("fb-search").value=""),
 get("fb-admin-search")&&(get("fb-admin-search").value=""),get("fb-admin-status-filter")&&(get("fb-ad\
@@ -1756,7 +1756,7 @@ R):(R.scrollIntoView({behavior:"smooth",block:"center"}),R.classList.add("settin
 setTimeout(()=>R.classList.remove("settings-jump-highlight"),2e3)),!0):!1},"reveal");if(_())return;const M=get(
 "settings-modal");!(M&&(M.classList.contains("modal-open")||M.classList.contains("modal-prep")))&&typeof window.
 openSettingsModal=="function"&&window.openSettingsModal();let T=0;const $=setInterval(()=>{T++,(_()||
-T>=40)&&clearInterval($)},150)}l(zi,"openFeedbackById"),get("fb-submit").onclick=async()=>{const m=get(
+T>=40)&&clearInterval($)},150)}l(Ji,"openFeedbackById"),get("fb-submit").onclick=async()=>{const m=get(
 "fb-title").value.trim(),f=get("fb-message").value.trim();if(!f){showToast("\u30D5\u30A3\u30FC\u30C9\u30D0\u30C3\u30AF\u5185\u5BB9\u3092\u5165\u529B\u3057\u3066\u304F\u3060\u3055\u3044",
 "error",!0);return}const y=l(R=>{try{window.ActivityLog&&window.ActivityLog.log("change",{tab:"feedb\
 ack",state:R})}catch{}},"logFeedback"),v={title:m,message:f,client:"web",version:window.CHAT_CONFIG&&
@@ -1776,7 +1776,7 @@ const V=vi.files(),J={count:V.length,saved:!0};R.ok&&J.count&&($==null||$.set(68
 count}\u679A\uFF09`),$==null||$.ramp(90,`\u753B\u50CF\u3092\u9001\u4FE1\u3057\u3066\u3044\u307E\u3059\uFF08${J.
 count}\u679A\uFF09`),J.saved=await yi(`/api/feedback/${N.public_id}/images`,V)),$==null||$.set(92,"\u9001\
 \u4FE1\u7D50\u679C\u3092\u78BA\u8A8D\u3057\u3066\u3044\u307E\u3059");const Y=R.ok&&N.public_id?N:null;
-if(!(window.ActivityLog?await window.ActivityLog.reportFeedback(R,M,T,J,Y?()=>zi(Y.public_id):null):
+if(!(window.ActivityLog?await window.ActivityLog.reportFeedback(R,M,T,J,Y?()=>Ji(Y.public_id):null):
 R.ok)){y("error"),$==null||$.fail("\u9001\u4FE1\u306B\u5931\u6557\u3057\u307E\u3057\u305F");return}y(
 "done"),$==null||$.done("\u9001\u4FE1\u3057\u307E\u3057\u305F"),get("fb-title").value="",get("fb-mes\
 sage").value="",vi.clear(),A&&(A.checked=!1),_&&(_.checked=!0),gn()}catch{y("error"),$==null||$.fail(
@@ -1785,7 +1785,7 @@ sage").value="",vi.clear(),A&&(A.checked=!1),_&&(_.checked=!0),gn()}catch{y("err
 \u4E00\u7DD2\u306B\u9001\u4FE1\u3057\u305F\u64CD\u4F5C\u30ED\u30B0\u3068\u30C1\u30E3\u30C3\u30C8\u306E\u30B3\u30D4\u30FC\u3082\u524A\u9664\u3055\u308C\u307E\u3059\u3002`))
 return;if(!(await apiFetch(`/api/feedback/${m}`,{method:"DELETE"})).ok){showToast("\u30D5\u30A3\u30FC\u30C9\u30D0\u30C3\u30AF\u3092\u524A\u9664\u3067\u304D\u307E\u305B\u3093\u3067\u3057\
 \u305F","error",!0);return}showToast("\u30D5\u30A3\u30FC\u30C9\u30D0\u30C3\u30AF\u3092\u524A\u9664\u3057\u307E\u3057\u305F",
-"success"),gn()}l(wi,"deleteFeedback");const Vi="\u4FDD\u5B58\u671F\u9593\u5185\u306E\u64CD\u4F5C\u30ED\u30B0\u3092\u4E00\u7DD2\u306B\u9001\u4FE1\u3059\u308B";
+"success"),gn()}l(wi,"deleteFeedback");const Ki="\u4FDD\u5B58\u671F\u9593\u5185\u306E\u64CD\u4F5C\u30ED\u30B0\u3092\u4E00\u7DD2\u306B\u9001\u4FE1\u3059\u308B";
 let Qn=[];function xi(m,f){const y=m.replies||[];return y.length?`<div class="fb-replies mt-2 space-\
 y-2 border-l-2 border-gray-700 pl-2">${y.map(v=>{const _=v.role==="admin"?f&&v.author?`\u7BA1\u7406\u8005 (${v.
 author})`:"\u7BA1\u7406\u8005":f?"\u9001\u4FE1\u8005":"\u3042\u306A\u305F",M=f?[v.log_file&&`\u64CD\u4F5C\u30ED\u30B0: ${v.
@@ -1811,7 +1811,7 @@ age/jpeg,image/webp,image/gif" multiple>
                         <input type="checkbox" class="fb-reply-logs accent-amber-500 mt-0.5 shrink-0\
 ">
                         <span>
-                            <span class="block text-xs font-bold text-white">${Vi}</span>
+                            <span class="block text-xs font-bold text-white">${Ki}</span>
                             <span class="fb-reply-logs-note block text-[10px] text-gray-500 mt-1"></\
 span>
                         </span>
@@ -1848,16 +1848,16 @@ const me=["\u8FD4\u4FE1"];V&&me.push("\u30C1\u30E3\u30C3\u30C8\u306E\u30B3\u30D4
 `\u4FDD\u5B58\u671F\u9593\u5185\u306E\u30ED\u30B0\uFF08${typeof X.logs_count=="number"?X.logs_count:
 N.entries.length}\u4EF6\uFF09`),J.length&&me.push(`\u753B\u50CF\uFF08${J.length}\u679A\uFF09`),showToast(
 me.join(me.length>2?"\u3001":"\u3068")+"\u3092\u9001\u4FE1\u3057\u307E\u3057\u305F","success")}gn()}finally{
-T.disabled=!1}}}l(_i,"bindFeedbackReply");let Gt=[],hn=!1;const Ji="\u6DFB\u4ED8\u3057\u305F\u30D5\u30A3\u30FC\u30C9\u30D0\u30C3\u30AF\u4E00\u89A7\u3068\u95A2\u9023\u753B\u50CF\u306E\u5185\u5BB9\u3092\u78BA\u8A8D\u3057\u3001\u5168\u4F53\u306E\u6982\u8981\u3001\
+T.disabled=!1}}}l(_i,"bindFeedbackReply");let Gt=[],hn=!1;const Xi="\u6DFB\u4ED8\u3057\u305F\u30D5\u30A3\u30FC\u30C9\u30D0\u30C3\u30AF\u4E00\u89A7\u3068\u95A2\u9023\u753B\u50CF\u306E\u5185\u5BB9\u3092\u78BA\u8A8D\u3057\u3001\u5168\u4F53\u306E\u6982\u8981\u3001\
 \u4E3B\u306A\u8981\u671B\u30FB\u4E0D\u5177\u5408\u306E\u50BE\u5411\u3001\u512A\u5148\u5EA6\u3084\u5BFE\u5FDC\u72B6\u6CC1\u304C\u5206\u304B\u308B\u3088\u3046\u306B\u8981\u7D04\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
-Ki="\u6DFB\u4ED8\u3057\u305F\u30D5\u30A3\u30FC\u30C9\u30D0\u30C3\u30AF\u4E00\u89A7\u306E\u5185\u5BB9\u3092\u78BA\u8A8D\u3057\u3001\u5168\u4F53\u306E\u6982\u8981\u3001\u4E3B\u306A\u8981\u671B\u30FB\u4E0D\u5177\u5408\u306E\u50BE\u5411\u3001\u512A\u5148\u5EA6\u3084\u5BFE\u5FDC\u72B6\u6CC1\u304C\u5206\u304B\u308B\u3088\u3046\u306B\u8981\u7D04\u3057\u3066\u304F\u3060\u3055\u3044\u3002";
-function Xi(m,f){const y=[m.public_id||"",m.title||"",m.message||"",m.status||"",m.status==="resolve\
+Yi="\u6DFB\u4ED8\u3057\u305F\u30D5\u30A3\u30FC\u30C9\u30D0\u30C3\u30AF\u4E00\u89A7\u306E\u5185\u5BB9\u3092\u78BA\u8A8D\u3057\u3001\u5168\u4F53\u306E\u6982\u8981\u3001\u4E3B\u306A\u8981\u671B\u30FB\u4E0D\u5177\u5408\u306E\u50BE\u5411\u3001\u512A\u5148\u5EA6\u3084\u5BFE\u5FDC\u72B6\u6CC1\u304C\u5206\u304B\u308B\u3088\u3046\u306B\u8981\u7D04\u3057\u3066\u304F\u3060\u3055\u3044\u3002";
+function Qi(m,f){const y=[m.public_id||"",m.title||"",m.message||"",m.status||"",m.status==="resolve\
 d_unreleased"?"resolved\uFF08non-released\uFF09":"",m.created_at||""];return f&&(m.agent_name&&y.push(
 `agent:${m.agent_name}`),m.handled_by&&y.push(m.handled_by),m.user_id!==void 0&&m.user_id!==null&&y.
 push(`user:${m.user_id}`)),(m.replies||[]).forEach(v=>{y.push(v.message||""),f&&v.author&&y.push(v.author)}),
 y.join(`
-`).toLowerCase()}l(Xi,"feedbackSearchHaystack");function Zn(m,f,y){const v=String(f||"").trim().toLowerCase().
-split(/\s+/).filter(Boolean);if(!v.length)return!0;const _=Xi(m,y);return v.every(M=>_.includes(M))}
+`).toLowerCase()}l(Qi,"feedbackSearchHaystack");function Zn(m,f,y){const v=String(f||"").trim().toLowerCase().
+split(/\s+/).filter(Boolean);if(!v.length)return!0;const _=Qi(m,y);return v.every(M=>_.includes(M))}
 l(Zn,"feedbackMatchesQuery");function Si(m,f){const y=m.status||"new";return f==="all"||(f==="unreso\
 lved"?["new","in_review","replied"].includes(y):y===f)}l(Si,"feedbackMatchesStatus");function On(){const m=get(
 "fb-list"),f=get("fb-empty"),y=get("fb-summarize-btn");if(!m)return;const v=get("fb-search")?get("fb\
@@ -1871,7 +1871,7 @@ dmin-search").value:"",M=typeof Gt!="undefined"&&Array.isArray(Gt)?Gt:[],A=new M
 $.public_id||$.id||""),$]));let T=0;m.querySelectorAll("[data-feedback-status]").forEach($=>{const R=A.
 get($.dataset.feedbackId||""),N=R?Si(R,v):v==="all"||(v==="unresolved"?["new","in_review","replied"].
 includes($.dataset.feedbackStatus):$.dataset.feedbackStatus===v),V=!R||Zn(R,_,!0),J=N&&V;$.hidden=!J,
-J&&T++}),f&&f.classList.toggle("hidden",T!==0),y&&(y.disabled=T===0)}l(Cn,"filterAdminFeedback");function Yi(m,f){
+J&&T++}),f&&f.classList.toggle("hidden",T!==0),y&&(y.disabled=T===0)}l(Cn,"filterAdminFeedback");function Zi(m,f){
 const y=[`# \u30D5\u30A3\u30FC\u30C9\u30D0\u30C3\u30AF\u4E00\u89A7\uFF08${m.length}\u4EF6\uFF09`,""];
 return m.forEach((v,_)=>{const M=String(v.public_id||v.id||""),A=v.status==="resolved_unreleased"?"r\
 esolved\uFF08non-released\uFF09":v.status||"new";y.push(`## ${_+1}. ${v.title||"No Title"}`),y.push(
@@ -1884,16 +1884,16 @@ role==="admin"?f&&R.author?`\u7BA1\u7406\u8005 (${R.author})`:"\u7BA1\u7406\u800
 \uFF09`);const J=Array.isArray(R.images)?R.images:[];J.length&&y.push(`- \u6DFB\u4ED8\u753B\u50CF: ${J.
 map(Y=>`feedback_${M}_reply_${R.id}_${Y}`).join(", ")}`),y.push("",String(R.message||""),"")}))}),y.
 join(`
-`)}l(Yi,"buildFeedbackSummaryMarkdown");function Qi(m){const f=String(m||"").split(".").pop().toLowerCase();
+`)}l(Zi,"buildFeedbackSummaryMarkdown");function es(m){const f=String(m||"").split(".").pop().toLowerCase();
 return f==="png"?"image/png":f==="jpg"||f==="jpeg"?"image/jpeg":f==="webp"?"image/webp":f==="gif"?"i\
-mage/gif":"application/octet-stream"}l(Qi,"feedbackImageMimeFromName");async function Ci(m,f){const y=m&&
+mage/gif":"application/octet-stream"}l(es,"feedbackImageMimeFromName");async function Ci(m,f){const y=m&&
 get("fb-admin-status-filter")?get("fb-admin-status-filter").value:"all",v=m?get("fb-admin-search")?get(
 "fb-admin-search").value:"":get("fb-search")?get("fb-search").value:"",M=(typeof Gt!="undefined"&&Array.
 isArray(Gt)?Gt:[]).filter(T=>(!m||Si(T,y))&&Zn(T,v,m));if(!M.length){showToast("\u8981\u7D04\u5BFE\u8C61\u306E\u30D5\u30A3\u30FC\u30C9\u30D0\u30C3\u30AF\u304C\u3042\u308A\u307E\u305B\u3093",
 "error",!0);return}const A=f?f.innerHTML:"";f&&(f.disabled=!0,f.innerHTML='<i class="fas fa-spinner \
 fa-spin mr-1"></i>\u6E96\u5099\u4E2D...');try{const T=new Date,$=l(he=>String(he).padStart(2,"0"),"p\
 ad"),R=`${T.getFullYear()}${$(T.getMonth()+1)}${$(T.getDate())}_${$(T.getHours())}${$(T.getMinutes())}${$(
-T.getSeconds())}`,N=Yi(M,m),V=new File([N],`feedback_summary_${R}.md`,{type:"text/markdown;charset=u\
+T.getSeconds())}`,N=Zi(M,m),V=new File([N],`feedback_summary_${R}.md`,{type:"text/markdown;charset=u\
 tf-8",lastModified:Date.now()}),J=[];M.forEach(he=>{const be=String(he.public_id||he.id||"");be&&((Array.
 isArray(he.images)?he.images:[]).forEach(Ie=>{J.push({url:`/api/feedback/${encodeURIComponent(be)}/i\
 mages/${encodeURIComponent(Ie)}`,filename:`feedback_${be}_${Ie}`})}),(Array.isArray(he.replies)?he.replies:
@@ -1901,8 +1901,8 @@ mages/${encodeURIComponent(Ie)}`,filename:`feedback_${be}_${Ie}`})}),(Array.isAr
 /feedback/${encodeURIComponent(be)}/replies/${encodeURIComponent(Ie.id)}/images/${encodeURIComponent(
 Ve)}`,filename:`feedback_${be}_reply_${Ie.id}_${Ve}`})})}))});const Y=[];let X=0;for(const he of J)try{
 const be=await apiFetch(he.url);if(!be.ok){X++;continue}const Ie=be.headers?be.headers.get("content-\
-type"):null,Ve=Ie&&Ie.startsWith("image/")?Ie:Qi(he.filename),Ye=await be.arrayBuffer();Y.push(new File(
-[Ye],he.filename,{type:Ve,lastModified:Date.now()}))}catch{X++}const ne=Y.length?Ji:Ki,ee=get("promp\
+type"):null,Ve=Ie&&Ie.startsWith("image/")?Ie:es(he.filename),Ye=await be.arrayBuffer();Y.push(new File(
+[Ye],he.filename,{type:Ve,lastModified:Date.now()}))}catch{X++}const ne=Y.length?Xi:Yi,ee=get("promp\
 t-input");if(ee){const he=ee.value||"";ee.value=he.trim()?`${he.trimEnd()}
 
 ${ne}`:ne,ee.dispatchEvent(new Event("input",{bubbles:!0}))}typeof lt=="function"&&lt();const me=[V,
@@ -1927,46 +1927,51 @@ b-skeleton-shimmer" style="width:28%"></div>';return`<div class="fb-skeleton-ite
 <div class="fb-skeleton-line fb-skeleton-title fb-skeleton-shimmer" style="width:${M.title}%"></div>\
 <div class="fb-skeleton-line fb-skeleton-body fb-skeleton-shimmer" style="width:${M.body1}%"></div><\
 div class="fb-skeleton-line fb-skeleton-body fb-skeleton-shimmer" style="width:${M.body2}%"></div>${A}\
-</div>`}).join("")}l(Li,"buildFeedbackSkeletonHtml");function Zi(){const m=get("fb-list"),f=get("fb-\
+</div>`}).join("")}l(Li,"buildFeedbackSkeletonHtml");function ts(){const m=get("fb-list"),f=get("fb-\
 empty"),y=get("fb-summarize-btn"),v=get("fb-admin-panel"),_=get("fb-admin-list"),M=get("fb-admin-emp\
 ty"),A=get("fb-admin-summarize-btn");hn||!!(v&&!v.classList.contains("hidden"))?(M&&M.classList.add(
 "hidden"),A&&(A.disabled=!0),_&&(_.setAttribute("aria-busy","true"),_.innerHTML=Li(!0)),f&&f.classList.
 add("hidden")):(f&&f.classList.add("hidden"),y&&(y.disabled=!0),m&&(m.setAttribute("aria-busy","true"),
-m.innerHTML=Li(!1)))}l(Zi,"renderFeedbackLoadingSkeleton");function es(m){if(!m)return;m.innerHTML="";
+m.innerHTML=Li(!1)))}l(ts,"renderFeedbackLoadingSkeleton");function ns(m){if(!m)return;m.innerHTML="";
 const f=document.createElement("div");f.className="p-2 rounded border border-gray-700 bg-gray-800/50\
  flex items-center justify-between gap-2 text-xs text-gray-300";const y=document.createElement("span");
 y.textContent="\u30D5\u30A3\u30FC\u30C9\u30D0\u30C3\u30AF\u4E00\u89A7\u306E\u8AAD\u307F\u8FBC\u307F\u306B\u5931\u6557\u3057\u307E\u3057\u305F\u3002";
 const v=document.createElement("button");v.type="button",v.className="bg-gray-700 hover:bg-gray-600 \
 text-white px-2 py-1 rounded text-xs shrink-0",v.textContent="\u518D\u8AAD\u307F\u8FBC\u307F",v.onclick=
-()=>gn(),f.appendChild(y),f.appendChild(v),m.appendChild(f)}l(es,"renderFeedbackLoadError");async function gn(){
-const m=++ei,f=get("fb-list"),y=get("fb-admin-panel"),v=get("fb-admin-list"),_=!Ti||(!f||!f.querySelector(
-"[data-feedback-id]"))&&(!v||!v.querySelector("[data-feedback-id]"));_?Zi():(f&&f.setAttribute("aria\
--busy","true"),v&&v.setAttribute("aria-busy","true"));let M;try{const T=await apiFetch("/api/feedbac\
-k?all=1");if(!T.ok)throw new Error(`HTTP ${T.status}`);M=await T.json()}catch(T){if(m!==ei)return;if(console.
-error("[feedback] load failed",T&&T.message?T.message:T),f&&f.setAttribute("aria-busy","false"),v&&v.
-setAttribute("aria-busy","false"),_){const $=hn||!!(y&&!y.classList.contains("hidden"));es($?v:f)}return}
-if(m!==ei)return;Qn.forEach(T=>T.clear()),Qn=[],Gt=Array.isArray(M.items)?M.items:[],hn=!!M.is_admin,
-Ti=!0;const A=get("fb-mine-controls");A&&A.classList.toggle("hidden",hn),f&&(f.setAttribute("aria-bu\
-sy","false"),f.innerHTML="",(M.items||[]).filter(T=>!M.is_admin||T.user_id===void 0||T.user_id===null||
-!0).forEach(T=>{if(M.is_admin)return;const $=document.createElement("div");$.className="p-2 rounded \
-border border-gray-700 bg-gray-800/50",T.public_id?$.dataset.feedbackId=String(T.public_id):T.id!==void 0&&
-T.id!==null&&($.dataset.feedbackId=String(T.id)),$.innerHTML=`<div class="text-[11px] text-gray-400"\
->ID: <span class="select-all font-mono">${escapeHtml(T.public_id||"")}</span> / ${T.created_at}</div\
-><div class="font-bold text-sm">${escapeHtml(T.title||"No Title")}</div><div class="text-sm whitespa\
-ce-pre-wrap">${escapeHtml(T.message)}</div><div class="text-[11px] text-gray-400 mt-1">Status: ${escapeHtml(
-T.status==="resolved_unreleased"?"resolved\uFF08non-released\uFF09":T.status)}</div>${T.image_count?
-`<div class="text-[11px] text-gray-400 mt-1">\u6DFB\u4ED8\u753B\u50CF: ${T.image_count}\u679A</div>`:
-""}${xi(T,!1)}${ki()}<div class="mt-2"><button type="button" class="fb-delete bg-red-700 hover:bg-re\
-d-600 text-white px-2 py-1 rounded text-[10px]">\u524A\u9664</button></div>`;const R=$.querySelector(
-".fb-delete");R&&(R.onclick=()=>wi(T.public_id)),_i(T,$),f.appendChild($)})),On(),y&&v&&(v.setAttribute(
+()=>gn(),f.appendChild(y),f.appendChild(v),m.appendChild(f)}l(ns,"renderFeedbackLoadError");function Mi(m){
+if(!m)return"";const f=escapeHtml(m);return`<button type="button" class="fb-id-copy font-mono underl\
+ine decoration-dotted underline-offset-2 hover:text-gray-200 cursor-pointer bg-transparent border-0 \
+p-0 text-inherit" data-feedback-copy-id="${f}" title="\u30BF\u30C3\u30D7\u3057\u3066ID\u3092\u30B3\u30D4\u30FC" aria-label="ID\u3092\u30B3\u30D4\u30FC: ${f}\
+">${f}</button>`}l(Mi,"feedbackIdButtonHtml");function Ai(m,f){if(!m||!f)return;const y=m.querySelector(
+".fb-id-copy");y&&(y.onclick=()=>{copyToClipboard(String(f),()=>showToast(`ID\u3092\u30B3\u30D4\u30FC\u3057\u307E\u3057\u305F: ${f}`,
+"success"),()=>showToast("ID\u306E\u30B3\u30D4\u30FC\u306B\u5931\u6557\u3057\u307E\u3057\u305F","err\
+or",!0))})}l(Ai,"bindFeedbackIdCopy");async function gn(){const m=++ei,f=get("fb-list"),y=get("fb-ad\
+min-panel"),v=get("fb-admin-list"),_=!Ti||(!f||!f.querySelector("[data-feedback-id]"))&&(!v||!v.querySelector(
+"[data-feedback-id]"));_?ts():(f&&f.setAttribute("aria-busy","true"),v&&v.setAttribute("aria-busy","\
+true"));let M;try{const T=await apiFetch("/api/feedback?all=1");if(!T.ok)throw new Error(`HTTP ${T.status}`);
+M=await T.json()}catch(T){if(m!==ei)return;if(console.error("[feedback] load failed",T&&T.message?T.
+message:T),f&&f.setAttribute("aria-busy","false"),v&&v.setAttribute("aria-busy","false"),_){const $=hn||
+!!(y&&!y.classList.contains("hidden"));ns($?v:f)}return}if(m!==ei)return;Qn.forEach(T=>T.clear()),Qn=
+[],Gt=Array.isArray(M.items)?M.items:[],hn=!!M.is_admin,Ti=!0;const A=get("fb-mine-controls");A&&A.classList.
+toggle("hidden",hn),f&&(f.setAttribute("aria-busy","false"),f.innerHTML="",(M.items||[]).filter(T=>!M.
+is_admin||T.user_id===void 0||T.user_id===null||!0).forEach(T=>{if(M.is_admin)return;const $=document.
+createElement("div");$.className="p-2 rounded border border-gray-700 bg-gray-800/50",T.public_id?$.dataset.
+feedbackId=String(T.public_id):T.id!==void 0&&T.id!==null&&($.dataset.feedbackId=String(T.id)),$.innerHTML=
+`<div class="text-[11px] text-gray-400">ID: ${Mi(T.public_id)} / ${T.created_at}</div><div class="fo\
+nt-bold text-sm">${escapeHtml(T.title||"No Title")}</div><div class="text-sm whitespace-pre-wrap">${escapeHtml(
+T.message)}</div><div class="text-[11px] text-gray-400 mt-1">Status: ${escapeHtml(T.status==="resolv\
+ed_unreleased"?"resolved\uFF08non-released\uFF09":T.status)}</div>${T.image_count?`<div class="text-\
+[11px] text-gray-400 mt-1">\u6DFB\u4ED8\u753B\u50CF: ${T.image_count}\u679A</div>`:""}${xi(T,!1)}${ki()}\
+<div class="mt-2"><button type="button" class="fb-delete bg-red-700 hover:bg-red-600 text-white px-2\
+ py-1 rounded text-[10px]">\u524A\u9664</button></div>`,Ai($,T.public_id);const R=$.querySelector(".\
+fb-delete");R&&(R.onclick=()=>wi(T.public_id)),_i(T,$),f.appendChild($)})),On(),y&&v&&(v.setAttribute(
 "aria-busy","false"),M.is_admin?(y.classList.remove("hidden"),v.innerHTML="",(M.items||[]).forEach(T=>{
 const $=document.createElement("div");$.className="p-2 rounded border border-gray-700 bg-gray-800/50\
  space-y-2",$.dataset.feedbackStatus=T.status||"new",T.public_id?$.dataset.feedbackId=String(T.public_id):
 T.id!==void 0&&T.id!==null&&($.dataset.feedbackId=String(T.id)),$.innerHTML=`
-                                <div class="text-[11px] text-gray-400">ID: <span class="select-all f\
-ont-mono">${escapeHtml(T.public_id||"")}</span> / ${T.agent_name?`agent:${escapeHtml(T.agent_name)}`:
-`user:${T.user_id}`} / ${T.created_at}${T.handled_by?` / \u5BFE\u5FDC: ${escapeHtml(T.handled_by)}`:
-""}</div>
+                                <div class="text-[11px] text-gray-400">ID: ${Mi(T.public_id)} / ${T.
+agent_name?`agent:${escapeHtml(T.agent_name)}`:`user:${T.user_id}`} / ${T.created_at}${T.handled_by?
+` / \u5BFE\u5FDC: ${escapeHtml(T.handled_by)}`:""}</div>
                                 <div class="font-bold text-sm">${escapeHtml(T.title||"No Title")}</d\
 iv>
                                 <div class="text-sm whitespace-pre-wrap">${escapeHtml(T.message)}</d\
@@ -1996,18 +2001,18 @@ px-3 py-1 rounded text-xs">\u72B6\u614B\u3092\u4FDD\u5B58</button>
                             `;const R=$.querySelector(".fb-status");R&&(R.value=T.status||"new");const N=$.
 querySelector(".fb-save");N&&(N.onclick=async()=>{const J=R?R.value:"new";await apiFetch(`/api/feedb\
 ack/${T.public_id}/update`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(
-{status:J})}),gn()});const V=$.querySelector(".fb-delete");V&&(V.onclick=()=>wi(T.public_id)),_i(T,$),
-v.appendChild($)}),Cn()):y.classList.add("hidden"))}l(gn,"loadFeedback"),window.setupTOTP=async()=>{
-const f=await(await apiFetch("/api/2fa/totp/setup",{method:"POST"})).json();get("totp-qr").src=f.qr_image,
-get("totp-secret-disp").innerText=f.secret,get("totp-setup-area").classList.remove("hidden")},window.
-enableTOTP=async()=>{const m=get("totp-verify-code").value;if(!m)return;(await apiFetch("/api/2fa/to\
-tp/enable",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code:m})})).
-ok?(showToast("TOTP\u304C\u6709\u52B9\u306B\u306A\u308A\u307E\u3057\u305F","success"),get("totp-setu\
-p-area").classList.add("hidden"),get("totp-verify-code").value="",openSettingsModal()):showToast("\u8A8D\u8A3C\
-\u30B3\u30FC\u30C9\u304C\u6B63\u3057\u304F\u3042\u308A\u307E\u305B\u3093","error",!0)},window.registerWebAuthn=
-async()=>{const m=get("register-webauthn-btn"),f=get("webauthn-name"),y=f?String(f.value||"").trim():
-"";try{m&&(m.disabled=!0);const v=await apiFetch("/api/2fa/webauthn/register/options",{method:"POST"}),
-_=await v.json();if(!v.ok){showToast(_.error||"\u30D1\u30B9\u30AD\u30FC\u767B\u9332\u306E\u6E96\u5099\u306B\u5931\u6557\u3057\u307E\u3057\u305F",
+{status:J})}),gn()});const V=$.querySelector(".fb-delete");V&&(V.onclick=()=>wi(T.public_id)),Ai($,T.
+public_id),_i(T,$),v.appendChild($)}),Cn()):y.classList.add("hidden"))}l(gn,"loadFeedback"),window.setupTOTP=
+async()=>{const f=await(await apiFetch("/api/2fa/totp/setup",{method:"POST"})).json();get("totp-qr").
+src=f.qr_image,get("totp-secret-disp").innerText=f.secret,get("totp-setup-area").classList.remove("h\
+idden")},window.enableTOTP=async()=>{const m=get("totp-verify-code").value;if(!m)return;(await apiFetch(
+"/api/2fa/totp/enable",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(
+{code:m})})).ok?(showToast("TOTP\u304C\u6709\u52B9\u306B\u306A\u308A\u307E\u3057\u305F","success"),get(
+"totp-setup-area").classList.add("hidden"),get("totp-verify-code").value="",openSettingsModal()):showToast(
+"\u8A8D\u8A3C\u30B3\u30FC\u30C9\u304C\u6B63\u3057\u304F\u3042\u308A\u307E\u305B\u3093","error",!0)},
+window.registerWebAuthn=async()=>{const m=get("register-webauthn-btn"),f=get("webauthn-name"),y=f?String(
+f.value||"").trim():"";try{m&&(m.disabled=!0);const v=await apiFetch("/api/2fa/webauthn/register/opt\
+ions",{method:"POST"}),_=await v.json();if(!v.ok){showToast(_.error||"\u30D1\u30B9\u30AD\u30FC\u767B\u9332\u306E\u6E96\u5099\u306B\u5931\u6557\u3057\u307E\u3057\u305F",
 "error",!0);return}const A=await(await ensureWebAuthnJson()).create({publicKey:_}),T=await apiFetch(
 "/api/2fa/webauthn/register/verify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.
 stringify(Object.assign({},A,{name:y}))}),$=await T.json().catch(()=>({}));T.ok?(f&&(f.value=""),showToast(
@@ -2050,20 +2055,20 @@ length-1&&(m.preventDefault(),historyIndex++,f.value=promptHistory[historyIndex]
 "input")))):m.key==="ArrowDown"&&(f.selectionEnd===f.value.length||m.ctrlKey)&&historyIndex>-1&&(m.preventDefault(),
 historyIndex--,historyIndex===-1?f.value=tempPrompt:f.value=promptHistory[historyIndex],f.dispatchEvent(
 new Event("input"))),enterToSend?m.key==="Enter"&&!m.shiftKey&&(m.preventDefault(),sendMessage()):(m.
-metaKey||m.ctrlKey)&&m.key==="Enter"&&(m.preventDefault(),sendMessage())};let nn=!1,Tn=null,Ln=0;function ts(){
+metaKey||m.ctrlKey)&&m.key==="Enter"&&(m.preventDefault(),sendMessage())};let nn=!1,Tn=null,Ln=0;function is(){
 try{return!!(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches)}catch{
-return!1}}l(ts,"prefersReducedPromptMotion");function Mi(m){const f=get("prompt-expand-btn");if(!f)return;
+return!1}}l(is,"prefersReducedPromptMotion");function Ei(m){const f=get("prompt-expand-btn");if(!f)return;
 const y=m?"\u5165\u529B\u6B04\u3092\u5143\u306B\u623B\u3059":"\u5165\u529B\u6B04\u3092\u62E1\u5927";
 f.setAttribute("aria-expanded",m?"true":"false"),f.setAttribute("title",y),f.setAttribute("aria-labe\
 l",y);const v=f.querySelector("i");v&&(v.classList.toggle("fa-expand-alt",!m),v.classList.toggle("fa\
--compress-alt",m))}l(Mi,"syncPromptExpandButton");function Nn(m,{focus:f=!1,immediate:y=!1}={}){const v=!!m,
+-compress-alt",m))}l(Ei,"syncPromptExpandButton");function Nn(m,{focus:f=!1,immediate:y=!1}={}){const v=!!m,
 _=document.body,M=get("prompt-expand-backdrop"),A=get("prompt-input");Tn!==null&&(clearTimeout(Tn),Tn=
-null),Ln&&(cancelAnimationFrame(Ln),Ln=0);const T=!!(y||ts());if(v){if(nn=!0,Mi(!0),M&&(M.classList.
+null),Ln&&(cancelAnimationFrame(Ln),Ln=0);const T=!!(y||is());if(v){if(nn=!0,Ei(!0),M&&(M.classList.
 remove("hidden"),M.setAttribute("aria-hidden","false")),_){_.classList.remove("prompt-expanded-closi\
 ng");const N=_.classList.contains("prompt-expanded");N||(_.classList.remove("prompt-expanded-open"),
 _.classList.add("prompt-expanded")),T||N?_.classList.add("prompt-expanded-open"):(_.offsetWidth,Ln=requestAnimationFrame(
 ()=>{Ln=0,nn&&document.body&&document.body.classList.add("prompt-expanded-open")}))}if(A&&(A.style.height=
-"",f))try{A.focus()}catch{}return}const $=nn||!!(_&&_.classList.contains("prompt-expanded"));nn=!1,Mi(
+"",f))try{A.focus()}catch{}return}const $=nn||!!(_&&_.classList.contains("prompt-expanded"));nn=!1,Ei(
 !1);const R=l(()=>{document.body&&document.body.classList.remove("prompt-expanded","prompt-expanded-\
 open","prompt-expanded-closing");const N=get("prompt-expand-backdrop");N&&(N.classList.add("hidden"),
 N.setAttribute("aria-hidden","true"));const V=get("prompt-input");if(V&&(V.style.height="auto",V.style.
@@ -2071,7 +2076,7 @@ height=V.scrollHeight+"px",f))try{V.focus()}catch{}},"finishClose");if(!$||T){R(
 remove("prompt-expanded-open"),_.classList.add("prompt-expanded-closing")),Tn=setTimeout(()=>{Tn=null,
 R()},220)}l(Nn,"setPromptExpanded"),window.setPromptExpanded=Nn;const ti=get("prompt-expand-btn");ti&&
 (ti.addEventListener("mousedown",m=>{m.preventDefault()}),ti.addEventListener("click",()=>{Nn(!nn,{focus:!0})}));
-const Ai=get("prompt-expand-backdrop");if(Ai&&Ai.addEventListener("click",()=>{nn&&Nn(!1)}),get("pro\
+const $i=get("prompt-expand-backdrop");if($i&&$i.addEventListener("click",()=>{nn&&Nn(!1)}),get("pro\
 mpt-input")&&(get("prompt-input").addEventListener("input",function(){nn||(this.style.height="auto",
 this.style.height=this.scrollHeight+"px"),schedulePromptTokenEstimate(),codingModeEnabled&&syncCodingModeUi(
 !0,{persist:!1});const m=this.value.trim();if(pendingSlashCommand)skillSuggestionsVisible&&hideSkillSuggestions(),
@@ -2091,7 +2096,7 @@ snapshotSidebarHistory("ignore-search-input-settings-open");return}clearTimeout(
 setTimeout(()=>{loadThreads(!1)},300)}),hardenThreadSearchInputs()),get("mobile-new-chat-btn")&&(get(
 "mobile-new-chat-btn").onclick=()=>startNewChat()),get("sts-mic-btn")&&(get("sts-mic-btn").onclick=()=>{
 isStsModel()&&get("mic-btn").click()}),get("sts-cancel-btn")&&(get("sts-cancel-btn").onclick=()=>{isStsModel()&&
-ji()}),get("voice-only-cancel-btn")&&(get("voice-only-cancel-btn").onclick=()=>{isStsModel()&&ji()}),
+Ni()}),get("voice-only-cancel-btn")&&(get("voice-only-cancel-btn").onclick=()=>{isStsModel()&&Ni()}),
 get("sts-mute-btn")&&(get("sts-mute-btn").onclick=()=>{isStsModel()&&typeof Tt!="undefined"&&Tt.isActive()&&
 Tt.toggleMicMute()}),get("sts-stop-btn")&&(get("sts-stop-btn").onclick=()=>{isStsModel()&&typeof Tt!=
 "undefined"&&Tt.isActive()&&Tt.stop()}),get("prompt-input")&&get("prompt-input").addEventListener("p\
@@ -2125,31 +2130,31 @@ suppressViewerCloseClick=!1;return}(m.target.id==="image-viewer"||m.target.class
 r-content"))&&closeImageViewer()}),get("file-viewer").addEventListener("click",m=>{m.target.id==="fi\
 le-viewer"&&closeFileViewer()}),document.addEventListener("keydown",m=>{m.key==="Escape"&&closeImageViewer()});
 let Ct,Rn=[],ni=!1,Bn=null,bn=null,ln=null,An=null,ii=0,Fn=!1,En=null,yn=null,sn=null,$n=null,Dn=null,
-cn=null,Hn=null,qn=null;function Ei(){const m=get("mic-waveform");if(!m)return[];if(Array.isArray(Hn)&&
+cn=null,Hn=null,qn=null;function Pi(){const m=get("mic-waveform");if(!m)return[];if(Array.isArray(Hn)&&
 Hn.length)return Hn;m.innerHTML="";const f=[];for(let y=0;y<24;y++){const v=document.createElement("\
 span");v.className="block rounded-full",v.style.background="rgba(252, 165, 165, 0.92)",v.style.width=
 "2px",v.style.transition="height 75ms linear, opacity 75ms linear",v.style.height="2px",v.style.opacity=
-"0.4",f.push(v),m.appendChild(v)}return Hn=f,f}l(Ei,"ensureMicWaveformBars");function dn(m,f="hidden"){
+"0.4",f.push(v),m.appendChild(v)}return Hn=f,f}l(Pi,"ensureMicWaveformBars");function dn(m,f="hidden"){
 const y=get("mic-recording-indicator"),v=get("mic-recording-text");if(y){if(qn&&(clearTimeout(qn),qn=
 null),f==="hidden"){y.classList.add("hidden");return}v&&m&&(v.innerText=m),y.classList.remove("hidde\
 n"),f==="recording"?y.style.color="rgb(252 165 165)":f==="processing"?y.style.color="rgb(253 224 71)":
-y.style.color="rgb(209 213 219)"}}l(dn,"setMicRecordingIndicator");function $i(){Ei().forEach(f=>{f.
-style.height="2px",f.style.opacity="0.35"})}l($i,"resetMicWaveformBars");function vn(){if(Dn&&(cancelAnimationFrame(
+y.style.color="rgb(209 213 219)"}}l(dn,"setMicRecordingIndicator");function Ii(){Pi().forEach(f=>{f.
+style.height="2px",f.style.opacity="0.35"})}l(Ii,"resetMicWaveformBars");function vn(){if(Dn&&(cancelAnimationFrame(
 Dn),Dn=null),$n){try{$n.disconnect()}catch{}$n=null}if(yn){try{yn.close()}catch{}yn=null}sn=null,cn=
-null,$i()}l(vn,"stopMicWaveform");function ns(m){vn();const f=Ei();if(!f.length)return;const y=window.
+null,Ii()}l(vn,"stopMicWaveform");function ss(m){vn();const f=Pi();if(!f.length)return;const y=window.
 AudioContext||window.webkitAudioContext;if(!y)return;try{yn=new y,sn=yn.createAnalyser(),sn.fftSize=
 256,sn.smoothingTimeConstant=0,$n=yn.createMediaStreamSource(m),$n.connect(sn),cn=new Uint8Array(sn.
 frequencyBinCount)}catch{vn();return}const v=l(()=>{if(!sn||!cn)return;sn.getByteFrequencyData(cn);const _=Math.
 max(1,Math.floor(cn.length/f.length));for(let M=0;M<f.length;M++){const T=(cn[Math.min(cn.length-1,M*
 _)]||0)/255,$=Math.max(2,Math.round(2+T*10));f[M].style.height=`${$}px`,f[M].style.opacity=`${.35+T*
-.65}`}Dn=requestAnimationFrame(v)},"render");v()}l(ns,"startMicWaveform");function Gn(){if(Bn&&(clearInterval(
+.65}`}Dn=requestAnimationFrame(v)},"render");v()}l(ss,"startMicWaveform");function Gn(){if(Bn&&(clearInterval(
 Bn),Bn=null),An){try{An.disconnect()}catch{}An=null}if(bn){try{bn.close()}catch{}bn=null}ln=null}l(Gn,
-"stopSilenceMonitor");function is(m){if(!isStsModel()||!stsOpt("sts-auto-send"))return;Gn();const f=window.
+"stopSilenceMonitor");function as(m){if(!isStsModel()||!stsOpt("sts-auto-send"))return;Gn();const f=window.
 AudioContext||window.webkitAudioContext;if(!f)return;bn=new f,ln=bn.createAnalyser(),ln.fftSize=2048,
 An=bn.createMediaStreamSource(m),An.connect(ln);const y=new Uint8Array(ln.fftSize),v=getStsSilenceMs(),
 _=.02;ii=0,Fn=!1,Bn=setInterval(()=>{if(!ln)return;ln.getByteTimeDomainData(y);let M=0;for(let T=0;T<
 y.length;T++){const $=(y[T]-128)/128;M+=$*$}if(Math.sqrt(M/y.length)>_){Fn||(Fn=!0),ii=Date.now();return}
-Fn&&Date.now()-ii>v&&Ct&&Ct.state==="recording"&&Ct.stop()},200)}l(is,"startSilenceMonitor");const oi=class oi{constructor(f=24e3,y=null){
+Fn&&Date.now()-ii>v&&Ct&&Ct.state==="recording"&&Ct.stop()},200)}l(as,"startSilenceMonitor");const oi=class oi{constructor(f=24e3,y=null){
 const v=window.AudioContext||window.webkitAudioContext;this.ctx=new v({sampleRate:f}),this.nextStartTime=
 0,this.bufferDelay=.06,this.started=!1,this.sources=new Set,this.onIdle=typeof y=="function"?y:null,
 this._idleTimer=null}isPlaying(){return this.sources.size>0}async addChunk(f){if(!this.ctx)return;this.
@@ -2364,13 +2369,13 @@ f.message,"warning",!0);break;case"error":this.streamError=f.message||"\u30EA\u3
 setStsStatus("\u30A8\u30E9\u30FC",!1);break;case"final":this.active&&!this.saved&&this._save();break}}_flushPlayback(){
 if(this.rtPlayer&&typeof this.rtPlayer.flush=="function")try{this.rtPlayer.flush()}catch{}else this.
 _stopPlayback()}_stopPlayback(){if(this.rtPlayer){try{this.rtPlayer.stop()}catch{}this.rtPlayer=null}
-un=null}_startCapture(){return navigator.mediaDevices.getUserMedia(Oi()).then(f=>{if(this.stream=f,this.
+un=null}_startCapture(){return navigator.mediaDevices.getUserMedia(Ri()).then(f=>{if(this.stream=f,this.
 direct&&window.MediaRecorder)try{this.userAudioChunks=[];try{this.userRecorder=new MediaRecorder(f,{
 audioBitsPerSecond:32e3})}catch{this.userRecorder=new MediaRecorder(f)}this.userRecorder.ondataavailable=
 $=>{$.data&&$.data.size&&this.userAudioChunks.push($.data)},this.userRecorder.start(500)}catch{this.
-userRecorder=null}const y=this.rateIn||24e3,v=ss(f,y);this.audioCtx=v.ctx;const _=v.source,M=this.audioCtx.
+userRecorder=null}const y=this.rateIn||24e3,v=os(f,y);this.audioCtx=v.ctx;const _=v.source,M=this.audioCtx.
 sampleRate,A=4096;this.processor=this.audioCtx.createScriptProcessor(A,1,1),this.processor.onaudioprocess=
-$=>{if(!this.active||!this.capturing||this.micMuted)return;const R=$.inputBuffer.getChannelData(0),N=as(
+$=>{if(!this.active||!this.capturing||this.micMuted)return;const R=$.inputBuffer.getChannelData(0),N=rs(
 R,M,y);!N||!N.byteLength||this._sendAudio(N)},_.connect(this.processor);const T=this.audioCtx.createGain();
 T.gain.value=0,this.processor.connect(T),T.connect(this.audioCtx.destination)})}_sendAudio(f){if(this.
 active){if(this.direct){if(!this.ws||this.ws.readyState!==WebSocket.OPEN)return;try{this.ws.send(JSON.
@@ -2428,7 +2433,7 @@ f.message:f),"error",!0)}finally{this.saving=!1,this.stopping=!1,this._cleanup()
 let f="";if(this.assistantAudioChunks.length){const A=this.assistantAudioChunks.reduce((R,N)=>R+N.byteLength,
 0),T=new Uint8Array(A);let $=0;this.assistantAudioChunks.forEach(R=>{T.set(R,$),$+=R.byteLength}),f=
 ai(T)}if(this.userRecorderDone)try{await this.userRecorderDone}catch{}const y=this.userAudioChunks.length?
-await os(new Blob(this.userAudioChunks)):"",v=!this.directTranscribe&&this.liveTurns.length?this.liveTurns.
+await ls(new Blob(this.userAudioChunks)):"",v=!this.directTranscribe&&this.liveTurns.length?this.liveTurns.
 map(A=>{const T={role:A.role,text:(A.text||"").trim()};if(A.role==="assistant"){A.thought&&A.thought.
 trim()&&(T.thought=A.thought.trim());const $=this.directTurnAudioChunks.get(A.id)||[];if($.length){const R=$.
 reduce((J,Y)=>J+Y.byteLength,0),N=new Uint8Array(R);let V=0;$.forEach(J=>{N.set(J,V),V+=J.byteLength}),
@@ -2451,17 +2456,17 @@ this._syncMuteUi(),this.audioQueue=[],this.ws){try{this.ws.close(1e3)}catch{}thi
 assistantAudioBytes=0,this.userAudioChunks=[],this.userRecorderDone=null,this._stopCapture(),this._stopPlayback(),
 this.abortCtrl){try{this.abortCtrl.abort()}catch{}this.abortCtrl=null}this.reader=null,this.sessionId=
 null;const f=get("mic-btn");f&&(f.classList.remove("bg-red-600","animate-pulse"),f.classList.add("bg\
--gray-700"))}};l(ri,"RealtimeVoiceSession");let si=ri;function ss(m,f){const y=window.AudioContext||
+-gray-700"))}};l(ri,"RealtimeVoiceSession");let si=ri;function os(m,f){const y=window.AudioContext||
 window.webkitAudioContext;if(!y)throw new Error("AudioContext not supported");let v=null;try{return v=
 new y({sampleRate:f}),{ctx:v,source:v.createMediaStreamSource(m)}}catch{if(v)try{v.close()}catch{}return v=
-new y,{ctx:v,source:v.createMediaStreamSource(m)}}}l(ss,"openMicAudioSource");function as(m,f,y){let v=m;
+new y,{ctx:v,source:v.createMediaStreamSource(m)}}}l(os,"openMicAudioSource");function rs(m,f,y){let v=m;
 if(f!==y&&f>0&&y>0){const M=f/y,A=Math.floor(v.length/M),T=new Float32Array(A);for(let $=0;$<A;$++)T[$]=
 v[Math.min(Math.floor($*M),v.length-1)];v=T}const _=new Int16Array(v.length);for(let M=0;M<v.length;M++){
-const A=Math.max(-1,Math.min(1,v[M]));_[M]=A<0?A*32768:A*32767}return _.buffer}l(as,"pcm16FromFloat3\
+const A=Math.max(-1,Math.min(1,v[M]));_[M]=A<0?A*32768:A*32767}return _.buffer}l(rs,"pcm16FromFloat3\
 2");function ai(m){let f="";for(let v=0;v<m.length;v+=32768)f+=String.fromCharCode.apply(null,m.subarray(
-v,v+32768));return btoa(f)}l(ai,"bytesToBase64");function os(m){return new Promise((f,y)=>{const v=new FileReader;
+v,v+32768));return btoa(f)}l(ai,"bytesToBase64");function ls(m){return new Promise((f,y)=>{const v=new FileReader;
 v.onload=()=>f(String(v.result||"").split(",")[1]||""),v.onerror=()=>y(v.error||new Error("\u97F3\u58F0\u306E\u8AAD\u307F\u53D6\u308A\u306B\u5931\
-\u6557\u3057\u307E\u3057\u305F")),v.readAsDataURL(m)})}l(os,"blobToBase64");const Tt=new si,Pi=(()=>{
+\u6557\u3057\u307E\u3057\u305F")),v.readAsDataURL(m)})}l(ls,"blobToBase64");const Tt=new si,ji=(()=>{
 const y={idle:"bg-gray-600",connecting:"bg-amber-500 animate-pulse",streaming:"bg-emerald-600 animat\
 e-pulse",paused:"bg-amber-500",stopped:"bg-gray-600",error:"bg-red-600",closed:"bg-gray-600"};let v=null,
 _=null,M=!1,A=null,T=!1,$=0,R=0,N=null,V="idle",J=!1,Y=null;const X=l(ie=>document.getElementById(ie),
@@ -2501,14 +2506,14 @@ const bt=Le.querySelector(".lyria-prompt-remove");bt&&bt.addEventListener("click
 Le)}l(Ve,"addPromptRow");function Ye(){const ie=document.querySelectorAll("#lyria-prompt-rows .lyria\
 -prompt-row-wrap"),ue=[];return ie.forEach(Ae=>{const Le=Ae.querySelector('input[type="text"]'),je=Ae.
 querySelector('input[type="range"]'),Ze=(Le?Le.value:"").trim();Ze&&ue.push({text:Ze,weight:parseFloat(
-je?je.value:1)||1})}),ue}l(Ye,"collectPrompts");function nt(){const ie={},ue=l(cs=>{const li=X(cs);return li&&
+je?je.value:1)||1})}),ue}l(Ye,"collectPrompts");function nt(){const ie={},ue=l(us=>{const li=X(us);return li&&
 li.value!==""?parseFloat(li.value):void 0},"num"),Ae=ue("lyria-bpm");Ae!==void 0&&(ie.bpm=Math.round(
 Ae));const Le=ue("lyria-guidance");Le!==void 0&&(ie.guidance=Le);const je=ue("lyria-density");je!==void 0&&
 (ie.density=je);const Ze=ue("lyria-brightness");Ze!==void 0&&(ie.brightness=Ze);const bt=ue("lyria-t\
 emperature");bt!==void 0&&(ie.temperature=bt);const ct=X("lyria-scale");ct&&ct.value&&(ie.scale=ct.value);
 const Lt=X("lyria-mode");Lt&&Lt.value&&(ie.music_generation_mode=Lt.value);const Kt=X("lyria-mute-ba\
-ss"),pn=X("lyria-mute-drums"),Di=X("lyria-only-bass-drums");return Kt&&(ie.mute_bass=Kt.checked),pn&&
-(ie.mute_drums=pn.checked),Di&&(ie.only_bass_and_drums=Di.checked),ie}l(nt,"collectConfig");function _t(){
+ss"),pn=X("lyria-mute-drums"),qi=X("lyria-only-bass-drums");return Kt&&(ie.mute_bass=Kt.checked),pn&&
+(ie.mute_drums=pn.checked),qi&&(ie.only_bass_and_drums=qi.checked),ie}l(nt,"collectConfig");function _t(){
 [["lyria-bpm","lyria-bpm-label"],["lyria-guidance","lyria-guidance-label"],["lyria-density","lyria-d\
 ensity-label"],["lyria-brightness","lyria-brightness-label"],["lyria-temperature","lyria-temperature\
 -label"]].forEach(([ue,Ae])=>{const Le=X(ue),je=X(Ae);!Le||!je||Le.addEventListener("input",()=>{const Ze=parseFloat(
@@ -2592,8 +2597,8 @@ pt-btn");je&&je.addEventListener("click",()=>Ve("",1));const Ze=X("lyria-apply-p
 addEventListener("click",Wt);const bt=X("lyria-apply-config-btn");bt&&bt.addEventListener("click",an);
 const ct=X("lyria-save-btn");ct&&ct.addEventListener("click",Me),_t(),at(),window.openLyriaStudio=Dt,
 window.sendLyriaRealtimePrompt=Dt}l(pt,"init");function Un(){J||on(!1)}return l(Un,"requestClose"),{
-init:pt,open:Dt,sendPromptFromChat:Dt,requestClose:Un}})();Pi.init(),window.closeLyriaStudio=()=>Pi.
-requestClose();const Ii=(()=>{const m="live-chat-turn-container",f=l(Y=>document.getElementById(Y),"\
+init:pt,open:Dt,sendPromptFromChat:Dt,requestClose:Un}})();ji.init(),window.closeLyriaStudio=()=>ji.
+requestClose();const Oi=(()=>{const m="live-chat-turn-container",f=l(Y=>document.getElementById(Y),"\
 $");function y(){const Y=f("chat-container");if(!Y)return null;const X=f("welcome-screen");X&&X.classList.
 add("hidden");let ne=f(m);return ne||(ne=document.createElement("div"),ne.id=m,ne.className="live-ch\
 at-turn max-w-3xl mx-auto w-full",Y.appendChild(ne)),ne}l(y,"ensureContainer");function v(){const Y=f(
@@ -2658,19 +2663,19 @@ s-live-mode"&&typeof updateStsOptions=="function"&&updateStsOptions(),A()}),J.ad
 t",()=>A())),document.addEventListener("click",Y=>{if(!f)return;const X=m("audio-composer-wrap");X&&
 !X.contains(Y.target)&&_()}),document.addEventListener("keydown",Y=>{f&&Y.key==="Escape"&&_()}),window.
 AudioSettingsPopover={open:v,close:_,toggle:M,updateSummary:A,syncModel:T},window.VoiceStudioOpen=!1,
-window.VoiceStudio={open:v,close:_,closeIfOpen:_,log:Ii.log,logThought:Ii.logThought,isStudioMode:l(
+window.VoiceStudio={open:v,close:_,closeIfOpen:_,log:Oi.log,logThought:Oi.logThought,isStudioMode:l(
 ()=>isStsModel(),"isStudioMode"),syncDock:l(()=>A(),"syncDock")},A()}return l($,"init"),{init:$,open:v,
-close:_,toggle:M,updateSummary:A,syncModel:T}})().init();let un=null;function rs(){if(un&&(un.stop(),
-un=null),En){try{En.pause()}catch{}try{En.src=""}catch{}En=null}}l(rs,"stopStsPlayback");async function ps(m){
-rs();const f=new Audio;return f.src=m,f.preload="auto",f.autoplay=!0,f.playsInline=!0,En=f,await f.play(),
-new Promise(y=>{f.onended=()=>y("ended"),f.onerror=()=>y("error")})}l(ps,"playStsAudio");function ji(){
-if(Tt.isActive()){Tt._cancel();return}Ct&&Ct.state==="recording"&&(ni=!0,Ct.stop())}l(ji,"cancelReco\
-rding");function Oi(){const m=isStsModel(),f=navigator.mediaDevices&&navigator.mediaDevices.getSupportedConstraints?
+close:_,toggle:M,updateSummary:A,syncModel:T}})().init();let un=null;function cs(){if(un&&(un.stop(),
+un=null),En){try{En.pause()}catch{}try{En.src=""}catch{}En=null}}l(cs,"stopStsPlayback");async function fs(m){
+cs();const f=new Audio;return f.src=m,f.preload="auto",f.autoplay=!0,f.playsInline=!0,En=f,await f.play(),
+new Promise(y=>{f.onended=()=>y("ended"),f.onerror=()=>y("error")})}l(fs,"playStsAudio");function Ni(){
+if(Tt.isActive()){Tt._cancel();return}Ct&&Ct.state==="recording"&&(ni=!0,Ct.stop())}l(Ni,"cancelReco\
+rding");function Ri(){const m=isStsModel(),f=navigator.mediaDevices&&navigator.mediaDevices.getSupportedConstraints?
 navigator.mediaDevices.getSupportedConstraints():{},y={channelCount:1};return m&&!isTranscriptionModel()&&
 !isGeminiLiveTranscribeModel()&&!isXaiLiveTranscribeModel()?(f.echoCancellation!==!1&&(y.echoCancellation=
 !0),f.noiseSuppression!==!1&&(y.noiseSuppression=!0),f.autoGainControl!==!1&&(y.autoGainControl=!0),
 {audio:y}):m?{audio:!0}:(f.echoCancellation&&(y.echoCancellation=!1),f.noiseSuppression&&(y.noiseSuppression=
-!1),f.autoGainControl&&(y.autoGainControl=!1),{audio:y})}l(Oi,"getMicCaptureConstraints"),get("mic-b\
+!1),f.autoGainControl&&(y.autoGainControl=!1),{audio:y})}l(Ri,"getMicCaptureConstraints"),get("mic-b\
 tn").onclick=async()=>{if(abortController){showToast("\u56DE\u7B54\u751F\u6210\u4E2D\u3067\u3059\u3002\u5B8C\u4E86\u307E\u3067\u304A\u5F85\u3061\u3044\u305F\u3060\u304F\u304B\u3001\u505C\u6B62\u3057\u3066\u304F\u3060\u3055\u3044\u3002",
 "warning",!0);return}if(uploadProgressState.active>0){showToast("\u30D5\u30A1\u30A4\u30EB\u306E\u9001\u4FE1\u30FB\u51E6\u7406\u4E2D\u3067\u3059\u3002\u3057\u3070\u3089\u304F\u304A\u5F85\u3061\u304F\u3060\u3055\u3044\u3002",
 "warning",!0);return}if(Tt.isActive()){if(!Tt.capturing){await Tt.enableMicCapture();return}get("mic\
@@ -2679,8 +2684,8 @@ tn").onclick=async()=>{if(abortController){showToast("\u56DE\u7B54\u751F\u6210\u
 "bg-red-600","animate-pulse"),get("mic-btn").classList.add("bg-gray-700"),isStsModel()||dn("\u9332\u97F3\u3092\u51E6\u7406\u4E2D\u2026",
 "processing"),isStsModel()&&setStsStatus("Processing...",!0);return}try{if(isStsModel())try{const y=new Audio;
 y.src="data:audio/wav;base64,UklGRiQAAABXQVZFRm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=",y.play().
-catch(()=>{})}catch{}if(isRealtimeSessionModel()){await Tt.start();return}isStsModel()||($i(),dn("\u9332\u97F3\
-\u6E96\u5099\u4E2D\u2026","processing"));const m=await navigator.mediaDevices.getUserMedia(Oi());Ct=
+catch(()=>{})}catch{}if(isRealtimeSessionModel()){await Tt.start();return}isStsModel()||(Ii(),dn("\u9332\u97F3\
+\u6E96\u5099\u4E2D\u2026","processing"));const m=await navigator.mediaDevices.getUserMedia(Ri());Ct=
 new MediaRecorder(m),Rn=[],ni=!1;const f=isStsModel();Ct.ondataavailable=y=>Rn.push(y.data),Ct.onstop=
 async()=>{if(ni){Rn=[],get("file-preview").classList.add("hidden"),m.getTracks().forEach(A=>A.stop()),
 Gn(),vn(),f||(dn("\u9332\u97F3\u3092\u30AD\u30E3\u30F3\u30BB\u30EB\u3057\u307E\u3057\u305F","idle"),
@@ -2722,7 +2727,7 @@ showToast(R.error||"Transcription failed","error",!0)}}catch(A){showToast("Audio
 A.message,"error",!0)}finally{get("file-preview").classList.add("hidden"),m.getTracks().forEach(A=>A.
 stop()),Gn(),vn(),M||dn("","hidden"),M&&setStsStatus("Tap to speak",!1)}},Ct.start(),get("mic-btn").
 classList.remove("bg-gray-700"),get("mic-btn").classList.add("bg-red-600","animate-pulse"),isStsModel()||
-(dn("\u9332\u97F3\u4E2D\u2026","recording"),ns(m)),is(m),isStsModel()&&setStsStatus("Recording... Ta\
+(dn("\u9332\u97F3\u4E2D\u2026","recording"),ss(m)),as(m),isStsModel()&&setStsStatus("Recording... Ta\
 p to stop",!0)}catch{vn(),isStsModel()||dn("","hidden"),alert("Microphone access denied or not avail\
 able.")}};const In=l((m,f)=>{if(!m)return;const y=m.querySelector("span");y?y.textContent=f:m.textContent=
 f},"setLibBtnLabel");window.updateLibSelectionUi=function(){lib.selected||(lib.selected=new Set);const m=lib.
@@ -2731,17 +2736,17 @@ me-btn"),M=get("lib-usage-btn");if(f&&(f.disabled=m===0,In(f,m?`\u524A\u9664 (${
 y&&(y.disabled=m===0,In(y,m?`\u30C0\u30A6\u30F3\u30ED\u30FC\u30C9 (${m})`:"\u30C0\u30A6\u30F3\u30ED\u30FC\u30C9")),
 v&&(v.disabled=m===0,In(v,m?`\u6DFB\u4ED8 (${m})`:"\u6DFB\u4ED8")),_&&(_.disabled=m!==1,In(_,"\u540D\u524D\u5909\u66F4")),
 M&&(M.disabled=m!==1,In(M,"\u4F7F\u7528\u30C1\u30E3\u30C3\u30C8")),lib.modal){const A=window.matchMedia(
-"(max-width: 768px)").matches;lib.modal.classList.toggle("lib-selecting",A&&m>0)}};function Ni(m){lib.
-attachMode=!!m}l(Ni,"setLibAttachMode");const Ri=l((m=!1)=>{Ni(m),showModal("lib-modal"),loadLibraryFiles(),
+"(max-width: 768px)").matches;lib.modal.classList.toggle("lib-selecting",A&&m>0)}};function Bi(m){lib.
+attachMode=!!m}l(Bi,"setLibAttachMode");const Fi=l((m=!1)=>{Bi(m),showModal("lib-modal"),loadLibraryFiles(),
 location.pathname!=="/library"&&history.pushState({modal:"library"},"","/library")},"openLibModal");
 if(window.closeLibModal=(m=!1)=>{window.__libProjectAttachCallback=null,hideModal("lib-modal"),!m&&location.
-pathname==="/library"&&history.back()},get("lib-btn").onclick=()=>Ri(!1),get("lib-del-btn").onclick=
+pathname==="/library"&&history.back()},get("lib-btn").onclick=()=>Fi(!1),get("lib-del-btn").onclick=
 deleteSelectedFiles,get("lib-download-btn")&&(get("lib-download-btn").onclick=()=>downloadSelectedLibraryFiles()),
 get("lib-attach-btn")&&(get("lib-attach-btn").onclick=()=>{if(typeof window.__libProjectAttachCallback==
 "function"){const m=window.__libProjectAttachCallback;window.__libProjectAttachCallback=null,m(Array.
 from(lib.selected||[]));return}attachSelectedLibraryFiles()}),get("lib-rename-btn")&&(get("lib-renam\
 e-btn").onclick=()=>renameSelectedLibraryFile()),get("lib-usage-btn")&&(get("lib-usage-btn").onclick=
-()=>showSelectedFileUsage()),get("upload-lib-btn")&&(get("upload-lib-btn").onclick=()=>Ri(!0)),get("\
+()=>showSelectedFileUsage()),get("upload-lib-btn")&&(get("upload-lib-btn").onclick=()=>Fi(!0)),get("\
 lib-search")){let m=null;get("lib-search").oninput=()=>{lib.searchQuery=(get("lib-search").value||"").
 trim(),m&&clearTimeout(m),m=setTimeout(()=>loadLibraryFiles(),250)}}if(get("lib-sort")){const m=localStorage.
 getItem(LIB_SORT_KEY)||"newest";get("lib-sort").value=m,get("lib-sort").onchange=()=>{const f=get("l\
@@ -2749,11 +2754,11 @@ ib-sort").value||"newest";localStorage.setItem(LIB_SORT_KEY,f),loadLibraryFiles(
 -filter-btn")&&(lib.favoritesOnly=localStorage.getItem(LIB_FAVORITES_ONLY_KEY)==="true",get("lib-fav\
 orite-filter-btn").onclick=()=>{lib.favoritesOnly=!lib.favoritesOnly,localStorage.setItem(LIB_FAVORITES_ONLY_KEY,
 String(lib.favoritesOnly)),loadLibraryFiles()}),get("lib-load-more-btn")&&(get("lib-load-more-btn").
-onclick=()=>loadLibraryFiles(!0));const ls=l(()=>{editingSkillUuid=null,get("skill-modal-title").textContent=
+onclick=()=>loadLibraryFiles(!0));const ds=l(()=>{editingSkillUuid=null,get("skill-modal-title").textContent=
 "Create New Skill",get("save-skill-btn").innerText="Create Skill",showModal("skill-modal"),get("skil\
 l-name").value="",get("skill-desc").value="",get("skill-inst").value="",location.pathname!=="/skill"&&
 history.pushState({modal:"skill"},"","/skill")},"openSkillModal");window.closeSkillModal=(m=!1)=>{hideModal(
-"skill-modal"),!m&&location.pathname==="/skill"&&history.back()},get("add-skill-btn").onclick=()=>ls(),
+"skill-modal"),!m&&location.pathname==="/skill"&&history.back()},get("add-skill-btn").onclick=()=>ds(),
 get("save-skill-btn").onclick=async()=>{const m=get("skill-name").value,f=get("skill-desc").value,y=get(
 "skill-inst").value;if(m&&y){const v=editingSkillUuid?"PUT":"POST",_=editingSkillUuid?`/api/skills/${editingSkillUuid}`:
 CHAT_CONFIG.urls.handleSkills;await apiFetch(_,{method:v,headers:{"Content-Type":"application/json"},

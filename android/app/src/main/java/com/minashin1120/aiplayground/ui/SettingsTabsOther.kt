@@ -43,7 +43,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
 import com.minashin1120.aiplayground.AppUpdatePhase
 import com.minashin1120.aiplayground.AppUpdateUiState
 import com.minashin1120.aiplayground.BuildConfig
@@ -717,7 +720,7 @@ internal fun feedbackCards(state: ChatState, model: ChatViewModel, notify: (Stri
                         .border(if (focused) 2.dp else 1.dp, if (focused) Tw.amber400 else web.twBorder(Tw.gray700), shape).padding(8.dp),
                 ) {
                     if (item.publicId.isBlank()) Text(item.createdAt, fontSize = 11.sp, color = Tw.gray400)
-                    else FeedbackIdLine(item.publicId, " / ${item.createdAt}")
+                    else FeedbackIdLine(item.publicId, " / ${item.createdAt}", notify)
                     Text(item.title.ifBlank { "No Title" }, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = web.text)
                     Text(item.message, fontSize = 14.sp, color = web.text)
                     Text("Status: ${if (item.status == "resolved_unreleased") "resolved（non-released）" else item.status}", fontSize = 11.sp, color = Tw.gray400, modifier = Modifier.padding(top = 4.dp))
@@ -918,7 +921,7 @@ private fun AdminFeedbackRow(
             .border(if (focused) 2.dp else 1.dp, if (focused) Tw.amber400 else web.twBorder(Tw.gray700), shape).padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        FeedbackIdLine(item.publicId, " / $sender / ${item.createdAt}$handled")
+        FeedbackIdLine(item.publicId, " / $sender / ${item.createdAt}$handled", notify)
         Text(item.title.ifBlank { "No Title" }, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = web.text)
         Text(item.message, fontSize = 14.sp, color = web.text)
         files.forEach { Text(it, fontSize = 11.sp, color = Tw.amber300) }
@@ -1151,15 +1154,32 @@ private fun McpCustomForm(model: ChatViewModel, ops: AccountOps) {
     }
 }
 
-/** Web `loadFeedback`: the ID is selectable (`select-all font-mono`), so a long press selects it for copying. */
+/** Web `loadFeedback`: tapping the ID copies it to the clipboard and shows a toast. */
 @Composable
-private fun FeedbackIdLine(id: String, rest: String) {
+private fun FeedbackIdLine(id: String, rest: String, notify: (String) -> Unit) {
+    val clipboard = LocalClipboardManager.current
+    val copyable = id.isNotBlank()
     SelectionContainer {
-        Text(buildAnnotatedString {
-            append("ID: ")
-            withStyle(SpanStyle(fontFamily = FontFamily.Monospace)) { append(id) }
-            append(rest)
-        }, fontSize = 11.sp, color = Tw.gray400)
+        FlowRow(
+            horizontalArrangement = Arrangement.Start,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text("ID: ", fontSize = 11.sp, color = Tw.gray400)
+            if (copyable) {
+                Text(
+                    id,
+                    fontSize = 11.sp,
+                    color = Tw.gray400,
+                    fontFamily = FontFamily.Monospace,
+                    textDecoration = TextDecoration.Underline,
+                    modifier = Modifier.clickable {
+                        clipboard.setText(AnnotatedString(id))
+                        notify("IDをコピーしました: $id")
+                    },
+                )
+            }
+            Text(rest, fontSize = 11.sp, color = Tw.gray400)
+        }
     }
 }
 

@@ -1,4 +1,4 @@
-var ds=Object.defineProperty;var l=(e,t)=>ds(e,"name",{value:t,configurable:!0});const get=l(e=>document.getElementById(e),"get"),nativeConsoleLog=typeof console.log=="function"?console.
+var ps=Object.defineProperty;var l=(e,t)=>ps(e,"name",{value:t,configurable:!0});const get=l(e=>document.getElementById(e),"get"),nativeConsoleLog=typeof console.log=="function"?console.
 log.bind(console):function(){},nativeConsoleInfo=typeof console.info=="function"?console.info.bind(console):
 nativeConsoleLog;let settingsModalLoaded=!1;const setSettingsSaveEnabled=l(e=>{["set-default-model-p\
 icker","set-default-vision-model-picker"].forEach(n=>{const i=get(n);i&&(i.disabled=!e)});const t=get(

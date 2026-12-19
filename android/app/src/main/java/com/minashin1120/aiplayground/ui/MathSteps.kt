@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -37,9 +38,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,11 +71,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import kotlin.math.roundToInt
 import com.minashin1120.aiplayground.R
 import com.minashin1120.aiplayground.data.ChatMessage
 import com.minashin1120.aiplayground.data.MathStepContext
@@ -102,6 +107,14 @@ import kotlinx.coroutines.launch
 /** Whether animated SVG diagrams may run (the user's animation option and reduced-motion). */
 internal val LocalSvgAnimation = compositionLocalOf { true }
 
+/** Root-coordinate bounds of the conversation LazyColumn viewport. */
+internal data class ConversationViewportBounds(
+    val topRootY: Float,
+    val bottomRootY: Float,
+)
+
+internal val LocalConversationViewportBounds = compositionLocalOf<ConversationViewportBounds?> { null }
+
 /** Server calls of the step view; [ChatViewModel] supplies them through the conversation. */
 internal class MathStepsActions(
     val onProgress: (ChatMessage, Int, Int) -> Unit = { _, _, _ -> },
@@ -118,6 +131,8 @@ internal class MathStepsActions(
         { _, _, _, _, done -> done(false, null) },
     /** Reports the currently displayed single step for automatic system-prompt context. */
     val onActiveStepChange: (MathStepContext?) -> Unit = {},
+    /** Reports a step card's visible height in the conversation viewport so the most visible step wins. */
+    val onActiveStepVisibility: (key: String, context: MathStepContext?, visiblePx: Float) -> Unit = { _, _, _ -> },
     /** Smoothly scrolls the conversation list by [deltaPx] (used when entering 「すべて表示」). */
     val onScrollByPx: (Float) -> Unit = {},
     /** Smoothly scrolls the answer bubble's top edge directly below the conversation header. */
@@ -313,7 +328,9 @@ internal fun MathStepsContent(
     val nestedLocked = remember(stateKey) { intArrayOf(0) } // 0=undecided, 1=horizontal, -1=vertical
     var stageWidthPx by remember(stateKey) { mutableIntStateOf(0) }
     var containerHeightPx by remember(stateKey) { mutableIntStateOf(0) }
+    var containerTopRootY by remember(stateKey) { mutableFloatStateOf(Float.NaN) }
     var headerHeightPx by remember(stateKey) { mutableIntStateOf(0) }
+    val viewportBounds = LocalConversationViewportBounds.current
     val swipeLockPx = with(density) { 16.dp.toPx() }
     val swipeVertCancelPx = with(density) { 22.dp.toPx() }
     val swipeRatio = 1.5f
@@ -330,24 +347,38 @@ internal fun MathStepsContent(
     val view = steps[current]
     val title = view.title
     val showAllActive = showAll && steps.size > 1
-    LaunchedEffect(showAllActive, current, steps.size, view.body, simplified[view.sourceIndex]) {
-        if (showAllActive) {
-            actions.onActiveStepChange(null)
-        } else {
+    val currentStepContext = remember(stateKey, message.id, current, steps.size, view.title, view.body, view.expanded, simplified[view.sourceIndex], showAllActive) {
+        if (showAllActive) null
+        else {
             val bodyMd = if (view.expanded) view.body else (simplified[view.sourceIndex] ?: view.body)
             val clean = mathStepsCopyText(bodyMd)
-            if (clean.isNotBlank()) {
-                actions.onActiveStepChange(
-                    MathStepContext(
-                        messageId = message.id.toIntOrNull(),
-                        conversationKey = stateKey,
-                        stepIndex = current,
-                        totalSteps = steps.size,
-                        title = view.title,
-                        body = clean,
-                    )
-                )
-            }
+            if (clean.isBlank()) null
+            else MathStepContext(
+                messageId = message.id.toIntOrNull(),
+                conversationKey = stateKey,
+                stepIndex = current,
+                totalSteps = steps.size,
+                title = view.title,
+                body = clean,
+            )
+        }
+    }
+    val visibleHeightPx = if (viewportBounds != null && !containerTopRootY.isNaN() && containerHeightPx > 0) {
+        val itemBottom = containerTopRootY + containerHeightPx.toFloat()
+        val overlapTop = maxOf(containerTopRootY, viewportBounds.topRootY)
+        val overlapBottom = minOf(itemBottom, viewportBounds.bottomRootY)
+        (overlapBottom - overlapTop).coerceAtLeast(0f)
+    } else 0f
+    LaunchedEffect(stateKey, currentStepContext, visibleHeightPx) {
+        if (currentStepContext == null || visibleHeightPx <= 0f) {
+            actions.onActiveStepVisibility(stateKey, null, 0f)
+        } else {
+            actions.onActiveStepVisibility(stateKey, currentStepContext, visibleHeightPx)
+        }
+    }
+    DisposableEffect(stateKey) {
+        onDispose {
+            actions.onActiveStepVisibility(stateKey, null, 0f)
         }
     }
     val latestCurrentState = rememberUpdatedState(current)
@@ -564,6 +595,12 @@ internal fun MathStepsContent(
     val tapJobRef = remember(stateKey) { arrayOfNulls<Job>(1) }
     val tapCountRef = remember(stateKey) { intArrayOf(0) }
     val tapLastMsRef = remember(stateKey) { longArrayOf(0L) }
+    DisposableEffect(stateKey) {
+        onDispose {
+            tapJobRef[0]?.cancel()
+            tapJobRef[0] = null
+        }
+    }
     val bodyMultiTapModifier = Modifier.pointerInput(stateKey) {
         val slop = viewConfiguration.touchSlop
         awaitEachGesture {
@@ -571,21 +608,19 @@ internal fun MathStepsContent(
             val downMs = down.uptimeMillis
             val startPos = down.position
             var moved = false
-            var consumed = down.isConsumed
             var upMs = downMs
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Final)
                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                if (change.isConsumed) consumed = true
                 if ((change.position - startPos).getDistance() > slop) moved = true
                 if (!change.pressed) {
                     upMs = change.uptimeMillis
                     break
                 }
             }
-            if (!consumed && !moved && (upMs - downMs) <= 250L) {
+            if (!moved && (upMs - downMs) <= 350L) {
                 val now = upMs
-                if (now - tapLastMsRef[0] <= 350L) {
+                if (now - tapLastMsRef[0] <= 400L) {
                     tapCountRef[0] += 1
                 } else {
                     tapJobRef[0]?.cancel()
@@ -597,7 +632,7 @@ internal fun MathStepsContent(
                 tapJobRef[0] = null
                 if (tapCountRef[0] == 2) {
                     tapJobRef[0] = swipeScope.launch {
-                        delay(280L)
+                        delay(320L)
                         tapCountRef[0] = 0
                         if (!latestShowAllState.value) {
                             latestTriggerSimplify.value()
@@ -620,10 +655,14 @@ internal fun MathStepsContent(
         animationSpec = if (reduce) snap() else tween(durationMillis = stepDurationMs, easing = stepEase),
         label = "math steps progress",
     )
+    val stickyTopGuardPx = with(density) { 4.dp.toPx() }
     Column(
         Modifier
             .fillMaxWidth()
-            .onGloballyPositioned { containerHeightPx = it.size.height }
+            .onGloballyPositioned { coords ->
+                containerHeightPx = coords.size.height
+                containerTopRootY = coords.positionInRoot().y
+            }
             .semantics { contentDescription = "数学ステップ解説" },
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -635,11 +674,17 @@ internal fun MathStepsContent(
                 .onGloballyPositioned { coords ->
                     headerBottomRootY = coords.positionInRoot().y + coords.size.height.toFloat()
                 }
-                .graphicsLayer {
-                    val info = stickyControlsTopOffsetPx?.invoke()
-                    val itemTop = info?.first ?: 0
-                    val maxShift = (containerHeightPx - headerHeightPx).coerceAtLeast(0).toFloat()
-                    translationY = if (itemTop < 0) (-itemTop).toFloat().coerceIn(0f, maxShift) else 0f
+                .offset {
+                    val maxShift = (containerHeightPx - headerHeightPx).coerceAtLeast(0)
+                    val viewportTop = viewportBounds?.topRootY ?: Float.NaN
+                    val shiftPx = if (!viewportTop.isNaN() && !containerTopRootY.isNaN()) {
+                        (viewportTop + stickyTopGuardPx - containerTopRootY).roundToInt().coerceIn(0, maxShift)
+                    } else {
+                        val info = stickyControlsTopOffsetPx?.invoke()
+                        val itemTop = info?.first ?: 0
+                        if (itemTop < 0) (-itemTop).coerceIn(0, maxShift) else 0
+                    }
+                    IntOffset(0, shiftPx)
                 }
                 .clip(RoundedCornerShape(8.dp))
                 .background(stickySurfaceBg),

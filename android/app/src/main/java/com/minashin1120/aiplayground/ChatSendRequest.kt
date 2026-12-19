@@ -66,7 +66,8 @@ internal object ChatSendRequest {
             .put("disable_auto_search", disableAutoSearch)
         current.imageMask?.let { body.put("image_mask", it) }
         val mathStepsActive = current.mathStepsMode && current.preferences?.mathStepsEnabled == true
-        if (mathStepsActive) {
+        val composerEngaged = current.composerFocused || current.draft.isNotBlank()
+        if (mathStepsActive && composerEngaged) {
             val stepCtx = current.activeMathStepContext
             if (stepCtx != null && stepCtx.body.isNotBlank() && stepCtx.key != current.dismissedMathStepKey) {
                 body.put("math_steps_current_step", stepCtx.toJson())

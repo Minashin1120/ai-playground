@@ -157,6 +157,9 @@ fun Composer(
     // Web hides the `/` and `@` palettes 150ms after the textarea loses focus; typing shows them again.
     val inputInteraction = remember { MutableInteractionSource() }
     val inputFocused by inputInteraction.collectIsFocusedAsState()
+    LaunchedEffect(inputFocused) {
+        model.setComposerFocused(inputFocused)
+    }
     var palettesHidden by remember { mutableStateOf(false) }
     LaunchedEffect(inputFocused) { if (!inputFocused) { delay(150); palettesHidden = true } }
     LaunchedEffect(state.draft) { palettesHidden = false }
@@ -345,8 +348,9 @@ fun Composer(
                 }
             }
             val activeStepCtx = state.activeMathStepContext
+            val composerEngaged = state.composerFocused || state.draft.isNotBlank()
             val showStepCtx = state.mathStepsMode && state.preferences?.mathStepsEnabled == true &&
-                activeStepCtx != null && activeStepCtx.body.isNotBlank() && activeStepCtx.key != state.dismissedMathStepKey
+                composerEngaged && activeStepCtx != null && activeStepCtx.body.isNotBlank() && activeStepCtx.key != state.dismissedMathStepKey
             AnimatedVisibility(showStepCtx, enter = expandFadeIn(reduce), exit = shrinkFadeOut(reduce)) {
                 val ctx = activeStepCtx
                 if (ctx != null) {

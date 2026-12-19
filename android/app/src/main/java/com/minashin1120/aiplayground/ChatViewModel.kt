@@ -439,6 +439,27 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         diagramIndex: Int,
         done: (Boolean, String?) -> Unit,
     ) = mathSteps.repairDiagram(message, stepIndex, partIndex, diagramIndex, done)
+    private var mathStepVisibilityThreadId: String? = null
+    private val mathStepVisibility = mutableMapOf<String, Pair<MathStepContext, Float>>()
+    fun setComposerFocused(focused: Boolean) {
+        mutable.update { current ->
+            if (current.composerFocused == focused) current else current.copy(composerFocused = focused)
+        }
+    }
+    fun reportMathStepVisibility(key: String, context: MathStepContext?, visiblePx: Float) {
+        val currentThreadId = state.value.selected?.id
+        if (currentThreadId != mathStepVisibilityThreadId) {
+            mathStepVisibility.clear()
+            mathStepVisibilityThreadId = currentThreadId
+        }
+        if (context == null || visiblePx <= 0f || context.body.isBlank()) {
+            mathStepVisibility.remove(key)
+        } else {
+            mathStepVisibility[key] = context to visiblePx
+        }
+        val best = mathStepVisibility.values.maxByOrNull { it.second }?.first
+        setActiveMathStepContext(best)
+    }
     fun setActiveMathStepContext(context: MathStepContext?) {
         mutable.update { current ->
             if (current.activeMathStepContext == context) current

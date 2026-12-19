@@ -147,7 +147,7 @@ internal class ChatThreadActions(
                 if (state.value.selected?.id == thread.id) {
                     // Web reloads the chat without `preserveDraft`, which runs `cancelEdit`.
                     pendingSend.clearEdit()
-                    mutable.update { it.copy(leafId = null, editingMessageId = null, draft = "", attachments = emptyList(), quote = "", quoteSourceId = null, quoteMessageId = null) }
+                    mutable.update { it.copy(leafId = null, editingMessageId = null, draft = "", attachments = emptyList(), quote = "", quoteSourceId = null, quoteMessageId = null, activeMathStepContext = null, dismissedMathStepKey = null) }
                     loadMessages(thread.id)
                 }
             } catch (e: Exception) { report(e) }

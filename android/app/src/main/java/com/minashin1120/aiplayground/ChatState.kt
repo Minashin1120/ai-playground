@@ -115,6 +115,7 @@ data class ChatState(
     val mathStepsMode: Boolean = false,
     val activeMathStepContext: MathStepContext? = null,
     val dismissedMathStepKey: String? = null,
+    val composerFocused: Boolean = false,
     val codingTarget: CodingTarget? = null,
     val imageMask: String? = null,
     /** Web `currentVisionModel` changed from the upload sheet; null follows the Vision Model setting. */

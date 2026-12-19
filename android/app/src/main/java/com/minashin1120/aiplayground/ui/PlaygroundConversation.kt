@@ -45,6 +45,7 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -446,8 +447,11 @@ private fun ConversationContent(
         val sideCanvas = state.canvasMode && screenWidth >= CANVAS_SIDE_PANEL_MIN_WIDTH
         Row(Modifier.weight(1f).fillMaxWidth()) {
         val focusManager = LocalFocusManager.current
+        var viewportBounds by remember { mutableStateOf<ConversationViewportBounds?>(null) }
+        val bottomOverlayPx = with(LocalDensity.current) { bottomOverlay.toPx() }
         Box(Modifier.weight(1f).fillMaxHeight().onBackgroundTap(onTap = { focusManager.clearFocus() }, onUnhandledTap = { activeMessageId = null },
             listPosition = { scroll.firstVisibleItemIndex to scroll.firstVisibleItemScrollOffset })) {
+            CompositionLocalProvider(LocalConversationViewportBounds provides viewportBounds) {
             LazyColumn(
                 state = scroll,
                 modifier = Modifier.fillMaxSize().widthIn(max = 832.dp).align(Alignment.TopCenter).nestedScroll(followConnection)
@@ -458,6 +462,10 @@ private fun ConversationContent(
                         sendMotion?.viewport = next
                         // Quote jumps align the flashed range under this viewport's top edge.
                         listTopWindow = coordinates.positionInWindow().y
+                        val rootTop = coordinates.positionInRoot().y
+                        val rootBottom = (rootTop + coordinates.size.height.toFloat() - bottomOverlayPx).coerceAtLeast(rootTop)
+                        val updatedBounds = ConversationViewportBounds(topRootY = rootTop, bottomRootY = rootBottom)
+                        if (viewportBounds != updatedBounds) viewportBounds = updatedBounds
                     },
                 // `#chat-container`: 12px padding on phones, 20px between message groups.
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp + bottomOverlay),
@@ -575,6 +583,9 @@ private fun ConversationContent(
                                             model.repairMathStepDiagram(target, step, part, diagramIdx, done)
                                         },
                                         onActiveStepChange = { ctx -> model.setActiveMathStepContext(ctx) },
+                                        onActiveStepVisibility = { key, ctx, visiblePx ->
+                                            model.reportMathStepVisibility(key, ctx, visiblePx)
+                                        },
                                         onScrollByPx = { deltaPx ->
                                             follow.pause()
                                             scope.launch {
@@ -780,6 +791,7 @@ private fun ConversationContent(
             ) {
                 // Web `scrollToBottom(true)`: back to the very bottom, following again.
                 ScrollToBottomPill(onClick = { follow.resume(); scope.launch { jumpToBottom() } })
+            }
             }
         }
         if (sideCanvas) CanvasPanel(canvasSourceText(state), fullScreen = false, notify = model::notify, onClose = model::toggleCanvas,

@@ -86,7 +86,7 @@ import com.minashin1120.aiplayground.data.mathStepSwipeDistanceThreshold
 import com.minashin1120.aiplayground.data.normalizeMathStepSlashFractions
 import com.minashin1120.aiplayground.data.parseMathStepSections
 import com.minashin1120.aiplayground.data.parseMathSteps
-import com.minashin1120.aiplayground.data.prepareMathStepsCopyText
+import com.minashin1120.aiplayground.data.mathStepsCopyText
 import com.minashin1120.aiplayground.data.resolveMathStepSwipeDelta
 import kotlin.math.abs
 import kotlinx.coroutines.Job
@@ -335,7 +335,7 @@ internal fun MathStepsContent(
             actions.onActiveStepChange(null)
         } else {
             val bodyMd = if (view.expanded) view.body else (simplified[view.sourceIndex] ?: view.body)
-            val clean = prepareMathStepsCopyText(bodyMd)
+            val clean = mathStepsCopyText(bodyMd)
             if (clean.isNotBlank()) {
                 actions.onActiveStepChange(
                     MathStepContext(

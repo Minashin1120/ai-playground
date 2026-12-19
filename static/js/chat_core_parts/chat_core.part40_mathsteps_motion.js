@@ -174,6 +174,54 @@
         }
         window.scrollMathStepsBubbleTop = scrollMathStepsBubbleTop;
 
+        // Scroll #chat-container smoothly to the previously active step item when
+        // switching into 「すべて表示」 mode.
+        function scrollMathStepsAllItem(root, stepIndex) {
+            if (!root || !root.isConnected) return false;
+            const container = (typeof get === 'function' ? get('chat-container') : document.getElementById('chat-container'));
+            if (!container) return false;
+            const idx = Math.max(0, Number(stepIndex) || 0);
+            const target = root.querySelector(`.math-steps-all-item[data-step-index="${idx}"]`)
+                || root.querySelector('.math-steps-all-item.is-current');
+            if (!target || typeof target.getBoundingClientRect !== 'function') return false;
+            try {
+                if (typeof pauseChatAutoScroll === 'function') pauseChatAutoScroll();
+            } catch (e) {}
+            const containerRect = container.getBoundingClientRect();
+            let topGuard = containerRect.top;
+            try {
+                ['.main-chrome-header', '#top-model-bar', '#total-token-bar', '#project-chat-banner'].forEach((selector) => {
+                    const el = document.querySelector(selector);
+                    if (!el || el.classList.contains('hidden')) return;
+                    const rect = el.getBoundingClientRect();
+                    if (rect.height > 0 && rect.bottom > topGuard && rect.top < containerRect.bottom) {
+                        topGuard = Math.max(topGuard, rect.bottom);
+                    }
+                });
+                const stepHeader = root.querySelector('.math-steps-header');
+                if (stepHeader) {
+                    const hRect = stepHeader.getBoundingClientRect();
+                    if (hRect.height > 0) topGuard += Math.min(hRect.height, 84);
+                }
+            } catch (e) {}
+            const targetRect = target.getBoundingClientRect();
+            const rawTarget = container.scrollTop + (targetRect.top - topGuard) - MATH_STEPS_SCROLL_TOP_MARGIN_PX;
+            const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
+            const targetTop = Math.max(0, Math.min(maxScroll, Math.round(rawTarget)));
+            const behavior = mathStepsMotionDisabled() ? 'auto' : 'smooth';
+            try {
+                if (typeof container.scrollTo === 'function') {
+                    container.scrollTo({ top: targetTop, behavior });
+                } else {
+                    container.scrollTop = targetTop;
+                }
+            } catch (e) {
+                container.scrollTop = targetTop;
+            }
+            return true;
+        }
+        window.scrollMathStepsAllItem = scrollMathStepsAllItem;
+
         function canMathStepsAncestorScrollX(startNode, stopNode, dx) {
             let el = startNode && startNode.nodeType === 1 ? startNode : (startNode ? startNode.parentElement : null);
             while (el && el !== stopNode && el !== document.body) {

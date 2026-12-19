@@ -221,6 +221,10 @@ def chat_stream():
         normalize_math_steps_config(getattr(current_user, 'math_steps_config', None))
         if math_steps else None
     )
+    math_steps_current_step = (
+        normalize_math_steps_current_step(data.get('math_steps_current_step'))
+        if math_steps else None
+    )
     resolved_auth = _resolve_chat_model_auth(current_user, model_key, gemini_free_tier=data.get('gemini_free_tier'))
     if resolved_auth.get("error_code"):
         return jsonify({
@@ -589,6 +593,7 @@ def chat_stream():
         'coding_candidates': coding_candidates if coding_mode else [],
         'math_steps': math_steps,
         'math_steps_config': math_steps_config,
+        'math_steps_current_step': math_steps_current_step,
         'batch_mode': batch_mode,
     }
     # Persist prompt-cache flags on the thread (provider locked while enabled)

@@ -65,6 +65,13 @@ internal object ChatSendRequest {
             .put("temporary_chat", current.selected?.isTemporary ?: current.newThreadTemporary)
             .put("disable_auto_search", disableAutoSearch)
         current.imageMask?.let { body.put("image_mask", it) }
+        val mathStepsActive = current.mathStepsMode && current.preferences?.mathStepsEnabled == true
+        if (mathStepsActive) {
+            val stepCtx = current.activeMathStepContext
+            if (stepCtx != null && stepCtx.body.isNotBlank() && stepCtx.key != current.dismissedMathStepKey) {
+                body.put("math_steps_current_step", stepCtx.toJson())
+            }
+        }
         if (current.quote.isNotBlank()) {
             body.put("quote_text", current.quote)
             current.quoteMessageId?.let { body.put("quote_message_id", it) }

@@ -789,6 +789,14 @@ private fun CanvasPlaceholderPill(style: TextStyle) {
     ) { Text(CANVAS_PLACEHOLDER_TEXT, style = style.copy(color = web.theme200)) }
 }
 
+/** Optional handler provided by Math Steps so tapping a diagram reveals a single-diagram repair button. */
+internal data class MathSvgRepairHandler(
+    val onRepair: (diagramIndex: Int, done: (Boolean, String?) -> Unit) -> Unit,
+)
+
+internal val LocalMathSvgRepair = compositionLocalOf<MathSvgRepairHandler?> { null }
+internal val LocalMathSvgIndexCounter = compositionLocalOf<IntArray?> { null }
+
 /** Web `.svg-render-box`: the drawing on a light, checkered card; it never loads external references. */
 @Composable
 private fun SvgRenderBox(markup: String, style: TextStyle, fromCode: Boolean = false) {
@@ -796,46 +804,91 @@ private fun SvgRenderBox(markup: String, style: TextStyle, fromCode: Boolean = f
         if (markup.length > 300_000) null else runCatching { com.caverock.androidsvg.SVG.getFromString(markup) }.getOrNull()
     }
     if (svg == null && !fromCode) { Text(markup, style = style); return }
+    val repairHandler = if (fromCode) LocalMathSvgRepair.current else null
+    val counter = if (fromCode) LocalMathSvgIndexCounter.current else null
+    val diagramIndex = remember(markup, counter) {
+        if (counter != null) {
+            val idx = counter[0]
+            counter[0] = idx + 1
+            idx
+        } else 0
+    }
+    var repairOpen by remember(markup) { mutableStateOf(false) }
+    var repairing by remember(markup) { mutableStateOf(false) }
+    var repairError by remember(markup) { mutableStateOf<String?>(null) }
     val shape = RoundedCornerShape(12.dp)
     val density = LocalDensity.current.density
-    BoxWithConstraints(
-        Modifier.fillMaxWidth().clip(shape).background(Color(0xFFF8FAFC)).border(1.dp, Color(148, 163, 184).copy(alpha = 0.25f), shape).padding(12.dp),
-        contentAlignment = Alignment.Center,
+    Column(
+        Modifier.fillMaxWidth().clip(shape).background(Color(0xFFF8FAFC)).border(1.dp, Color(148, 163, 184).copy(alpha = 0.25f), shape)
+            .then(
+                if (repairHandler != null) Modifier.clickable { repairOpen = !repairOpen; repairError = null }
+                else Modifier
+            )
+            .padding(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        val available = constraints.maxWidth.coerceAtLeast(1)
-        // The frame is the size Web gives the drawing: scaled down to the box (and, for a fence
-        // without a fixed width, stretched to it). It is shared by the still and animated paths.
-        val frame = remember(markup, available, density) {
-            if (svg == null) return@remember null
-            runCatching {
-                val box = svg.documentViewBox
-                val docW = svg.documentWidth.takeIf { it > 0 } ?: box?.width() ?: 300f
-                val docH = svg.documentHeight.takeIf { it > 0 } ?: box?.height() ?: 150f
-                // Web `.svg-code-fill`: a fence's drawing without a fixed width spans the box.
-                val fill = fromCode && svg.documentWidth <= 0f
-                val scale = (available / (docW * density)).let { if (fill) it else it.coerceAtMost(1f) } * density
-                SvgFrame((docW * scale).toInt().coerceIn(1, 4096), (docH * scale).toInt().coerceIn(1, 4096))
-            }.getOrNull()
-        }
-        val animated = remember(markup) { svgHasAnimation(markup) && svgAnimationSafe(markup) }
-        val animate = LocalSvgAnimation.current && !LocalReduceMotion.current
-        var webViewFailed by remember(markup) { mutableStateOf(false) }
-        if (animated && animate && frame != null && !webViewFailed) {
-            // AndroidSVG freezes SMIL/CSS animation; WebView plays it like the browser on Web.
-            AnimatedSvg(markup, frame.width, frame.height, onError = { webViewFailed = true })
-        } else {
-            val bitmap = remember(markup, available, density, frame) {
-                if (svg == null || frame == null) return@remember null
+        BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            val available = constraints.maxWidth.coerceAtLeast(1)
+            val frame = remember(markup, available, density) {
+                if (svg == null) return@remember null
                 runCatching {
-                    svg.setDocumentWidth(frame.width.toFloat()); svg.setDocumentHeight(frame.height.toFloat())
-                    android.graphics.Bitmap.createBitmap(frame.width, frame.height, android.graphics.Bitmap.Config.ARGB_8888)
-                        .also { svg.renderToCanvas(android.graphics.Canvas(it)) }
+                    val box = svg.documentViewBox
+                    val docW = svg.documentWidth.takeIf { it > 0 } ?: box?.width() ?: 300f
+                    val docH = svg.documentHeight.takeIf { it > 0 } ?: box?.height() ?: 150f
+                    val fill = fromCode && svg.documentWidth <= 0f
+                    val scale = (available / (docW * density)).let { if (fill) it else it.coerceAtMost(1f) } * density
+                    SvgFrame((docW * scale).toInt().coerceIn(1, 4096), (docH * scale).toInt().coerceIn(1, 4096))
                 }.getOrNull()
             }
-            if (bitmap != null) androidx.compose.foundation.Image(bitmap.asImageBitmap(), contentDescription = null)
-            // Web `.svg-code-render[data-svg-state="error"]`: the code block below still shows the source.
-            else if (fromCode) Text("SVGを描画できませんでした", style = style.copy(fontSize = 12.sp, color = Color(0xFF64748B)), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-            else Text(markup, style = style)
+            val animated = remember(markup) { svgHasAnimation(markup) && svgAnimationSafe(markup) }
+            val animate = LocalSvgAnimation.current && !LocalReduceMotion.current
+            var webViewFailed by remember(markup) { mutableStateOf(false) }
+            if (animated && animate && frame != null && !webViewFailed) {
+                AnimatedSvg(markup, frame.width, frame.height, onError = { webViewFailed = true })
+            } else {
+                val bitmap = remember(markup, available, density, frame) {
+                    if (svg == null || frame == null) return@remember null
+                    runCatching {
+                        svg.setDocumentWidth(frame.width.toFloat()); svg.setDocumentHeight(frame.height.toFloat())
+                        android.graphics.Bitmap.createBitmap(frame.width, frame.height, android.graphics.Bitmap.Config.ARGB_8888)
+                            .also { svg.renderToCanvas(android.graphics.Canvas(it)) }
+                    }.getOrNull()
+                }
+                if (bitmap != null) androidx.compose.foundation.Image(bitmap.asImageBitmap(), contentDescription = null)
+                else if (fromCode) Text("SVGを描画できませんでした", style = style.copy(fontSize = 12.sp, color = Color(0xFF64748B)), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                else Text(markup, style = style)
+            }
+        }
+        if (repairHandler != null && (repairOpen || repairing || repairError != null)) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            ) {
+                repairError?.let { err ->
+                    Text(err, fontSize = 11.sp, color = Color(0xFFDC2626), modifier = Modifier.weight(1f))
+                }
+                WebButton(
+                    onClick = {
+                        if (repairing) return@WebButton
+                        repairing = true
+                        repairError = null
+                        repairHandler.onRepair(diagramIndex) { ok, err ->
+                            repairing = false
+                            if (ok) repairOpen = false
+                            else repairError = err ?: "図を修正できませんでした"
+                        }
+                    },
+                    variant = WebButtonVariant.Gray,
+                    enabled = !repairing,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    fontSize = 11.sp,
+                ) {
+                    FaIcon(R.drawable.fa_solid_screwdriver_wrench, null, size = 11.dp)
+                    Text(if (repairing) "図を修正しています…" else "この図を修正")
+                }
+            }
         }
     }
 }

@@ -678,3 +678,168 @@ def extract_math_steps(text):
             "body": body,
         })
     return result
+
+
+MATH_STEPS_CURRENT_STEP_TITLE_LIMIT = 120
+MATH_STEPS_CURRENT_STEP_BODY_LIMIT = 8_000
+MATH_STEPS_REPAIR_REASON_LIMIT = 400
+MATH_STEPS_SVG_MAX_CHARS = 300_000
+
+_MATHSVG_FENCE_SPAN_RE = re.compile(
+    r"(?im)^[ \t]{0,3}(`{3,}|~{3,})[ \t]*mathsvg[^\n]*\n([\s\S]*?)\n[ \t]{0,3}\1[ \t]*(?=\n|$)"
+)
+_SVG_FENCE_STRIP_RE = re.compile(
+    r"(?is)^\s*(?:`{3,}|~{3,})[ \t]*(?:mathsvg|svg|xml|html)?[^\n]*\n([\s\S]*?)\n[ \t]*(?:`{3,}|~{3,})\s*$"
+)
+_SVG_TAG_RE = re.compile(r"(?is)<svg\b[\s\S]*?</svg>")
+_SVG_BLOCKED_TAG_RE = re.compile(
+    r"(?is)<\s*(script|foreignobject|iframe|object|embed|image|video|audio)\b[^>]*>[\s\S]*?<\s*/\s*\1\s*>|"
+    r"<\s*(script|foreignobject|iframe|object|embed|image|video|audio)\b[^>]*/?\s*>"
+)
+_SVG_ON_ATTR_RE = re.compile(r"""(?i)\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)""")
+_SVG_EXT_HREF_RE = re.compile(
+    r"""(?i)\s+(?:xlink:)?href\s*=\s*(?:"\s*(?!#)[^"]*"|'\s*(?!#)[^']*')"""
+)
+_SVG_STYLE_EXT_URL_RE = re.compile(r"""(?i)url\(\s*["']?\s*(?:https?:)?//[^)]*\)""")
+
+
+def normalize_math_steps_current_step(value):
+    """Normalize optional client-supplied active step metadata for system prompt injection."""
+    if not isinstance(value, dict):
+        return None
+    body = str(value.get("body") or "").strip()
+    if not body:
+        return None
+    title = str(value.get("title") or "").strip()[:MATH_STEPS_CURRENT_STEP_TITLE_LIMIT]
+    try:
+        step_index = max(0, min(MATH_STEPS_MAX_DISPLAY_STEPS, int(value.get("step_index") or 0)))
+    except (TypeError, ValueError):
+        step_index = 0
+    try:
+        total_steps = max(1, min(MATH_STEPS_MAX_DISPLAY_STEPS, int(value.get("total_steps") or 1)))
+    except (TypeError, ValueError):
+        total_steps = 1
+    if step_index >= total_steps:
+        total_steps = step_index + 1
+    message_id = None
+    raw_mid = value.get("message_id")
+    if raw_mid is not None and str(raw_mid).strip():
+        try:
+            parsed_mid = int(raw_mid)
+            if parsed_mid > 0:
+                message_id = parsed_mid
+        except (TypeError, ValueError):
+            message_id = None
+    return {
+        "message_id": message_id,
+        "step_index": step_index,
+        "total_steps": total_steps,
+        "title": title,
+        "body": body[:MATH_STEPS_CURRENT_STEP_BODY_LIMIT],
+    }
+
+
+def render_math_steps_current_step_notice(template, current_step):
+    """Fill ``{{step_label}}`` and ``{{step_content}}`` in the auto-notice template."""
+    info = normalize_math_steps_current_step(current_step)
+    if not info:
+        return ""
+    raw_tpl = str(template or "").strip()
+    if not raw_tpl:
+        return ""
+    label = f"ステップ {info['step_index'] + 1} / {info['total_steps']}"
+    if info["title"]:
+        label = f"{label} {info['title']}"
+    rendered = raw_tpl.replace("{{step_label}}", label).replace("{{step_content}}", info["body"])
+    if "{{step_content}}" not in raw_tpl:
+        rendered = f"{rendered}\n\n{info['body']}"
+    return rendered.strip()
+
+
+def find_math_svg_fences(text):
+    """Return list of dicts {index, start, end, fence, svg} for every mathsvg block in text."""
+    source = str(text or "")
+    out = []
+    for idx, match in enumerate(_MATHSVG_FENCE_SPAN_RE.finditer(source)):
+        out.append({
+            "index": idx,
+            "start": match.start(),
+            "end": match.end(),
+            "fence": match.group(1),
+            "svg": match.group(2).strip(),
+        })
+    return out
+
+
+def replace_math_svg_fence(text, diagram_index, new_svg):
+    """Replace only the exact character span of the diagram_index-th mathsvg block."""
+    source = str(text or "")
+    fences = find_math_svg_fences(source)
+    if diagram_index < 0 or diagram_index >= len(fences):
+        return None
+    target = fences[diagram_index]
+    fence = target["fence"] or "```"
+    replacement = f"{fence}mathsvg\n{str(new_svg or '').strip()}\n{fence}"
+    return source[:target["start"]] + replacement + source[target["end"]:]
+
+
+def sanitize_repaired_math_svg(raw_text):
+    """Extract and lightly sanitize a single <svg>...</svg> returned by the diagram repair model."""
+    text = str(raw_text or "").strip()
+    if not text:
+        return ""
+    stripped = _SVG_FENCE_STRIP_RE.match(text)
+    if stripped:
+        text = stripped.group(1).strip()
+    match = _SVG_TAG_RE.search(text)
+    if not match:
+        return ""
+    svg = match.group(0).strip()
+    if len(svg) > MATH_STEPS_SVG_MAX_CHARS:
+        return ""
+    svg = _SVG_BLOCKED_TAG_RE.sub("", svg)
+    svg = _SVG_ON_ATTR_RE.sub("", svg)
+    svg = _SVG_EXT_HREF_RE.sub("", svg)
+    svg = _SVG_STYLE_EXT_URL_RE.sub("", svg)
+    if not re.match(r"(?is)^<svg\b", svg) or not re.search(r"(?is)</svg>$", svg):
+        return ""
+    if "viewbox" not in svg[:400].lower():
+        svg = re.sub(r"(?i)^<svg\b", '<svg viewBox="0 0 480 300"', svg, count=1)
+    return svg
+
+
+def build_math_steps_repair_diagram_prompt(current_svg, step_body="", step_title="", context="", reason=""):
+    """Build the single-diagram repair prompt that strictly forbids rewriting surrounding text."""
+    parts = [
+        "あなたは数学解説のSVG図（mathsvg）だけを正確に修正する専門家です。",
+        "以下の「修正対象のSVG図」に、数学的な誤り・座標のズレ・文字の重なり・見切れ・線の崩れなどがあります。",
+        "",
+        "【厳守ルール】",
+        "- 出力は修正後の完全な `<svg viewBox=\"...\">...</svg>` を1つだけ返すこと。",
+        "- 解説文・前置き・後書き・変更点の説明・ほかのステップ・Markdown見出しは絶対に出力しない（全文の書き直し厳禁）。",
+        "- 周囲のステップ本文と100%整合する、正確で見やすい幾何学・グラフ図に直すこと。",
+        "- 頂点ラベル・角度・数値・線・円・軸が重なったり切れたりしないよう、十分な余白（viewBox）と適切な座標・text-anchorを使うこと。",
+        "- 背景が見やすい白背景（または元の背景方針）にし、`<script>`・`<foreignObject>`・外部URL・`<image>` は絶対に使わないこと。",
+        "- `<text>` の中にはLaTeXコマンド（`\\angle`・`\\frac` 等）を書かず、通常の文字（`∠`・`60°`・`ℓ` 等）を使うこと。",
+    ]
+    clean_reason = str(reason or "").strip()[:MATH_STEPS_REPAIR_REASON_LIMIT]
+    if clean_reason:
+        parts.extend(["", f"【利用者が指摘した問題点】\n{clean_reason}"])
+    if context and str(context).strip():
+        parts.extend(["", f"【参考：問題・これまでの流れ（絶対に出力しない）】\n{str(context).strip()[:4000]}"])
+    title_line = str(step_title or "").strip()
+    body_text = str(step_body or "").strip()[:4000]
+    if title_line or body_text:
+        parts.append("")
+        parts.append("【参考：この図が置かれているステップの本文（絶対に出力しない・図だけ修正する）】")
+        if title_line:
+            parts.append(title_line)
+        if body_text:
+            parts.append(body_text)
+    parts.extend([
+        "",
+        "【修正対象のSVG図】",
+        str(current_svg or "").strip(),
+    ])
+    return "\n".join(parts)
+

@@ -9,6 +9,15 @@
                     <button onclick="clearQuote()" class="text-gray-400 hover:text-white ml-2" title="引用を解除"><i class="fas fa-times"></i></button>
                 </div>
 
+                <!-- Math Step Current Context Bar -->
+                <div id="math-step-context-bar" class="pointer-events-auto" aria-live="polite">
+                    <div id="math-step-context-jump" class="flex items-center gap-2 overflow-hidden flex-1 min-w-0 cursor-pointer" title="表示中のステップへ移動">
+                        <i class="fas fa-graduation-cap text-sky-400 shrink-0"></i>
+                        <span id="math-step-context-text" class="quote-text text-xs truncate"></span>
+                    </div>
+                    <button id="clear-math-step-context-btn" type="button" class="text-gray-400 hover:text-white ml-2 shrink-0" title="表示中ステップの自動付与を解除"><i class="fas fa-times"></i></button>
+                </div>
+
                 <!-- Coding Mode Target Bar -->
                 <div id="coding-target-bar" class="pointer-events-auto" aria-live="polite">
                     <div class="flex items-center gap-2 overflow-hidden flex-1">

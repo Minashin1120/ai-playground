@@ -432,6 +432,25 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         message: ChatMessage,
         done: (Map<Int, List<MathStepPart>>?, String?) -> Unit,
     ) = mathSteps.simplifyAll(message, done)
+    fun repairMathStepDiagram(
+        message: ChatMessage,
+        stepIndex: Int,
+        partIndex: Int?,
+        diagramIndex: Int,
+        done: (Boolean, String?) -> Unit,
+    ) = mathSteps.repairDiagram(message, stepIndex, partIndex, diagramIndex, done)
+    fun setActiveMathStepContext(context: MathStepContext?) {
+        mutable.update { current ->
+            if (current.activeMathStepContext == context) current
+            else current.copy(activeMathStepContext = context)
+        }
+    }
+    fun dismissActiveMathStepContext() {
+        mutable.update { current ->
+            val key = current.activeMathStepContext?.key ?: return@update current
+            current.copy(dismissedMathStepKey = key)
+        }
+    }
     fun saveMathStepsConfig(config: MathStepsConfig) = preferences.saveMathStepsConfig(config)
     fun toggleTemporaryChat() = threadActions.toggleTemporaryChat()
     fun selectCodingTarget(target: CodingTarget?) = composer.selectCodingTarget(target)

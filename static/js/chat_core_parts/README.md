@@ -52,6 +52,7 @@
 | `chat_core.part38_realesrgan.js` | Real-ESRGAN ローカル送信処理（`sendRealEsrganLocalMessage`：画像取得・進捗ピル更新・`RealEsrgan` 推論実行・チャット描画・同期キュー保存） | Real-ESRGAN のチャット送信・結果描画・ローカル同期保存を変更するとき |
 | `chat_core.part39_mathsteps_fractions.js` | 数学ステップ解説のLaTeX数式内スラッシュ分数正規化（`normalizeMathStepSlashFractions`：`$...$`・`\(...\)` 等の `/` 分数を `\frac{...}{...}` へ変換） | 数学ステップの分数表記の正規化を変更するとき |
 | `chat_core.part40_mathsteps_motion.js` | 数学ステップ解説のステップ切替アニメーション、横スワイプ切替、回答バブル上端へのスムーズスクロール | 数学ステップのアニメーション・スワイプ操作・スクロール挙動を変更するとき |
+| `chat_core.part41_mathsteps_context_repair.js` | 数学ステップ解説の表示中ステップ自動コンテキストバー（`syncMathStepContextBar` 等）、`mathsvg` タップによる図の個別修正（`requestMathStepsRepairDiagram`）、本文のダブル／トリプルタップ操作 | 数学ステップの表示中ステップ付与・図の個別修正・タップ操作を変更するとき |
 | `../../../scripts/build_frontend.sh` | 部品を番号順に連結し、トップレベルの `//! @chat-core-bundle-split` で配信用JSを分割・圧縮する | JS部品の編集後にビルドするとき。結合ソース・圧縮ファイルは手で編集しない |
 
 ## 再分割が必要になったら

@@ -199,6 +199,72 @@ internal class ChatMathSteps(
         }
     }
 
+    /** Repairs a single mathsvg diagram inside a step without rewriting surrounding text. */
+    fun repairDiagram(
+        message: ChatMessage,
+        stepIndex: Int,
+        partIndex: Int?,
+        diagramIndex: Int,
+        done: (Boolean, String?) -> Unit,
+    ) {
+        val id = message.id.toIntOrNull()
+        if (id == null) { done(false, "回答が保存された後に図を修正できます"); return }
+        val index = stepIndex.coerceIn(0, MathStepsState.MAX_STEP)
+        val diagIdx = diagramIndex.coerceAtLeast(0)
+        simplifyJob = scope.launch {
+            try {
+                Diagnostics.log("math_steps.repair_diagram_start", "index" to index, "diagram" to diagIdx)
+                val payload = JSONObject()
+                    .put("message_id", id)
+                    .put("step_index", index)
+                    .put("diagram_index", diagIdx)
+                if (partIndex != null) payload.put("part_index", partIndex)
+                val reply = backend().post("/api/math_steps/repair_diagram", payload, token())
+                val updatedBody = reply.optString("updated_body")
+                val targetKind = reply.optString("target", "content")
+                if (reply.optString("status") != "ok" || updatedBody.isBlank()) {
+                    done(false, "図を修正できませんでした")
+                    return@launch
+                }
+                val saved = MathStepsState.parse(reply.opt("math_steps_state"))
+                if (targetKind == "expanded" || targetKind == "simplified") {
+                    if (saved != null) {
+                        updateState(id) { current ->
+                            val base = current ?: MathStepsState()
+                            saved.copy(current = base.current, maxReached = maxOf(base.maxReached, saved.maxReached))
+                        }
+                    }
+                } else {
+                    val steps = com.minashin1120.aiplayground.data.parseMathSteps(message.content)
+                    if (index in steps.indices) {
+                        val rebuilt = steps.joinToString("\n\n") { step ->
+                            val heading = "## ステップ ${step.number}${if (step.title.isNotBlank()) " ${step.title}" else ""}"
+                            val body = if (step.index == index) updatedBody else step.body
+                            "$heading\n$body"
+                        }
+                        mutable.update { current ->
+                            current.copy(
+                                messages = current.messages.map { m ->
+                                    if (m.id.toIntOrNull() == id) m.copy(content = rebuilt) else m
+                                },
+                                allMessages = current.allMessages.map { m ->
+                                    if (m.id.toIntOrNull() == id) m.copy(content = rebuilt) else m
+                                },
+                            )
+                        }
+                    }
+                }
+                Diagnostics.log("math_steps.repair_diagram_done", "index" to index, "diagram" to diagIdx)
+                done(true, null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Diagnostics.log("math_steps.repair_diagram_error", "index" to index, "diagram" to diagIdx)
+                done(false, "図を修正できませんでした")
+            }
+        }
+    }
+
     private fun simplifyErrorMessage(error: Exception): String {
         if (error is ApiException) {
             val code = error.payload.optString("error")

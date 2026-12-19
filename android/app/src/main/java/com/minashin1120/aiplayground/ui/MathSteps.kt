@@ -62,6 +62,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -74,6 +75,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.minashin1120.aiplayground.R
 import com.minashin1120.aiplayground.data.ChatMessage
+import com.minashin1120.aiplayground.data.MathStepContext
 import com.minashin1120.aiplayground.data.MathStepPart
 import com.minashin1120.aiplayground.data.MathStepSectionKind
 import com.minashin1120.aiplayground.data.MathStepsConfig
@@ -84,6 +86,7 @@ import com.minashin1120.aiplayground.data.mathStepSwipeDistanceThreshold
 import com.minashin1120.aiplayground.data.normalizeMathStepSlashFractions
 import com.minashin1120.aiplayground.data.parseMathStepSections
 import com.minashin1120.aiplayground.data.parseMathSteps
+import com.minashin1120.aiplayground.data.prepareMathStepsCopyText
 import com.minashin1120.aiplayground.data.resolveMathStepSwipeDelta
 import kotlin.math.abs
 import kotlinx.coroutines.Job
@@ -110,6 +113,13 @@ internal class MathStepsActions(
         { _, done -> done(null, null) },
     /** Removes the saved replacement (expanded step or legacy simplified body) on the server. */
     val onRestoreOriginal: (ChatMessage, Int, Int) -> Unit = { _, _, _ -> },
+    /** Calls `/api/math_steps/repair_diagram` for a single mathsvg fence. */
+    val onRepairDiagram: (ChatMessage, Int, Int?, Int, (Boolean, String?) -> Unit) -> Unit =
+        { _, _, _, _, done -> done(false, null) },
+    /** Reports the currently displayed single step for automatic system-prompt context. */
+    val onActiveStepChange: (MathStepContext?) -> Unit = {},
+    /** Smoothly scrolls the conversation list by [deltaPx] (used when entering 「すべて表示」). */
+    val onScrollByPx: (Float) -> Unit = {},
     /** Smoothly scrolls the answer bubble's top edge directly below the conversation header. */
     val onScrollToTop: () -> Unit = {},
 )
@@ -229,6 +239,8 @@ internal fun MathStepsContent(
     var simplifyError by remember(stateKey) { mutableStateOf<String?>(null) }
     var simplifyStatus by remember(stateKey) { mutableStateOf<String?>(null) }
     var showAll by remember(stateKey) { mutableStateOf(false) }
+    var pendingScrollToAllIndex by remember(stateKey) { mutableIntStateOf(-1) }
+    var headerBottomRootY by remember(stateKey) { mutableStateOf(0f) }
     // A quote jump opens the step that contains the quoted text and holds it against a saved-progress echo.
     var appliedFlash by remember(stateKey) { mutableStateOf<String?>(null) }
     var quoteRevealIndex by remember(stateKey) { mutableIntStateOf(-1) }
@@ -318,6 +330,26 @@ internal fun MathStepsContent(
     val view = steps[current]
     val title = view.title
     val showAllActive = showAll && steps.size > 1
+    LaunchedEffect(showAllActive, current, steps.size, view.body, simplified[view.sourceIndex]) {
+        if (showAllActive) {
+            actions.onActiveStepChange(null)
+        } else {
+            val bodyMd = if (view.expanded) view.body else (simplified[view.sourceIndex] ?: view.body)
+            val clean = prepareMathStepsCopyText(bodyMd)
+            if (clean.isNotBlank()) {
+                actions.onActiveStepChange(
+                    MathStepContext(
+                        messageId = message.id.toIntOrNull(),
+                        conversationKey = stateKey,
+                        stepIndex = current,
+                        totalSteps = steps.size,
+                        title = view.title,
+                        body = clean,
+                    )
+                )
+            }
+        }
+    }
     val latestCurrentState = rememberUpdatedState(current)
     val latestLastIndexState = rememberUpdatedState(lastIndex)
     val latestShowAllState = rememberUpdatedState(showAllActive)
@@ -493,7 +525,9 @@ internal fun MathStepsContent(
 
     fun toggleShowAll() {
         if (steps.size > 1) {
-            showAll = !showAll
+            val next = !showAll
+            if (next) pendingScrollToAllIndex = current
+            showAll = next
         }
     }
 
@@ -598,6 +632,9 @@ internal fun MathStepsContent(
                 .fillMaxWidth()
                 .zIndex(2f)
                 .onSizeChanged { headerHeightPx = it.height }
+                .onGloballyPositioned { coords ->
+                    headerBottomRootY = coords.positionInRoot().y + coords.size.height.toFloat()
+                }
                 .graphicsLayer {
                     val info = stickyControlsTopOffsetPx?.invoke()
                     val itemTop = info?.first ?: 0
@@ -663,7 +700,7 @@ internal fun MathStepsContent(
                         .clip(RoundedCornerShape(999.dp))
                         .border(1.dp, web.lineStrong, RoundedCornerShape(999.dp))
                         .background(web.theme.rgb(if (web.isLight) 0.06f else 0.12f))
-                        .clickable(role = Role.Button) { showAll = !showAll }
+                        .clickable(role = Role.Button) { toggleShowAll() }
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                 )
             }
@@ -739,6 +776,17 @@ internal fun MathStepsContent(
                                 val stepBody = if (stepItem.expanded) stepItem.body else (simplified[stepItem.sourceIndex] ?: stepItem.body)
                                 Column(
                                     Modifier.fillMaxWidth()
+                                        .onGloballyPositioned { coords ->
+                                            if (pendingScrollToAllIndex == idx) {
+                                                pendingScrollToAllIndex = -1
+                                                val targetTop = coords.positionInRoot().y
+                                                val guard = headerBottomRootY + with(density) { 10.dp.toPx() }
+                                                val delta = targetTop - guard
+                                                if (abs(delta) > 4f) {
+                                                    actions.onScrollByPx(delta)
+                                                }
+                                            }
+                                        }
                                         .clip(RoundedCornerShape(10.dp))
                                         .border(
                                             1.dp,
@@ -792,10 +840,21 @@ internal fun MathStepsContent(
                                             color = accentColor,
                                         )
                                     }
-                                    MathStepsSectionBody(
-                                        stepBody, loader, onOpen, startCollapsed, canvasMode,
-                                        flashQuote = null, flashAlpha = 0f, onQuoteFlashLocated = null,
-                                    )
+                                    val itemRepair = remember(message.id, stepItem.sourceIndex, stepItem.partIndex) {
+                                        MathSvgRepairHandler { diagramIndex, done ->
+                                            actions.onRepairDiagram(message, stepItem.sourceIndex, stepItem.partIndex, diagramIndex, done)
+                                        }
+                                    }
+                                    val itemSvgCounter = remember(stepItem.index, stepBody) { intArrayOf(0) }
+                                    CompositionLocalProvider(
+                                        LocalMathSvgRepair provides itemRepair,
+                                        LocalMathSvgIndexCounter provides itemSvgCounter,
+                                    ) {
+                                        MathStepsSectionBody(
+                                            stepBody, loader, onOpen, startCollapsed, canvasMode,
+                                            flashQuote = null, flashAlpha = 0f, onQuoteFlashLocated = null,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -806,7 +865,17 @@ internal fun MathStepsContent(
                     val revealOriginal = quoteRevealOriginal && quoteRevealIndex == state.index && !stepView.expanded
                     val easyBody = if (revealOriginal) null else storedBody
                     val canRestore = stepView.expanded || storedBody != null
-                    CompositionLocalProvider(LocalSvgAnimation provides config.animation) {
+                    val singleRepair = remember(message.id, stepView.sourceIndex, stepView.partIndex) {
+                        MathSvgRepairHandler { diagramIndex, done ->
+                            actions.onRepairDiagram(message, stepView.sourceIndex, stepView.partIndex, diagramIndex, done)
+                        }
+                    }
+                    val singleSvgCounter = remember(stepView.index, easyBody ?: stepView.body) { intArrayOf(0) }
+                    CompositionLocalProvider(
+                        LocalSvgAnimation provides config.animation,
+                        LocalMathSvgRepair provides singleRepair,
+                        LocalMathSvgIndexCounter provides singleSvgCounter,
+                    ) {
                         if (easyBody != null) {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 MathStepsSectionBody(

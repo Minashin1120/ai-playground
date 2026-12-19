@@ -5,6 +5,26 @@ import org.json.JSONObject
 /** Prompt sent when the reader taps 「わからない」 on selected text in a Math Steps answer bubble. */
 const val MATH_STEPS_EXPLAIN_SELECTION_PROMPT = "この部分がわかりません。わかりやすく説明してください。"
 
+/** Active displayed math step sent automatically with prompts while Math Steps mode is ON. */
+data class MathStepContext(
+    val messageId: Int?,
+    val conversationKey: String,
+    val stepIndex: Int,
+    val totalSteps: Int,
+    val title: String,
+    val body: String,
+) {
+    val key: String get() = "${messageId ?: conversationKey}:$stepIndex"
+
+    fun toJson(): JSONObject = JSONObject().apply {
+        messageId?.let { put("message_id", it) }
+        put("step_index", stepIndex)
+        put("total_steps", totalSteps)
+        put("title", title.take(120))
+        put("body", body.take(8_000))
+    }
+}
+
 /**
  * Per-user「数学ステップ解説」settings (server `math_steps_config`). Values and defaults follow the
  * shared contract: basics OFF, level easy, step size normal, diagrams auto, animation ON.

@@ -59,6 +59,28 @@ object SystemPromptBuilder {
             combined = if (combined.isNotEmpty()) "$combined\n\n$math" else math
         }
         val notices = Notices(preferences, defaults)
+        if (body.flag("math_steps") && notices.enabled("math_steps_current_step")) {
+            val stepObj = body.optJSONObject("math_steps_current_step")
+            val stepBody = stepObj?.optString("body").orEmpty().trim()
+            if (stepBody.isNotEmpty()) {
+                val stepIndex = stepObj?.optInt("step_index", 0)?.coerceAtLeast(0) ?: 0
+                val totalSteps = stepObj?.optInt("total_steps", 1)?.coerceAtLeast(stepIndex + 1) ?: 1
+                val stepTitle = stepObj?.optString("title").orEmpty().trim()
+                val label = buildString {
+                    append("ステップ ").append(stepIndex + 1).append(" / ").append(totalSteps)
+                    if (stepTitle.isNotEmpty()) append(' ').append(stepTitle)
+                }
+                val tpl = notices.text("math_steps_current_step")
+                val rendered = tpl
+                    .replace("{{step_label}}", label)
+                    .replace("{{step_content}}", stepBody)
+                    .let { if (tpl.contains("{{step_content}}")) it else "$it\n\n$stepBody" }
+                    .trim()
+                if (rendered.isNotEmpty()) {
+                    combined = if (combined.isEmpty()) rendered else "$combined\n\n$rendered"
+                }
+            }
+        }
         if (notices.enabled("skills") && body.optBoolean("enable_skills", true)) {
             val skills = body.optJSONArray("skills")
             if (skills != null && skills.length() > 0) {

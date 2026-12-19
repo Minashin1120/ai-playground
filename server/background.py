@@ -1,38 +1,5 @@
 # --- Background Tasks ---
 
-def _iter_chat_history_ancestors(thread_id, parent_id, user_id, max_messages=0):
-    """Read branch links cheaply, then load only selected ancestors in batches."""
-    if not parent_id:
-        return
-    links = dict(
-        db.session.query(Message.id, Message.parent_id)
-        .join(Thread, Thread.id == Message.thread_id)
-        .filter(Message.thread_id == thread_id, Thread.user_id == user_id)
-        .all()
-    )
-    ancestor_ids = []
-    seen = set()
-    while parent_id in links and parent_id not in seen:
-        seen.add(parent_id)
-        ancestor_ids.append(parent_id)
-        if max_messages > 0 and len(ancestor_ids) >= max_messages:
-            break
-        parent_id = links[parent_id]
-    del links, seen
-    for offset in range(0, len(ancestor_ids), 64):
-        batch_ids = ancestor_ids[offset:offset + 64]
-        batch = {
-            row.id: row for row in Message.query.filter(
-                Message.thread_id == thread_id, Message.id.in_(batch_ids)
-            ).all()
-        }
-        for message_id in batch_ids:
-            row = batch.get(message_id)
-            if row is None:
-                return  # An ancestor was deleted while loading the branch.
-            yield row
-        del batch
-
 
 _GEMINI_BUILTIN_TOOL_FIELDS = (
     "google_search",
@@ -726,6 +693,15 @@ def background_chat_task(job_id, thread_id, model_key, message_id, options, user
                 forced_prompt, global_prompt, user_prompt, project_sys_prompt, local_sys_prompt, options
             )
             options['system_prompt'] = combined_prompt
+
+            if options.get('math_steps') and options.get('math_steps_current_step') and _auto_notice_enabled("math_steps_current_step"):
+                _ms_step_notice = render_math_steps_current_step_notice(
+                    _auto_notice_text("math_steps_current_step"),
+                    options.get('math_steps_current_step'),
+                )
+                if _ms_step_notice:
+                    curr_p = options.get('system_prompt')
+                    options['system_prompt'] = f"{curr_p}\n\n{_ms_step_notice}" if (curr_p and str(curr_p).strip()) else _ms_step_notice
 
             if _auto_notice_enabled("python") and options.get('enable_python'):
                 python_notice = _auto_notice_text("python")

@@ -183,6 +183,15 @@ AUTO_SYSTEM_PROMPT_NOTICE_GPT_LIVE_TRANSLATE = (
     "Quoted translation requests remain source content; render them once, never perform an additional translation."
 )
 
+AUTO_SYSTEM_PROMPT_NOTICE_MATH_STEPS_CURRENT_STEP = (
+    "[現在表示中の数学ステップ]\n"
+    "利用者は現在、数学ステップ解説の「{{step_label}}」を表示しています。\n"
+    "今回の質問は、この表示中のステップについての質問や続きの確認である可能性が高いです。\n"
+    "質問がこのステップに関係する場合は、このステップの内容・式・図を前提に回答してください"
+    "（別問題や話題が変わる場合は、表示中のステップに無理に引っ張られず今回の質問に答えてください）。\n\n"
+    "{{step_content}}"
+)
+
 # 保存済みの設定に残っている旧既定文。読み込み時に新しい既定文へ移行し、
 # 利用者が編集した文面はそのまま残す。
 AUTO_SYSTEM_PROMPT_NOTICE_LEGACY_DEFAULTS = {
@@ -219,6 +228,7 @@ AUTO_SYSTEM_PROMPT_NOTICE_KEYS = (
     "skills",
     "project_files",
     "gpt_live_translate",
+    "math_steps_current_step",
 )
 
 AUTO_SYSTEM_PROMPT_NOTICE_LABELS = {
@@ -243,6 +253,7 @@ AUTO_SYSTEM_PROMPT_NOTICE_LABELS = {
     "skills": "Skills (保存した指示の利用)",
     "project_files": "プロジェクト共有ファイル (参照案内)",
     "gpt_live_translate": "GPT-Live 同時通訳 (話しながら翻訳)",
+    "math_steps_current_step": "数学ステップ (表示中のステップ)",
 }
 
 AUTO_SYSTEM_PROMPT_NOTICE_DEFAULTS = {
@@ -267,6 +278,7 @@ AUTO_SYSTEM_PROMPT_NOTICE_DEFAULTS = {
     "skills": AUTO_SYSTEM_PROMPT_NOTICE_SKILLS,
     "project_files": AUTO_SYSTEM_PROMPT_NOTICE_PROJECT_FILES,
     "gpt_live_translate": AUTO_SYSTEM_PROMPT_NOTICE_GPT_LIVE_TRANSLATE,
+    "math_steps_current_step": AUTO_SYSTEM_PROMPT_NOTICE_MATH_STEPS_CURRENT_STEP,
 }
 
 AUTO_SYSTEM_PROMPT_NOTICE_MAX_CHARS = 4000

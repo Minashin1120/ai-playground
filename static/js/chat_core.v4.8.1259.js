@@ -13496,7 +13496,8 @@
                 { key: 'mcp', label: 'MCP（外部ツール接続）', hint: '利用可能変数: {{mcp_tools}}（接続中のMCPツール一覧が入ります）', barLocked: true, barLabel: 'MCP' },
                 { key: 'skills', label: 'Skills（保存した指示の利用）', hint: '利用可能変数: {{skills}} / {{skill_count}}', barLocked: true, barLabel: 'Skills' },
                 { key: 'project_files', label: 'プロジェクト共有ファイル（参照案内）', hint: '利用可能変数: {{project_name}} / {{project_files}} / {{project_file_count}}' },
-                { key: 'gpt_live_translate', label: 'GPT-Live 同時通訳（話しながら翻訳）', hint: '利用可能変数: {{target_language}}（選択した翻訳先言語名が入ります）' }
+                { key: 'gpt_live_translate', label: 'GPT-Live 同時通訳（話しながら翻訳）', hint: '利用可能変数: {{target_language}}（選択した翻訳先言語名が入ります）' },
+                { key: 'math_steps_current_step', label: '数学ステップ（表示中のステップ）', hint: '利用可能変数: {{step_label}} / {{step_content}}' }
             ];
             window.buildAutoSystemPromptRows = (prefix, compact = false) => {
                 const textClass = compact
@@ -25273,6 +25274,7 @@
                 batch_mode: batchModeRequested,
                 canvas_mode: !!canvasModeEnabled,
                 math_steps: (typeof window.collectMathStepsSendOption === 'function' ? window.collectMathStepsSendOption() : false),
+                math_steps_current_step: (typeof window.collectMathStepsCurrentStepContext === 'function' ? window.collectMathStepsCurrentStepContext() : null),
                 project_id: (!currentThreadId && typeof window.getActiveProjectId === 'function') ? window.getActiveProjectId() : null
             };
             if (typeof window.hideProjectViewForChat === 'function') window.hideProjectViewForChat();
@@ -31821,6 +31823,9 @@
             if (opts && opts.direction && typeof window.animateMathStepsTransition === 'function') {
                 try { window.animateMathStepsTransition(root, opts.direction, transitionSnapshot); } catch (e) {}
             }
+            if (typeof window.setActiveMathStepFromRoot === 'function') {
+                window.setActiveMathStepFromRoot(root);
+            }
         }
 
         function renderMathStepsInto(container, text, opts = {}) {
@@ -31881,6 +31886,9 @@
                 body.replaceWith(previousBody);
             } else if (body) {
                 try { queueMessageDecorations(body, markdown); } catch (e) {}
+            }
+            if (!opts.streaming && typeof window.setActiveMathStepFromRoot === 'function') {
+                window.setActiveMathStepFromRoot(root);
             }
             return true;
         }
@@ -32193,11 +32201,31 @@
                 navigateMathStepsStep(root, -1, { relative: true, scrollToBubbleTop: true, source: 'prev' });
                 return;
             }
+            if (action === 'repair-diagram') {
+                event.preventDefault();
+                event.stopPropagation();
+                if (button.dataset.busy === '1') return;
+                const svgEl = button.closest('.mathsvg-render');
+                if (!svgEl) return;
+                if (typeof window.requestMathStepsRepairDiagram === 'function') {
+                    window.requestMathStepsRepairDiagram(root, svgEl, button);
+                }
+                return;
+            }
             if (action === 'toggle-all') {
                 if (state.steps.length <= 1) return;
+                const wasShowAll = !!state.showAll;
                 state.showAll = !state.showAll;
+                const focusIdx = state.current;
                 mathStepsStatus(root, state.showAll ? '全ステップを表示しています' : `ステップ ${state.current + 1} を表示しています`);
                 paintMathStepsRoot(root, { direction: 'fade' });
+                if (!wasShowAll && state.showAll && typeof window.scrollMathStepsAllItem === 'function') {
+                    window.requestAnimationFrame(() => {
+                        window.requestAnimationFrame(() => {
+                            try { window.scrollMathStepsAllItem(root, focusIdx); } catch (e) {}
+                        });
+                    });
+                }
                 return;
             }
             if (action === 'jump') {
@@ -32235,6 +32263,9 @@
             mathStepsUiState.enabled = next;
             const chip = mathStepsChip();
             if (chip && chip.checked !== next) chip.checked = next;
+            if (typeof window.syncMathStepContextBar === 'function') {
+                window.syncMathStepContextBar();
+            }
             return next;
         }
         window.setMathStepsEnabled = setMathStepsEnabled;
@@ -32471,78 +32502,6 @@
             });
             document.addEventListener('click', (event) => {
                 try { handleMathStepsAction(event); } catch (e) { console.error(e); }
-            });
-            // Double-tap on the step body triggers 「もっとやさしく」; triple-tap toggles 「すべて表示」.
-            let bodyTapRoot = null;
-            let bodyTapCount = 0;
-            let bodyTapLastAt = 0;
-            let bodyTapTimer = null;
-            const BODY_TAP_WINDOW_MS = 350;
-            const BODY_DOUBLE_WAIT_MS = 280;
-            const clearBodyTap = () => {
-                if (bodyTapTimer) {
-                    clearTimeout(bodyTapTimer);
-                    bodyTapTimer = null;
-                }
-                bodyTapCount = 0;
-                bodyTapRoot = null;
-            };
-            document.addEventListener('click', (event) => {
-                try {
-                    const target = event && event.target;
-                    if (!target || !target.closest) return;
-                    if (target.closest('button, a, summary, input, textarea, select, [data-math-steps-action]')) {
-                        clearBodyTap();
-                        return;
-                    }
-                    const body = target.closest('.math-steps-body');
-                    const root = body ? body.closest('.math-steps') : null;
-                    if (!body || !root) {
-                        clearBodyTap();
-                        return;
-                    }
-                    try {
-                        const sel = window.getSelection ? window.getSelection() : null;
-                        if (sel && String(sel.toString() || '').trim()) {
-                            clearBodyTap();
-                            return;
-                        }
-                    } catch (e) {}
-                    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-                    if (bodyTapRoot === root && now - bodyTapLastAt <= BODY_TAP_WINDOW_MS) {
-                        bodyTapCount += 1;
-                    } else {
-                        clearBodyTap();
-                        bodyTapRoot = root;
-                        bodyTapCount = 1;
-                    }
-                    bodyTapLastAt = now;
-                    if (bodyTapTimer) {
-                        clearTimeout(bodyTapTimer);
-                        bodyTapTimer = null;
-                    }
-                    if (bodyTapCount === 2) {
-                        const targetRoot = root;
-                        bodyTapTimer = setTimeout(() => {
-                            bodyTapTimer = null;
-                            bodyTapCount = 0;
-                            bodyTapRoot = null;
-                            const state = getMathStepsRootState(targetRoot);
-                            if (!state || state.showAll || state.streaming) return;
-                            const btn = targetRoot.querySelector('.math-steps-simplify');
-                            if (!btn || btn.disabled || btn.dataset.busy === '1') return;
-                            requestMathStepsSimplify(targetRoot, btn);
-                        }, BODY_DOUBLE_WAIT_MS);
-                    } else if (bodyTapCount >= 3) {
-                        const targetRoot = root;
-                        clearBodyTap();
-                        const state = getMathStepsRootState(targetRoot);
-                        if (!state || state.steps.length <= 1) return;
-                        state.showAll = !state.showAll;
-                        mathStepsStatus(targetRoot, state.showAll ? '全ステップを表示しています' : `ステップ ${state.current + 1} を表示しています`);
-                        paintMathStepsRoot(targetRoot, { direction: 'fade' });
-                    }
-                } catch (e) { console.error(e); }
             });
             ensureUserSettingsSnapshot().then((data) => {
                 if (!data) return;
@@ -35724,6 +35683,54 @@
         }
         window.scrollMathStepsBubbleTop = scrollMathStepsBubbleTop;
 
+        // Scroll #chat-container smoothly to the previously active step item when
+        // switching into 「すべて表示」 mode.
+        function scrollMathStepsAllItem(root, stepIndex) {
+            if (!root || !root.isConnected) return false;
+            const container = (typeof get === 'function' ? get('chat-container') : document.getElementById('chat-container'));
+            if (!container) return false;
+            const idx = Math.max(0, Number(stepIndex) || 0);
+            const target = root.querySelector(`.math-steps-all-item[data-step-index="${idx}"]`)
+                || root.querySelector('.math-steps-all-item.is-current');
+            if (!target || typeof target.getBoundingClientRect !== 'function') return false;
+            try {
+                if (typeof pauseChatAutoScroll === 'function') pauseChatAutoScroll();
+            } catch (e) {}
+            const containerRect = container.getBoundingClientRect();
+            let topGuard = containerRect.top;
+            try {
+                ['.main-chrome-header', '#top-model-bar', '#total-token-bar', '#project-chat-banner'].forEach((selector) => {
+                    const el = document.querySelector(selector);
+                    if (!el || el.classList.contains('hidden')) return;
+                    const rect = el.getBoundingClientRect();
+                    if (rect.height > 0 && rect.bottom > topGuard && rect.top < containerRect.bottom) {
+                        topGuard = Math.max(topGuard, rect.bottom);
+                    }
+                });
+                const stepHeader = root.querySelector('.math-steps-header');
+                if (stepHeader) {
+                    const hRect = stepHeader.getBoundingClientRect();
+                    if (hRect.height > 0) topGuard += Math.min(hRect.height, 84);
+                }
+            } catch (e) {}
+            const targetRect = target.getBoundingClientRect();
+            const rawTarget = container.scrollTop + (targetRect.top - topGuard) - MATH_STEPS_SCROLL_TOP_MARGIN_PX;
+            const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
+            const targetTop = Math.max(0, Math.min(maxScroll, Math.round(rawTarget)));
+            const behavior = mathStepsMotionDisabled() ? 'auto' : 'smooth';
+            try {
+                if (typeof container.scrollTo === 'function') {
+                    container.scrollTo({ top: targetTop, behavior });
+                } else {
+                    container.scrollTop = targetTop;
+                }
+            } catch (e) {
+                container.scrollTop = targetTop;
+            }
+            return true;
+        }
+        window.scrollMathStepsAllItem = scrollMathStepsAllItem;
+
         function canMathStepsAncestorScrollX(startNode, stopNode, dx) {
             let el = startNode && startNode.nodeType === 1 ? startNode : (startNode ? startNode.parentElement : null);
             while (el && el !== stopNode && el !== document.body) {
@@ -35921,5 +35928,301 @@
         window.initMathStepsSwipeGesture = initMathStepsSwipeGesture;
         document.addEventListener('DOMContentLoaded', () => {
             try { initMathStepsSwipeGesture(); } catch (e) { console.error('math steps swipe init failed', e); }
+        }, { once: true });
+        // endregion
+
+        // region: Math Steps active-step context bar, mathsvg repair, and body tap gestures
+        const MATH_STEPS_REPAIR_DIAGRAM_ROUTE = '/api/math_steps/repair_diagram';
+        let activeMathStepContext = null;
+        const dismissedMathStepKeys = new Set();
+
+        function mathStepContextKey(ctx) {
+            if (!ctx) return '';
+            return `${ctx.messageId || ''}:${ctx.stepIndex}`;
+        }
+
+        function syncMathStepContextBar() {
+            const bar = typeof get === 'function' ? get('math-step-context-bar') : document.getElementById('math-step-context-bar');
+            const textEl = typeof get === 'function' ? get('math-step-context-text') : document.getElementById('math-step-context-text');
+            if (!bar) return;
+            const enabled = !!(mathStepsUiState.master && mathStepsUiState.enabled);
+            const ctx = activeMathStepContext;
+            const visible = !!(enabled && ctx && ctx.body && !dismissedMathStepKeys.has(mathStepContextKey(ctx)));
+            bar.classList.toggle('visible', visible);
+            if (visible && textEl) {
+                const label = `表示中: ステップ ${ctx.stepIndex + 1}/${ctx.totalSteps}${ctx.title ? ` ${ctx.title}` : ''}`;
+                textEl.textContent = label;
+            }
+        }
+        window.syncMathStepContextBar = syncMathStepContextBar;
+
+        function setActiveMathStepFromRoot(root) {
+            if (!root) return;
+            const state = getMathStepsRootState(root);
+            if (!state || !state.steps || !state.steps.length) return;
+            const messageId = root.getAttribute('data-message-id') || '';
+            if (state.showAll || state.streaming) {
+                if (activeMathStepContext && activeMathStepContext.root === root) {
+                    activeMathStepContext = null;
+                    syncMathStepContextBar();
+                }
+                return;
+            }
+            const step = state.steps[state.current];
+            if (!step) return;
+            const rawBody = mathStepsStepMarkdown(state, state.current);
+            const cleanBody = prepareMathStepsCopyText(rawBody);
+            if (!cleanBody) return;
+            activeMathStepContext = {
+                root,
+                messageId: messageId && /^\d+$/.test(String(messageId)) ? Number(messageId) : null,
+                stepIndex: state.current,
+                totalSteps: state.steps.length,
+                title: String(step.title || '').trim(),
+                body: cleanBody
+            };
+            syncMathStepContextBar();
+        }
+        window.setActiveMathStepFromRoot = setActiveMathStepFromRoot;
+
+        function clearMathStepContext() {
+            if (activeMathStepContext) {
+                dismissedMathStepKeys.add(mathStepContextKey(activeMathStepContext));
+            }
+            syncMathStepContextBar();
+        }
+        window.clearMathStepContext = clearMathStepContext;
+
+        function collectMathStepsCurrentStepContext() {
+            if (!mathStepsUiState.master || !mathStepsUiState.enabled) return null;
+            const ctx = activeMathStepContext;
+            if (!ctx || !ctx.body) return null;
+            if (dismissedMathStepKeys.has(mathStepContextKey(ctx))) return null;
+            return {
+                message_id: ctx.messageId,
+                step_index: ctx.stepIndex,
+                total_steps: ctx.totalSteps,
+                title: ctx.title,
+                body: ctx.body
+            };
+        }
+        window.collectMathStepsCurrentStepContext = collectMathStepsCurrentStepContext;
+
+        function closeAllMathSvgRepairBars(exceptEl = null) {
+            document.querySelectorAll('.mathsvg-render.is-repair-open').forEach((el) => {
+                if (el !== exceptEl) el.classList.remove('is-repair-open');
+            });
+        }
+
+        function ensureMathSvgRepairBar(svgEl) {
+            if (!svgEl) return null;
+            let bar = svgEl.querySelector('.mathsvg-repair-bar');
+            if (!bar) {
+                bar = document.createElement('div');
+                bar.className = 'mathsvg-repair-bar';
+                bar.innerHTML = '<button type="button" class="mathsvg-repair-btn" data-math-steps-action="repair-diagram" title="ほかの本文を変えず、この図だけを修正します">'
+                    + '<i class="fas fa-wrench" aria-hidden="true"></i><span>この図を修正</span></button>';
+                svgEl.appendChild(bar);
+            }
+            return bar;
+        }
+
+        function requestMathStepsRepairDiagram(root, svgEl, button) {
+            const state = getMathStepsRootState(root);
+            const target = mathStepsRootTargets(root);
+            if (!state || !target) return;
+            if (!target.message_id) {
+                showToast('回答が保存された後に図を修正できます', 'info', false);
+                return;
+            }
+            if (state.streaming) {
+                showToast('回答の生成が終わってから図を修正できます', 'info', false);
+                return;
+            }
+            const allItem = svgEl.closest('.math-steps-all-item[data-step-index]');
+            const displayIdx = allItem
+                ? clampMathStepsIndex(allItem.getAttribute('data-step-index'), state.steps.length - 1)
+                : state.current;
+            const step = state.steps[displayIdx];
+            if (!step) return;
+            const scopeEl = allItem || root.querySelector('.math-steps-body') || root;
+            const svgs = Array.from(scopeEl.querySelectorAll('.mathsvg-render'));
+            const diagramIndex = Math.max(0, svgs.indexOf(svgEl));
+            if (button) {
+                button.dataset.busy = '1';
+                button.disabled = true;
+                button.innerHTML = '<i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i><span>図を修正しています…</span>';
+            }
+            mathStepsStatus(root, 'この図だけを修正しています…');
+            apiFetch(MATH_STEPS_REPAIR_DIAGRAM_ROUTE, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    message_id: target.message_id,
+                    step_index: step.sourceIndex,
+                    part_index: (step.partIndex !== null && step.partIndex !== undefined) ? step.partIndex : null,
+                    diagram_index: diagramIndex
+                })
+            }).then(async (res) => {
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || !data || data.status !== 'ok' || !data.updated_body) {
+                    throw new Error((data && data.error) ? '図を修正できませんでした' : '図を修正できませんでした');
+                }
+                const key = String(step.sourceIndex);
+                if (data.target === 'expanded' && data.math_steps_state && data.math_steps_state.expanded) {
+                    state.expanded = Object.assign({}, state.expanded, normalizeMathStepsExpanded(data.math_steps_state.expanded));
+                    state.steps = buildMathStepsDisplaySteps(state.originalSteps, state.expanded);
+                } else if (data.target === 'simplified') {
+                    state.simplified = Object.assign({}, state.simplified, { [key]: data.updated_body });
+                } else {
+                    const orig = state.originalSteps.find((s) => s.index === step.sourceIndex);
+                    if (orig) orig.body = data.updated_body;
+                    state.steps = buildMathStepsDisplaySteps(state.originalSteps, state.expanded);
+                    // Also keep the in-memory raw message text in sync for copy / re-render.
+                    const rebuilt = state.originalSteps.map((s) => `## ステップ ${s.number || (s.index + 1)}${s.title ? ` ${s.title}` : ''}\n${s.body}`).join('\n\n');
+                    mathStepsTextByRoot.set(root, rebuilt);
+                    if (typeof messageStore === 'object' && messageStore && target.message_id) {
+                        messageStore[target.message_id] = rebuilt;
+                        messageStore[String(target.message_id)] = rebuilt;
+                    }
+                    if (typeof allMessages !== 'undefined' && Array.isArray(allMessages) && target.message_id) {
+                        const msg = allMessages.find((m) => m && String(m.id) === String(target.message_id));
+                        if (msg) msg.content = rebuilt;
+                    }
+                }
+                closeAllMathSvgRepairBars();
+                mathStepsStatus(root, '図を修正しました');
+                showToast('図を修正しました', 'success', false);
+                paintMathStepsRoot(root, { direction: 'fade' });
+            }).catch((error) => {
+                mathStepsStatus(root, '');
+                showToast(error && error.message ? error.message : '図を修正できませんでした', 'error', true);
+                if (button) {
+                    delete button.dataset.busy;
+                    button.disabled = false;
+                    button.innerHTML = '<i class="fas fa-wrench" aria-hidden="true"></i><span>この図を修正</span>';
+                }
+            });
+        }
+        window.requestMathStepsRepairDiagram = requestMathStepsRepairDiagram;
+
+        function initMathStepsContextAndRepair() {
+            document.addEventListener('click', (event) => {
+                try {
+                    const target = event && event.target;
+                    if (!target || !target.closest) return;
+                    if (target.closest('.mathsvg-repair-bar')) return;
+                    const svgEl = target.closest('.math-steps .mathsvg-render');
+                    if (svgEl) {
+                        ensureMathSvgRepairBar(svgEl);
+                        const willOpen = !svgEl.classList.contains('is-repair-open');
+                        closeAllMathSvgRepairBars(willOpen ? svgEl : null);
+                        svgEl.classList.toggle('is-repair-open', willOpen);
+                    } else {
+                        closeAllMathSvgRepairBars();
+                    }
+                } catch (e) { console.error(e); }
+            });
+            const clearStepBtn = typeof get === 'function' ? get('clear-math-step-context-btn') : document.getElementById('clear-math-step-context-btn');
+            if (clearStepBtn) {
+                clearStepBtn.addEventListener('click', (event) => {
+                    event.preventDefault();
+                    clearMathStepContext();
+                });
+            }
+            const jumpStepBtn = typeof get === 'function' ? get('math-step-context-jump') : document.getElementById('math-step-context-jump');
+            if (jumpStepBtn) {
+                jumpStepBtn.addEventListener('click', (event) => {
+                    event.preventDefault();
+                    if (activeMathStepContext && activeMathStepContext.root && typeof window.scrollMathStepsBubbleTop === 'function') {
+                        try { window.scrollMathStepsBubbleTop(activeMathStepContext.root); } catch (e) {}
+                    }
+                });
+            }
+            // Double-tap on the step body triggers 「もっとやさしく」; triple-tap toggles 「すべて表示」.
+            let bodyTapRoot = null;
+            let bodyTapCount = 0;
+            let bodyTapLastAt = 0;
+            let bodyTapTimer = null;
+            const BODY_TAP_WINDOW_MS = 350;
+            const BODY_DOUBLE_WAIT_MS = 280;
+            const clearBodyTap = () => {
+                if (bodyTapTimer) {
+                    clearTimeout(bodyTapTimer);
+                    bodyTapTimer = null;
+                }
+                bodyTapCount = 0;
+                bodyTapRoot = null;
+            };
+            document.addEventListener('click', (event) => {
+                try {
+                    const target = event && event.target;
+                    if (!target || !target.closest) return;
+                    if (target.closest('button, a, summary, input, textarea, select, [data-math-steps-action]')) {
+                        clearBodyTap();
+                        return;
+                    }
+                    const body = target.closest('.math-steps-body');
+                    const root = body ? body.closest('.math-steps') : null;
+                    if (!body || !root) {
+                        clearBodyTap();
+                        return;
+                    }
+                    try {
+                        const sel = window.getSelection ? window.getSelection() : null;
+                        if (sel && String(sel.toString() || '').trim()) {
+                            clearBodyTap();
+                            return;
+                        }
+                    } catch (e) {}
+                    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+                    if (bodyTapRoot === root && now - bodyTapLastAt <= BODY_TAP_WINDOW_MS) {
+                        bodyTapCount += 1;
+                    } else {
+                        clearBodyTap();
+                        bodyTapRoot = root;
+                        bodyTapCount = 1;
+                    }
+                    bodyTapLastAt = now;
+                    if (bodyTapTimer) {
+                        clearTimeout(bodyTapTimer);
+                        bodyTapTimer = null;
+                    }
+                    if (bodyTapCount === 2) {
+                        const targetRoot = root;
+                        bodyTapTimer = setTimeout(() => {
+                            bodyTapTimer = null;
+                            bodyTapCount = 0;
+                            bodyTapRoot = null;
+                            const state = getMathStepsRootState(targetRoot);
+                            if (!state || state.showAll || state.streaming) return;
+                            const btn = targetRoot.querySelector('.math-steps-simplify');
+                            if (!btn || btn.disabled || btn.dataset.busy === '1') return;
+                            requestMathStepsSimplify(targetRoot, btn);
+                        }, BODY_DOUBLE_WAIT_MS);
+                    } else if (bodyTapCount >= 3) {
+                        const targetRoot = root;
+                        clearBodyTap();
+                        const state = getMathStepsRootState(targetRoot);
+                        if (!state || state.steps.length <= 1) return;
+                        const wasShowAll = !!state.showAll;
+                        state.showAll = !state.showAll;
+                        const focusIdx = state.current;
+                        mathStepsStatus(targetRoot, state.showAll ? '全ステップを表示しています' : `ステップ ${state.current + 1} を表示しています`);
+                        paintMathStepsRoot(targetRoot, { direction: 'fade' });
+                        if (!wasShowAll && state.showAll && typeof window.scrollMathStepsAllItem === 'function') {
+                            window.requestAnimationFrame(() => {
+                                window.requestAnimationFrame(() => {
+                                    try { window.scrollMathStepsAllItem(targetRoot, focusIdx); } catch (e) {}
+                                });
+                            });
+                        }
+                    }
+                } catch (e) { console.error(e); }
+            });
+        }
+        window.initMathStepsContextAndRepair = initMathStepsContextAndRepair;
+        document.addEventListener('DOMContentLoaded', () => {
+            try { initMathStepsContextAndRepair(); } catch (e) { console.error('math steps context/repair init failed', e); }
         }, { once: true });
         // endregion

@@ -18,6 +18,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -570,6 +571,22 @@ private fun ConversationContent(
                                         onSimplify = { target, step, part, done -> model.simplifyMathStep(target, step, part, done) },
                                         onSimplifyAll = { target, done -> model.simplifyAllMathSteps(target, done) },
                                         onRestoreOriginal = { target, step, current -> model.clearMathStepSimplified(target, step, current) },
+                                        onRepairDiagram = { target, step, part, diagramIdx, done ->
+                                            model.repairMathStepDiagram(target, step, part, diagramIdx, done)
+                                        },
+                                        onActiveStepChange = { ctx -> model.setActiveMathStepContext(ctx) },
+                                        onScrollByPx = { deltaPx ->
+                                            follow.pause()
+                                            scope.launch {
+                                                try {
+                                                    if (reduce) scroll.scrollBy(deltaPx)
+                                                    else scroll.animateScrollBy(deltaPx, tween(320, easing = PlaygroundMotion.WebEaseOut))
+                                                } catch (e: CancellationException) {
+                                                    throw e
+                                                } catch (_: Exception) {
+                                                }
+                                            }
+                                        },
                                         onScrollToTop = {
                                             follow.pause()
                                             val itemIndex = messageStartItemIndex(row)

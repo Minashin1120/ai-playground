@@ -17,6 +17,7 @@ import com.minashin1120.aiplayground.data.HistoryCacheMode
 import com.minashin1120.aiplayground.data.LibraryFile
 import com.minashin1120.aiplayground.data.LiveAnswer
 import com.minashin1120.aiplayground.data.LyriaState
+import com.minashin1120.aiplayground.data.MathStepContext
 import com.minashin1120.aiplayground.data.McpDecision
 import com.minashin1120.aiplayground.data.McpServerInfo
 import com.minashin1120.aiplayground.data.ModelInfo
@@ -112,6 +113,8 @@ data class ChatState(
     val canvasMode: Boolean = false, val codingMode: Boolean = false,
     /** 「数学ステップ解説」prompt-bar switch; hidden unless the account's master switch is ON. */
     val mathStepsMode: Boolean = false,
+    val activeMathStepContext: MathStepContext? = null,
+    val dismissedMathStepKey: String? = null,
     val codingTarget: CodingTarget? = null,
     val imageMask: String? = null,
     /** Web `currentVisionModel` changed from the upload sheet; null follows the Vision Model setting. */

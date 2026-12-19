@@ -5558,6 +5558,7 @@ html.performance-lite-mode #sidebar:not(.compact) .sidebar-skills {
 
 /* Quote / edit / coding bars — compact pills */
 #quote-bar,
+#math-step-context-bar,
 #coding-target-bar {
     border-radius: 12px !important;
     padding: 0.4rem 0.7rem !important;
@@ -7800,6 +7801,7 @@ body:not(.liquid-glass-mode) #send-btn.pulse-ready {
     color: var(--muted, #94a3b8);
 }
 .mathsvg-render {
+    position: relative;
     display: block;
     margin: 0.7rem 0;
     padding: 0.65rem;
@@ -7807,6 +7809,57 @@ body:not(.liquid-glass-mode) #send-btn.pulse-ready {
     border: 1px solid var(--line-soft, rgba(148, 163, 184, 0.25));
     background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(248, 250, 252, 0.96));
     overflow: auto;
+    cursor: pointer;
+}
+.mathsvg-repair-bar {
+    display: none;
+    justify-content: flex-end;
+    margin-top: 0.5rem;
+    padding-top: 0.4rem;
+    border-top: 1px solid rgba(15, 23, 42, 0.12);
+}
+.mathsvg-render.is-repair-open > .mathsvg-repair-bar {
+    display: flex;
+}
+.mathsvg-repair-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.32rem 0.7rem;
+    border-radius: 999px;
+    border: 1px solid rgba(var(--theme-rgb), 0.4);
+    background: rgba(var(--theme-rgb), 0.12);
+    color: #0f172a;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.2;
+    cursor: pointer;
+    transition: background 0.15s ease, opacity 0.15s ease;
+}
+.mathsvg-repair-btn:hover:not(:disabled) {
+    background: rgba(var(--theme-rgb), 0.2);
+}
+.mathsvg-repair-btn:disabled {
+    opacity: 0.65;
+    cursor: default;
+}
+#math-step-context-bar {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    background: rgba(15, 23, 42, 0.78);
+    border-left: 3px solid rgba(56, 189, 248, 0.85);
+    color: #e2e8f0;
+}
+#math-step-context-bar.visible {
+    display: flex;
+}
+@media (prefers-color-scheme: light) {
+    #math-step-context-bar {
+        background: rgba(248, 250, 252, 0.96);
+        color: #0f172a;
+    }
 }
 .mathsvg-render > img {
     display: block;

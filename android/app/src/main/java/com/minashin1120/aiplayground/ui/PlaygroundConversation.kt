@@ -529,7 +529,14 @@ private fun ConversationContent(
                 if (segments.isEmpty()) {
                     item(key = rowKey) {
                         val entering = remember { keys.consumeFresh(rowKey) }
-                        Box(Modifier.padding(top = groupTopGap).animateItem(fadeInSpec = null, placementSpec = listPlacement(reduce), fadeOutSpec = null)) {
+                        val itemCoordsRef = remember(rowKey) { MessageItemCoordsRef() }
+                        Box(
+                            Modifier
+                                .onGloballyPositioned { itemCoordsRef.coords = it }
+                                .padding(top = groupTopGap)
+                                .animateItem(fadeInSpec = null, placementSpec = listPlacement(reduce), fadeOutSpec = null)
+                        ) {
+                            CompositionLocalProvider(LocalMessageItemCoordsRef provides itemCoordsRef) {
                             ConversationMessageEntry(rowKey, answer = message.role == "assistant",
                                 animate = entering && message.id != state.promptSendMotionId, answers = answerMotions) {
                                 // Web sends `quote_message_id`: a selection inside this bubble remembers which message it came from.
@@ -615,6 +622,7 @@ private fun ConversationContent(
                                     mathStepsConfig = state.preferences?.mathStepsConfig ?: MathStepsConfig(),
                                 )
                                 }
+                            }
                             }
                         }
                     }

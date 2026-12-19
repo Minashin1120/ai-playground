@@ -65,6 +65,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
@@ -214,8 +215,19 @@ internal fun MessageBubble(
             if (!reduceQuoteFlash && index == 0) delay(100)
         }
     }
+    val mathStickyMetrics = remember(message.id, mathSteps) { if (mathSteps) MathStickyHeaderMetrics() else null }
+    val itemCoordsRef = LocalMessageItemCoordsRef.current
     BubbleWidthBox(alignEnd = user) {
-        Box {
+        Box(
+            Modifier.onGloballyPositioned { coords ->
+                if (mathStickyMetrics != null) {
+                    val itemCoords = itemCoordsRef?.coords
+                    if (itemCoords != null && itemCoords.isAttached && coords.isAttached) {
+                        mathStickyMetrics.bubbleOffsetInItemPx = itemCoords.localPositionOf(coords, Offset.Zero).y
+                    }
+                }
+            }
+        ) {
             Column(
                 sendMotion
                     .then(if (user) Modifier else Modifier.shadow(14.dp, shape,
@@ -344,6 +356,7 @@ internal fun MessageBubble(
                                     flashQuote = flashQuote, flashAlpha = flash.value,
                                     onQuoteFlashLocated = onQuoteFlashLocated,
                                     stickyControlsTopOffsetPx = controlsTopOffsetPx,
+                                    stickyMetrics = mathStickyMetrics,
                                 )
                             } else {
                                 MarkdownText(markup, loader, onFile,
@@ -382,6 +395,7 @@ internal fun MessageBubble(
                 persisted = persisted,
                 streaming = streaming,
                 actions = actions,
+                mathStickyMetrics = mathStickyMetrics,
                 modifier = Modifier.align(Alignment.TopEnd),
             )
         }
@@ -434,6 +448,7 @@ internal fun MessageControlsOverlay(
     streaming: Boolean,
     actions: MessageActions,
     modifier: Modifier = Modifier,
+    mathStickyMetrics: MathStickyHeaderMetrics? = null,
 ) {
     // `.msg-controls`: 12dp above top-right when visible, sticky 8dp below the viewport top while scrolled inside a tall bubble.
     val controlsAlpha by animateFloatAsState(if (controlsVisible) 1f else 0f, motionTween(LocalReduceMotion.current, 220), label = "msg controls")
@@ -441,6 +456,7 @@ internal fun MessageControlsOverlay(
         val density = LocalDensity.current
         val naturalY = with(density) { (-12).dp.roundToPx() }
         val pinnedTopMargin = with(density) { 8.dp.roundToPx() }
+        val gapBelowHeader = with(density) { 6.dp.roundToPx() }
         val controlsHeight = with(density) { 26.dp.roundToPx() }
         val slideOffset = with(density) { (2.dp * (1f - controlsAlpha)).roundToPx() }
         Row(
@@ -449,8 +465,30 @@ internal fun MessageControlsOverlay(
                     val metrics = controlsTopOffsetPx?.invoke()
                     val baseY = if (metrics != null) {
                         val (itemTopFromViewportTop, itemHeight) = metrics
-                        val maxY = (itemHeight - controlsHeight - pinnedTopMargin).coerceAtLeast(naturalY)
-                        (pinnedTopMargin - itemTopFromViewportTop).coerceIn(naturalY, maxY)
+                        val bubbleOffsetInItem = mathStickyMetrics?.bubbleOffsetInItemPx?.takeIf { !it.isNaN() } ?: 0f
+                        val bubbleTopFromViewportTop = itemTopFromViewportTop + bubbleOffsetInItem
+                        val bubbleHeight = (itemHeight - bubbleOffsetInItem).toInt().coerceAtLeast(0)
+                        val maxY = (bubbleHeight - controlsHeight - pinnedTopMargin).coerceAtLeast(naturalY)
+                        val effectivePinnedTop = if (mathStickyMetrics != null) {
+                            val headerH = mathStickyMetrics.headerHeightPx
+                            val mathOffsetInItem = mathStickyMetrics.containerOffsetInItemPx
+                            val mathHeight = mathStickyMetrics.containerHeightPx
+                            if (headerH > 0 && !mathOffsetInItem.isNaN() && mathHeight > headerH) {
+                                val mathTopFromViewportTop = itemTopFromViewportTop + mathOffsetInItem
+                                val headerShift = (-mathTopFromViewportTop).toInt().coerceIn(0, (mathHeight - headerH).coerceAtLeast(0))
+                                val headerBottomFromViewportTop = mathTopFromViewportTop + headerShift + headerH
+                                if (headerShift > 0) {
+                                    maxOf(pinnedTopMargin, headerBottomFromViewportTop.toInt() + gapBelowHeader)
+                                } else {
+                                    pinnedTopMargin
+                                }
+                            } else {
+                                pinnedTopMargin
+                            }
+                        } else {
+                            pinnedTopMargin
+                        }
+                        (effectivePinnedTop - bubbleTopFromViewportTop.toInt()).coerceIn(naturalY, maxY)
                     } else {
                         naturalY
                     }

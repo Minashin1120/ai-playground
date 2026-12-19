@@ -49,6 +49,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,6 +64,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
@@ -96,6 +98,7 @@ import com.minashin1120.aiplayground.data.resolveMathStepSwipeDelta
 import kotlin.math.abs
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 /**
@@ -114,6 +117,21 @@ internal data class ConversationViewportBounds(
 )
 
 internal val LocalConversationViewportBounds = compositionLocalOf<ConversationViewportBounds?> { null }
+
+/** Holds the LazyColumn item root coordinates so sticky offsets are measured relative to the item (scroll-invariant). */
+internal class MessageItemCoordsRef {
+    var coords: LayoutCoordinates? = null
+}
+
+internal val LocalMessageItemCoordsRef = compositionLocalOf<MessageItemCoordsRef?> { null }
+
+/** Shared layout metrics between [MathStepsContent] and [MessageControlsOverlay] inside a bubble. */
+internal class MathStickyHeaderMetrics {
+    var containerHeightPx: Int = 0
+    var headerHeightPx: Int = 0
+    var containerOffsetInItemPx: Float = Float.NaN
+    var bubbleOffsetInItemPx: Float = Float.NaN
+}
 
 /** Server calls of the step view; [ChatViewModel] supplies them through the conversation. */
 internal class MathStepsActions(
@@ -234,6 +252,7 @@ internal fun MathStepsContent(
     flashAlpha: Float = 0f,
     onQuoteFlashLocated: ((Float) -> Unit)? = null,
     stickyControlsTopOffsetPx: (() -> Pair<Int, Int>?)? = null,
+    stickyMetrics: MathStickyHeaderMetrics? = null,
 ) {
     val original = remember(text) { parseMathSteps(text) }
     if (original.isEmpty()) {
@@ -255,7 +274,7 @@ internal fun MathStepsContent(
     var simplifyStatus by remember(stateKey) { mutableStateOf<String?>(null) }
     var showAll by remember(stateKey) { mutableStateOf(false) }
     var pendingScrollToAllIndex by remember(stateKey) { mutableIntStateOf(-1) }
-    var headerBottomRootY by remember(stateKey) { mutableStateOf(0f) }
+    val headerBottomRootYRef = remember(stateKey) { floatArrayOf(0f) }
     // A quote jump opens the step that contains the quoted text and holds it against a saved-progress echo.
     var appliedFlash by remember(stateKey) { mutableStateOf<String?>(null) }
     var quoteRevealIndex by remember(stateKey) { mutableIntStateOf(-1) }
@@ -328,7 +347,8 @@ internal fun MathStepsContent(
     val nestedLocked = remember(stateKey) { intArrayOf(0) } // 0=undecided, 1=horizontal, -1=vertical
     var stageWidthPx by remember(stateKey) { mutableIntStateOf(0) }
     var containerHeightPx by remember(stateKey) { mutableIntStateOf(0) }
-    var containerTopRootY by remember(stateKey) { mutableFloatStateOf(Float.NaN) }
+    val containerOffsetInItemRef = remember(stateKey) { floatArrayOf(Float.NaN) }
+    val itemCoordsRef = LocalMessageItemCoordsRef.current
     var headerHeightPx by remember(stateKey) { mutableIntStateOf(0) }
     val viewportBounds = LocalConversationViewportBounds.current
     val swipeLockPx = with(density) { 16.dp.toPx() }
@@ -363,17 +383,30 @@ internal fun MathStepsContent(
             )
         }
     }
-    val visibleHeightPx = if (viewportBounds != null && !containerTopRootY.isNaN() && containerHeightPx > 0) {
-        val itemBottom = containerTopRootY + containerHeightPx.toFloat()
-        val overlapTop = maxOf(containerTopRootY, viewportBounds.topRootY)
-        val overlapBottom = minOf(itemBottom, viewportBounds.bottomRootY)
-        (overlapBottom - overlapTop).coerceAtLeast(0f)
-    } else 0f
-    LaunchedEffect(stateKey, currentStepContext, visibleHeightPx) {
-        if (currentStepContext == null || visibleHeightPx <= 0f) {
+    LaunchedEffect(stateKey, currentStepContext, viewportBounds, stickyControlsTopOffsetPx) {
+        if (currentStepContext == null) {
             actions.onActiveStepVisibility(stateKey, null, 0f)
-        } else {
-            actions.onActiveStepVisibility(stateKey, currentStepContext, visibleHeightPx)
+            return@LaunchedEffect
+        }
+        snapshotFlow {
+            val info = stickyControlsTopOffsetPx?.invoke()
+            val itemTop = info?.first
+            val offsetInItem = containerOffsetInItemRef[0]
+            val h = containerHeightPx
+            if (viewportBounds != null && itemTop != null && !offsetInItem.isNaN() && h > 0) {
+                val viewportHeight = (viewportBounds.bottomRootY - viewportBounds.topRootY).coerceAtLeast(0f)
+                val mathTop = itemTop.toFloat() + offsetInItem
+                val mathBottom = mathTop + h.toFloat()
+                val overlapTop = maxOf(mathTop, 0f)
+                val overlapBottom = minOf(mathBottom, viewportHeight)
+                (overlapBottom - overlapTop).coerceAtLeast(0f)
+            } else 0f
+        }.distinctUntilChanged().collect { visPx ->
+            if (visPx <= 0f) {
+                actions.onActiveStepVisibility(stateKey, null, 0f)
+            } else {
+                actions.onActiveStepVisibility(stateKey, currentStepContext, visPx)
+            }
         }
     }
     DisposableEffect(stateKey) {
@@ -646,7 +679,7 @@ internal fun MathStepsContent(
         }
     }
 
-    val stickySurfaceBg = if (web.isLight) Color(0xF5F8FAFC) else Color(0xF20F172A)
+    val stickySurfaceBg = if (web.isLight) Color(0xFAF8FAFC) else Color(0xF80F172A)
     val accentColor = if (web.isLight) web.theme.t700 else web.theme200
     val headerBadge = if (showAllActive) "" else mathStepBadgeText(view)
     val targetProgress = if (showAllActive) 1f else ((current + 1).toFloat() / steps.size.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
@@ -655,13 +688,18 @@ internal fun MathStepsContent(
         animationSpec = if (reduce) snap() else tween(durationMillis = stepDurationMs, easing = stepEase),
         label = "math steps progress",
     )
-    val stickyTopGuardPx = with(density) { 4.dp.toPx() }
     Column(
         Modifier
             .fillMaxWidth()
             .onGloballyPositioned { coords ->
                 containerHeightPx = coords.size.height
-                containerTopRootY = coords.positionInRoot().y
+                stickyMetrics?.containerHeightPx = coords.size.height
+                val itemCoords = itemCoordsRef?.coords
+                if (itemCoords != null && itemCoords.isAttached && coords.isAttached) {
+                    val offsetInItem = itemCoords.localPositionOf(coords, Offset.Zero).y
+                    containerOffsetInItemRef[0] = offsetInItem
+                    stickyMetrics?.containerOffsetInItemPx = offsetInItem
+                }
             }
             .semantics { contentDescription = "数学ステップ解説" },
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -670,19 +708,25 @@ internal fun MathStepsContent(
             Modifier
                 .fillMaxWidth()
                 .zIndex(2f)
-                .onSizeChanged { headerHeightPx = it.height }
+                .onSizeChanged {
+                    headerHeightPx = it.height
+                    stickyMetrics?.headerHeightPx = it.height
+                }
                 .onGloballyPositioned { coords ->
-                    headerBottomRootY = coords.positionInRoot().y + coords.size.height.toFloat()
+                    headerBottomRootYRef[0] = coords.positionInRoot().y + coords.size.height.toFloat()
                 }
                 .offset {
                     val maxShift = (containerHeightPx - headerHeightPx).coerceAtLeast(0)
-                    val viewportTop = viewportBounds?.topRootY ?: Float.NaN
-                    val shiftPx = if (!viewportTop.isNaN() && !containerTopRootY.isNaN()) {
-                        (viewportTop + stickyTopGuardPx - containerTopRootY).roundToInt().coerceIn(0, maxShift)
+                    val info = stickyControlsTopOffsetPx?.invoke()
+                    val itemTopFromViewportTop = info?.first
+                    val offsetInItem = containerOffsetInItemRef[0]
+                    val shiftPx = if (itemTopFromViewportTop != null && !offsetInItem.isNaN()) {
+                        val mathTopFromViewportTop = itemTopFromViewportTop + offsetInItem
+                        (-mathTopFromViewportTop).roundToInt().coerceIn(0, maxShift)
+                    } else if (itemTopFromViewportTop != null) {
+                        (-itemTopFromViewportTop).coerceIn(0, maxShift)
                     } else {
-                        val info = stickyControlsTopOffsetPx?.invoke()
-                        val itemTop = info?.first ?: 0
-                        if (itemTop < 0) (-itemTop).coerceIn(0, maxShift) else 0
+                        0
                     }
                     IntOffset(0, shiftPx)
                 }
@@ -825,7 +869,7 @@ internal fun MathStepsContent(
                                             if (pendingScrollToAllIndex == idx) {
                                                 pendingScrollToAllIndex = -1
                                                 val targetTop = coords.positionInRoot().y
-                                                val guard = headerBottomRootY + with(density) { 10.dp.toPx() }
+                                                val guard = headerBottomRootYRef[0] + with(density) { 10.dp.toPx() }
                                                 val delta = targetTop - guard
                                                 if (abs(delta) > 4f) {
                                                     actions.onScrollByPx(delta)
@@ -1106,6 +1150,7 @@ private fun MathStepsSectionBody(
     flashAlpha: Float = 0f,
     onQuoteFlashLocated: ((Float) -> Unit)? = null,
     stickyControlsTopOffsetPx: (() -> Pair<Int, Int>?)? = null,
+    stickyMetrics: MathStickyHeaderMetrics? = null,
 ) {
     val web = LocalWebPalette.current
     val normalized = remember(markdown) { normalizeMathStepSlashFractions(markdown) }

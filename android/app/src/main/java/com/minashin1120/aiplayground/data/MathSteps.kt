@@ -40,7 +40,7 @@ data class MathStepsConfig(
             "large" -> "大きめ（関連する短い計算はまとめてよいが、長くなりすぎないよう適度に分け、出どころ・なぜそうするか・なぜそうなるか・そうすると何が分かるか・途中式は省略しない）"
             else -> "標準（1ステップ1操作を徹底し、長くなりそうなら遠慮なくステップを分ける。説明は簡潔にしすぎず、なぜそうするか・なぜそうなるか・そうすると何が分かり次にどうつながるかが腑に落ちるまで丁寧に書き、途中式は省略しない）"
         },
-        "math_diagrams" to if (diagrams == "off") "図は使わない（mathsvg を出力しない。ただし増減表などの表は省略しない）" else "積極的に使う（図形・立体・グラフ・交点・接点・範囲・最大最小・面積・数直線など図が役立つステップでは、前のステップに図があっても必ず描く。個数制限なし）",
+        "math_diagrams" to if (diagrams == "off") "図は使わない（mathsvg を出力しない。ただし度数分布表や増減表などの表は省略しない）" else "積極的に使う（図形・立体・グラフ・交点・接点・範囲・最大最小・面積・数直線・ヒストグラム・棒グラフ・折れ線グラフ・箱ひげ図・散布図・円グラフなど図やグラフが役立つステップでは、前のステップに図があっても必ず描く。個数制限なし）",
         "math_animation" to if (animation) "使ってよい" else "使わない（静止画のみ）",
     )
 
@@ -246,7 +246,7 @@ fun mathStepSwipeDistanceThreshold(
     maxThresholdPx: Float,
 ): Float {
     if (containerWidthPx <= 0f) return minThresholdPx
-    return (containerWidthPx * 0.28f).coerceIn(minThresholdPx, maxThresholdPx)
+    return (containerWidthPx * 0.22f).coerceIn(minThresholdPx, maxThresholdPx)
 }
 
 /**

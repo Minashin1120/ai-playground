@@ -1348,6 +1348,78 @@
             document.addEventListener('click', (event) => {
                 try { handleMathStepsAction(event); } catch (e) { console.error(e); }
             });
+            // Double-tap on the step body triggers 「もっとやさしく」; triple-tap toggles 「すべて表示」.
+            let bodyTapRoot = null;
+            let bodyTapCount = 0;
+            let bodyTapLastAt = 0;
+            let bodyTapTimer = null;
+            const BODY_TAP_WINDOW_MS = 350;
+            const BODY_DOUBLE_WAIT_MS = 280;
+            const clearBodyTap = () => {
+                if (bodyTapTimer) {
+                    clearTimeout(bodyTapTimer);
+                    bodyTapTimer = null;
+                }
+                bodyTapCount = 0;
+                bodyTapRoot = null;
+            };
+            document.addEventListener('click', (event) => {
+                try {
+                    const target = event && event.target;
+                    if (!target || !target.closest) return;
+                    if (target.closest('button, a, summary, input, textarea, select, [data-math-steps-action]')) {
+                        clearBodyTap();
+                        return;
+                    }
+                    const body = target.closest('.math-steps-body');
+                    const root = body ? body.closest('.math-steps') : null;
+                    if (!body || !root) {
+                        clearBodyTap();
+                        return;
+                    }
+                    try {
+                        const sel = window.getSelection ? window.getSelection() : null;
+                        if (sel && String(sel.toString() || '').trim()) {
+                            clearBodyTap();
+                            return;
+                        }
+                    } catch (e) {}
+                    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+                    if (bodyTapRoot === root && now - bodyTapLastAt <= BODY_TAP_WINDOW_MS) {
+                        bodyTapCount += 1;
+                    } else {
+                        clearBodyTap();
+                        bodyTapRoot = root;
+                        bodyTapCount = 1;
+                    }
+                    bodyTapLastAt = now;
+                    if (bodyTapTimer) {
+                        clearTimeout(bodyTapTimer);
+                        bodyTapTimer = null;
+                    }
+                    if (bodyTapCount === 2) {
+                        const targetRoot = root;
+                        bodyTapTimer = setTimeout(() => {
+                            bodyTapTimer = null;
+                            bodyTapCount = 0;
+                            bodyTapRoot = null;
+                            const state = getMathStepsRootState(targetRoot);
+                            if (!state || state.showAll || state.streaming) return;
+                            const btn = targetRoot.querySelector('.math-steps-simplify');
+                            if (!btn || btn.disabled || btn.dataset.busy === '1') return;
+                            requestMathStepsSimplify(targetRoot, btn);
+                        }, BODY_DOUBLE_WAIT_MS);
+                    } else if (bodyTapCount >= 3) {
+                        const targetRoot = root;
+                        clearBodyTap();
+                        const state = getMathStepsRootState(targetRoot);
+                        if (!state || state.steps.length <= 1) return;
+                        state.showAll = !state.showAll;
+                        mathStepsStatus(targetRoot, state.showAll ? '全ステップを表示しています' : `ステップ ${state.current + 1} を表示しています`);
+                        paintMathStepsRoot(targetRoot, { direction: 'fade' });
+                    }
+                } catch (e) { console.error(e); }
+            });
             ensureUserSettingsSnapshot().then((data) => {
                 if (!data) return;
                 applyMathStepsSettings(data);

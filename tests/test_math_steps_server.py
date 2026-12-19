@@ -228,6 +228,8 @@ class MathStepsServerTests(unittest.TestCase):
         prompt_auto = target.build_math_steps_system_prompt({"diagrams": "auto"})
         for phrase in (
             "図と増減表について",
+            "ヒストグラム",
+            "度数分布表",
             "必ず mathsvg で分かりやすい図を描く",
             "1つの回答の図の個数を2個までに制限しない",
             "図が必要なステップでは前のステップに図があっても必ず描く",

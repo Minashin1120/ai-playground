@@ -15,7 +15,7 @@ _FEEDBACK_CHAT_MIN_FREE_BYTES = 2 * 1024 * 1024 * 1024
 _FEEDBACK_CHAT_KEEP_FILES = 200
 _FEEDBACK_CHAT_LOG_MAX_LINES = 20_000
 _FEEDBACK_CHAT_LOG_LINE_MAX = 64 * 1024
-_FEEDBACK_CHAT_JOURNAL_TIMEOUT = 30
+_FEEDBACK_CHAT_JOURNAL_TIMEOUT = 5
 _FEEDBACK_CHAT_REDIS_VALUE_MAX = 8 * 1024 * 1024
 _FEEDBACK_CHAT_DEVICE_FILE_WINDOW = 3600
 _FEEDBACK_CHAT_DEVICE_FILES_MAX = 500
@@ -284,32 +284,62 @@ def _feedback_chat_log_root():
     return app.config.get('FEEDBACK_CHAT_LOG_ROOT') or app.root_path
 
 
-def _feedback_chat_log_files(user_id):
+def _feedback_chat_log_files(user_id, since=None):
     root = _feedback_chat_log_root()
     paths = sorted(glob.glob(os.path.join(root, 'debug.log*'))) + sorted(glob.glob(os.path.join(root, 'access.log*')))
     paths += sorted(glob.glob(glob.escape(_diagnostics_log_path()) + '*'))
     # Activity logs record the sender's own operations, so only this user's feedback can name the chat.
+    # Skip historical feedback logs older than the chat (with a 1-day margin) to keep submit/reply fast.
+    min_mtime = (since - timedelta(days=1)).timestamp() if since is not None else None
     own = db.session.query(Feedback.id, Feedback.public_id).filter_by(user_id=user_id).all()
-    paths += [_feedback_activity_log_path(fid) for (_id, fid) in sorted(own, key=lambda row: row[1] or '') if fid]
+    extra_paths = [_feedback_activity_log_path(fid) for (_id, fid) in sorted(own, key=lambda row: row[1] or '') if fid]
     # Logs the user sent with their own replies (an administrator's reply logs record the administrator).
     names = dict((rid, fid) for (rid, fid) in own if fid)
     if names:
         for (feedback_id, reply_id) in db.session.query(FeedbackReply.feedback_id, FeedbackReply.id).filter(
                 FeedbackReply.feedback_id.in_(list(names)), FeedbackReply.user_id == user_id,
                 FeedbackReply.activity_log_saved.is_(True)).order_by(FeedbackReply.id.asc()).all():
-            paths.append(_feedback_reply_log_path(names[feedback_id], reply_id))
-    return [p for p in paths if os.path.isfile(p) and not p.endswith('.gz')]
+            extra_paths.append(_feedback_reply_log_path(names[feedback_id], reply_id))
+    kept = [p for p in paths if os.path.isfile(p) and not p.endswith('.gz')]
+    for p in extra_paths:
+        if not os.path.isfile(p) or p.endswith('.gz'):
+            continue
+        if min_mtime is not None:
+            try:
+                if os.path.getmtime(p) < min_mtime:
+                    continue
+            except OSError:
+                continue
+        kept.append(p)
+    return kept
 
 
-def _feedback_chat_log_rows(pattern, user_id):
+def _feedback_chat_log_tokens(thread, job_ids):
+    """Lowercase literal substrings used to reject non-matching lines before running the regex."""
+    tokens = []
+    if thread is not None and thread.public_id:
+        tokens.append(thread.public_id.lower())
+    for job in sorted(job_ids or ()):
+        if len(job) >= 8:
+            tokens.append(job.lower())
+    tokens.append('thread')
+    return tuple(dict.fromkeys(tokens))
+
+
+def _feedback_chat_log_rows(pattern, user_id, since=None, tokens=None):
     regex = re.compile(pattern, re.IGNORECASE)
+    prefilter = tuple(t.lower() for t in tokens if t) if tokens else None
     root = _feedback_chat_log_root()
-    for path in _feedback_chat_log_files(user_id):
+    for path in _feedback_chat_log_files(user_id, since=since):
         source = os.path.relpath(path, root)
         found = 0
         try:
             with open(path, encoding='utf-8', errors='replace') as handle:
                 for number, line in enumerate(handle, 1):
+                    if prefilter is not None:
+                        low = line.lower()
+                        if not any(tok in low for tok in prefilter):
+                            continue
                     if not regex.search(line):
                         continue
                     found += 1
@@ -424,11 +454,12 @@ def _feedback_chat_server_rows(thread, user_id, files_dir, totals):
 
     pattern = _feedback_chat_log_pattern(thread, job_ids)
     yield {'kind': 'log_search', 'pattern': pattern}
-    yield from _feedback_chat_log_rows(pattern, user_id)
     stamps = [m['timestamp'] for m in messages if m.get('timestamp')]
     since = None
     if stamps:
         since = datetime.fromisoformat(min(stamps).rstrip('Z')) - timedelta(minutes=10)
+    tokens = _feedback_chat_log_tokens(thread, job_ids)
+    yield from _feedback_chat_log_rows(pattern, user_id, since=since, tokens=tokens)
     yield from _feedback_chat_journal_rows(pattern, since or datetime.utcnow() - timedelta(days=30))
 
 

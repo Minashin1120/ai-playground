@@ -642,8 +642,8 @@ class MathStepsBrowserTests(unittest.TestCase):
                 [pid, dx, dy, slow_ms],
             )
 
-        # Modest slow drag must NOT accidentally switch steps (tuned lower sensitivity).
-        dispatch_touch_swipe(10, -75, 2, slow_ms=320)
+        # Short slow drag must NOT accidentally switch steps.
+        dispatch_touch_swipe(10, -44, 2, slow_ms=320)
         self.assertIn('1 / 3', page.inner_text('#math-steps-test-host .math-steps-counter'))
         # Diagonal drag (vertical ratio too high) must NOT switch steps.
         dispatch_touch_swipe(11, -130, -90, slow_ms=220)

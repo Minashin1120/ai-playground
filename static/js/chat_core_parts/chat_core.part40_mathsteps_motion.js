@@ -1,13 +1,13 @@
 
         // region: Math Steps animations, horizontal swipe, and bubble-top scroll
-        const MATH_STEPS_SWIPE_LOCK_PX = 20;
-        const MATH_STEPS_SWIPE_VERT_CANCEL_PX = 14;
-        const MATH_STEPS_SWIPE_RATIO = 2.0;
-        const MATH_STEPS_SWIPE_MIN_THRESHOLD_PX = 96;
-        const MATH_STEPS_SWIPE_MAX_THRESHOLD_PX = 148;
-        const MATH_STEPS_SWIPE_WIDTH_RATIO = 0.28;
-        const MATH_STEPS_SWIPE_FLICK_MIN_PX = 52;
-        const MATH_STEPS_SWIPE_FLICK_VELOCITY = 0.75;
+        const MATH_STEPS_SWIPE_LOCK_PX = 16;
+        const MATH_STEPS_SWIPE_VERT_CANCEL_PX = 22;
+        const MATH_STEPS_SWIPE_RATIO = 1.5;
+        const MATH_STEPS_SWIPE_MIN_THRESHOLD_PX = 64;
+        const MATH_STEPS_SWIPE_MAX_THRESHOLD_PX = 108;
+        const MATH_STEPS_SWIPE_WIDTH_RATIO = 0.22;
+        const MATH_STEPS_SWIPE_FLICK_MIN_PX = 32;
+        const MATH_STEPS_SWIPE_FLICK_VELOCITY = 0.42;
         const MATH_STEPS_SWIPE_BOUNDARY_MAX_PX = 28;
         const MATH_STEPS_TRANSITION_MS = 300;
         const MATH_STEPS_TRANSITION_GAP_PX = 16;

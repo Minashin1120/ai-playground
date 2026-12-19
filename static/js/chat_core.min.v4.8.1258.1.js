@@ -982,11 +982,11 @@ ceil(C/S);let q=0;for(;E<C;){if(richPasteAbortController&&richPasteAbortControll
 "Aborted","AbortError");const I=Math.min(S,C-E),P=(await new Promise((j,W)=>{const Q=setTimeout(()=>W(
 new Error("PDF chunk rendering timed out")),12e4);h(g,{scale:1,useCORS:!0,allowTaint:!1,backgroundColor:c.
 background,logging:!1,imageTimeout:5e3,x:0,y:E,width:k,height:I,windowWidth:k,scrollX:0,scrollY:0,signal:richPasteAbortController?
-richPasteAbortController.signal:void 0,onclone:l(U=>{prepareRichPastePdfClone(U,c);const K=U.querySelector(
+richPasteAbortController.signal:void 0,onclone:l(G=>{prepareRichPastePdfClone(G,c);const K=G.querySelector(
 ".pdf-root-wrapper");K&&(K.style.position="relative",K.style.left="0",K.style.top="0")},"onclone")}).
-then(U=>{clearTimeout(Q),j(U)}).catch(U=>{clearTimeout(Q),W(U)})})).toDataURL("image/jpeg",.95),F=b.
+then(G=>{clearTimeout(Q),j(G)}).catch(G=>{clearTimeout(Q),W(G)})})).toDataURL("image/jpeg",.95),F=b.
 getImageProperties(P),H=Math.min(x,F.height*w/F.width);B||b.addPage(),b.addImage(P,"JPEG",0,0,w,H),B=
-!1,E+=I,q++;const G=Math.min(100,15+Math.round(q/D*85));i(G),await new Promise(j=>setTimeout(j,100))}
+!1,E+=I,q++;const U=Math.min(100,15+Math.round(q/D*85));i(U),await new Promise(j=>setTimeout(j,100))}
 return i(100),{blob:b.output("blob"),fileName:buildRichPastePdfFilename()}}finally{e&&(e.classList.add(
 "hidden"),e.style.display="none"),g&&g.parentNode&&document.body.removeChild(g)}},"renderRichPastePd\
 fBlob"),createRichPastePdfBlob=l(async()=>await renderRichPastePdfBlob(),"createRichPastePdfBlob"),buildRichPasteServerPayload=l(

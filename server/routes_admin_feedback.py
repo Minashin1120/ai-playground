@@ -273,6 +273,7 @@ def _save_feedback_client_logs(feedback_id, user_id, payload, reply_id=None):
 @login_required
 def feedback():
     if request.method == 'POST':
+        t_req = time.monotonic()
         data = request.json or {}
         title = (data.get('title') or "").strip()[:200]
         message = (data.get('message') or "").replace('\x00', '').strip()
@@ -319,6 +320,9 @@ def feedback():
                 activity_log_saved=result.get('logs_saved'), chat_copy_saved=result.get('chat_copy_saved'))
         except Exception as e:
             log_force(f"FEEDBACK-INFO-ERROR: user={current_user.id} feedback={fb.public_id} err={e}")
+        elapsed_ms = int((time.monotonic() - t_req) * 1000)
+        if elapsed_ms >= 2000:
+            log_force(f"FEEDBACK-SLOW: action=create feedback={fb.public_id} ms={elapsed_ms} logs={bool(result.get('logs_saved'))} chat_copy={bool(result.get('chat_copy_saved'))}")
         return jsonify(result)
 
     # GET
@@ -400,6 +404,7 @@ def _feedback_agent_name():
 @login_required
 def feedback_update(fid):
     if not getattr(current_user, "is_admin", False): return jsonify({'error': '403'}), 403
+    t_req = time.monotonic()
     fb = _feedback_by_ref(fid)
     if fb is None:
         return jsonify({'error': 'not_found'}), 404
@@ -437,6 +442,7 @@ def feedback_reply(fid):
 
     ``client_logs`` (the last hour of the activity log) goes with it only when the person ticked the box.
     A reply by the sender puts a feedback that was replied to or closed back to ``new``."""
+    t_req = time.monotonic()
     fb = _feedback_by_ref(fid)
     is_admin = bool(getattr(current_user, 'is_admin', False))
     if fb is None or (fb.user_id != current_user.id and not is_admin):
@@ -491,6 +497,9 @@ def feedback_reply(fid):
         _write_feedback_info(fb)
     except Exception as e:
         log_force(f"FEEDBACK-INFO-ERROR: feedback={fb.public_id} err={e}")
+    elapsed_ms = int((time.monotonic() - t_req) * 1000)
+    if elapsed_ms >= 2000:
+        log_force(f"FEEDBACK-SLOW: action=reply feedback={fb.public_id} reply={reply.id} ms={elapsed_ms} logs={bool(result.get('logs_saved'))} chat_copy={bool(result.get('chat_copy_saved'))}")
     return jsonify(result)
 
 @app.route('/api/feedback/<fid>', methods=['DELETE'])
@@ -499,6 +508,7 @@ def feedback_delete(fid):
     """Deletes a feedback with its directory (information, activity log, chat copy).
 
     The sender deletes their own; administrators delete any, on Web and in the Android app."""
+    t_req = time.monotonic()
     fb = _feedback_by_ref(fid)
     is_admin = bool(getattr(current_user, 'is_admin', False))
     if fb is None or (fb.user_id != current_user.id and not is_admin):

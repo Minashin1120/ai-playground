@@ -60,6 +60,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -70,6 +71,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.minashin1120.aiplayground.R
 import com.minashin1120.aiplayground.data.ChatMessage
 import com.minashin1120.aiplayground.data.MathStepPart
@@ -84,6 +86,8 @@ import com.minashin1120.aiplayground.data.parseMathStepSections
 import com.minashin1120.aiplayground.data.parseMathSteps
 import com.minashin1120.aiplayground.data.resolveMathStepSwipeDelta
 import kotlin.math.abs
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -204,6 +208,7 @@ internal fun MathStepsContent(
     flashQuote: String? = null,
     flashAlpha: Float = 0f,
     onQuoteFlashLocated: ((Float) -> Unit)? = null,
+    stickyControlsTopOffsetPx: (() -> Pair<Int, Int>?)? = null,
 ) {
     val original = remember(text) { parseMathSteps(text) }
     if (original.isEmpty()) {
@@ -295,12 +300,15 @@ internal fun MathStepsContent(
     val nestedLockStartX = remember(stateKey) { floatArrayOf(0f) }
     val nestedLocked = remember(stateKey) { intArrayOf(0) } // 0=undecided, 1=horizontal, -1=vertical
     var stageWidthPx by remember(stateKey) { mutableIntStateOf(0) }
-    val swipeLockPx = with(density) { 20.dp.toPx() }
-    val swipeVertCancelPx = with(density) { 14.dp.toPx() }
-    val swipeMinThresholdPx = with(density) { 96.dp.toPx() }
-    val swipeMaxThresholdPx = with(density) { 148.dp.toPx() }
-    val swipeFlickMinPx = with(density) { 52.dp.toPx() }
-    val swipeFlickVelocityPx = with(density) { 750.dp.toPx() }
+    var containerHeightPx by remember(stateKey) { mutableIntStateOf(0) }
+    var headerHeightPx by remember(stateKey) { mutableIntStateOf(0) }
+    val swipeLockPx = with(density) { 16.dp.toPx() }
+    val swipeVertCancelPx = with(density) { 22.dp.toPx() }
+    val swipeRatio = 1.5f
+    val swipeMinThresholdPx = with(density) { 64.dp.toPx() }
+    val swipeMaxThresholdPx = with(density) { 108.dp.toPx() }
+    val swipeFlickMinPx = with(density) { 32.dp.toPx() }
+    val swipeFlickVelocityPx = with(density) { 420.dp.toPx() }
     val swipeBoundaryMaxPx = with(density) { 28.dp.toPx() }
     val stepGapPx = with(density) { 16.dp.roundToPx() }
     val titleSlidePx = with(density) { 16.dp.roundToPx() }
@@ -375,12 +383,12 @@ internal fun MathStepsContent(
                 nestedAccumX[0] += available.x
                 nestedAccumY[0] += available.y
                 if (nestedLocked[0] == 0) {
-                    if (abs(nestedAccumY[0]) >= swipeVertCancelPx && abs(nestedAccumX[0]) < abs(nestedAccumY[0]) * 2.0f) {
+                    if (abs(nestedAccumY[0]) >= swipeVertCancelPx && abs(nestedAccumX[0]) < abs(nestedAccumY[0]) * swipeRatio) {
                         nestedLocked[0] = -1
                         return Offset.Zero
                     }
                     if (abs(nestedAccumX[0]) < swipeLockPx) return Offset.Zero
-                    if (abs(nestedAccumX[0]) < abs(nestedAccumY[0]) * 2.0f) {
+                    if (abs(nestedAccumX[0]) < abs(nestedAccumY[0]) * swipeRatio) {
                         nestedLocked[0] = -1
                         return Offset.Zero
                     }
@@ -436,12 +444,12 @@ internal fun MathStepsContent(
                     accumY += delta.y
                     val nowMs = change.uptimeMillis
                     if (!lockedH) {
-                        if (abs(accumY) >= swipeVertCancelPx && abs(accumX) < abs(accumY) * 2.0f) {
+                        if (abs(accumY) >= swipeVertCancelPx && abs(accumX) < abs(accumY) * swipeRatio) {
                             aborted = true
                             break
                         }
                         if (abs(accumX) < minLockPx) continue
-                        if (abs(accumX) < abs(accumY) * 2.0f || latestShowAllState.value || latestLastIndexState.value <= 0) {
+                        if (abs(accumX) < abs(accumY) * swipeRatio || latestShowAllState.value || latestLastIndexState.value <= 0) {
                             aborted = true
                             break
                         }
@@ -483,6 +491,93 @@ internal fun MathStepsContent(
             }
         }
 
+    fun toggleShowAll() {
+        if (steps.size > 1) {
+            showAll = !showAll
+        }
+    }
+
+    fun triggerSimplify() {
+        if (simplifying || message.id.toIntOrNull() == null) return
+        val target = view
+        simplifying = true
+        simplifyingAll = false
+        simplifyError = null
+        simplifyStatus = null
+        actions.onSimplify(message, target.sourceIndex, target.partIndex) { parts, error ->
+            simplifying = false
+            if (parts.isNullOrEmpty()) simplifyError = error ?: "やさしい説明を作れませんでした"
+            else {
+                expanded = expanded + (target.sourceIndex to parts)
+                simplified = simplified - target.sourceIndex
+                val returnedDepth = parts.getOrNull(target.partIndex ?: 0)?.depth
+                    ?: if (target.partIndex != null) 2 else 1
+                simplifyStatus = if (target.partIndex != null) {
+                    if (returnedDepth >= 3) {
+                        "さらにやさしく書き直しました（Lv.$returnedDepth・${parts.size}ステップ）。気になる箇所を選んで「わからない」でも聞けます"
+                    } else {
+                        "さらにやさしく書き直しました（Lv.$returnedDepth・${parts.size}ステップ）"
+                    }
+                } else {
+                    "やさしい説明に分けました（${parts.size}ステップ）"
+                }
+            }
+        }
+    }
+
+    val latestTriggerSimplify = rememberUpdatedState(::triggerSimplify)
+    val latestToggleShowAll = rememberUpdatedState(::toggleShowAll)
+    val tapJobRef = remember(stateKey) { arrayOfNulls<Job>(1) }
+    val tapCountRef = remember(stateKey) { intArrayOf(0) }
+    val tapLastMsRef = remember(stateKey) { longArrayOf(0L) }
+    val bodyMultiTapModifier = Modifier.pointerInput(stateKey) {
+        val slop = viewConfiguration.touchSlop
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
+            val downMs = down.uptimeMillis
+            val startPos = down.position
+            var moved = false
+            var consumed = down.isConsumed
+            var upMs = downMs
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Final)
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                if (change.isConsumed) consumed = true
+                if ((change.position - startPos).getDistance() > slop) moved = true
+                if (!change.pressed) {
+                    upMs = change.uptimeMillis
+                    break
+                }
+            }
+            if (!consumed && !moved && (upMs - downMs) <= 250L) {
+                val now = upMs
+                if (now - tapLastMsRef[0] <= 350L) {
+                    tapCountRef[0] += 1
+                } else {
+                    tapJobRef[0]?.cancel()
+                    tapJobRef[0] = null
+                    tapCountRef[0] = 1
+                }
+                tapLastMsRef[0] = now
+                tapJobRef[0]?.cancel()
+                tapJobRef[0] = null
+                if (tapCountRef[0] == 2) {
+                    tapJobRef[0] = swipeScope.launch {
+                        delay(280L)
+                        tapCountRef[0] = 0
+                        if (!latestShowAllState.value) {
+                            latestTriggerSimplify.value()
+                        }
+                    }
+                } else if (tapCountRef[0] >= 3) {
+                    tapCountRef[0] = 0
+                    latestToggleShowAll.value()
+                }
+            }
+        }
+    }
+
+    val stickySurfaceBg = if (web.isLight) Color(0xF5F8FAFC) else Color(0xF20F172A)
     val accentColor = if (web.isLight) web.theme.t700 else web.theme200
     val headerBadge = if (showAllActive) "" else mathStepBadgeText(view)
     val targetProgress = if (showAllActive) 1f else ((current + 1).toFloat() / steps.size.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
@@ -491,9 +586,28 @@ internal fun MathStepsContent(
         animationSpec = if (reduce) snap() else tween(durationMillis = stepDurationMs, easing = stepEase),
         label = "math steps progress",
     )
-    Column(Modifier.fillMaxWidth().semantics { contentDescription = "数学ステップ解説" },
-        verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { containerHeightPx = it.size.height }
+            .semantics { contentDescription = "数学ステップ解説" },
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .zIndex(2f)
+                .onSizeChanged { headerHeightPx = it.height }
+                .graphicsLayer {
+                    val info = stickyControlsTopOffsetPx?.invoke()
+                    val itemTop = info?.first ?: 0
+                    val maxShift = (containerHeightPx - headerHeightPx).coerceAtLeast(0).toFloat()
+                    translationY = if (itemTop < 0) (-itemTop).toFloat().coerceIn(0f, maxShift) else 0f
+                }
+                .clip(RoundedCornerShape(8.dp))
+                .background(stickySurfaceBg),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
                 .background(web.theme.rgb(if (web.isLight) 0.06f else 0.10f))
@@ -576,7 +690,8 @@ internal fun MathStepsContent(
                 .fillMaxWidth()
                 .onSizeChanged { stageWidthPx = it.width }
                 .clipToBounds()
-                .then(if (showAllActive) Modifier else swipeModifier),
+                .then(if (showAllActive) Modifier else swipeModifier)
+                .then(bodyMultiTapModifier),
         ) {
             Box(
                 Modifier
@@ -788,33 +903,7 @@ internal fun MathStepsContent(
             )
             Spacer(Modifier.weight(1f))
             WebButton(
-                onClick = {
-                    if (simplifying) return@WebButton
-                    val target = view
-                    simplifying = true
-                    simplifyingAll = false
-                    simplifyError = null
-                    simplifyStatus = null
-                    actions.onSimplify(message, target.sourceIndex, target.partIndex) { parts, error ->
-                        simplifying = false
-                        if (parts.isNullOrEmpty()) simplifyError = error ?: "やさしい説明を作れませんでした"
-                        else {
-                            expanded = expanded + (target.sourceIndex to parts)
-                            simplified = simplified - target.sourceIndex
-                            val returnedDepth = parts.getOrNull(target.partIndex ?: 0)?.depth
-                                ?: if (target.partIndex != null) 2 else 1
-                            simplifyStatus = if (target.partIndex != null) {
-                                if (returnedDepth >= 3) {
-                                    "さらにやさしく書き直しました（Lv.$returnedDepth・${parts.size}ステップ）。気になる箇所を選んで「わからない」でも聞けます"
-                                } else {
-                                    "さらにやさしく書き直しました（Lv.$returnedDepth・${parts.size}ステップ）"
-                                }
-                            } else {
-                                "やさしい説明に分けました（${parts.size}ステップ）"
-                            }
-                        }
-                    }
-                },
+                onClick = { triggerSimplify() },
                 onLongClick = {
                     if (simplifying) return@WebButton
                     val prevSourceIndex = view.sourceIndex
@@ -902,6 +991,7 @@ private fun MathStepsSectionBody(
     flashQuote: String? = null,
     flashAlpha: Float = 0f,
     onQuoteFlashLocated: ((Float) -> Unit)? = null,
+    stickyControlsTopOffsetPx: (() -> Pair<Int, Int>?)? = null,
 ) {
     val web = LocalWebPalette.current
     val normalized = remember(markdown) { normalizeMathStepSlashFractions(markdown) }

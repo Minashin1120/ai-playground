@@ -7491,12 +7491,18 @@ body:not(.liquid-glass-mode) #send-btn.pulse-ready {
     max-width: 100%;
 }
 .math-steps-header {
+    position: sticky;
+    top: 0;
+    z-index: 5;
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: 0.4rem 0.6rem;
-    padding-bottom: 0.35rem;
+    padding: 0.35rem 0;
     border-bottom: 1px solid var(--line-soft, rgba(148, 163, 184, 0.18));
+    background: var(--bubble-ai-bg, rgba(15, 23, 42, 0.94));
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
 }
 .math-steps-counter {
     font-size: 0.72rem;
@@ -7822,7 +7828,7 @@ body:not(.liquid-glass-mode) #send-btn.pulse-ready {
     .math-steps-simplify { min-height: 2.5rem; padding: 0.4rem 0.75rem; }
 }
 @media (prefers-color-scheme: light) {
-    .math-steps-header { border-bottom-color: rgba(15, 23, 42, 0.12); }
+    .math-steps-header { border-bottom-color: rgba(15, 23, 42, 0.12); background: rgba(248, 250, 252, 0.94); }
     .math-steps-progress { background: rgba(15, 23, 42, 0.08); }
     .math-steps-progress-fill { background: linear-gradient(90deg, rgba(13, 148, 136, 0.72), #0f766e); }
     .math-steps-counter,

@@ -343,6 +343,7 @@ internal fun MessageBubble(
                                     canvasMode = LocalCanvasMode.current,
                                     flashQuote = flashQuote, flashAlpha = flash.value,
                                     onQuoteFlashLocated = onQuoteFlashLocated,
+                                    stickyControlsTopOffsetPx = controlsTopOffsetPx,
                                 )
                             } else {
                                 MarkdownText(markup, loader, onFile,

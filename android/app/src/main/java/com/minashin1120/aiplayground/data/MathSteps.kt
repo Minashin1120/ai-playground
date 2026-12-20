@@ -98,11 +98,52 @@ fun JSONObject.mathStepsConfig(): MathStepsConfig = MathStepsConfig.parse(opt("m
  */
 data class MathStepPart(val title: String = "", val body: String = "", val depth: Int = 1)
 
+/** Compact metadata stored on a user message when a displayed Math Step was auto-attached on send. */
+data class MathStepAttachment(
+    val messageId: Int? = null,
+    val stepIndex: Int = 0,
+    val totalSteps: Int = 1,
+    val title: String = "",
+) {
+    fun label(): String {
+        val base = "表示中ステップ: ステップ ${stepIndex + 1}/${totalSteps.coerceAtLeast(1)}"
+        return if (title.isNotBlank()) "$base $title" else base
+    }
+
+    fun toJson(): JSONObject = JSONObject().apply {
+        messageId?.let { put("message_id", it) }
+        put("step_index", stepIndex)
+        put("total_steps", totalSteps)
+        put("title", title.take(120))
+    }
+
+    companion object {
+        fun parse(raw: Any?): MathStepAttachment? {
+            val json = when (raw) {
+                is JSONObject -> raw.takeIf { it !== JSONObject.NULL }
+                is String -> runCatching { JSONObject(raw) }.getOrNull()
+                else -> null
+            } ?: return null
+            val stepIndex = json.optInt("step_index", 0).coerceIn(0, MathStepsState.MAX_STEP)
+            val totalSteps = maxOf(stepIndex + 1, json.optInt("total_steps", 1).coerceIn(1, MathStepsState.MAX_STEP + 1))
+            val rawMid = json.opt("message_id")
+            val messageId = when (rawMid) {
+                is Number -> rawMid.toInt().takeIf { it > 0 }
+                is String -> rawMid.toIntOrNull()?.takeIf { it > 0 }
+                else -> null
+            }
+            val title = json.optString("title").takeUnless { it == "null" }.orEmpty().trim().take(120)
+            return MathStepAttachment(messageId, stepIndex, totalSteps, title)
+        }
+    }
+}
+
 data class MathStepsState(
     val current: Int = 0,
     val maxReached: Int = 0,
     val simplified: Map<Int, String> = emptyMap(),
     val expanded: Map<Int, List<MathStepPart>> = emptyMap(),
+    val attachedStep: MathStepAttachment? = null,
 ) {
     fun withCurrent(index: Int): MathStepsState =
         copy(current = index.coerceIn(0, MAX_STEP), maxReached = maxOf(maxReached, index.coerceIn(0, MAX_STEP)))
@@ -113,6 +154,7 @@ data class MathStepsState(
     fun toJson(): JSONObject = JSONObject()
         .put("current", current)
         .put("max_reached", maxReached)
+        .apply { attachedStep?.let { put("attached_step", it.toJson()) } }
         .put("simplified", JSONObject().apply {
             var budget = MAX_SIMPLIFIED_TOTAL
             simplified.toSortedMap().forEach { (index, text) ->
@@ -195,7 +237,8 @@ data class MathStepsState(
                     if (parts.isNotEmpty()) expanded[index] = parts
                 }
             }
-            return MathStepsState(current, maxReached, simplified, expanded)
+            val attachedStep = MathStepAttachment.parse(json.opt("attached_step"))
+            return MathStepsState(current, maxReached, simplified, expanded, attachedStep)
         }
     }
 }

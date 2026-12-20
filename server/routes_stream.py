@@ -376,6 +376,16 @@ def chat_stream():
             skill = Skill.query.filter_by(uuid=skill_uuid_val, user_id=current_user.id).first()
             if skill:
                 skill_name_val = skill.name
+        user_math_steps_state = None
+        if math_steps_current_step:
+            attached_step = {
+                'message_id': math_steps_current_step.get('message_id'),
+                'step_index': math_steps_current_step.get('step_index'),
+                'total_steps': math_steps_current_step.get('total_steps'),
+                'title': math_steps_current_step.get('title') or '',
+            }
+            raw_attached_step = json.dumps({'attached_step': attached_step}, ensure_ascii=False)
+            user_math_steps_state = encrypt_val(raw_attached_step) if user_config['enable_e2ee'] else raw_attached_step
         user_msg = Message(
             thread=t,
             role='user',
@@ -393,6 +403,7 @@ def chat_stream():
                 data,
                 {'browser_fast_mode': False, 'batch_mode': batch_mode, 'coding_mode': coding_mode, 'math_steps': math_steps},
             ),
+            math_steps_state=user_math_steps_state,
         )
         db.session.add(user_msg)
         assistant_batch_msg = None

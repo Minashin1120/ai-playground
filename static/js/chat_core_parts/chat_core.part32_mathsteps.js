@@ -1099,6 +1099,12 @@
                             try { window.scrollMathStepsAllItem(root, focusIdx); } catch (e) {}
                         });
                     });
+                } else if (wasShowAll && !state.showAll && typeof window.scrollMathStepsBubbleTop === 'function') {
+                    window.requestAnimationFrame(() => {
+                        window.requestAnimationFrame(() => {
+                            try { window.scrollMathStepsBubbleTop(root); } catch (e) {}
+                        });
+                    });
                 }
                 return;
             }

@@ -325,16 +325,18 @@ fun Composer(
             )
         }
         if (thinkingSliderOpen && minimal) ThinkingSlideBar(state, model, rules, onDismiss = { thinkingSliderOpen = false })
+        val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
         Column(
             Modifier
                 .align(Alignment.TopCenter)
                 .widthIn(max = 832.dp)
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                // The shared backing ends above the lower gap and the system gesture area.
-                // Child surfaces can retain their own styling without exposing messages beneath them.
+                // When the keyboard is open, fill the lower 12dp gap too so messages and cursor handles never show through.
+                // When closed in edge-to-edge minimal mode, the backing ends above the lower gap and gesture area.
+                .then(if (minimal && imeOpen) Modifier.background(web.bg1.copy(alpha = 1f)) else Modifier)
                 .padding(bottom = 12.dp)
-                .background(if (minimal) web.bg1.copy(alpha = 1f) else Color.Transparent)
+                .then(if (minimal && !imeOpen) Modifier.background(web.bg1.copy(alpha = 1f)) else Modifier)
                 .padding(start = 8.8.dp, end = 8.8.dp, top = if (minimal) 7.2.dp else 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -351,9 +353,9 @@ fun Composer(
             val composerEngaged = state.composerFocused || state.draft.isNotBlank()
             val showStepCtx = state.mathStepsMode && state.preferences?.mathStepsEnabled == true &&
                 composerEngaged && activeStepCtx != null && activeStepCtx.body.isNotBlank() && activeStepCtx.key != state.dismissedMathStepKey
+            val shownStepCtx = rememberRetained(activeStepCtx.takeIf { it != null && it.body.isNotBlank() })
             AnimatedVisibility(showStepCtx, enter = expandFadeIn(reduce), exit = shrinkFadeOut(reduce)) {
-                val ctx = activeStepCtx
-                if (ctx != null) {
+                shownStepCtx?.let { ctx ->
                     MathStepContextBar(
                         label = "表示中: ステップ ${ctx.stepIndex + 1}/${ctx.totalSteps}${if (ctx.title.isNotBlank()) " ${ctx.title}" else ""}",
                         onClear = model::dismissActiveMathStepContext,

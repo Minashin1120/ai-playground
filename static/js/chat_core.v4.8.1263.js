@@ -22771,6 +22771,21 @@
                 qh = `<div class="mb-2 p-2 bg-black/20 rounded border-l-4 border-blue-400 text-xs text-gray-300 italic truncate max-w-full"><i class="fas fa-quote-left mr-1 opacity-50"></i>${escapeHtml(quoteText)}</div>`;
             }
 
+            const mathStepAttachmentHtml = (() => {
+                if (!isUser || !mathStepsState) return '';
+                let parsedMs = mathStepsState;
+                if (typeof parsedMs === 'string') {
+                    try { parsedMs = JSON.parse(parsedMs); } catch (e) { parsedMs = null; }
+                }
+                const attached = parsedMs && typeof parsedMs === 'object' ? parsedMs.attached_step : null;
+                if (!attached || typeof attached !== 'object') return '';
+                const stepIdx = Math.max(0, Number(attached.step_index) || 0);
+                const totalSteps = Math.max(stepIdx + 1, Number(attached.total_steps) || 1);
+                const title = String(attached.title || '').trim();
+                const label = `表示中ステップ: ステップ ${stepIdx + 1}/${totalSteps}${title ? ` ${title}` : ''}`;
+                return `<div class="mb-2 flex items-center gap-1.5 rounded-lg border border-sky-400/35 bg-black/20 px-2.5 py-1.5 text-[11px] text-sky-100 max-w-full"><i class="fas fa-graduation-cap text-sky-400 shrink-0" aria-hidden="true"></i><span class="truncate">${escapeHtml(label)}</span></div>`;
+            })();
+
             const skillNoticeHtml = skillName
                 ? `<div class="skill-notice visible"><i class="fas fa-wand-magic-sparkles"></i><span>Skill: <span class="font-bold">${escapeHtml(skillName)}</span></span></div>`
                 : '';
@@ -22948,7 +22963,7 @@
             const msgEl = document.createElement('div');
             msgEl.className = `flex ${align} mb-4 ${fadeClass} relative message-group group`;
             msgEl.id = `msg-${id}`;
-            msgEl.innerHTML = `<div class="message-bubble ${bg} text-white p-4 rounded-2xl shadow-md relative">${ctrl}${qh}${skillNoticeHtml}${th}${contentHtml}${at}${maskAt}${versionSwitcher}${mHtml}${processingHtml}</div>`;
+            msgEl.innerHTML = `<div class="message-bubble ${bg} text-white p-4 rounded-2xl shadow-md relative">${ctrl}${mathStepAttachmentHtml}${qh}${skillNoticeHtml}${th}${contentHtml}${at}${maskAt}${versionSwitcher}${mHtml}${processingHtml}</div>`;
 
             const container = target || get('chat-container');
             if (container) {
@@ -25099,7 +25114,13 @@
             // Render UI immediately to reduce perceived latency.
             const optimisticUserId = Date.now();
             const maskImageToSend = (isGptImageModel() || ideogramObjectRemoval || nb3MaskEnabled) ? currentMaskImage : null;
-            const optimisticUserMessageEl = renderMessage(optimisticUserId, 'user', t, JSON.stringify(imageUrlsToSend), null, null, null, false, currentQuote, null, null, null, null, null, null, null, followSend, capturedParentId, activeSkill ? activeSkill.name : null, null, maskImageToSend);
+            const optimisticMathStep = (typeof window.collectMathStepsCurrentStepContext === 'function')
+                ? window.collectMathStepsCurrentStepContext()
+                : null;
+            const optimisticMathStepsState = optimisticMathStep
+                ? { attached_step: { message_id: optimisticMathStep.message_id, step_index: optimisticMathStep.step_index, total_steps: optimisticMathStep.total_steps, title: optimisticMathStep.title || '' } }
+                : null;
+            const optimisticUserMessageEl = renderMessage(optimisticUserId, 'user', t, JSON.stringify(imageUrlsToSend), null, null, null, false, currentQuote, null, null, null, null, null, null, null, followSend, capturedParentId, activeSkill ? activeSkill.name : null, null, maskImageToSend, null, optimisticMathStepsState);
 
             let disableAutoSearch = false;
             const xLinkPattern = /(https?:\/\/)?(x\.com|twitter\.com)\//i;
@@ -32223,6 +32244,12 @@
                     window.requestAnimationFrame(() => {
                         window.requestAnimationFrame(() => {
                             try { window.scrollMathStepsAllItem(root, focusIdx); } catch (e) {}
+                        });
+                    });
+                } else if (wasShowAll && !state.showAll && typeof window.scrollMathStepsBubbleTop === 'function') {
+                    window.requestAnimationFrame(() => {
+                        window.requestAnimationFrame(() => {
+                            try { window.scrollMathStepsBubbleTop(root); } catch (e) {}
                         });
                     });
                 }

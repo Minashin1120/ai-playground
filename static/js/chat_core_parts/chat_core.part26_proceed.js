@@ -105,7 +105,13 @@
             // Render UI immediately to reduce perceived latency.
             const optimisticUserId = Date.now();
             const maskImageToSend = (isGptImageModel() || ideogramObjectRemoval || nb3MaskEnabled) ? currentMaskImage : null;
-            const optimisticUserMessageEl = renderMessage(optimisticUserId, 'user', t, JSON.stringify(imageUrlsToSend), null, null, null, false, currentQuote, null, null, null, null, null, null, null, followSend, capturedParentId, activeSkill ? activeSkill.name : null, null, maskImageToSend);
+            const optimisticMathStep = (typeof window.collectMathStepsCurrentStepContext === 'function')
+                ? window.collectMathStepsCurrentStepContext()
+                : null;
+            const optimisticMathStepsState = optimisticMathStep
+                ? { attached_step: { message_id: optimisticMathStep.message_id, step_index: optimisticMathStep.step_index, total_steps: optimisticMathStep.total_steps, title: optimisticMathStep.title || '' } }
+                : null;
+            const optimisticUserMessageEl = renderMessage(optimisticUserId, 'user', t, JSON.stringify(imageUrlsToSend), null, null, null, false, currentQuote, null, null, null, null, null, null, null, followSend, capturedParentId, activeSkill ? activeSkill.name : null, null, maskImageToSend, null, optimisticMathStepsState);
 
             let disableAutoSearch = false;
             const xLinkPattern = /(https?:\/\/)?(x\.com|twitter\.com)\//i;

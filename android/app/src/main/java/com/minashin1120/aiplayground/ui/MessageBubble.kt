@@ -84,6 +84,7 @@ import androidx.compose.ui.zIndex
 import com.minashin1120.aiplayground.R
 import com.minashin1120.aiplayground.data.ActivityLog
 import com.minashin1120.aiplayground.data.ChatMessage
+import com.minashin1120.aiplayground.data.MathStepAttachment
 import com.minashin1120.aiplayground.data.MathStepsConfig
 import com.minashin1120.aiplayground.data.ProcessingTime
 import com.minashin1120.aiplayground.data.isAudioPath
@@ -245,6 +246,7 @@ internal fun MessageBubble(
               val selectionColors = if (user) remember(web) { userBubbleSelectionColors(web) } else LocalTextSelectionColors.current
               CompositionLocalProvider(LocalTextSelectionColors provides selectionColors) {
               Column {
+                if (user) message.mathStepsState?.attachedStep?.let { MathStepAttachmentStrip(it) }
                 if (message.quote.isNotBlank()) QuoteStrip(message.quote, onQuoteJump)
                 if (message.skillName.isNotBlank()) SkillNotice(message.skillName)
                 liveTop?.invoke()
@@ -538,6 +540,35 @@ private fun ControlButton(@androidx.annotation.DrawableRes icon: Int, label: Str
             .clickable(onClickLabel = label, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { FaIcon(icon, label, size = 10.dp, tint = if (web.isLight) web.muted else Color(0xFF9AA3B2)) }
+}
+
+/** Compact badge at the top of a user bubble showing the displayed Math Step auto-attached on send. */
+@Composable
+internal fun MathStepAttachmentStrip(attachment: MathStepAttachment) {
+    val web = LocalWebPalette.current
+    val accent = if (web.isLight) Color(0xFF0284C7) else Color(0xFF38BDF8)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(bottom = 8.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(Color.Black.copy(alpha = if (web.isLight) 0.08f else 0.22f))
+            .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        FaIcon(R.drawable.fa_solid_graduation_cap, null, size = 11.dp, tint = accent)
+        Text(
+            attachment.label(),
+            fontSize = 11.sp,
+            lineHeight = 15.sp,
+            color = if (web.isLight) web.text else Color(0xFFE0F2FE),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+    }
 }
 
 /** Quote strip at the top of a bubble (`bg-black/20 border-l-4 … italic truncate`). */

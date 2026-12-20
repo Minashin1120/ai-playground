@@ -458,6 +458,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             mathStepVisibility[key] = context to visiblePx
         }
         val best = mathStepVisibility.values.maxByOrNull { it.second }?.first
+        val currentState = state.value
+        if (best == null && currentState.composerFocused && currentState.activeMathStepContext != null) {
+            return
+        }
         setActiveMathStepContext(best)
     }
     fun setActiveMathStepContext(context: MathStepContext?) {

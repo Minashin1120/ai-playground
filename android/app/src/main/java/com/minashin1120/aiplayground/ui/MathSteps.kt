@@ -592,6 +592,7 @@ internal fun MathStepsContent(
             val next = !showAll
             if (next) pendingScrollToAllIndex = current
             showAll = next
+            if (!next) actions.onScrollToTop()
         }
     }
 

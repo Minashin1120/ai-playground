@@ -213,10 +213,12 @@ internal class ChatSubmissionRunner(
                     }
                 }
                 val userId = "local-${body.getString("client_request_id")}"
+                val attachedStep = com.minashin1120.aiplayground.data.MathStepAttachment.parse(body.optJSONObject("math_steps_current_step"))
                 updateAnswer(answer) { it.copy(messages = it.messages.filterNot { m -> m.id == userId } + ChatMessage(userId, "user",
                     body.getString("message"), files = submission.files.map { a -> a.reference },
                     quote = body.optString("quote_text"), skillName = it.selectedSkill?.name.orEmpty(),
-                    promptOptions = com.minashin1120.aiplayground.data.promptOptionsRecord(body))) }
+                    promptOptions = com.minashin1120.aiplayground.data.promptOptionsRecord(body),
+                    mathStepsState = attachedStep?.let { step -> com.minashin1120.aiplayground.data.MathStepsState(attachedStep = step) })) }
                 if (isWaifu2xModel(modelId) && answerBackend !is com.minashin1120.aiplayground.data.local.LocalChatBackend) {
                     runWaifu2xLocalInServerMode(answer, submission, body, answerToken, id, sendStarted)
                     return@launch

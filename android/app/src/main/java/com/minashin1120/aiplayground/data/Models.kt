@@ -33,7 +33,9 @@ data class ChatMessage(val id: String, val role: String, val content: String,
                        /** UI-only identity retained when sync replaces a pending message id. Never sent to the server. */
                        val conversationKey: String? = null,
                        /** Server `math_steps_state`: step progress and simplified step texts. */
-                       val mathStepsState: MathStepsState? = null)
+                       val mathStepsState: MathStepsState? = null,
+                       /** Server `job_id` when present, sent as a fallback lookup key for math-steps requests. */
+                       val jobId: String? = null)
 /**
  * One composer attachment (Web `#upload-list` row). [name] is the send name ("送信名"), [defaultName] what it
  * falls back to; [source] is Web `upload` / `library`. After an image edit, [original] keeps the pre-edit file,
@@ -762,7 +764,8 @@ fun parseMessages(json: JSONObject): List<ChatMessage> {
             createdAt = row.nullableString("created_at"),
             promptOptions = row.optJSONObject("prompt_options"),
             missingFiles = row.optJSONArray("missing_files")?.strings()?.toSet() ?: emptySet(),
-            mathStepsState = MathStepsState.parse(row.opt("math_steps_state")))
+            mathStepsState = MathStepsState.parse(row.opt("math_steps_state")),
+            jobId = row.nullableString("job_id").ifBlank { null })
     }
 }
 

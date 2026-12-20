@@ -127,7 +127,7 @@ internal class ChatMathSteps(
             try {
                 Diagnostics.log("math_steps.simplify_start", "index" to index, "part" to (partIndex ?: -1))
                 val payload = JSONObject().put("message_id", id).put("step_index", index)
-                if (!message.jobId.isNullOrBlank()) payload.put("job_id", message.jobId)
+                message.jobId?.takeIf { it.isNotBlank() }?.let { payload.put("job_id", it) }
                 if (partIndex != null) payload.put("part_index", partIndex)
                 val reply = backend().post("/api/math_steps/simplify", payload, token())
                 val fallbackDepth = reply.optInt("depth", if (partIndex != null) 2 else 1)
@@ -179,7 +179,7 @@ internal class ChatMathSteps(
             try {
                 Diagnostics.log("math_steps.simplify_start", "index" to -1, "part" to -1)
                 val payload = JSONObject().put("message_id", id).put("all_steps", true)
-                if (!message.jobId.isNullOrBlank()) payload.put("job_id", message.jobId)
+                message.jobId?.takeIf { it.isNotBlank() }?.let { payload.put("job_id", it) }
                 val reply = backend().post("/api/math_steps/simplify", payload, token())
                 val saved = MathStepsState.parse(reply.opt("math_steps_state"))
                 if (saved == null || saved.expanded.isEmpty()) {

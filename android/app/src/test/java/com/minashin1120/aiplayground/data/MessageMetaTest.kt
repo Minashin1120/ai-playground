@@ -42,6 +42,18 @@ class MessageMetaTest {
     }
 
     @Test
+    fun parsesOptionalJobId() {
+        val messages = parseMessages(JSONObject("""{"messages":[
+            {"id":1,"role":"assistant","content":"a","job_id":"job-abc-123"},
+            {"id":2,"role":"assistant","content":"b","job_id":""},
+            {"id":3,"role":"user","content":"q"}
+        ]}"""))
+        assertEquals("job-abc-123", messages[0].jobId)
+        assertNull(messages[1].jobId)
+        assertNull(messages[2].jobId)
+    }
+
+    @Test
     fun footerTokenLabelMatchesWeb() {
         val full = ChatMessage("2", "assistant", "a", tokens = 1523, tokensIn = 210, tokensOut = 1313, tokensThought = 413)
         assertEquals("In 210 / Out 1313 (Thought 413)", messageTokenLabel(full))

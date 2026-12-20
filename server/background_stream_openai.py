@@ -338,7 +338,7 @@ def background_stream_openai(local):
         if any(x in model_key_l for x in ("gpt-5-mini", "gpt-5.4-mini", "gpt-5.4-nano", "gpt-5.5-mini", "gpt-5.5-nano")) and effort == "none":
             return "minimal"
         # Astra and GPT-6.1 Sol reject none and minimal; the API default is medium.
-        if effort == "none" and any(x in model_key_l for x in ("gpt-6-astra", "gpt-6.1-sol")):
+        if effort == "none" and any(x in model_key_l for x in ("gpt-6.3-astra", "gpt-6-astra", "gpt-6.1-sol")):
             return "medium"
         return effort
     if is_grok and enable_reasoning and grok_reasoning_effort_supported:

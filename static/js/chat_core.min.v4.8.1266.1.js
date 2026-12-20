@@ -2571,21 +2571,25 @@ gpt-image-1",implementedAt:"2026-03-13",implementedRank:3411,name:"GPT Image 1",
 ty.",price:"Text In $5/1M; Image Out $40/1M"},{id:"gpt-image-1-mini",implementedAt:"2026-03-13",implementedRank:3412,
 name:"GPT Image 1 Mini",desc:"Faster, lower resolution.",price:"Text In $2/1M; Image In $2.50/1M; Im\
 age Out $8/1M"}]},{category:"OpenAI GPT",icon:"fas fa-brain text-green-400",description:"OpenAI's fl\
-agship models",items:[{id:"gpt-6-astra",implementedAt:"2026-10-02",implementedRank:10443,quickEmoji:"\
-\u{1F31F}",name:"GPT-6 Astra",desc:"Most capable model for demanding reasoning, coding, and professi\
-onal work with 1.05M context.",price:"In $10.00/1M, Cached $1.00/1M, Out $50.00/1M (over 272K: In $2\
-0.00, Out $75.00)"},{id:"gpt-6.1-sol",implementedAt:"2026-10-02",implementedRank:10442,quickEmoji:"\u{1F506}",
-name:"GPT-6.1 Sol",desc:"Near-Astra performance for complex work at a lower cost, with 1.05M context\
-.",price:"In $2.00/1M, Cached $0.10/1M, Out $10.00/1M (over 272K: In $4.00, Out $15.00)"},{id:"gpt-6\
-.1-terra",implementedAt:"2026-10-27",implementedRank:10444,quickEmoji:"\u{1F30D}",name:"GPT-6.1 Terr\
-a",desc:"Fast, efficient visual reasoning, precise computer use, and clear, natural writing with 1.0\
-5M context.",price:"In $1.00/1M, Cached $0.05/1M, Out $5.00/1M (over 272K: In $2.00, Out $7.50)"},{id:"\
-gpt-6-luna",implementedAt:"2026-10-02",implementedRank:10441,quickEmoji:"\u{1F315}",name:"GPT-6 Luna",
-desc:"Most efficient GPT-6 model for focused, high-volume tasks with 1.05M context.",price:"In $0.10\
-/1M, Cached $0.01/1M, Out $0.50/1M (over 272K: In $0.20, Out $0.75)"},{id:"gpt-6-sol",implementedAt:"\
-2026-10-02",implementedRank:10440,quickEmoji:"\u2600\uFE0F",name:"GPT-6 Sol",desc:"GPT-6 model for c\
-omplex coding and agentic workflows with 1.05M context.",price:"In $2.00/1M, Cached $0.20/1M, Out $1\
-0.00/1M (over 272K: In $4.00, Out $15.00)"},{id:"gpt-5.6-sol",implementedAt:"2026-07-31",implementedRank:6550,
+agship models",items:[{id:"gpt-6.3-astra",implementedAt:"2026-12-21",implementedRank:12661,quickEmoji:"\
+\u{1F320}",name:"GPT-6.3 Astra",desc:"Flagship reasoning model for complex coding, visual design, an\
+d research with 1.05M context. Native audio, video_read, and persistent reasoning are not yet wired \
+in this client.",price:"In $8.00/1M, Cached $0.40/1M, Out $40.00/1M (over 272K: In $16.00, Out $60.0\
+0)"},{id:"gpt-6-astra",implementedAt:"2026-10-02",implementedRank:10443,quickEmoji:"\u{1F31F}",name:"\
+GPT-6 Astra",desc:"Most capable model for demanding reasoning, coding, and professional work with 1.\
+05M context.",price:"In $10.00/1M, Cached $1.00/1M, Out $50.00/1M (over 272K: In $20.00, Out $75.00)"},
+{id:"gpt-6.1-sol",implementedAt:"2026-10-02",implementedRank:10442,quickEmoji:"\u{1F506}",name:"GPT-\
+6.1 Sol",desc:"Near-Astra performance for complex work at a lower cost, with 1.05M context.",price:"\
+In $2.00/1M, Cached $0.10/1M, Out $10.00/1M (over 272K: In $4.00, Out $15.00)"},{id:"gpt-6.1-terra",
+implementedAt:"2026-10-27",implementedRank:10444,quickEmoji:"\u{1F30D}",name:"GPT-6.1 Terra",desc:"F\
+ast, efficient visual reasoning, precise computer use, and clear, natural writing with 1.05M context\
+.",price:"In $1.00/1M, Cached $0.05/1M, Out $5.00/1M (over 272K: In $2.00, Out $7.50)"},{id:"gpt-6-l\
+una",implementedAt:"2026-10-02",implementedRank:10441,quickEmoji:"\u{1F315}",name:"GPT-6 Luna",desc:"\
+Most efficient GPT-6 model for focused, high-volume tasks with 1.05M context.",price:"In $0.10/1M, C\
+ached $0.01/1M, Out $0.50/1M (over 272K: In $0.20, Out $0.75)"},{id:"gpt-6-sol",implementedAt:"2026-\
+10-02",implementedRank:10440,quickEmoji:"\u2600\uFE0F",name:"GPT-6 Sol",desc:"GPT-6 model for comple\
+x coding and agentic workflows with 1.05M context.",price:"In $2.00/1M, Cached $0.20/1M, Out $10.00/\
+1M (over 272K: In $4.00, Out $15.00)"},{id:"gpt-5.6-sol",implementedAt:"2026-07-31",implementedRank:6550,
 quickEmoji:"\u2600\uFE0F",name:"GPT-5.6 Sol",desc:"Frontier reasoning model for complex professional\
  work with 1.05M context.",price:"In $4.00/1M, Cached $0.40/1M, Out $20.00/1M (through 2026-11-30; o\
 ver 272K: In $8.00, Out $30.00)"},{id:"gpt-5.6-terra",implementedAt:"2026-07-31",implementedRank:6560,

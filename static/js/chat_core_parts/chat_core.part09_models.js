@@ -106,6 +106,7 @@
                 icon: "fas fa-brain text-green-400",
                 description: "OpenAI's flagship models",
                 items: [
+                    { id: "gpt-6.3-astra", implementedAt: "2026-12-21", implementedRank: 12661, quickEmoji: "🌠", name: "GPT-6.3 Astra", desc: "Flagship reasoning model for complex coding, visual design, and research with 1.05M context. Native audio, video_read, and persistent reasoning are not yet wired in this client.", price: "In $8.00/1M, Cached $0.40/1M, Out $40.00/1M (over 272K: In $16.00, Out $60.00)" },
                     { id: "gpt-6-astra", implementedAt: "2026-10-02", implementedRank: 10443, quickEmoji: "🌟", name: "GPT-6 Astra", desc: "Most capable model for demanding reasoning, coding, and professional work with 1.05M context.", price: "In $10.00/1M, Cached $1.00/1M, Out $50.00/1M (over 272K: In $20.00, Out $75.00)" },
                     { id: "gpt-6.1-sol", implementedAt: "2026-10-02", implementedRank: 10442, quickEmoji: "🔆", name: "GPT-6.1 Sol", desc: "Near-Astra performance for complex work at a lower cost, with 1.05M context.", price: "In $2.00/1M, Cached $0.10/1M, Out $10.00/1M (over 272K: In $4.00, Out $15.00)" },
                     { id: "gpt-6.1-terra", implementedAt: "2026-10-27", implementedRank: 10444, quickEmoji: "🌍", name: "GPT-6.1 Terra", desc: "Fast, efficient visual reasoning, precise computer use, and clear, natural writing with 1.05M context.", price: "In $1.00/1M, Cached $0.05/1M, Out $5.00/1M (over 272K: In $2.00, Out $7.50)" },

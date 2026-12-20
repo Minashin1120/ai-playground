@@ -32,6 +32,7 @@
     "Gemini 2.5 Pro": "gemini-2.5-pro",
     "Gemini 2.5 Flash-Lite": "gemini-2.5-flash-lite",
     "Gemini 2.5 Flash": "gemini-2.5-flash",
+    "GPT-6.3 Astra": "gpt-6.3-astra",
     "GPT-6 Astra": "gpt-6-astra",
     "GPT-6.1 Sol": "gpt-6.1-sol",
     "GPT-6.1 Terra": "gpt-6.1-terra",
@@ -99,6 +100,28 @@
     "gemini-3-pro-image-preview": "gemini-3-pro-image"
   },
   "models": {
+    "gpt-6.3-astra": {
+      "provider": "openai",
+      "input": 8,
+      "output": 40,
+      "threshold": 272000,
+      "long_input": 16,
+      "long_output": 60.0,
+      "batch_multiplier": 0.5,
+      "cached_input": 0.4,
+      "long_cached_input": 0.8,
+      "cache_write_multipliers": {
+        "30m": 1.25,
+        "12h": 2.5
+      },
+      "tool_rates": {
+        "web_search": 0.01,
+        "web_search_preview": 0.01,
+        "file_search": 0.0025,
+        "container_session": 0.03,
+        "container_session_minimum": 0.0075
+      }
+    },
     "gpt-6-astra": {
       "provider": "openai",
       "input": 10,

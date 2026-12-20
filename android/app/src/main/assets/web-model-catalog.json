@@ -1181,6 +1181,37 @@
     "searchTerms": []
   },
   {
+    "id": "gpt-6.3-astra",
+    "name": "GPT-6.3 Astra",
+    "description": "Flagship reasoning model for complex coding, visual design, and research with 1.05M context. Native audio, video_read, and persistent reasoning are not yet wired in this client.",
+    "price": "In $8.00/1M, Cached $0.40/1M, Out $40.00/1M (over 272K: In $16.00, Out $60.00)",
+    "category": "OpenAI GPT",
+    "categoryIcon": "fas fa-brain text-green-400",
+    "categoryDescription": "OpenAI's flagship models",
+    "apiId": "gpt-6.3-astra",
+    "agenticView": false,
+    "implementedAt": "2026-12-21",
+    "implementedRank": 12661,
+    "emoji": "🌠",
+    "deprecated": false,
+    "tags": [
+      "openai",
+      "audio",
+      "reasoning",
+      "video"
+    ],
+    "searchTerms": [
+      "reasoning",
+      "推論",
+      "reasoning effort",
+      "low",
+      "high",
+      "medium",
+      "max",
+      "xhigh"
+    ]
+  },
+  {
     "id": "gpt-6-astra",
     "name": "GPT-6 Astra",
     "description": "Most capable model for demanding reasoning, coding, and professional work with 1.05M context.",

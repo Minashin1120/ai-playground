@@ -368,6 +368,9 @@ class DirectEnginesTest {
         val astra = DirectRequest("gpt-6-astra", "sk-test", "", listOf(DirectTurn("user", "hi")),
             JSONObject().put("reasoning_effort", "none").put("enable_thinking", true))
         assertEquals("medium", engine.buildPayload(astra).getJSONObject("reasoning").getString("effort"))
+        val astra63 = DirectRequest("gpt-6.3-astra", "sk-test", "", listOf(DirectTurn("user", "hi")),
+            JSONObject().put("reasoning_effort", "none").put("enable_thinking", true))
+        assertEquals("medium", engine.buildPayload(astra63).getJSONObject("reasoning").getString("effort"))
         val sol = DirectRequest("gpt-6.1-sol", "sk-test", "", listOf(DirectTurn("user", "hi")),
             JSONObject().put("reasoning_effort", "max").put("enable_thinking", true))
         assertEquals("max", engine.buildPayload(sol).getJSONObject("reasoning").getString("effort"))

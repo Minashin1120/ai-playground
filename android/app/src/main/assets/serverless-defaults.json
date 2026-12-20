@@ -1694,6 +1694,25 @@
   },
   {
    "capabilities": [
+    "chat",
+    "attachments",
+    "thinking",
+    "search",
+    "prompt_cache",
+    "python",
+    "mcp",
+    "batch"
+   ],
+   "deprecated": false,
+   "id": "gpt-6.3-astra",
+   "mode": "chat",
+   "name": "GPT 6.3 Astra",
+   "provider": "openai",
+   "provider_label": "OpenAI",
+   "selectable": true
+  },
+  {
+   "capabilities": [
     "image"
    ],
    "deprecated": false,

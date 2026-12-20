@@ -868,6 +868,19 @@ class MathStepsServerTests(unittest.TestCase):
         simplify_prompt = target.build_math_steps_simplify_prompt(target.MATH_STEPS_DEFAULTS)
         self.assertIn("最終答えを冒頭に先出し・先取りしたりしない", simplify_prompt)
 
+    def test_repair_diagram_mobile_auth_and_logging_schema(self):
+        self.assertIn("math_steps_repair_diagram", target.MOBILE_ENDPOINT_METHODS)
+        self.assertIn("POST", target.MOBILE_ENDPOINT_METHODS["math_steps_repair_diagram"])
+        schema_path = Path(target.__file__).resolve().parent / "server" / "logging_schema.json"
+        schema = json.loads(schema_path.read_text(encoding="utf-8"))
+        self.assertIn("/api/math_steps/repair_diagram", schema["routes"])
+        for event in (
+            "math_steps.repair_diagram_start",
+            "math_steps.repair_diagram_done",
+            "math_steps.repair_diagram_error",
+        ):
+            self.assertIn(event, schema["events"])
+
 
 if __name__ == "__main__":
     unittest.main()

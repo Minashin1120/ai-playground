@@ -127,6 +127,7 @@ internal class ChatMathSteps(
             try {
                 Diagnostics.log("math_steps.simplify_start", "index" to index, "part" to (partIndex ?: -1))
                 val payload = JSONObject().put("message_id", id).put("step_index", index)
+                if (!message.jobId.isNullOrBlank()) payload.put("job_id", message.jobId)
                 if (partIndex != null) payload.put("part_index", partIndex)
                 val reply = backend().post("/api/math_steps/simplify", payload, token())
                 val fallbackDepth = reply.optInt("depth", if (partIndex != null) 2 else 1)
@@ -159,7 +160,9 @@ internal class ChatMathSteps(
                 Diagnostics.log("math_steps.simplify_done", "index" to index, "parts" to parts.size)
                 done(parts, null)
             } catch (e: Exception) {
-                Diagnostics.log("math_steps.simplify_error", "index" to index)
+                val apiStatus = (e as? ApiException)?.status ?: -1
+                val apiCode = (e as? ApiException)?.payload?.optString("error").orEmpty()
+                Diagnostics.log("math_steps.simplify_error", "index" to index, "status" to apiStatus, "error" to apiCode)
                 done(null, simplifyErrorMessage(e))
             }
         }
@@ -176,6 +179,7 @@ internal class ChatMathSteps(
             try {
                 Diagnostics.log("math_steps.simplify_start", "index" to -1, "part" to -1)
                 val payload = JSONObject().put("message_id", id).put("all_steps", true)
+                if (!message.jobId.isNullOrBlank()) payload.put("job_id", message.jobId)
                 val reply = backend().post("/api/math_steps/simplify", payload, token())
                 val saved = MathStepsState.parse(reply.opt("math_steps_state"))
                 if (saved == null || saved.expanded.isEmpty()) {
@@ -193,7 +197,9 @@ internal class ChatMathSteps(
                 Diagnostics.log("math_steps.simplify_done", "index" to -1, "parts" to saved.expanded.size)
                 done(saved.expanded, null)
             } catch (e: Exception) {
-                Diagnostics.log("math_steps.simplify_error", "index" to -1)
+                val apiStatus = (e as? ApiException)?.status ?: -1
+                val apiCode = (e as? ApiException)?.payload?.optString("error").orEmpty()
+                Diagnostics.log("math_steps.simplify_error", "index" to -1, "status" to apiStatus, "error" to apiCode)
                 done(null, simplifyErrorMessage(e))
             }
         }
@@ -272,6 +278,8 @@ internal class ChatMathSteps(
                 code == "too_many_steps" -> "これ以上ステップを増やせません"
                 code == "simplified_limit_reached" -> "やさしい説明の文字数上限に達しました"
                 code == "message_has_no_content" -> "回答が保存された後に「もっとやさしく」を使えます"
+                code == "message_not_found" -> "対象の回答が見つかりませんでした。再読み込みしてから試してください"
+                code == "empty_result" -> "元の説明と同じ内容になったため、やさしい説明を作れませんでした"
                 error.status == 409 -> "これ以上ステップを増やせません"
                 else -> "やさしい説明を作れませんでした"
             }

@@ -242,6 +242,9 @@ private fun ConversationContent(
     var quoteFlashRow by remember(state.chatNavigationId) { mutableStateOf<String?>(null) }
     var quoteFlashText by remember(state.chatNavigationId) { mutableStateOf("") }
     var quoteFlashToken by remember(state.chatNavigationId) { mutableLongStateOf(0L) }
+    var mathStepJumpRow by remember(state.chatNavigationId) { mutableStateOf<String?>(null) }
+    var mathStepJumpIndex by remember(state.chatNavigationId) { mutableIntStateOf(-1) }
+    var mathStepJumpToken by remember(state.chatNavigationId) { mutableLongStateOf(0L) }
     // The token whose quoted range was already aligned under the top bar; later layout reports are ignored.
     var quoteAlignedToken by remember(state.chatNavigationId) { mutableLongStateOf(-1L) }
     var listTopWindow by remember(state.chatNavigationId) { mutableFloatStateOf(0f) }
@@ -518,6 +521,46 @@ private fun ConversationContent(
                         } else requestQuoteRow(target, quote = message.quote)
                     }
                 }
+                val attachedMathStep = if (message.role == "user") message.mathStepsState?.attachedStep else null
+                val mathStepJump: (() -> Unit)? = if (attachedMathStep == null) null else {
+                    {
+                        val targetById = attachedMathStep.messageId?.let { targetId ->
+                            state.messages.indexOfFirst { numericId(it) == targetId }
+                        }?.takeIf { it >= 0 }
+                        val targetRow = targetById ?: (row - 1 downTo 0).firstOrNull { idx ->
+                            val candidate = state.messages[idx]
+                            candidate.role == "assistant" &&
+                                com.minashin1120.aiplayground.data.parseMathSteps(candidate.content).isNotEmpty()
+                        }
+                        val op = UUID.randomUUID().toString()
+                        fun trace(phase: String) = ActivityLog.log("ui.interaction",
+                            "op" to op, "ui_element" to "math_step", "interaction_stage" to "scroll", "phase" to phase)
+                        if (targetRow == null) {
+                            trace("start")
+                            trace("error")
+                        } else {
+                            val targetRowKey = messageEntries.getOrNull(targetRow)?.first
+                            val targetItemIndex = messageStartItemIndex(targetRow)
+                            mathStepJumpRow = targetRowKey
+                            mathStepJumpIndex = attachedMathStep.stepIndex
+                            mathStepJumpToken += 1L
+                            trace("start")
+                            follow.pause()
+                            scope.launch {
+                                try {
+                                    if (reduce) scroll.scrollToItem(targetItemIndex)
+                                    else scroll.animateScrollToItem(targetItemIndex)
+                                    trace("done")
+                                } catch (e: CancellationException) {
+                                    trace("cancelled")
+                                    throw e
+                                } catch (_: Exception) {
+                                    trace("error")
+                                }
+                            }
+                        }
+                    }
+                }
                 val rowActions = MessageActions(
                     onEdit = actions.onEdit, onRegenerate = actions.onRegenerate, onDelete = actions.onDelete, onBranch = actions.onBranch,
                     canBranch = !state.busy && !state.streaming && !state.branchBusy,
@@ -562,6 +605,9 @@ private fun ConversationContent(
                                     onFile = onFile,
                                     loader = loader,
                                     onQuoteJump = quoteJump,
+                                    onMathStepJump = mathStepJump,
+                                    mathStepJumpIndex = if (mathStepJumpRow == rowKey && mathStepJumpIndex >= 0) mathStepJumpIndex else null,
+                                    mathStepJumpToken = if (mathStepJumpRow == rowKey) mathStepJumpToken else 0L,
                                     flashToken = if (quoteFlashRow == rowKey) quoteFlashToken else 0L,
                                     flashQuote = if (quoteFlashRow == rowKey) quoteFlashText else null,
                                     onQuoteFlashLocated = if (quoteFlashRow == rowKey) { y -> alignQuoteUnderTopBar(y) } else null,

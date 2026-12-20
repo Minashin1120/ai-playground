@@ -19,6 +19,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,6 +45,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -82,6 +84,7 @@ import androidx.compose.ui.zIndex
 import kotlin.math.roundToInt
 import com.minashin1120.aiplayground.R
 import com.minashin1120.aiplayground.data.ChatMessage
+import com.minashin1120.aiplayground.data.Diagnostics
 import com.minashin1120.aiplayground.data.MathStepContext
 import com.minashin1120.aiplayground.data.MathStepPart
 import com.minashin1120.aiplayground.data.MathStepSectionKind
@@ -253,6 +256,8 @@ internal fun MathStepsContent(
     onQuoteFlashLocated: ((Float) -> Unit)? = null,
     stickyControlsTopOffsetPx: (() -> Pair<Int, Int>?)? = null,
     stickyMetrics: MathStickyHeaderMetrics? = null,
+    jumpStepIndex: Int? = null,
+    jumpStepToken: Long = 0L,
 ) {
     val original = remember(text) { parseMathSteps(text) }
     if (original.isEmpty()) {
@@ -277,8 +282,21 @@ internal fun MathStepsContent(
     val headerBottomRootYRef = remember(stateKey) { floatArrayOf(0f) }
     // A quote jump opens the step that contains the quoted text and holds it against a saved-progress echo.
     var appliedFlash by remember(stateKey) { mutableStateOf<String?>(null) }
+    var appliedJumpToken by remember(stateKey) { mutableLongStateOf(0L) }
     var quoteRevealIndex by remember(stateKey) { mutableIntStateOf(-1) }
     var quoteRevealOriginal by remember(stateKey) { mutableStateOf(false) }
+    if (jumpStepToken != 0L && jumpStepToken != appliedJumpToken && jumpStepIndex != null) {
+        appliedJumpToken = jumpStepToken
+        val targetIndex = jumpStepIndex.coerceIn(0, lastIndex)
+        showAll = false
+        pendingScrollToAllIndex = -1
+        quoteRevealIndex = targetIndex
+        quoteRevealOriginal = false
+        if (current != targetIndex) current = targetIndex
+        if (targetIndex > maxReached) maxReached = targetIndex
+        savedCurrent = targetIndex
+        Diagnostics.log("math_steps.attachment_jump", "index" to targetIndex, "steps" to steps.size)
+    }
     val incomingFlash = flashQuote?.takeIf { it.isNotBlank() }
     if (incomingFlash != null && incomingFlash != appliedFlash) {
         appliedFlash = incomingFlash
@@ -590,8 +608,9 @@ internal fun MathStepsContent(
     fun toggleShowAll() {
         if (steps.size > 1) {
             val next = !showAll
-            if (next) pendingScrollToAllIndex = current
+            pendingScrollToAllIndex = if (next) current else -1
             showAll = next
+            Diagnostics.log("math_steps.toggle_show_all", "show_all" to next, "index" to current)
             if (!next) actions.onScrollToTop()
         }
     }
@@ -599,6 +618,7 @@ internal fun MathStepsContent(
     fun triggerSimplify() {
         if (simplifying || message.id.toIntOrNull() == null) return
         val target = view
+        val targetBodyNorm = target.body.replace(Regex("\\s+"), " ").trim()
         simplifying = true
         simplifyingAll = false
         simplifyError = null
@@ -606,9 +626,16 @@ internal fun MathStepsContent(
         actions.onSimplify(message, target.sourceIndex, target.partIndex) { parts, error ->
             simplifying = false
             if (parts.isNullOrEmpty()) simplifyError = error ?: "やさしい説明を作れませんでした"
-            else {
+            else if (target.partIndex == null && parts.size == 1 &&
+                parts[0].body.replace(Regex("\\s+"), " ").trim() == targetBodyNorm
+            ) {
+                simplifyError = "元の説明と同じ内容になったため、やさしい説明を作れませんでした"
+                Diagnostics.log("math_steps.simplify_unchanged", "index" to target.sourceIndex)
+            } else {
                 expanded = expanded + (target.sourceIndex to parts)
                 simplified = simplified - target.sourceIndex
+                quoteRevealIndex = -1
+                quoteRevealOriginal = false
                 val returnedDepth = parts.getOrNull(target.partIndex ?: 0)?.depth
                     ?: if (target.partIndex != null) 2 else 1
                 simplifyStatus = if (target.partIndex != null) {
@@ -745,14 +772,6 @@ internal fun MathStepsContent(
         Column(
             Modifier
                 .fillMaxWidth()
-                .zIndex(2f)
-                .onSizeChanged {
-                    headerHeightPx = it.height
-                    stickyMetrics?.headerHeightPx = it.height
-                }
-                .onGloballyPositioned { coords ->
-                    headerBottomRootYRef[0] = coords.positionInRoot().y + coords.size.height.toFloat()
-                }
                 .offset {
                     val maxShift = (containerHeightPx - headerHeightPx).coerceAtLeast(0)
                     val info = stickyControlsTopOffsetPx?.invoke()
@@ -768,8 +787,21 @@ internal fun MathStepsContent(
                     }
                     IntOffset(0, shiftPx)
                 }
+                .zIndex(4f)
+                .onSizeChanged {
+                    headerHeightPx = it.height
+                    stickyMetrics?.headerHeightPx = it.height
+                }
+                .onGloballyPositioned { coords ->
+                    headerBottomRootYRef[0] = coords.positionInRoot().y + coords.size.height.toFloat()
+                }
                 .clip(RoundedCornerShape(8.dp))
-                .background(stickySurfaceBg),
+                .background(stickySurfaceBg)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {},
+                ),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
         Row(
@@ -817,19 +849,27 @@ internal fun MathStepsContent(
                 }
             }
             if (steps.size > 1) {
-                Text(
-                    if (showAllActive) "1つずつ" else "すべて表示",
-                    fontSize = 11.sp,
-                    lineHeight = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = accentColor,
-                    modifier = Modifier
+                Box(
+                    Modifier
+                        .heightIn(min = 32.dp)
                         .clip(RoundedCornerShape(999.dp))
-                        .border(1.dp, web.lineStrong, RoundedCornerShape(999.dp))
-                        .background(web.theme.rgb(if (web.isLight) 0.06f else 0.12f))
                         .clickable(role = Role.Button) { toggleShowAll() }
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                )
+                        .padding(vertical = 2.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        if (showAllActive) "1つずつ" else "すべて表示",
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = accentColor,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .border(1.dp, web.lineStrong, RoundedCornerShape(999.dp))
+                            .background(web.theme.rgb(if (web.isLight) 0.06f else 0.12f))
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                    )
+                }
             }
         }
         Box(

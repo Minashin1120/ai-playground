@@ -141,7 +141,18 @@ def _resolve_math_steps_message(data):
             message_pk = int(message_id)
         except (TypeError, ValueError):
             return None, "invalid_message"
-        return query.filter(Message.id == message_pk).first(), None
+        found = query.filter(Message.id == message_pk).first()
+        if found is not None:
+            return found, None
+        if job_id and len(job_id) <= 128:
+            fallback = query.filter(Message.job_id == job_id, Message.role == "assistant").first()
+            if fallback is not None:
+                logger.info(
+                    "math_steps resolved by job_id fallback user=%s message_id=%s fallback_id=%s",
+                    current_user.id, message_pk, fallback.id,
+                )
+                return fallback, None
+        return None, None
     if job_id:
         if len(job_id) > 128:
             return None, "invalid_job"
@@ -482,6 +493,20 @@ def _dedupe_math_steps_parts(parts):
     return unique
 
 
+def _normalize_math_step_compare_text(text):
+    return re.sub(r"\s+", " ", str(text or "")).strip()
+
+
+def _is_unchanged_math_steps_simplify(parts, original_body):
+    if not parts or len(parts) != 1:
+        return False
+    orig_norm = _normalize_math_step_compare_text(original_body)
+    if not orig_norm:
+        return False
+    part_norm = _normalize_math_step_compare_text(parts[0].get("body"))
+    return part_norm == orig_norm
+
+
 def _parse_math_steps_simplify_parts(raw_text, fallback_title, depth=1):
     text = str(raw_text or "").strip()
     if not text:
@@ -528,6 +553,14 @@ def math_steps_simplify():
     if error:
         return jsonify({'error': error}), 400
     if not message or message.role != 'assistant':
+        logger.warning(
+            "math_steps simplify message_not_found user=%s message_id=%s has_job_id=%s found=%s role=%s",
+            current_user.id,
+            data.get('message_id'),
+            bool(str(data.get('job_id') or '').strip()),
+            message is not None,
+            getattr(message, 'role', None) if message is not None else None,
+        )
         return jsonify({'error': 'message_not_found'}), 404
     all_steps = data.get('all_steps') is True
     step_index = None
@@ -580,7 +613,7 @@ def math_steps_simplify():
             step_prompt = build_math_steps_simplify_prompt(
                 config, context=ctx_text, simplify_depth=1
             ) + step_text
-            step_jobs.append((idx, step_title, step_prompt))
+            step_jobs.append((idx, step_title, step_body, step_prompt))
         if not step_jobs:
             if existing:
                 logger.info(
@@ -609,15 +642,15 @@ def math_steps_simplify():
         from concurrent.futures import ThreadPoolExecutor
 
         def _run_one_step(job):
-            idx, step_title, step_prompt = job
+            idx, step_title, step_body, step_prompt = job
             _MATH_STEPS_SIMPLIFY_AUTH_TLS.resolved = prefetched_auth
             try:
                 raw_text, call_usage = _call_math_steps_simplify_model(
                     user_obj, model_key, step_prompt, gemini_free_tier=use_free_tier
                 )
-                return idx, step_title, raw_text, call_usage, None
+                return idx, step_title, step_body, raw_text, call_usage, None
             except Exception as exc:
-                return idx, step_title, None, None, exc
+                return idx, step_title, step_body, None, None, exc
             finally:
                 _MATH_STEPS_SIMPLIFY_AUTH_TLS.resolved = None
 
@@ -627,8 +660,9 @@ def math_steps_simplify():
 
         usage_calls = []
         failed_steps = 0
+        unchanged_steps = 0
         newly_expanded = 0
-        for idx, step_title, raw_text, call_usage, exc in results:
+        for idx, step_title, step_body, raw_text, call_usage, exc in results:
             if call_usage is not None:
                 usage_calls.append(call_usage)
             if exc is not None:
@@ -639,6 +673,13 @@ def math_steps_simplify():
                 )
                 continue
             parts = _parse_math_steps_simplify_parts(raw_text, step_title, depth=1)
+            if _is_unchanged_math_steps_simplify(parts, step_body):
+                unchanged_steps += 1
+                logger.warning(
+                    "math_steps simplify_all step unchanged user=%s message=%s step=%s",
+                    current_user.id, message.id, idx,
+                )
+                continue
             if parts:
                 existing[str(idx)] = parts
                 newly_expanded += 1
@@ -722,6 +763,12 @@ def math_steps_simplify():
         return jsonify({'error': 'simplify_failed'}), 502
     parts = _parse_math_steps_simplify_parts(simplified, step_title, depth=next_depth)
     if not parts:
+        return jsonify({'error': 'empty_result'}), 502
+    if _is_unchanged_math_steps_simplify(parts, step_body):
+        logger.warning(
+            "math_steps simplify unchanged user=%s message=%s step=%s part=%s depth=%s",
+            current_user.id, message.id, step_index, part_index, next_depth,
+        )
         return jsonify({'error': 'empty_result'}), 502
     existing = dict(state['expanded'])
     if part_index is None:

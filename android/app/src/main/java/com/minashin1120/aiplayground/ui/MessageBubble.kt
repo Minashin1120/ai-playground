@@ -175,6 +175,11 @@ internal fun MessageBubble(
     mathSteps: Boolean = false,
     mathStepsActions: MathStepsActions = MathStepsActions(),
     mathStepsConfig: MathStepsConfig = MathStepsConfig(),
+    /** Tapping the attached math step preview jumps to the source answer bubble and switches to that step. */
+    onMathStepJump: (() -> Unit)? = null,
+    /** Step jump target applied when [mathStepJumpToken] increments. */
+    mathStepJumpIndex: Int? = null,
+    mathStepJumpToken: Long = 0L,
 ) {
     val web = LocalWebPalette.current
     val user = message.role == "user"
@@ -246,7 +251,7 @@ internal fun MessageBubble(
               val selectionColors = if (user) remember(web) { userBubbleSelectionColors(web) } else LocalTextSelectionColors.current
               CompositionLocalProvider(LocalTextSelectionColors provides selectionColors) {
               Column {
-                if (user) message.mathStepsState?.attachedStep?.let { MathStepAttachmentStrip(it) }
+                if (user) message.mathStepsState?.attachedStep?.let { MathStepAttachmentStrip(it, onMathStepJump) }
                 if (message.quote.isNotBlank()) QuoteStrip(message.quote, onQuoteJump)
                 if (message.skillName.isNotBlank()) SkillNotice(message.skillName)
                 liveTop?.invoke()
@@ -359,6 +364,8 @@ internal fun MessageBubble(
                                     onQuoteFlashLocated = onQuoteFlashLocated,
                                     stickyControlsTopOffsetPx = controlsTopOffsetPx,
                                     stickyMetrics = mathStickyMetrics,
+                                    jumpStepIndex = mathStepJumpIndex,
+                                    jumpStepToken = mathStepJumpToken,
                                 )
                             } else {
                                 MarkdownText(markup, loader, onFile,
@@ -544,7 +551,7 @@ private fun ControlButton(@androidx.annotation.DrawableRes icon: Int, label: Str
 
 /** Compact badge at the top of a user bubble showing the displayed Math Step auto-attached on send. */
 @Composable
-internal fun MathStepAttachmentStrip(attachment: MathStepAttachment) {
+internal fun MathStepAttachmentStrip(attachment: MathStepAttachment, onJump: (() -> Unit)? = null) {
     val web = LocalWebPalette.current
     val accent = if (web.isLight) Color(0xFF0284C7) else Color(0xFF38BDF8)
     Row(
@@ -554,6 +561,10 @@ internal fun MathStepAttachmentStrip(attachment: MathStepAttachment) {
             .clip(RoundedCornerShape(8.dp))
             .background(Color.Black.copy(alpha = if (web.isLight) 0.08f else 0.22f))
             .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
+            .then(
+                if (onJump != null) Modifier.clickable(role = Role.Button, onClickLabel = "該当のステップへ移動", onClick = onJump)
+                else Modifier
+            )
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),

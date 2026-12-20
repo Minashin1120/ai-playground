@@ -333,7 +333,7 @@ def background_append_history_document_text(history, img_list):
             if not norm_h or norm_h in seen_refs:
                 continue
             ext_h = os.path.splitext(norm_h)[1].lower()
-            if ext_h not in ('.docx', '.pptx', '.pdf') and ext_h not in _TEXT_LIKE_UPLOAD_EXTS:
+            if ext_h not in ('.docx', '.pptx', '.pdf', '.mhtml', '.mht') and ext_h not in _TEXT_LIKE_UPLOAD_EXTS:
                 continue
             seen_refs.add(norm_h)
             try:
@@ -351,6 +351,8 @@ def background_append_history_document_text(history, img_list):
                     text_h = _extract_pptx_with_layout(data_h) or _extract_text_from_pptx(data_h)
                 elif ext_h == '.pdf':
                     text_h = _extract_text_from_pdf(data_h)
+                elif ext_h in ('.mhtml', '.mht'):
+                    text_h = _extract_text_from_mhtml(data_h)
                 else:
                     text_h = data_h.decode('utf-8', errors='replace')
             except Exception:

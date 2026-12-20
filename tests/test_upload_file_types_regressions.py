@@ -319,6 +319,129 @@ class UploadFileTypesRegressionTests(unittest.TestCase):
         self.assertEqual(proj_kind, "pptx")
         self.assertIn("Second Slide", proj_text)
 
+    def test_mhtml_upload_init_and_text_extraction(self):
+        """MHTML/MHT must be uploadable and extracted cleanly without raw binary/base64 payloads."""
+        import base64
+        import quopri
+
+        html_body = (
+            "<!doctype html><html><head><title>Sample Page</title>"
+            "<style>.secret{color:red}</style>"
+            "<script>console.log('should_be_stripped')</script></head>"
+            "<body><h1>こんにちは世界</h1>"
+            "<noscript>noscript_should_be_stripped</noscript>"
+            "<p>Visible paragraph text.</p>"
+            "<img src='cid:img1'></body></html>"
+        )
+        qp_html = quopri.encodestring(html_body.encode("utf-8")).decode("ascii")
+        b64_img = base64.b64encode(b"FAKE_PNG_BINARY_MARKER_123456").decode("ascii")
+        mhtml_bytes = (
+            "From: <Saved by Blink>\r\n"
+            "Snapshot-Content-Location: https://example.com/article\r\n"
+            "Subject: =?utf-8?B?" + base64.b64encode("テスト記事".encode("utf-8")).decode("ascii") + "?=\r\n"
+            "Date: Sun, 20 Dec 2026 01:00:00 +0900\r\n"
+            "MIME-Version: 1.0\r\n"
+            "Content-Type: multipart/related; boundary=\"----=_NextPart_Test\"\r\n"
+            "\r\n"
+            "------=_NextPart_Test\r\n"
+            "Content-Type: text/html; charset=\"utf-8\"\r\n"
+            "Content-Transfer-Encoding: quoted-printable\r\n"
+            "\r\n"
+            f"{qp_html}\r\n"
+            "------=_NextPart_Test\r\n"
+            "Content-Type: image/png\r\n"
+            "Content-Transfer-Encoding: base64\r\n"
+            "Content-ID: <img1>\r\n"
+            "\r\n"
+            f"{b64_img}\r\n"
+            "------=_NextPart_Test--\r\n"
+        ).encode("utf-8")
+
+        self.assertNotIn(".mhtml", target._TEXT_LIKE_UPLOAD_EXTS)
+        self.assertNotIn(".mht", target._TEXT_LIKE_UPLOAD_EXTS)
+
+        client = self.client_for()
+        headers = {"X-CSRF-Token": "csrf-test-token"}
+
+        resp = client.post(
+            "/upload",
+            data={"file": (io.BytesIO(mhtml_bytes), "保存ページ.mhtml")},
+            content_type="multipart/form-data",
+            headers=headers,
+        )
+        self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True))
+        rel_path = resp.get_json()["filename"]
+        self.assertTrue(rel_path.endswith(".mhtml"), rel_path)
+
+        init_resp = client.post(
+            "/upload/init",
+            json={"filename": "saved.mht", "size": len(mhtml_bytes)},
+            headers=headers,
+        )
+        self.assertEqual(init_resp.status_code, 200, init_resp.get_data(as_text=True))
+        self.assertIn("upload_id", init_resp.get_json())
+
+        extracted = target._extract_text_from_mhtml(mhtml_bytes)
+        self.assertIn("Title: テスト記事", extracted)
+        self.assertIn("URL: https://example.com/article", extracted)
+        self.assertIn("こんにちは世界", extracted)
+        self.assertIn("Visible paragraph text.", extracted)
+        self.assertNotIn("should_be_stripped", extracted)
+        self.assertNotIn("noscript_should_be_stripped", extracted)
+        self.assertNotIn(".secret", extracted)
+        self.assertNotIn(b64_img, extracted)
+
+        # Base64 HTML part + fallback to text/plain + max_chars truncation
+        b64_html = base64.b64encode("<html><head><title>B64 Title</title></head><body><p>Base64 Body</p></body></html>".encode("utf-8")).decode("ascii")
+        b64_mhtml = (
+            "Content-Type: multipart/related; boundary=\"b64bound\"\r\n\r\n"
+            "--b64bound\r\n"
+            "Content-Type: text/html; charset=utf-8\r\n"
+            "Content-Transfer-Encoding: base64\r\n\r\n"
+            f"{b64_html}\r\n"
+            "--b64bound--\r\n"
+        ).encode("utf-8")
+        b64_extracted = target._extract_text_from_mhtml(b64_mhtml)
+        self.assertIn("Title: B64 Title", b64_extracted)
+        self.assertIn("Base64 Body", b64_extracted)
+        self.assertEqual(len(target._extract_text_from_mhtml(b64_mhtml, max_chars=12)), 12)
+
+        plain_mhtml = (
+            "Content-Type: multipart/related; boundary=\"pbound\"\r\n\r\n"
+            "--pbound\r\n"
+            "Content-Type: text/plain; charset=utf-8\r\n\r\n"
+            "Plain fallback text\r\n"
+            "--pbound--\r\n"
+        ).encode("utf-8")
+        self.assertIn("Plain fallback text", target._extract_text_from_mhtml(plain_mhtml))
+
+        loaded, errors = target.background_load_attachments(
+            [rel_path], {}, self.user_id, is_llm_model=True, is_mistral_ocr=False
+        )
+        self.assertEqual(errors, [])
+        self.assertEqual(len(loaded), 1)
+        self.assertTrue(loaded[0]["is_mhtml"])
+        self.assertFalse(loaded[0]["is_text"])
+        self.assertEqual(loaded[0]["mime"], "multipart/related")
+        self.assertIn("こんにちは世界", loaded[0]["text"])
+
+        ocr_loaded, ocr_errors = target.background_load_attachments(
+            [rel_path], {}, self.user_id, is_llm_model=True, is_mistral_ocr=True
+        )
+        self.assertEqual(ocr_errors, [])
+        self.assertIsNone(ocr_loaded[0]["text"])
+
+        tok = target._estimate_attachment_prompt_tokens(rel_path, "gpt-4o")
+        self.assertTrue(tok.get("countable"))
+
+        proj_text, proj_kind = target._extract_project_file_text(
+            rel_path,
+            "multipart/related",
+            mhtml_bytes,
+        )
+        self.assertEqual(proj_kind, "mhtml")
+        self.assertIn("Visible paragraph text.", proj_text)
+
 
 if __name__ == "__main__":
     unittest.main()

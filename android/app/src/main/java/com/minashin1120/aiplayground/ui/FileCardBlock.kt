@@ -63,7 +63,7 @@ private fun fileCardVisual(displayName: String, reference: String): FileCardVisu
             badgeTint = Color(0xFFF87171),
             extLabel = "PDF",
         )
-        "txt", "md", "markdown", "json", "xml", "html", "htm", "py", "js", "ts", "kt", "java", "yaml", "yml" -> FileCardVisual(
+        "txt", "md", "markdown", "json", "xml", "html", "htm", "mhtml", "mht", "py", "js", "ts", "kt", "java", "yaml", "yml" -> FileCardVisual(
             iconRes = R.drawable.fa_solid_file_lines,
             badgeBg = Color(0xFF6366F1).copy(alpha = 0.18f),
             badgeTint = Color(0xFFA5B4FC),

@@ -4,6 +4,9 @@ import org.w3c.dom.Node
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserFactory
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.nio.charset.Charset
+import java.util.Base64
 import java.util.zip.ZipInputStream
 import javax.xml.parsers.DocumentBuilderFactory
 
@@ -29,6 +32,8 @@ object AttachmentExtractor {
             ext == "docx" -> DirectAttachment(name, type, text = runCatching { docxText(bytes) }.getOrElse { "（DOCXを読み取れませんでした）" })
             ext == "pptx" -> DirectAttachment(name, type, text = runCatching { pptxText(bytes) }.getOrElse { "（PPTXを読み取れませんでした）" })
             ext == "xlsx" -> DirectAttachment(name, type, text = runCatching { xlsxText(bytes) }.getOrElse { "（XLSXを読み取れませんでした）" })
+            ext == "mhtml" || ext == "mht" || type == "multipart/related" ->
+                DirectAttachment(name, type.ifBlank { "multipart/related" }, text = runCatching { mhtmlText(bytes) }.getOrElse { "（MHTMLを読み取れませんでした）" })
             type.startsWith("text/") || ext in TEXT_EXTENSIONS -> DirectAttachment(name, type.ifBlank { "text/plain" },
                 text = String(bytes, Charsets.UTF_8).take(MAX_TEXT_CHARS))
             else -> DirectAttachment(name, type, text = "（この形式の内容は端末では読み取れません）")
@@ -173,5 +178,213 @@ object AttachmentExtractor {
             if (out.length > MAX_TEXT_CHARS) return out.toString().take(MAX_TEXT_CHARS)
         }
         return out.toString().trimEnd()
+    }
+
+    /** Readable metadata and HTML/plain text extracted from a .mhtml / .mht archive. */
+    fun mhtmlText(bytes: ByteArray): String {
+        if (bytes.isEmpty() || bytes.size > 100 * 1024 * 1024) return ""
+        val raw = String(bytes, Charsets.ISO_8859_1)
+        val (topHeaders, topBody) = splitMimeHeadersAndBody(raw)
+        val metadata = mutableListOf<String>()
+        var seenUrl = false
+        var hasTitle = false
+        topHeaders["subject"]?.let { value ->
+            val clean = decodeMimeHeaderValue(value)
+            if (clean.isNotEmpty()) { metadata += "Title: $clean"; hasTitle = true }
+        }
+        for (key in listOf("snapshot-content-location", "content-location")) {
+            val value = topHeaders[key]?.trim().orEmpty()
+            if (value.isNotEmpty() && !seenUrl) {
+                metadata += "URL: $value"
+                seenUrl = true
+            }
+        }
+        topHeaders["date"]?.trim()?.takeIf { it.isNotEmpty() }?.let { metadata += "Date: $it" }
+
+        val htmlSections = mutableListOf<String>()
+        val plainSections = mutableListOf<String>()
+        val htmlTitles = mutableListOf<String>()
+        val parts = ArrayList<Pair<Map<String, String>, String>>()
+        collectMhtmlParts(topHeaders, topBody, parts, maxParts = 500)
+        for ((headers, body) in parts) {
+            val contentTypeHeader = headers["content-type"].orEmpty()
+            val contentType = contentTypeHeader.substringBefore(';').trim().lowercase().ifBlank { "text/plain" }
+            if (contentType != "text/html" && contentType != "text/plain") continue
+            val encoding = headers["content-transfer-encoding"].orEmpty().trim().lowercase()
+            val charset = extractMimeParam(contentTypeHeader, "charset")
+            val decodedBytes = decodeMimeTransferBytes(body, encoding)
+            val decoded = decodeMimeBytes(decodedBytes, charset)
+            if (decoded.isBlank()) continue
+            if (contentType == "text/html") {
+                val (titleText, bodyText) = extractVisibleHtmlText(decoded)
+                if (titleText.isNotEmpty() && titleText !in htmlTitles) htmlTitles += titleText
+                if (bodyText.isNotEmpty()) htmlSections += bodyText
+            } else {
+                val normalized = normalizeMhtmlText(decoded)
+                if (normalized.isNotEmpty()) plainSections += normalized
+            }
+        }
+        if (!hasTitle && htmlTitles.isNotEmpty()) metadata.add(0, "Title: ${htmlTitles.first()}")
+        val sections = if (htmlSections.isNotEmpty()) htmlSections else plainSections
+        val output = mutableListOf<String>()
+        if (metadata.isNotEmpty()) output += metadata.joinToString("\n")
+        if (sections.isNotEmpty()) output += sections.joinToString("\n\n")
+        return output.joinToString("\n\n").trim().take(MAX_TEXT_CHARS)
+    }
+
+    private fun collectMhtmlParts(
+        headers: Map<String, String>,
+        body: String,
+        out: MutableList<Pair<Map<String, String>, String>>,
+        maxParts: Int,
+        depth: Int = 0,
+    ) {
+        if (out.size >= maxParts || depth > 8) return
+        val contentType = headers["content-type"].orEmpty()
+        val boundary = extractMimeParam(contentType, "boundary")
+        if (contentType.lowercase().startsWith("multipart/") && !boundary.isNullOrEmpty()) {
+            val marker = "--$boundary"
+            val chunks = body.split(marker)
+            for (i in 1 until chunks.size) {
+                if (out.size >= maxParts) break
+                val chunk = chunks[i]
+                if (chunk.startsWith("--")) break
+                val trimmed = chunk.removePrefix("\r\n").removePrefix("\n")
+                val (partHeaders, partBody) = splitMimeHeadersAndBody(trimmed)
+                collectMhtmlParts(partHeaders, partBody, out, maxParts, depth + 1)
+            }
+            return
+        }
+        out += headers to body
+    }
+
+    private fun splitMimeHeadersAndBody(raw: String): Pair<Map<String, String>, String> {
+        val crlfIdx = raw.indexOf("\r\n\r\n")
+        val lfIdx = raw.indexOf("\n\n")
+        val (headerPart, bodyPart) = when {
+            crlfIdx >= 0 && (lfIdx < 0 || crlfIdx < lfIdx) -> raw.substring(0, crlfIdx) to raw.substring(crlfIdx + 4)
+            lfIdx >= 0 -> raw.substring(0, lfIdx) to raw.substring(lfIdx + 2)
+            else -> return emptyMap<String, String>() to raw
+        }
+        val headers = LinkedHashMap<String, String>()
+        var lastKey: String? = null
+        for (line in headerPart.split(Regex("\r?\n"))) {
+            if (line.startsWith(" ") || line.startsWith("\t")) {
+                if (lastKey != null) headers[lastKey] = headers[lastKey].orEmpty() + " " + line.trim()
+                continue
+            }
+            val colon = line.indexOf(':')
+            if (colon <= 0) continue
+            val key = line.substring(0, colon).trim().lowercase()
+            val value = line.substring(colon + 1).trim()
+            headers[key] = value
+            lastKey = key
+        }
+        return headers to bodyPart
+    }
+
+    private fun extractMimeParam(headerValue: String, paramName: String): String? {
+        val regex = Regex("""(?i)\b${Regex.escape(paramName)}\s*=\s*(?:"([^"]*)"|([^;\s]+))""")
+        val match = regex.find(headerValue) ?: return null
+        return (match.groupValues[1].ifEmpty { match.groupValues[2] }).trim().ifEmpty { null }
+    }
+
+    private fun decodeMimeHeaderValue(raw: String): String {
+        val encodedWord = Regex("""=\?([^?]+)\?([bBqQ])\?([^?]*)\?=""")
+        return encodedWord.replace(raw) { m ->
+            val charset = m.groupValues[1]
+            val mode = m.groupValues[2].lowercase()
+            val payload = m.groupValues[3]
+            val bytes = when (mode) {
+                "b" -> runCatching { Base64.getDecoder().decode(payload) }.getOrNull()
+                "q" -> decodeQuotedPrintable(payload.replace('_', ' '))
+                else -> null
+            } ?: return@replace m.value
+            decodeMimeBytes(bytes, charset)
+        }.replace(Regex("\\s+"), " ").trim()
+    }
+
+    private fun decodeMimeTransferBytes(body: String, encoding: String): ByteArray = when (encoding) {
+        "base64" -> {
+            val cleaned = body.filter { !it.isWhitespace() }
+            runCatching { Base64.getDecoder().decode(cleaned) }.getOrElse { body.toByteArray(Charsets.ISO_8859_1) }
+        }
+        "quoted-printable" -> decodeQuotedPrintable(body)
+        else -> body.toByteArray(Charsets.ISO_8859_1)
+    }
+
+    private fun decodeQuotedPrintable(input: String): ByteArray {
+        val out = ByteArrayOutputStream(input.length)
+        var i = 0
+        while (i < input.length) {
+            val ch = input[i]
+            if (ch == '=') {
+                if (i + 1 < input.length && input[i + 1] == '\n') { i += 2; continue }
+                if (i + 2 < input.length && input[i + 1] == '\r' && input[i + 2] == '\n') { i += 3; continue }
+                if (i + 2 < input.length) {
+                    val hi = input[i + 1].digitToIntOrNull(16)
+                    val lo = input[i + 2].digitToIntOrNull(16)
+                    if (hi != null && lo != null) {
+                        out.write((hi shl 4) or lo)
+                        i += 3
+                        continue
+                    }
+                }
+            }
+            out.write(ch.code and 0xFF)
+            i++
+        }
+        return out.toByteArray()
+    }
+
+    private fun decodeMimeBytes(bytes: ByteArray, charsetName: String?): String {
+        val charset = charsetName?.let { runCatching { Charset.forName(it) }.getOrNull() } ?: Charsets.UTF_8
+        return String(bytes, charset)
+    }
+
+    private fun extractVisibleHtmlText(html: String): Pair<String, String> {
+        val titleMatch = Regex("""(?is)<title\b[^>]*>(.*?)</title>""").find(html)
+        val title = titleMatch?.groupValues?.getOrNull(1)?.let { decodeHtmlEntities(it).replace(Regex("\\s+"), " ").trim() }.orEmpty()
+        val bodyMatch = Regex("""(?is)<body\b[^>]*>(.*)</body>""").find(html)
+        var work = bodyMatch?.groupValues?.getOrNull(1) ?: html
+        work = work.replace(Regex("""(?s)<!--.*?-->"""), " ")
+        for (tag in listOf("script", "style", "noscript", "template", "svg")) {
+            work = work.replace(Regex("""(?is)<$tag\b[^>]*>.*?</$tag>"""), " ")
+        }
+        work = work.replace(Regex("""(?is)<(?:br|/p|/div|/li|/tr|/h[1-6]|/section|/article|/header|/footer)\b[^>]*>"""), "\n")
+        work = work.replace(Regex("""(?s)<[^>]+>"""), " ")
+        work = decodeHtmlEntities(work)
+        return title to normalizeMhtmlText(work)
+    }
+
+    private fun decodeHtmlEntities(text: String): String = text
+        .replace(Regex("""&#(\d+);""")) { m ->
+            m.groupValues[1].toIntOrNull()?.takeIf { it in 1..0x10FFFF }?.let { String(Character.toChars(it)) } ?: m.value
+        }
+        .replace(Regex("""&#[xX]([0-9a-fA-F]+);""")) { m ->
+            m.groupValues[1].toIntOrNull(16)?.takeIf { it in 1..0x10FFFF }?.let { String(Character.toChars(it)) } ?: m.value
+        }
+        .replace("&nbsp;", " ")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&apos;", "'")
+        .replace("&amp;", "&")
+
+    private fun normalizeMhtmlText(text: String): String {
+        val out = mutableListOf<String>()
+        var prevBlank = false
+        for (line in text.split(Regex("\r?\n"))) {
+            val cleaned = line.replace(Regex("[\\t\\u00A0 ]+"), " ").trim()
+            if (cleaned.isEmpty()) {
+                if (out.isNotEmpty() && !prevBlank) { out += ""; prevBlank = true }
+                continue
+            }
+            out += cleaned
+            prevBlank = false
+        }
+        while (out.isNotEmpty() && out.last().isEmpty()) out.removeAt(out.lastIndex)
+        return out.joinToString("\n")
     }
 }

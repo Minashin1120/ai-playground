@@ -144,6 +144,11 @@ def _provider_draft_estimate(user, model, text, references, message_text=None, q
                 if not pptx_text:
                     return None
                 f['text'] = '[File: ' + name + ']\n' + pptx_text
+            elif ext in ('.mhtml', '.mht'):
+                mhtml_text = _extract_text_from_mhtml(bits)
+                if not mhtml_text:
+                    return None
+                f['text'] = '[File: ' + name + ']\n' + mhtml_text
             elif not (mime.startswith('image/') and provider in {'gemini', 'anthropic', 'openai'} or
                       mime == 'application/pdf' and provider in {'gemini', 'anthropic', 'openai'} or
                       provider == 'gemini' and mime.startswith(('audio/', 'video/')) or

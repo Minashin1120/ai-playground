@@ -88,6 +88,7 @@ def background_load_attachments(img_list, options, user_id, is_llm_model, is_mis
             is_pdf = clean_fn.lower().endswith('.pdf')
             is_docx = clean_fn.lower().endswith('.docx')
             is_pptx = clean_fn.lower().endswith('.pptx')
+            is_mhtml = clean_fn.lower().endswith(('.mhtml', '.mht'))
             is_xlsx = clean_fn.lower().endswith(('.xlsx', '.xlsm'))
             mime_guess = mimetypes.guess_type(clean_fn)[0]
             mime = _normalize_media_mime(clean_fn, mime_guess)
@@ -99,6 +100,8 @@ def background_load_attachments(img_list, options, user_id, is_llm_model, is_mis
                 mime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
             elif is_pptx:
                 mime = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+            elif is_mhtml:
+                mime = 'multipart/related'
             elif is_text:
                 mime = 'text/plain'
             send_name = _resolve_send_name(clean_fn, mime) if is_llm_model else None
@@ -154,6 +157,23 @@ def background_load_attachments(img_list, options, user_id, is_llm_model, is_mis
                     'is_pdf': False,
                     'is_docx': False,
                     'is_pptx': True,
+                    'is_text': False,
+                    'send_name': send_name,
+                    'size': len(data),
+                    'mtime': info.get("mtime")
+                })
+            elif is_mhtml:
+                extracted = None if is_mistral_ocr else _extract_text_from_mhtml(data)
+                loaded_files.append({
+                    'name': clean_fn,
+                    'path': clean_fn,
+                    'text': extracted if extracted else None,
+                    'bytes': data,
+                    'mime': mime,
+                    'is_pdf': False,
+                    'is_docx': False,
+                    'is_pptx': False,
+                    'is_mhtml': True,
                     'is_text': False,
                     'send_name': send_name,
                     'size': len(data),

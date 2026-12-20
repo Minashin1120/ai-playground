@@ -242,6 +242,8 @@ def _normalize_media_mime(filename, mime_guess):
         return "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     if ext == ".pptx":
         return "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+    if ext in (".mhtml", ".mht"):
+        return "multipart/related"
     if ext == ".txt":
         return "text/plain"
     return mime_guess or "application/octet-stream"
@@ -845,10 +847,11 @@ def _estimate_attachment_prompt_tokens(rel_path, model_key=None):
     is_pdf = clean_fn.lower().endswith('.pdf')
     is_docx = clean_fn.lower().endswith('.docx')
     is_pptx = clean_fn.lower().endswith('.pptx')
+    is_mhtml = clean_fn.lower().endswith(('.mhtml', '.mht'))
     clean_ext = os.path.splitext(clean_fn)[1].lower()
     is_text = (mime or '').startswith('text/') or clean_ext in _TEXT_LIKE_UPLOAD_EXTS
 
-    if media_profile and not is_docx and not is_pptx and not is_text:
+    if media_profile and not is_docx and not is_pptx and not is_mhtml and not is_text:
         # Gemini receives images, PDFs, audio and video as media, not as text.
         media_result = _estimate_gemini_media_tokens(data, mime, is_pdf, media_profile)
         if media_result is not None:
@@ -862,12 +865,14 @@ def _estimate_attachment_prompt_tokens(rel_path, model_key=None):
         extracted = _extract_text_from_docx(data)
     elif is_pptx:
         extracted = _extract_text_from_pptx(data)
+    elif is_mhtml:
+        extracted = _extract_text_from_mhtml(data)
     elif is_text:
         extracted = _decode_text_bytes_for_prompt(data)
 
     if extracted:
         result = {"tokens": count_tokens(extracted, model_key), "countable": True, "reason": "ok"}
-    elif is_pdf or is_docx or is_pptx or is_text:
+    elif is_pdf or is_docx or is_pptx or is_mhtml or is_text:
         result = {"tokens": 0, "countable": False, "reason": "no_text"}
     else:
         result = {"tokens": 0, "countable": False, "reason": "non_text"}

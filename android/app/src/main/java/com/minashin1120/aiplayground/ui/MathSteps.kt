@@ -365,7 +365,7 @@ internal fun MathStepsContent(
     val nestedLocked = remember(stateKey) { intArrayOf(0) } // 0=undecided, 1=horizontal, -1=vertical
     var stageWidthPx by remember(stateKey) { mutableIntStateOf(0) }
     var containerHeightPx by remember(stateKey) { mutableIntStateOf(0) }
-    val containerOffsetInItemRef = remember(stateKey) { floatArrayOf(Float.NaN) }
+    var containerOffsetInItemPx by remember(stateKey) { mutableFloatStateOf(Float.NaN) }
     val itemCoordsRef = LocalMessageItemCoordsRef.current
     var headerHeightPx by remember(stateKey) { mutableIntStateOf(0) }
     val viewportBounds = LocalConversationViewportBounds.current
@@ -409,7 +409,7 @@ internal fun MathStepsContent(
         snapshotFlow {
             val info = stickyControlsTopOffsetPx?.invoke()
             val itemTop = info?.first
-            val offsetInItem = containerOffsetInItemRef[0]
+            val offsetInItem = containerOffsetInItemPx
             val h = containerHeightPx
             if (viewportBounds != null && itemTop != null && !offsetInItem.isNaN() && h > 0) {
                 val viewportHeight = (viewportBounds.bottomRootY - viewportBounds.topRootY).coerceAtLeast(0f)
@@ -762,7 +762,7 @@ internal fun MathStepsContent(
                 val itemCoords = itemCoordsRef?.coords
                 if (itemCoords != null && itemCoords.isAttached && coords.isAttached) {
                     val offsetInItem = itemCoords.localPositionOf(coords, Offset.Zero).y
-                    containerOffsetInItemRef[0] = offsetInItem
+                    containerOffsetInItemPx = offsetInItem
                     stickyMetrics?.containerOffsetInItemPx = offsetInItem
                 }
             }
@@ -776,7 +776,7 @@ internal fun MathStepsContent(
                     val maxShift = (containerHeightPx - headerHeightPx).coerceAtLeast(0)
                     val info = stickyControlsTopOffsetPx?.invoke()
                     val itemTopFromViewportTop = info?.first
-                    val offsetInItem = containerOffsetInItemRef[0]
+                    val offsetInItem = containerOffsetInItemPx
                     val shiftPx = if (itemTopFromViewportTop != null && !offsetInItem.isNaN()) {
                         val mathTopFromViewportTop = itemTopFromViewportTop + offsetInItem
                         (-mathTopFromViewportTop).roundToInt().coerceIn(0, maxShift)

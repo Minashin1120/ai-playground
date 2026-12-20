@@ -17,9 +17,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Serverless mode's outbox: keeps sends made on the device and pushes them to the server when it is
@@ -129,9 +131,23 @@ internal class ChatSyncRunner(
                     report.rejected.takeIf { it > 0 }?.let { "次回に再送するメッセージ ${it}件" },
                 )
                 mutable.update { it.copy(syncing = false, lastSyncAt = now, pendingCount = report.pending, syncMessage = parts.joinToString("、")) }
-                if (report.uploadedMessages > 0 && !state.value.streaming) {
-                    runCatching { refreshThreads() }
-                    state.value.selected?.id?.let { id -> if (!state.value.busy) runCatching { reloadMessages(id) } }
+                if (report.uploadedMessages > 0) {
+                    if (!state.value.streaming) {
+                        runCatching { refreshThreads() }
+                        state.value.selected?.id?.let { id -> if (!state.value.busy) runCatching { reloadMessages(id) } }
+                    } else {
+                        scope.launch {
+                            // If sync finished just before streaming flipped to false, wait briefly
+                            // and reload so pending local message IDs are replaced with server IDs.
+                            val settled = withTimeoutOrNull(5_000L) {
+                                state.first { !it.streaming }
+                            }
+                            if (settled != null) {
+                                runCatching { refreshThreads() }
+                                state.value.selected?.id?.let { id -> if (!state.value.busy) runCatching { reloadMessages(id) } }
+                            }
+                        }
+                    }
                 }
             } catch (e: CancellationException) {
                 Diagnostics.log("sync.cancelled", "ms" to System.currentTimeMillis() - begun)

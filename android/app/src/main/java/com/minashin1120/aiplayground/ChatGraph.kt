@@ -8,6 +8,7 @@ import com.minashin1120.aiplayground.data.*
 import com.minashin1120.aiplayground.data.backend.ChatBackend
 import com.minashin1120.aiplayground.data.backend.ServerChatBackend
 import com.minashin1120.aiplayground.data.direct.DirectHttp
+import com.minashin1120.aiplayground.data.local.LocalChatStore
 import com.minashin1120.aiplayground.data.local.LocalProfiles
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -418,6 +419,14 @@ internal class ChatGraph(
         scope = viewModelScope,
         backend = { backend },
         token = { token() },
+        resolveMessageId = { id ->
+            val threadId = state.value.selected?.id
+            if (threadId != null && LocalChatStore.isPendingId(id)) {
+                (profiles.localChats ?: profiles.accountOutbox())?.resolveMessageId(threadId, id) ?: id
+            } else {
+                id
+            }
+        },
     )
     /** Skill の一覧・保存・削除と、このチャットに適用する Skill。 */
     internal val skills: ChatSkills = ChatSkills(

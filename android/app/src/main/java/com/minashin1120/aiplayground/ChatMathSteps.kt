@@ -6,13 +6,16 @@ import com.minashin1120.aiplayground.data.Diagnostics
 import com.minashin1120.aiplayground.data.MathStepPart
 import com.minashin1120.aiplayground.data.MathStepsState
 import com.minashin1120.aiplayground.data.backend.ChatBackend
+import com.minashin1120.aiplayground.data.local.LocalChatStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /**
@@ -27,6 +30,7 @@ internal class ChatMathSteps(
     private val scope: CoroutineScope,
     private val backend: () -> ChatBackend,
     private val token: () -> String,
+    private val resolveMessageId: (Int) -> Int = { it },
 ) {
     private val progressJobs = HashMap<Int, Job>()
     private val progressSeq = HashMap<Int, Long>()
@@ -50,14 +54,19 @@ internal class ChatMathSteps(
         progressJobs[id] = scope.launch {
             try {
                 delay(400L)
+                val targetId = withContext(Dispatchers.IO) { resolveMessageId(id) }
+                if (LocalChatStore.isPendingId(targetId)) {
+                    Diagnostics.log("math_steps.progress_skipped_pending", "index" to step)
+                    return@launch
+                }
                 val reply = backend().post(
                     "/api/math_steps/progress",
-                    JSONObject().put("message_id", id).put("current", step).put("max_reached", max),
+                    JSONObject().put("message_id", targetId).put("current", step).put("max_reached", max),
                     token(),
                 )
                 if (progressSeq[id] == seq) {
                     MathStepsState.parse(reply.opt("math_steps_state"))?.let { saved ->
-                        updateState(id) { latest ->
+                        updateState(id, targetId) { latest ->
                             if (progressSeq[id] != seq) (latest ?: saved)
                             else saved.copy(
                                 current = step,
@@ -94,10 +103,15 @@ internal class ChatMathSteps(
         progressJobs[id]?.cancel()
         progressJobs[id] = scope.launch {
             try {
+                val targetId = withContext(Dispatchers.IO) { resolveMessageId(id) }
+                if (LocalChatStore.isPendingId(targetId)) {
+                    Diagnostics.log("math_steps.progress_skipped_pending", "index" to current)
+                    return@launch
+                }
                 backend().post(
                     "/api/math_steps/progress",
                     JSONObject()
-                        .put("message_id", id)
+                        .put("message_id", targetId)
                         .put("current", current)
                         .put("max_reached", maxOf(current, message.mathStepsState?.maxReached ?: current))
                         .put("remove_simplified", org.json.JSONArray().put(index))
@@ -125,8 +139,14 @@ internal class ChatMathSteps(
         val index = stepIndex.coerceIn(0, MathStepsState.MAX_STEP)
         simplifyJob = scope.launch {
             try {
+                val targetId = withContext(Dispatchers.IO) { resolveMessageId(id) }
+                if (LocalChatStore.isPendingId(targetId)) {
+                    Diagnostics.log("math_steps.simplify_error", "index" to index, "reason" to "pending_sync")
+                    done(null, "回答をサーバーへ同期した後に「もっとやさしく」を使えます")
+                    return@launch
+                }
                 Diagnostics.log("math_steps.simplify_start", "index" to index, "part" to (partIndex ?: -1))
-                val payload = JSONObject().put("message_id", id).put("step_index", index)
+                val payload = JSONObject().put("message_id", targetId).put("step_index", index)
                 message.jobId?.takeIf { it.isNotBlank() }?.let { payload.put("job_id", it) }
                 if (partIndex != null) payload.put("part_index", partIndex)
                 val reply = backend().post("/api/math_steps/simplify", payload, token())
@@ -146,7 +166,7 @@ internal class ChatMathSteps(
                 }
                 if (parts.isEmpty()) { done(null, "やさしい説明を作れませんでした"); return@launch }
                 val saved = MathStepsState.parse(reply.opt("math_steps_state"))
-                updateState(id) { current ->
+                updateState(id, targetId) { current ->
                     val base = current ?: MathStepsState()
                     val server = saved ?: base
                     // The simplify call does not move the reader; keep this device's step.
@@ -177,8 +197,14 @@ internal class ChatMathSteps(
         if (id == null) { done(null, "回答が保存された後に「もっとやさしく」を使えます"); return }
         simplifyJob = scope.launch {
             try {
+                val targetId = withContext(Dispatchers.IO) { resolveMessageId(id) }
+                if (LocalChatStore.isPendingId(targetId)) {
+                    Diagnostics.log("math_steps.simplify_error", "index" to -1, "reason" to "pending_sync")
+                    done(null, "回答をサーバーへ同期した後に「もっとやさしく」を使えます")
+                    return@launch
+                }
                 Diagnostics.log("math_steps.simplify_start", "index" to -1, "part" to -1)
-                val payload = JSONObject().put("message_id", id).put("all_steps", true)
+                val payload = JSONObject().put("message_id", targetId).put("all_steps", true)
                 message.jobId?.takeIf { it.isNotBlank() }?.let { payload.put("job_id", it) }
                 val reply = backend().post("/api/math_steps/simplify", payload, token())
                 val saved = MathStepsState.parse(reply.opt("math_steps_state"))
@@ -186,7 +212,7 @@ internal class ChatMathSteps(
                     done(null, "やさしい説明を作れませんでした")
                     return@launch
                 }
-                updateState(id) { current ->
+                updateState(id, targetId) { current ->
                     val base = current ?: MathStepsState()
                     saved.copy(
                         current = base.current,
@@ -219,9 +245,15 @@ internal class ChatMathSteps(
         val diagIdx = diagramIndex.coerceAtLeast(0)
         simplifyJob = scope.launch {
             try {
+                val targetId = withContext(Dispatchers.IO) { resolveMessageId(id) }
+                if (LocalChatStore.isPendingId(targetId)) {
+                    Diagnostics.log("math_steps.repair_diagram_error", "index" to index, "diagram" to diagIdx, "reason" to "pending_sync")
+                    done(false, "回答をサーバーへ同期した後に図を修正できます")
+                    return@launch
+                }
                 Diagnostics.log("math_steps.repair_diagram_start", "index" to index, "diagram" to diagIdx)
                 val payload = JSONObject()
-                    .put("message_id", id)
+                    .put("message_id", targetId)
                     .put("step_index", index)
                     .put("diagram_index", diagIdx)
                 if (partIndex != null) payload.put("part_index", partIndex)
@@ -235,7 +267,7 @@ internal class ChatMathSteps(
                 val saved = MathStepsState.parse(reply.opt("math_steps_state"))
                 if (targetKind == "expanded" || targetKind == "simplified") {
                     if (saved != null) {
-                        updateState(id) { current ->
+                        updateState(id, targetId) { current ->
                             val base = current ?: MathStepsState()
                             saved.copy(current = base.current, maxReached = maxOf(base.maxReached, saved.maxReached))
                         }
@@ -251,10 +283,12 @@ internal class ChatMathSteps(
                         mutable.update { current ->
                             current.copy(
                                 messages = current.messages.map { m ->
-                                    if (m.id.toIntOrNull() == id) m.copy(content = rebuilt) else m
+                                    val mid = m.id.toIntOrNull()
+                                    if (mid == id || mid == targetId) m.copy(content = rebuilt) else m
                                 },
                                 allMessages = current.allMessages.map { m ->
-                                    if (m.id.toIntOrNull() == id) m.copy(content = rebuilt) else m
+                                    val mid = m.id.toIntOrNull()
+                                    if (mid == id || mid == targetId) m.copy(content = rebuilt) else m
                                 },
                             )
                         }
@@ -287,14 +321,16 @@ internal class ChatMathSteps(
         return "やさしい説明を作れませんでした"
     }
 
-    private fun updateState(messageId: Int, transform: (MathStepsState?) -> MathStepsState) {
+    private fun updateState(messageId: Int, resolvedId: Int = messageId, transform: (MathStepsState?) -> MathStepsState) {
         mutable.update { current ->
             current.copy(
                 messages = current.messages.map { message ->
-                    if (message.id.toIntOrNull() == messageId) message.copy(mathStepsState = transform(message.mathStepsState)) else message
+                    val mid = message.id.toIntOrNull()
+                    if (mid == messageId || mid == resolvedId) message.copy(mathStepsState = transform(message.mathStepsState)) else message
                 },
                 allMessages = current.allMessages.map { message ->
-                    if (message.id.toIntOrNull() == messageId) message.copy(mathStepsState = transform(message.mathStepsState)) else message
+                    val mid = message.id.toIntOrNull()
+                    if (mid == messageId || mid == resolvedId) message.copy(mathStepsState = transform(message.mathStepsState)) else message
                 },
             )
         }

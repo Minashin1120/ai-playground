@@ -138,6 +138,32 @@ data class MathStepAttachment(
     }
 }
 
+/** Restores a full [MathStepContext] for editing a user message that had an attached step. */
+fun resolveMathStepContextForEdit(
+    attachment: MathStepAttachment,
+    allMessages: List<ChatMessage>,
+): MathStepContext {
+    val target = attachment.messageId?.let { mid -> allMessages.firstOrNull { numericId(it) == mid } }
+    val views = target?.let { msg ->
+        val orig = parseMathSteps(msg.content)
+        if (orig.isNotEmpty()) buildMathStepViews(orig, msg.mathStepsState?.expanded.orEmpty()) else emptyList()
+    }.orEmpty()
+    val view = views.getOrNull(attachment.stepIndex)
+    val cleanBody = if (target != null && view != null) {
+        val bodyMd = if (view.expanded) view.body else (target.mathStepsState?.simplified?.get(view.sourceIndex) ?: view.body)
+        mathStepsCopyText(bodyMd)
+    } else ""
+    val totalSteps = maxOf(attachment.stepIndex + 1, attachment.totalSteps, views.size)
+    return MathStepContext(
+        messageId = attachment.messageId,
+        conversationKey = "edit-${attachment.messageId ?: 0}",
+        stepIndex = attachment.stepIndex,
+        totalSteps = totalSteps,
+        title = attachment.title.ifBlank { view?.title.orEmpty() },
+        body = cleanBody,
+    )
+}
+
 data class MathStepsState(
     val current: Int = 0,
     val maxReached: Int = 0,

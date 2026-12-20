@@ -7,6 +7,7 @@ import com.minashin1120.aiplayground.data.activeBranchPath
 import com.minashin1120.aiplayground.data.generationPanels
 import com.minashin1120.aiplayground.data.latestLeafId
 import com.minashin1120.aiplayground.data.numericId
+import com.minashin1120.aiplayground.data.resolveMathStepContextForEdit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -77,6 +78,7 @@ internal class ChatEditing(
             pendingSend.settingsBeforeEdit = PromptEditSettings.capture(state.value, composer.modelChosenManually)
         pendingSend.parentId = message.parentId
         // Web `beginEditMessage`: the message's own quote comes back (or the quote bar clears) and the input gets focus.
+        val restoredStep = message.mathStepsState?.attachedStep?.let { resolveMathStepContextForEdit(it, state.value.allMessages) }
         mutable.update { it.withPromptOptionsFrom(message).copy(
             editingMessageId = message.id,
             draft = message.content,
@@ -84,6 +86,8 @@ internal class ChatEditing(
             quote = message.quote,
             quoteSourceId = null,
             quoteMessageId = null,
+            editingMathStepContext = restoredStep,
+            editingMathStepSuppressed = restoredStep == null,
             composerFocusRequest = it.composerFocusRequest + 1,
         ) }
     }
@@ -103,7 +107,16 @@ internal class ChatEditing(
         pendingSend.clearEdit()
         if (saved != null) composer.modelChosenManually = saved.modelChosenManually
         mutable.update { current ->
-            val cleared = current.copy(editingMessageId = null, draft = "", attachments = emptyList(), quote = "", quoteSourceId = null, quoteMessageId = null)
+            val cleared = current.copy(
+                editingMessageId = null,
+                draft = "",
+                attachments = emptyList(),
+                quote = "",
+                quoteSourceId = null,
+                quoteMessageId = null,
+                editingMathStepContext = null,
+                editingMathStepSuppressed = false,
+            )
             saved?.restore(cleared) ?: cleared
         }
     }

@@ -67,7 +67,7 @@ internal class ChatNavigator(
         composer.modelChosenManually = false
         val transition = nextTransition(ChatTransitionKind.NEW_CHAT)
         mutable.update { current -> withModelRules(withNewChatDefaults(withLatestPromptOptions(current).copy(selected = null, messages = emptyList(), allMessages = emptyList(), leafId = null, settingsBubbles = emptyList(),
-            editingMessageId = null, jobId = null, streaming = false,
+            editingMessageId = null, editingMathStepContext = null, editingMathStepSuppressed = false, jobId = null, streaming = false,
             liveContent = "", liveThought = "", live = LiveAnswer(), mcpDecision = null, status = "", busy = false, retryAvailable = false,
             cards = emptyList(), branchOrigin = null, hasOlder = false, oldestId = null, customInstruction = "",
             includeGlobalInstruction = true, includeProjectInstruction = true,
@@ -96,7 +96,7 @@ internal class ChatNavigator(
         mutable.update { it.copy(selected = thread, viewingProject = null,
             activeProjectId = thread.projectId, activeProjectName = thread.projectName,
             messages = emptyList(), allMessages = emptyList(), settingsBubbles = emptyList(),
-            branchOrigin = null, leafId = focusMessageId ?: pinned, editingMessageId = null, streaming = false, busy = true,
+            branchOrigin = null, leafId = focusMessageId ?: pinned, editingMessageId = null, editingMathStepContext = null, editingMathStepSuppressed = false, streaming = false, busy = true,
             draft = "", attachments = emptyList(), quote = "", quoteSourceId = null, quoteMessageId = null, activeMathStepContext = null, dismissedMathStepKey = null, quoteNavigationRequest = 0L, composerFocusRequest = 0L,
             liveContent = "", liveThought = "", live = LiveAnswer(), mcpDecision = null, jobId = null, retryAvailable = false,
             cards = emptyList(), hasOlder = false, oldestId = null,

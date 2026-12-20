@@ -692,6 +692,7 @@
             get('file-preview').classList.add('hidden');
             get('file-input').value = '';
             clearQuote();
+            if (typeof window.resetMathStepEditContext === 'function') window.resetMathStepEditContext();
             setEditUi(false);
             if (wasEditing && savedSettings) restorePromptSettingsBeforeEdit(savedSettings);
         }
@@ -816,6 +817,9 @@
                 get('quote-bar').classList.add('visible');
             } else {
                 clearQuote();
+            }
+            if (typeof window.restoreMathStepContextForEdit === 'function') {
+                window.restoreMathStepContextForEdit(msg ? msg.math_steps_state : null);
             }
             schedulePromptTokenEstimate(true);
             if (autoSend) sendMessage();

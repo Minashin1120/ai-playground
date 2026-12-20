@@ -2,6 +2,8 @@
         // region: Math Steps active-step context bar, mathsvg repair, and body tap gestures
         const MATH_STEPS_REPAIR_DIAGRAM_ROUTE = '/api/math_steps/repair_diagram';
         let activeMathStepContext = null;
+        let editingMathStepContext = null;
+        let editingMathStepSuppressed = false;
         const dismissedMathStepKeys = new Set();
 
         function mathStepContextKey(ctx) {
@@ -9,15 +11,103 @@
             return `${ctx.messageId || ''}:${ctx.stepIndex}`;
         }
 
+        function extractMathStepAttachment(mathStepsState) {
+            try {
+                let parsed = mathStepsState;
+                if (typeof parsed === 'string') {
+                    parsed = JSON.parse(parsed);
+                }
+                const attached = parsed && typeof parsed === 'object' ? parsed.attached_step : null;
+                if (!attached || typeof attached !== 'object') return null;
+                const stepIndex = Math.max(0, Number(attached.step_index) || 0);
+                const totalSteps = Math.max(stepIndex + 1, Number(attached.total_steps) || 1);
+                const rawMid = attached.message_id;
+                const messageId = (rawMid !== null && rawMid !== undefined && /^\d+$/.test(String(rawMid)))
+                    ? Number(rawMid)
+                    : null;
+                return {
+                    messageId,
+                    stepIndex,
+                    totalSteps,
+                    title: String(attached.title || '').trim(),
+                };
+            } catch (e) {
+                return null;
+            }
+        }
+
+        function resolveMathStepBodyFromMessage(messageId, stepIndex) {
+            if (!messageId || !Array.isArray(allMessages)) return { body: '', title: '', totalSteps: 0 };
+            try {
+                const target = allMessages.find((m) => String(m.id) === String(messageId));
+                if (!target || !target.content) return { body: '', title: '', totalSteps: 0 };
+                const origSteps = parseMathSteps(target.content);
+                if (!origSteps || !origSteps.length) return { body: '', title: '', totalSteps: 0 };
+                const msState = normalizeMathStepsMessageState(target.math_steps_state);
+                const displaySteps = buildMathStepsDisplaySteps(origSteps, msState.expanded);
+                if (!displaySteps || !displaySteps.length || stepIndex < 0 || stepIndex >= displaySteps.length) {
+                    return { body: '', title: '', totalSteps: displaySteps ? displaySteps.length : 0 };
+                }
+                const step = displaySteps[stepIndex];
+                const renderState = { steps: displaySteps, simplified: msState.simplified, showOriginal: new Set() };
+                const rawBody = mathStepsStepMarkdown(renderState, stepIndex);
+                const cleanBody = prepareMathStepsCopyText(rawBody);
+                return {
+                    body: cleanBody || '',
+                    title: String((step && step.title) || '').trim(),
+                    totalSteps: displaySteps.length,
+                };
+            } catch (e) {
+                return { body: '', title: '', totalSteps: 0 };
+            }
+        }
+
+        function restoreMathStepContextForEdit(mathStepsState) {
+            const attached = extractMathStepAttachment(mathStepsState);
+            if (!attached) {
+                editingMathStepContext = null;
+                editingMathStepSuppressed = true;
+                syncMathStepContextBar();
+                return;
+            }
+            const resolved = resolveMathStepBodyFromMessage(attached.messageId, attached.stepIndex);
+            const totalSteps = Math.max(attached.stepIndex + 1, attached.totalSteps, resolved.totalSteps || 1);
+            editingMathStepContext = {
+                root: null,
+                messageId: attached.messageId,
+                stepIndex: attached.stepIndex,
+                totalSteps,
+                title: attached.title || resolved.title || '',
+                body: resolved.body || '',
+            };
+            editingMathStepSuppressed = false;
+            syncMathStepContextBar();
+        }
+        window.restoreMathStepContextForEdit = restoreMathStepContextForEdit;
+
+        function resetMathStepEditContext() {
+            editingMathStepContext = null;
+            editingMathStepSuppressed = false;
+            syncMathStepContextBar();
+        }
+        window.resetMathStepEditContext = resetMathStepEditContext;
+
         function syncMathStepContextBar() {
             const bar = typeof get === 'function' ? get('math-step-context-bar') : document.getElementById('math-step-context-bar');
             const textEl = typeof get === 'function' ? get('math-step-context-text') : document.getElementById('math-step-context-text');
             if (!bar) return;
             const enabled = !!(mathStepsUiState.master && mathStepsUiState.enabled);
-            const ctx = activeMathStepContext;
-            const visible = !!(enabled && ctx && ctx.body && !dismissedMathStepKeys.has(mathStepContextKey(ctx)));
+            let ctx = null;
+            let visible = false;
+            if (editingMathStepContext) {
+                ctx = editingMathStepContext;
+                visible = true;
+            } else if (!editingMathStepSuppressed) {
+                ctx = activeMathStepContext;
+                visible = !!(enabled && ctx && ctx.body && !dismissedMathStepKeys.has(mathStepContextKey(ctx)));
+            }
             bar.classList.toggle('visible', visible);
-            if (visible && textEl) {
+            if (visible && textEl && ctx) {
                 const label = `表示中: ステップ ${ctx.stepIndex + 1}/${ctx.totalSteps}${ctx.title ? ` ${ctx.title}` : ''}`;
                 textEl.textContent = label;
             }
@@ -54,7 +144,10 @@
         window.setActiveMathStepFromRoot = setActiveMathStepFromRoot;
 
         function clearMathStepContext() {
-            if (activeMathStepContext) {
+            if (editingMathStepContext) {
+                editingMathStepContext = null;
+                editingMathStepSuppressed = true;
+            } else if (activeMathStepContext && !editingMathStepSuppressed) {
                 dismissedMathStepKeys.add(mathStepContextKey(activeMathStepContext));
             }
             syncMathStepContextBar();
@@ -63,6 +156,17 @@
 
         function collectMathStepsCurrentStepContext() {
             if (!mathStepsUiState.master || !mathStepsUiState.enabled) return null;
+            if (editingMathStepContext) {
+                if (!editingMathStepContext.body) return null;
+                return {
+                    message_id: editingMathStepContext.messageId,
+                    step_index: editingMathStepContext.stepIndex,
+                    total_steps: editingMathStepContext.totalSteps,
+                    title: editingMathStepContext.title,
+                    body: editingMathStepContext.body
+                };
+            }
+            if (editingMathStepSuppressed) return null;
             const ctx = activeMathStepContext;
             if (!ctx || !ctx.body) return null;
             if (dismissedMathStepKeys.has(mathStepContextKey(ctx))) return null;

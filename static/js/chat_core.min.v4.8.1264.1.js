@@ -1896,27 +1896,27 @@ schedulePromptTokenEstimate(!0)}l(restorePromptSettingsBeforeEdit,"restorePrompt
 function cancelEdit(){const e=!!editingMessageId,t=promptSettingsBeforeEdit;promptSettingsBeforeEdit=
 null,editingMessageId=null,currentParentId=currentLeafId||null;const n=get("prompt-input");n&&(n.value=
 "",n.style.height="auto"),currentImageUrls=[],get("file-preview").classList.add("hidden"),get("file-\
-input").value="",clearQuote(),setEditUi(!1),e&&t&&restorePromptSettingsBeforeEdit(t)}l(cancelEdit,"c\
-ancelEdit");function restoreLatestPromptOptions(){if(editingMessageId||!currentLeafId||!allMessages.
-length)return;const e=new Map(allMessages.map(n=>[String(n.id),n]));let t=e.get(String(currentLeafId));
-for(;t&&t.role!=="user";)t=e.get(String(t.parent_id));t&&t.prompt_options&&restorePromptOptionsForEdit(
-t)}l(restoreLatestPromptOptions,"restoreLatestPromptOptions");function restorePromptOptionsForEdit(e){
-const t=e&&e.prompt_options;if(!modelChosenManually&&e.model&&get("model-select")&&get("model-select").
-value!==e.model){const i=get("enable-prompt-cache");i&&(i.checked=!1),selectModelById(e.model)}if(!t||
-typeof t!="object"||Array.isArray(t))return;const n=PROMPT_OPTION_INPUT_IDS;for(const[i,a]of Object.
-entries(n)){if(!Object.prototype.hasOwnProperty.call(t,i)||i==="enable_prompt_caching"&&modelChosenManually)
-continue;const o=get(a);o&&(o.type==="checkbox"?o.checked=!!t[i]:o.value=String(t[i]),i==="enable_pr\
-ompt_caching"?updatePromptCacheUi():o.dispatchEvent(new Event("change",{bubbles:!0})))}if(Object.prototype.
-hasOwnProperty.call(t,"image_vision_model")&&(currentVisionModel=t.image_vision_model),Object.prototype.
-hasOwnProperty.call(t,"canvas_mode")&&syncCanvasModeUi(!!t.canvas_mode,{persist:!1}),Object.prototype.
-hasOwnProperty.call(t,"math_steps")&&typeof window.setMathStepsEnabled=="function"&&window.setMathStepsEnabled(
-!!t.math_steps,{persist:!1}),Object.prototype.hasOwnProperty.call(t,"coding_mode")&&syncCodingModeUi(
-!!t.coding_mode,{persist:!1}),Object.prototype.hasOwnProperty.call(t,"browser_fast_mode")&&setBrowserFastModeEnabled(
-!!t.browser_fast_mode),Object.prototype.hasOwnProperty.call(t,"batch_mode")){const i=get("enable-bat\
-ch-mode");i&&(i.checked=!!t.batch_mode,i.dispatchEvent(new Event("change",{bubbles:!0})))}typeof window.
-toggleOptions=="function"&&window.toggleOptions(),applyMcpPromptChipUi()}l(restorePromptOptionsForEdit,
-"restorePromptOptionsForEdit");function beginEditMessage(e,t=!1){const n=messageStore[e];if(n==null)
-return;(!editingMessageId||!promptSettingsBeforeEdit)&&(promptSettingsBeforeEdit=capturePromptSettingsBeforeEdit());
+input").value="",clearQuote(),typeof window.resetMathStepEditContext=="function"&&window.resetMathStepEditContext(),
+setEditUi(!1),e&&t&&restorePromptSettingsBeforeEdit(t)}l(cancelEdit,"cancelEdit");function restoreLatestPromptOptions(){
+if(editingMessageId||!currentLeafId||!allMessages.length)return;const e=new Map(allMessages.map(n=>[
+String(n.id),n]));let t=e.get(String(currentLeafId));for(;t&&t.role!=="user";)t=e.get(String(t.parent_id));
+t&&t.prompt_options&&restorePromptOptionsForEdit(t)}l(restoreLatestPromptOptions,"restoreLatestPromp\
+tOptions");function restorePromptOptionsForEdit(e){const t=e&&e.prompt_options;if(!modelChosenManually&&
+e.model&&get("model-select")&&get("model-select").value!==e.model){const i=get("enable-prompt-cache");
+i&&(i.checked=!1),selectModelById(e.model)}if(!t||typeof t!="object"||Array.isArray(t))return;const n=PROMPT_OPTION_INPUT_IDS;
+for(const[i,a]of Object.entries(n)){if(!Object.prototype.hasOwnProperty.call(t,i)||i==="enable_promp\
+t_caching"&&modelChosenManually)continue;const o=get(a);o&&(o.type==="checkbox"?o.checked=!!t[i]:o.value=
+String(t[i]),i==="enable_prompt_caching"?updatePromptCacheUi():o.dispatchEvent(new Event("change",{bubbles:!0})))}
+if(Object.prototype.hasOwnProperty.call(t,"image_vision_model")&&(currentVisionModel=t.image_vision_model),
+Object.prototype.hasOwnProperty.call(t,"canvas_mode")&&syncCanvasModeUi(!!t.canvas_mode,{persist:!1}),
+Object.prototype.hasOwnProperty.call(t,"math_steps")&&typeof window.setMathStepsEnabled=="function"&&
+window.setMathStepsEnabled(!!t.math_steps,{persist:!1}),Object.prototype.hasOwnProperty.call(t,"codi\
+ng_mode")&&syncCodingModeUi(!!t.coding_mode,{persist:!1}),Object.prototype.hasOwnProperty.call(t,"br\
+owser_fast_mode")&&setBrowserFastModeEnabled(!!t.browser_fast_mode),Object.prototype.hasOwnProperty.
+call(t,"batch_mode")){const i=get("enable-batch-mode");i&&(i.checked=!!t.batch_mode,i.dispatchEvent(
+new Event("change",{bubbles:!0})))}typeof window.toggleOptions=="function"&&window.toggleOptions(),applyMcpPromptChipUi()}
+l(restorePromptOptionsForEdit,"restorePromptOptionsForEdit");function beginEditMessage(e,t=!1){const n=messageStore[e];
+if(n==null)return;(!editingMessageId||!promptSettingsBeforeEdit)&&(promptSettingsBeforeEdit=capturePromptSettingsBeforeEdit());
 const i=get("prompt-input");i.value=n||"",i.focus(),i.style.height="auto",i.style.height=i.scrollHeight+
 "px";const a=allMessages.find(d=>d.id==e),o=messageMeta[e]||{};restorePromptOptionsForEdit(a),currentMaskImage=
 a&&a.prompt_options&&a.prompt_options.image_mask||o.image_mask||null,updateMaskPreview(),a?currentParentId=
@@ -1929,44 +1929,46 @@ length} files ready`):(currentImageUrls=[],get("file-preview").classList.add("hi
 ut").value="")}catch{currentImageUrls=[],get("file-preview").classList.add("hidden"),get("file-input").
 value=""}else currentImageUrls=[],get("file-preview").classList.add("hidden"),get("file-input").value=
 "";const c=a?a.quote_text:o.quote_text;c?(currentQuote=c,currentQuoteMessageId=null,renderQuoteBarContent(
-currentQuote),get("quote-bar").classList.add("visible")):clearQuote(),schedulePromptTokenEstimate(!0),
-t&&sendMessage()}l(beginEditMessage,"beginEditMessage");function playSendAnimation(){const e=get("se\
-nd-btn");e&&(e.classList.remove("fly"),e.offsetWidth,e.classList.add("fly"))}l(playSendAnimation,"pl\
-aySendAnimation");function setSendBtnToStopMode(){const e=get("send-btn");if(!e)return;e.onclick=stopGeneration,
-isStopMode=!0,e.disabled=!1;const t=l(()=>{!e||!isStopMode||(e.classList.add("stop-mode"),e.innerHTML=
-'<span style="font-size:20px;line-height:1;color:#fff;">\u25A0</span>',e.classList.add("btn-swap"),setTimeout(
-()=>e.classList.remove("btn-swap"),300))},"applyStopUi");if(e.classList.contains("fly")){const n=l(i=>{
-i.animationName==="sendBtnPop"&&(e.removeEventListener("animationend",n),t())},"onEnd");e.addEventListener(
-"animationend",n),setTimeout(t,700)}else t()}l(setSendBtnToStopMode,"setSendBtnToStopMode");function setSendBtnToSendMode(){
-const e=get("send-btn");e&&(e.classList.remove("stop-mode","fly","btn-swap"),e.innerHTML='<i class="\
-fas fa-paper-plane"></i>',e.classList.add("btn-swap"),setTimeout(()=>e.classList.remove("btn-swap"),
-300),e.onclick=sendMessage,isStopMode=!1)}l(setSendBtnToSendMode,"setSendBtnToSendMode");async function stopGeneration(){
-if(window.Waifu2x&&typeof window.Waifu2x.isRunning=="function"&&window.Waifu2x.isRunning()){window.Waifu2x.
-cancel(),setSendBtnToSendMode(),updateFilePreview();return}if(window.RealEsrgan&&typeof window.RealEsrgan.
-isRunning=="function"&&window.RealEsrgan.isRunning()){window.RealEsrgan.cancel(),setSendBtnToSendMode(),
-updateFilePreview();return}const e=currentThreadId!=null&&currentThreadId!==""?String(currentThreadId):
-null,t=normalizeJobIdForUi(currentJobId),n=++manualStopSeq,i=captureStoppedPartialBubbleSnapshot(getActiveStreamingBubbleElement());
-manualStopContext={seq:n,threadId:e,jobId:t,partialSnapshot:i},t&&suppressPendingJob(t),abortController&&
-abortController.abort();try{if(t||e){const a={};t&&(a.job_id=t),e&&(a.thread_id=e);const r=await(await apiFetch(
-"/api/stop_chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(a)})).
-json().catch(()=>({})),c=normalizeJobIdForUi(r&&r.job_id);c&&(suppressPendingJob(c),manualStopContext&&
-manualStopContext.seq===n&&(manualStopContext.jobId=c))}manualStopContext&&manualStopContext.seq===n&&
-await syncThreadAfterAbortedStream(e,{retries:2,retryDelayMs:180,notifyOnFailure:!0})&&manualStopContext.
-partialSnapshot&&appendStoppedPartialBubbleSnapshot(manualStopContext.partialSnapshot,e)}finally{manualStopContext&&
-manualStopContext.seq===n&&(manualStopContext=null),setSendBtnToSendMode(),updateFilePreview()}}l(stopGeneration,
-"stopGeneration");async function purgeCaches(){if("caches"in window){const e=await caches.keys();await Promise.
-all(e.map(t=>caches.delete(t)))}if(navigator.serviceWorker){const e=await navigator.serviceWorker.getRegistrations();
-await Promise.all(e.map(t=>t.unregister()))}}l(purgeCaches,"purgeCaches");const SW_CACHE_MODE_STORAGE_KEY="\
-ai_sw_cache_mode_v2";async function applyCacheMode(e,t={}){if("serviceWorker"in navigator)if(e)try{await navigator.
-serviceWorker.register(`/sw.js?v=${encodeURIComponent(appVersion)}`),localStorage.setItem(SW_CACHE_MODE_STORAGE_KEY,
-"enabled")}catch{}else{const n=localStorage.getItem(SW_CACHE_MODE_STORAGE_KEY);(!!t.forceCleanup||n!==
-"disabled")&&await purgeCaches(),localStorage.setItem(SW_CACHE_MODE_STORAGE_KEY,"disabled")}}l(applyCacheMode,
-"applyCacheMode");function checkAndNotifyVersion(e){!e||!appVersion||e===appVersion||(localStorage.getItem(
-"version_notified")||"")===e||(localStorage.setItem("app_version",e),syncVersionUpdateCachePreferenceUi(),
-showModal("version-update-modal"))}l(checkAndNotifyVersion,"checkAndNotifyVersion");async function checkVersion(){
-try{const e=await fetch("/api/version",{cache:"no-store"});if(!e.ok)return;const n=(await e.json()).
-version||"",i=localStorage.getItem("app_version")||"";n&&!i&&localStorage.setItem("app_version",n),n&&
-i&&n!==i&&(await purgeCaches(),checkAndNotifyVersion(n))}catch{}}l(checkVersion,"checkVersion");async function fetchChatStreamWithUnavailableRetry(e,t,n){
+currentQuote),get("quote-bar").classList.add("visible")):clearQuote(),typeof window.restoreMathStepContextForEdit==
+"function"&&window.restoreMathStepContextForEdit(a?a.math_steps_state:null),schedulePromptTokenEstimate(
+!0),t&&sendMessage()}l(beginEditMessage,"beginEditMessage");function playSendAnimation(){const e=get(
+"send-btn");e&&(e.classList.remove("fly"),e.offsetWidth,e.classList.add("fly"))}l(playSendAnimation,
+"playSendAnimation");function setSendBtnToStopMode(){const e=get("send-btn");if(!e)return;e.onclick=
+stopGeneration,isStopMode=!0,e.disabled=!1;const t=l(()=>{!e||!isStopMode||(e.classList.add("stop-mo\
+de"),e.innerHTML='<span style="font-size:20px;line-height:1;color:#fff;">\u25A0</span>',e.classList.
+add("btn-swap"),setTimeout(()=>e.classList.remove("btn-swap"),300))},"applyStopUi");if(e.classList.contains(
+"fly")){const n=l(i=>{i.animationName==="sendBtnPop"&&(e.removeEventListener("animationend",n),t())},
+"onEnd");e.addEventListener("animationend",n),setTimeout(t,700)}else t()}l(setSendBtnToStopMode,"set\
+SendBtnToStopMode");function setSendBtnToSendMode(){const e=get("send-btn");e&&(e.classList.remove("\
+stop-mode","fly","btn-swap"),e.innerHTML='<i class="fas fa-paper-plane"></i>',e.classList.add("btn-s\
+wap"),setTimeout(()=>e.classList.remove("btn-swap"),300),e.onclick=sendMessage,isStopMode=!1)}l(setSendBtnToSendMode,
+"setSendBtnToSendMode");async function stopGeneration(){if(window.Waifu2x&&typeof window.Waifu2x.isRunning==
+"function"&&window.Waifu2x.isRunning()){window.Waifu2x.cancel(),setSendBtnToSendMode(),updateFilePreview();
+return}if(window.RealEsrgan&&typeof window.RealEsrgan.isRunning=="function"&&window.RealEsrgan.isRunning()){
+window.RealEsrgan.cancel(),setSendBtnToSendMode(),updateFilePreview();return}const e=currentThreadId!=
+null&&currentThreadId!==""?String(currentThreadId):null,t=normalizeJobIdForUi(currentJobId),n=++manualStopSeq,
+i=captureStoppedPartialBubbleSnapshot(getActiveStreamingBubbleElement());manualStopContext={seq:n,threadId:e,
+jobId:t,partialSnapshot:i},t&&suppressPendingJob(t),abortController&&abortController.abort();try{if(t||
+e){const a={};t&&(a.job_id=t),e&&(a.thread_id=e);const r=await(await apiFetch("/api/stop_chat",{method:"\
+POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(a)})).json().catch(()=>({})),c=normalizeJobIdForUi(
+r&&r.job_id);c&&(suppressPendingJob(c),manualStopContext&&manualStopContext.seq===n&&(manualStopContext.
+jobId=c))}manualStopContext&&manualStopContext.seq===n&&await syncThreadAfterAbortedStream(e,{retries:2,
+retryDelayMs:180,notifyOnFailure:!0})&&manualStopContext.partialSnapshot&&appendStoppedPartialBubbleSnapshot(
+manualStopContext.partialSnapshot,e)}finally{manualStopContext&&manualStopContext.seq===n&&(manualStopContext=
+null),setSendBtnToSendMode(),updateFilePreview()}}l(stopGeneration,"stopGeneration");async function purgeCaches(){
+if("caches"in window){const e=await caches.keys();await Promise.all(e.map(t=>caches.delete(t)))}if(navigator.
+serviceWorker){const e=await navigator.serviceWorker.getRegistrations();await Promise.all(e.map(t=>t.
+unregister()))}}l(purgeCaches,"purgeCaches");const SW_CACHE_MODE_STORAGE_KEY="ai_sw_cache_mode_v2";async function applyCacheMode(e,t={}){
+if("serviceWorker"in navigator)if(e)try{await navigator.serviceWorker.register(`/sw.js?v=${encodeURIComponent(
+appVersion)}`),localStorage.setItem(SW_CACHE_MODE_STORAGE_KEY,"enabled")}catch{}else{const n=localStorage.
+getItem(SW_CACHE_MODE_STORAGE_KEY);(!!t.forceCleanup||n!=="disabled")&&await purgeCaches(),localStorage.
+setItem(SW_CACHE_MODE_STORAGE_KEY,"disabled")}}l(applyCacheMode,"applyCacheMode");function checkAndNotifyVersion(e){
+!e||!appVersion||e===appVersion||(localStorage.getItem("version_notified")||"")===e||(localStorage.setItem(
+"app_version",e),syncVersionUpdateCachePreferenceUi(),showModal("version-update-modal"))}l(checkAndNotifyVersion,
+"checkAndNotifyVersion");async function checkVersion(){try{const e=await fetch("/api/version",{cache:"\
+no-store"});if(!e.ok)return;const n=(await e.json()).version||"",i=localStorage.getItem("app_version")||
+"";n&&!i&&localStorage.setItem("app_version",n),n&&i&&n!==i&&(await purgeCaches(),checkAndNotifyVersion(
+n))}catch{}}l(checkVersion,"checkVersion");async function fetchChatStreamWithUnavailableRetry(e,t,n){
 let i=0;for(;;){if(t.signal&&t.signal.aborted)throw new DOMException("Aborted","AbortError");try{const a=await apiFetch(
 e,t),o=window.ConnectionMonitor.retryModeForResponse(a);let r=!1;if(a.status===425&&(r=(await a.clone().
 json().catch(()=>({}))).code==="submission_in_progress"),!o&&!r)return window.ConnectionMonitor.markReachable(),

@@ -286,7 +286,7 @@
                 batch_mode: batchModeRequested,
                 canvas_mode: !!canvasModeEnabled,
                 math_steps: (typeof window.collectMathStepsSendOption === 'function' ? window.collectMathStepsSendOption() : false),
-                math_steps_current_step: (typeof window.collectMathStepsCurrentStepContext === 'function' ? window.collectMathStepsCurrentStepContext() : null),
+                math_steps_current_step: optimisticMathStep,
                 project_id: (!currentThreadId && typeof window.getActiveProjectId === 'function') ? window.getActiveProjectId() : null
             };
             if (typeof window.hideProjectViewForChat === 'function') window.hideProjectViewForChat();

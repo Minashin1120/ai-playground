@@ -472,8 +472,14 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun dismissActiveMathStepContext() {
         mutable.update { current ->
-            val key = current.activeMathStepContext?.key ?: return@update current
-            current.copy(dismissedMathStepKey = key)
+            if (current.editingMathStepContext != null) {
+                current.copy(editingMathStepContext = null, editingMathStepSuppressed = true)
+            } else if (current.editingMathStepSuppressed) {
+                current
+            } else {
+                val key = current.activeMathStepContext?.key ?: return@update current
+                current.copy(dismissedMathStepKey = key)
+            }
         }
     }
     fun saveMathStepsConfig(config: MathStepsConfig) = preferences.saveMathStepsConfig(config)

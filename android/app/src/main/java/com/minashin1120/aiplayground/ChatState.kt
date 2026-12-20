@@ -115,6 +115,8 @@ data class ChatState(
     val mathStepsMode: Boolean = false,
     val activeMathStepContext: MathStepContext? = null,
     val dismissedMathStepKey: String? = null,
+    val editingMathStepContext: MathStepContext? = null,
+    val editingMathStepSuppressed: Boolean = false,
     val composerFocused: Boolean = false,
     val codingTarget: CodingTarget? = null,
     val imageMask: String? = null,

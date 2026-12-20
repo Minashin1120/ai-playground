@@ -1249,9 +1249,8 @@ source:C.prompt_source?"prompt":"history",explicit:C.explicit===!0}:null,coding_
 id:ae.candidate_id,source:ae.prompt_source?"prompt":"history",prompt_index:ae.prompt_source?ae.prompt_index:
 null,code:ae.prompt_source?null:ae.code,language:ae.language||"text",explicit:ae.explicit===!0})):[],
 batch_mode:r,canvas_mode:!!canvasModeEnabled,math_steps:typeof window.collectMathStepsSendOption=="f\
-unction"?window.collectMathStepsSendOption():!1,math_steps_current_step:typeof window.collectMathStepsCurrentStepContext==
-"function"?window.collectMathStepsCurrentStepContext():null,project_id:!currentThreadId&&typeof window.
-getActiveProjectId=="function"?window.getActiveProjectId():null};typeof window.hideProjectViewForChat==
+unction"?window.collectMathStepsSendOption():!1,math_steps_current_step:oe,project_id:!currentThreadId&&
+typeof window.getActiveProjectId=="function"?window.getActiveProjectId():null};typeof window.hideProjectViewForChat==
 "function"&&window.hideProjectViewForChat(),n&&(ge.turnstile_token=n);const Ge=get("thread-custom-in\
 struction");Ge&&(ge.thread_custom_instruction=Ge.value||""),activeSkill?(ge.system_prompt=activeSkill.
 instruction,ge.enable_system_prompt=!0,ge.skill_uuid=activeSkill.uuid):ge.skill_uuid=null;const Ne=takePromptForSend(
@@ -2931,16 +2930,17 @@ eld-files",g.setAttribute("aria-hidden","true"),g.append(...f.rows),document.bod
 w=!1,x=!1;const k=l(()=>{b=!0},"onInput");t.addEventListener("input",k),t.value="",["file-input","ph\
 oto-input","mask-input"].forEach(B=>{const D=get(B);D&&(D.value="")}),t.style.height="auto",currentImageUrls=
 [],currentMaskImage=null,browserFastLocalFiles.clear(),markerAppliedUploads.clear(),uploadProgressState=
-{total:0,completed:0,active:0,perFilePct:{}},n&&n.replaceChildren(),clearQuote(),updateFilePreview(),
-schedulePromptTokenEstimate(!0),updateMaskPreview();let S;i&&e&&!u&&i.animate&&(S=i.animate([{height:a+
-"px"},{height:i.getBoundingClientRect().height+"px"}],{duration:350,easing:"cubic-bezier(0.22, 1, 0.\
-36, 1)"}));const C=l(()=>{!w||x||(f.files.forEach(B=>{var q,O;const D=(O=(q=B==null?void 0:B.rowObj)==
-null?void 0:q.row)==null?void 0:O.getAttribute("data-local-url");D&&URL.revokeObjectURL(D)}),g.remove())},
-"releaseFiles"),E=l((B,D=!0)=>{w||(w=!0,B=B&&f.navigation===threadLoadSequence,x=B,t.removeEventListener(
-"input",k),B?(!b&&!t.value&&(t.value=f.text,t.style.height="auto",t.style.height=Math.min(t.scrollHeight,
-150)+"px"),currentImageUrls=Array.from(new Set([...f.images,...currentImageUrls])),currentMaskImage||
-(currentMaskImage=f.mask),f.files.forEach((q,O)=>browserFastLocalFiles.set(O,q)),f.markers.forEach(q=>markerAppliedUploads.
-add(q)),n&&n.prepend(...f.rows),g.remove(),!currentQuote&&f.quote&&(currentQuote=f.quote,currentQuoteMessageId=
+{total:0,completed:0,active:0,perFilePct:{}},n&&n.replaceChildren(),clearQuote(),typeof window.resetMathStepEditContext==
+"function"&&window.resetMathStepEditContext(),updateFilePreview(),schedulePromptTokenEstimate(!0),updateMaskPreview();
+let S;i&&e&&!u&&i.animate&&(S=i.animate([{height:a+"px"},{height:i.getBoundingClientRect().height+"p\
+x"}],{duration:350,easing:"cubic-bezier(0.22, 1, 0.36, 1)"}));const C=l(()=>{!w||x||(f.files.forEach(
+B=>{var q,O;const D=(O=(q=B==null?void 0:B.rowObj)==null?void 0:q.row)==null?void 0:O.getAttribute("\
+data-local-url");D&&URL.revokeObjectURL(D)}),g.remove())},"releaseFiles"),E=l((B,D=!0)=>{w||(w=!0,B=
+B&&f.navigation===threadLoadSequence,x=B,t.removeEventListener("input",k),B?(!b&&!t.value&&(t.value=
+f.text,t.style.height="auto",t.style.height=Math.min(t.scrollHeight,150)+"px"),currentImageUrls=Array.
+from(new Set([...f.images,...currentImageUrls])),currentMaskImage||(currentMaskImage=f.mask),f.files.
+forEach((q,O)=>browserFastLocalFiles.set(O,q)),f.markers.forEach(q=>markerAppliedUploads.add(q)),n&&
+n.prepend(...f.rows),g.remove(),!currentQuote&&f.quote&&(currentQuote=f.quote,currentQuoteMessageId=
 f.quoteId,renderQuoteBarContent(f.quote),get("quote-bar").classList.add("visible")),uploadProgressState.
 total||(uploadProgressState=f.progress),updateFilePreview(),updateMaskPreview(),schedulePromptTokenEstimate(
 !0)):D&&C())},"finish");return{source:d,canRetry:l(()=>!b&&f.navigation===threadLoadSequence,"canRet\

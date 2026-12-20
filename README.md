@@ -1,6 +1,6 @@
 # AI Chat Playground
 
-[![Version](https://img.shields.io/badge/version-V4.8.1263-2563eb)](static/changelogs/20261220_v4.8.1263.md)
+[![Version](https://img.shields.io/badge/version-V4.8.1264-2563eb)](static/changelogs/20261220_v4.8.1264.md)
 [![Python](https://img.shields.io/badge/Python-3.11-3776ab)](https://www.python.org/)
 [![License](https://img.shields.io/badge/license-MIT-f59e0b)](LICENSE)
 

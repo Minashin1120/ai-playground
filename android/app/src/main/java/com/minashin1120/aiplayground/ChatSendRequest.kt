@@ -66,12 +66,16 @@ internal object ChatSendRequest {
             .put("disable_auto_search", disableAutoSearch)
         current.imageMask?.let { body.put("image_mask", it) }
         val mathStepsActive = current.mathStepsMode && current.preferences?.mathStepsEnabled == true
-        val composerEngaged = current.composerFocused || current.draft.isNotBlank()
-        if (mathStepsActive && composerEngaged) {
-            val stepCtx = current.activeMathStepContext
-            if (stepCtx != null && stepCtx.body.isNotBlank() && stepCtx.key != current.dismissedMathStepKey) {
-                body.put("math_steps_current_step", stepCtx.toJson())
+        if (mathStepsActive) {
+            val editCtx = current.editingMathStepContext
+            val stepCtx = when {
+                editCtx != null -> editCtx.takeIf { it.body.isNotBlank() }
+                current.editingMathStepSuppressed -> null
+                current.composerFocused || current.draft.isNotBlank() ->
+                    current.activeMathStepContext?.takeIf { it.body.isNotBlank() && it.key != current.dismissedMathStepKey }
+                else -> null
             }
+            stepCtx?.let { body.put("math_steps_current_step", it.toJson()) }
         }
         if (current.quote.isNotBlank()) {
             body.put("quote_text", current.quote)

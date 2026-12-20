@@ -787,6 +787,7 @@
             uploadProgressState = { total: 0, completed: 0, active: 0, perFilePct: {} };
             if (preview) preview.replaceChildren();
             clearQuote();
+            if (typeof window.resetMathStepEditContext === 'function') window.resetMathStepEditContext();
             updateFilePreview();
             schedulePromptTokenEstimate(true);
             updateMaskPreview();

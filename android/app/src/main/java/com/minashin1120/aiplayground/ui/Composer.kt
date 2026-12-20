@@ -349,11 +349,19 @@ fun Composer(
                     QuoteBar(shownQuote.orEmpty(), canNavigate = state.quote.isNotBlank(), onNavigate = model::navigateToQuote, onClear = model::clearQuote)
                 }
             }
+            val editingStepCtx = state.editingMathStepContext
             val activeStepCtx = state.activeMathStepContext
             val composerEngaged = state.composerFocused || state.draft.isNotBlank()
-            val showStepCtx = state.mathStepsMode && state.preferences?.mathStepsEnabled == true &&
-                composerEngaged && activeStepCtx != null && activeStepCtx.body.isNotBlank() && activeStepCtx.key != state.dismissedMathStepKey
-            val shownStepCtx = rememberRetained(activeStepCtx.takeIf { it != null && it.body.isNotBlank() })
+            val displayedStepCtx = when {
+                editingStepCtx != null -> editingStepCtx
+                state.editingMathStepSuppressed -> null
+                state.mathStepsMode && state.preferences?.mathStepsEnabled == true &&
+                    composerEngaged && activeStepCtx != null && activeStepCtx.body.isNotBlank() &&
+                    activeStepCtx.key != state.dismissedMathStepKey -> activeStepCtx
+                else -> null
+            }
+            val showStepCtx = displayedStepCtx != null
+            val shownStepCtx = rememberRetained(displayedStepCtx)
             AnimatedVisibility(showStepCtx, enter = expandFadeIn(reduce), exit = shrinkFadeOut(reduce)) {
                 shownStepCtx?.let { ctx ->
                     MathStepContextBar(

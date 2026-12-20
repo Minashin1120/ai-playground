@@ -171,7 +171,7 @@ internal class ChatSubmissionRunner(
         pending.clearEdit()
         pending.setFailed(submission)
         // Web `resetUploadState` + `clearQuote`: the mask goes with the attachments.
-        mutable.update { it.copy(promptSendMotionId = "local-${body.getString("client_request_id")}", draft = if (removeBackground || removeObject || nb3Upscale) it.draft else "", attachments = emptyList(), editingMessageId = null, quote = "", quoteSourceId = null, quoteMessageId = null, imageMask = null) }
+        mutable.update { it.copy(promptSendMotionId = "local-${body.getString("client_request_id")}", draft = if (removeBackground || removeObject || nb3Upscale) it.draft else "", attachments = emptyList(), editingMessageId = null, quote = "", quoteSourceId = null, quoteMessageId = null, editingMathStepContext = null, editingMathStepSuppressed = false, imageMask = null) }
         submit(submission)
     }
 

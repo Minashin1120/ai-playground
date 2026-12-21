@@ -227,9 +227,9 @@ class MathStepsTest {
             mathStepSwipeDistanceThreshold(280f, 96f, 148f),
         )
         assertEquals(
-            "medium width should scale threshold to 28%",
-            112f,
-            mathStepSwipeDistanceThreshold(400f, 96f, 148f),
+            "medium width should scale threshold to 22%",
+            110f,
+            mathStepSwipeDistanceThreshold(500f, 96f, 148f),
         )
         assertEquals(
             "wide width should clamp distance threshold to max",

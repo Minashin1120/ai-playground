@@ -327,7 +327,7 @@ fun mathStepBadgeText(view: MathStepView): String {
 }
 
 /**
- * Computes the horizontal swipe distance threshold from the step viewport width (28%, clamped).
+ * Computes the horizontal swipe distance threshold from the step viewport width (22%, clamped).
  */
 fun mathStepSwipeDistanceThreshold(
     containerWidthPx: Float,

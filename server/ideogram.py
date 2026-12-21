@@ -208,8 +208,8 @@ def ideogram_build_request(model_key, prompt, options, source_images=None):
         if "seed" in fields:
             data["seed"] = str(fields["seed"])
         files = []
-        if source_images:
-            # Precise Edit keeps the source's own size, so no size/aspect is sent.
+        if source_images and aspect == "auto":
+            # Precise Edit keeps the source's own size, so only use it when aspect is auto.
             url = f"{IDEOGRAM_API_BASE}/v2/image/precise-edit/{path}"
             if quality:
                 data["quality"] = quality
@@ -231,14 +231,16 @@ def ideogram_build_request(model_key, prompt, options, source_images=None):
             elif aspect in IDEOGRAM_SIZE_PRESETS:
                 data["size"] = IDEOGRAM_SIZE_PRESETS_4K[aspect] if res_name == "4k" else IDEOGRAM_SIZE_PRESETS[aspect][1 if res_name == "2k" else 0]
         else:
-            if quality and quality != "very_low":
+            if quality and (quality != "very_low" or source_images):
                 data["quality"] = quality
             if aspect != "auto" and aspect in IDEOGRAM_SIZE_PRESETS:
                 data["size"] = IDEOGRAM_SIZE_PRESETS[aspect][tier]
         # httpx only sends multipart when `files` is non-empty; a text-only multipart
         # body is expressed with (None, value) tuples.
         multipart = [(k, (None, str(v))) for k, v in data.items()]
-        return url, {"files": multipart}, n_images, False
+        for name, blob, mime in source_images[:5]:
+            multipart.append(("images", (name, blob, mime)))
+        return url, {"files": multipart}, n_images, bool(source_images)
 
     url = f"{IDEOGRAM_API_BASE}/v2/image/generate/{path}"
     if family == "v4":
@@ -310,7 +312,7 @@ def ideogram_request(api_key, model_key, prompt, options, source_images=None):
         operation = (options or {}).get('ideogram_operation')
         operation = operation if operation in ('remove_background', 'remove_object') else 'edit' if edit_mode else 'generate'
         quality = _ideogram_effective_quality(model_key, operation, (options or {}).get('ideogram_quality'))
-        fallback_res = '2k' if operation == 'edit' else _ideogram_resolution_name(model_key, options, quality)
+        fallback_res = '2k' if (operation == 'edit' and _ideogram_aspect_value(options) == 'auto') else _ideogram_resolution_name(model_key, options, quality)
         call.record.update(
             operation=operation,
             quality=quality,

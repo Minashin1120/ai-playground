@@ -11329,9 +11329,9 @@
                     : removeObject
                     ? '※ Object Remover: 画像1枚 + 同じサイズの白黒マスク画像が必要です。マスクの白い部分を削除します'
                     : model.toLowerCase() === 'ideogram-4.6'
-                    ? '※ Ideogram 4.6: 4K出力対応（Very lowは2Kまで）。画像を添付（または直前の画像がある場合）は Precise Edit（元画像と同サイズ）'
+                    ? '※ Ideogram 4.6: 4K出力対応（Very lowは2Kまで）。画像あり・AspectがAutoのときは Precise Edit（元画像と同サイズ）、Aspect指定時は生成API（images）でリサイズ編集'
                     : traits.edit
-                    ? '※ Ideogram 4.5: 画像を添付（または直前の画像がある場合）は Precise Edit。出力は元画像と同サイズ'
+                    ? '※ Ideogram 4.5: 画像あり・AspectがAutoのときは Precise Edit（元画像と同サイズ）、Aspect指定時は生成API（images）でリサイズ編集'
                     : '※ Ideogram: テキストからの生成のみ（画像編集は Ideogram 4.6 / 4.5 のみ）';
             }
         }

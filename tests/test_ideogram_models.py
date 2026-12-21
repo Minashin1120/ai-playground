@@ -235,16 +235,33 @@ class IdeogramRequestTests(unittest.TestCase):
     def test_ideogram_45_very_low_requires_source_images(self):
         _, kwargs, _, _ = self.build("ideogram-4.5", {"ideogram_quality": "very_low"})
         self.assertNotIn("quality", self.form(kwargs))
-        _, kwargs, _, _ = self.build("ideogram-4.5", {"ideogram_quality": "very_low", "ideogram_aspect": "1:1"}, [PNG])
-        self.assertEqual("very_low", kwargs["data"]["quality"])
+        url, kwargs, _, edit = self.build("ideogram-4.5", {"ideogram_quality": "very_low", "ideogram_aspect": "1:1"}, [PNG])
+        self.assertEqual("https://api.ideogram.ai/v2/image/generate/ideogram-4-5", url)
+        self.assertTrue(edit)
+        self.assertEqual("very_low", self.form(kwargs)["quality"])
+        self.assertEqual("1024x1024", self.form(kwargs)["size"])
+        self.assertEqual([("images", PNG)], [(k, v) for k, v in kwargs["files"] if v[0] is not None])
+        url_auto, kwargs_auto, _, edit_auto = self.build("ideogram-4.5", {"ideogram_quality": "very_low", "ideogram_aspect": "auto"}, [PNG])
+        self.assertEqual("https://api.ideogram.ai/v2/image/precise-edit/ideogram-4-5", url_auto)
+        self.assertTrue(edit_auto)
+        self.assertEqual("very_low", kwargs_auto["data"]["quality"])
 
     def test_ideogram_45_edit_sends_image_references_and_no_size(self):
-        url, kwargs, _, edit = self.build("ideogram-4.5", {"ideogram_aspect": "16:9"}, [PNG] + [PNG] * 6)
+        url, kwargs, _, edit = self.build("ideogram-4.5", {"ideogram_aspect": "auto"}, [PNG] + [PNG] * 6)
         self.assertEqual("https://api.ideogram.ai/v2/image/precise-edit/ideogram-4-5", url)
         self.assertTrue(edit)
         names = [name for name, _ in kwargs["files"]]
         self.assertEqual(["image"] + ["reference_images"] * 4, names)
         self.assertNotIn("size", kwargs["data"])
+
+        # Explicit aspect ratio routes to /generate with `images` + `size` so Ideogram reshapes the output.
+        url_resize, kwargs_resize, _, edit_resize = self.build(
+            "ideogram-4.5", {"ideogram_aspect": "16:9", "ideogram_resolution": "2k"}, [PNG] + [PNG] * 6
+        )
+        self.assertEqual("https://api.ideogram.ai/v2/image/generate/ideogram-4-5", url_resize)
+        self.assertTrue(edit_resize)
+        self.assertEqual("2560x1440", self.form(kwargs_resize)["size"])
+        self.assertEqual(["images"] * 5, [k for k, v in kwargs_resize["files"] if v[0] is not None])
 
     def test_only_ideogram_46_and_45_accept_images(self):
         for model in MODEL_IDS[2:]:
@@ -273,10 +290,19 @@ class IdeogramRequestTests(unittest.TestCase):
         self.assertEqual("auto_2k", self.form(vlow_auto)["size"])
 
     def test_ideogram_46_edit_and_usage_record_default_medium_and_4k_output(self):
-        url, kwargs, _, edit = self.build("ideogram-4.6", {"ideogram_aspect": "16:9"}, [PNG, PNG])
+        url, kwargs, _, edit = self.build("ideogram-4.6", {"ideogram_aspect": "auto"}, [PNG, PNG])
         self.assertEqual("https://api.ideogram.ai/v2/image/precise-edit/ideogram-4-6", url)
         self.assertTrue(edit)
         self.assertEqual(["image", "reference_images"], [name for name, _ in kwargs["files"]])
+
+        # Explicit aspect ratio routes to /generate with `images` + `size` (including 4K).
+        url_resize, kwargs_resize, _, edit_resize = self.build(
+            "ideogram-4.6", {"ideogram_aspect": "3:1", "ideogram_resolution": "4k", "ideogram_quality": "high"}, [PNG, PNG]
+        )
+        self.assertEqual("https://api.ideogram.ai/v2/image/generate/ideogram-4-6", url_resize)
+        self.assertTrue(edit_resize)
+        self.assertEqual("6144x2048", self.form(kwargs_resize)["size"])
+        self.assertEqual(["images", "images"], [k for k, v in kwargs_resize["files"] if v[0] is not None])
 
         original = httpx.post
         httpx.post = lambda *args, **kwargs: httpx.Response(200, json={

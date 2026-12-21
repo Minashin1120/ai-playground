@@ -249,13 +249,15 @@ class IdeogramImageDirect(private val http: DirectHttp, private val baseUrl: Str
     override suspend fun run(request: DirectRequest, emit: (JSONObject) -> Unit, onProgress: (String, String) -> Unit): DirectResult {
         val sources = sourceImages(request)
         val removeObject = request.options.optString("ideogram_operation") == "remove_object"
-        emit(event("status", if (request.options.optString("ideogram_operation") == "remove_background") "Ideogram API (Remove background) を呼び出し中..." else if (removeObject) "Ideogram API (Object Remover) を呼び出し中..." else if (sources.isEmpty()) "Ideogram API を呼び出し中..." else "Ideogram API (Precise Edit) を呼び出し中..."))
+        val aspect = request.options.optString("ideogram_aspect").trim().lowercase().takeIf { it in SIZE_PRESETS.keys } ?: "auto"
+        val usePreciseEdit = sources.isNotEmpty() && aspect == "auto" && request.model.lowercase() in setOf("ideogram-4.6", "ideogram-4.5")
+        emit(event("status", if (request.options.optString("ideogram_operation") == "remove_background") "Ideogram API (Remove background) を呼び出し中..." else if (removeObject) "Ideogram API (Object Remover) を呼び出し中..." else if (usePreciseEdit) "Ideogram API (Precise Edit) を呼び出し中..." else "Ideogram API を呼び出し中..."))
         val call = buildCall(request, sources)
         val usage = kotlin.coroutines.coroutineContext[UsageContext]?.ledger?.begin(request.model, "ideogram")
         val action = request.options.optString("ideogram_operation")
         val operation = if (action in setOf("remove_object", "remove_background")) action else if (sources.isEmpty()) "generate" else "edit"
         val quality = effectiveQuality(request.model, operation, request.options.optString("ideogram_quality"))
-        val fallbackRes = if (operation == "edit") "2k" else resolutionName(request.model, request.options, quality)
+        val fallbackRes = if (operation == "edit" && aspect == "auto") "2k" else resolutionName(request.model, request.options, quality)
         usage?.row?.put("operation", operation)?.put("quality", quality)
             ?.put("speed", request.options.optString("ideogram_speed").trim().lowercase().takeIf { it in setOf("turbo", "default", "quality") } ?: "default")
             ?.put("resolution", fallbackRes)
@@ -393,8 +395,8 @@ class IdeogramImageDirect(private val http: DirectHttp, private val baseUrl: Str
                 seed?.let { form.addFormDataPart("seed", it.toString()) }
                 val quality = pick("ideogram_quality", QUALITIES)
                 val resName = resolutionName(model, options, quality)
-                if (sources.isNotEmpty()) {
-                    // Precise Edit keeps the source's own size, so no size or aspect is sent.
+                if (sources.isNotEmpty() && aspect == "auto") {
+                    // Precise Edit keeps the source's own size, so only use it when aspect is auto.
                     quality?.let { form.addFormDataPart("quality", it) }
                     sources.take(5).forEachIndexed { index, image ->
                         form.addFormDataPart(if (index == 0) "image" else "reference_images", image.name, image.bytes!!.toRequestBody(image.mime.toMediaType()))
@@ -414,10 +416,13 @@ class IdeogramImageDirect(private val http: DirectHttp, private val baseUrl: Str
                         resolvedSize?.let { form.addFormDataPart("size", it) }
                     }
                 } else {
-                    if (quality != null && quality != "very_low") form.addFormDataPart("quality", quality)
+                    if (quality != null && (quality != "very_low" || sources.isNotEmpty())) form.addFormDataPart("quality", quality)
                     size()?.let { form.addFormDataPart("size", it) }
                 }
-                IdeogramCall(generateUrl, form.build(), false)
+                sources.take(5).forEach { image ->
+                    form.addFormDataPart("images", image.name, image.bytes!!.toRequestBody(image.mime.toMediaType()))
+                }
+                IdeogramCall(generateUrl, form.build(), sources.isNotEmpty())
             }
             "v4" -> {
                 val body = JSONObject().put("prompt", prompt).put("num_images", count)

@@ -269,8 +269,8 @@ fun generationPanels(modelId: String, values: Map<String, String> = emptyMap()):
             number("ideogram_seed", "Seed", "", 0.0, 2147483647.0, placeholder = "auto", width = 96, hidden = removeBackground),
         ).map { if (removeAction && it.key != "ideogram_operation" && !(removeObject && it.key == "ideogram_seed")) it.copy(sent = false) else it }, if (removeBackground) "※ 背景を削除: 画像1枚 / 25MBまで / PNG・JPEG・WEBP。添付がない場合は表示中のブランチの最後の画像。送信ボタンだけで実行し、透過PNGで出力"
         else if (removeObject) "※ Object Remover: 画像1枚 + 同じサイズの白黒マスク画像が必要です。マスクの白い部分を削除します"
-        else if (m == "ideogram-4.6") "※ Ideogram 4.6: 4K出力対応（Very lowは2Kまで）。画像を添付（または直前の画像がある場合）は Precise Edit（元画像と同サイズ）"
-        else if (traits.edit) "※ Ideogram 4.5: 画像を添付（または直前の画像がある場合）は Precise Edit。出力は元画像と同サイズ"
+        else if (m == "ideogram-4.6") "※ Ideogram 4.6: 4K出力対応（Very lowは2Kまで）。画像あり・AspectがAutoのときは Precise Edit（元画像と同サイズ）、Aspect指定時は生成API（images）でリサイズ編集"
+        else if (traits.edit) "※ Ideogram 4.5: 画像あり・AspectがAutoのときは Precise Edit（元画像と同サイズ）、Aspect指定時は生成API（images）でリサイズ編集"
         else "※ Ideogram: テキストからの生成のみ（画像編集は Ideogram 4.6 / 4.5 のみ）"))
     }
     if (isWaifu2xModel(m)) {

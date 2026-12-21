@@ -78,6 +78,15 @@ class IdeogramDirectTest {
         assertTrue(text.contains("name=\"image\""))
         assertTrue(text.contains("name=\"reference_images\""))
         assertFalse(text.contains("name=\"size\""))
+        val resizeEdit = engine.buildCall(
+            request("ideogram-4.5", "3:1にして", JSONObject().put("ideogram_aspect", "3:1").put("ideogram_resolution", "1k"), attachments = listOf(png, png)),
+            listOf(png, png),
+        )
+        assertTrue(resizeEdit.edit)
+        assertTrue(resizeEdit.url.endsWith("/v2/image/generate/ideogram-4-5"))
+        val resizeText = bodyText(resizeEdit)
+        assertTrue(resizeText.contains("name=\"images\""))
+        assertTrue(resizeText.contains("1536x512"))
         val generate = engine.buildCall(request("ideogram-4.5", "猫", JSONObject().put("ideogram_aspect", "1:1").put("ideogram_quality", "very_low")), emptyList())
         assertFalse(generate.edit)
         assertTrue(bodyText(generate).contains("1024x1024"))
@@ -108,6 +117,16 @@ class IdeogramDirectTest {
         val edit = engine.buildCall(request("ideogram-4.6", "青くして", attachments = listOf(png, png)), listOf(png, png))
         assertTrue(edit.edit)
         assertTrue(edit.url.endsWith("/v2/image/precise-edit/ideogram-4-6"))
+
+        val resizeEdit = engine.buildCall(
+            request("ideogram-4.6", "3:1にして", JSONObject().put("ideogram_aspect", "3:1").put("ideogram_resolution", "4k").put("ideogram_quality", "high"), attachments = listOf(png, png)),
+            listOf(png, png),
+        )
+        assertTrue(resizeEdit.edit)
+        assertTrue(resizeEdit.url.endsWith("/v2/image/generate/ideogram-4-6"))
+        val resizeText = bodyText(resizeEdit)
+        assertTrue(resizeText.contains("name=\"images\""))
+        assertTrue(resizeText.contains("6144x2048"))
     }
 
     @Test fun generatedImagesAreDownloadedAndSafetyBlockedOnesSkipped() {

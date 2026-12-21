@@ -126,7 +126,7 @@ def background_stream_ideogram(local):
             pub("status", "Ideogram API (Remove background) を呼び出し中...")
         elif remove_object:
             pub("status", "Ideogram API (Object Remover) を呼び出し中...")
-        elif ideogram_sources:
+        elif ideogram_sources and _ideogram_aspect_value(options) == "auto":
             pub("status", "Ideogram API (Precise Edit) を呼び出し中...")
         else:
             pub("status", "Ideogram API を呼び出し中...")
@@ -166,7 +166,7 @@ def background_stream_ideogram(local):
             )
             speed_opt = str(options.get('ideogram_speed') or 'default').lower().strip()
             qual_opt = _ideogram_effective_quality(model_key_l, op_name, options.get('ideogram_quality'))
-            fallback_res = '2k' if op_name == 'edit' else _ideogram_resolution_name(model_key_l, options, qual_opt)
+            fallback_res = '2k' if (op_name == 'edit' and _ideogram_aspect_value(options) == 'auto') else _ideogram_resolution_name(model_key_l, options, qual_opt)
             res_opt = _ideogram_output_resolution_tier(ideogram_items, fallback_res, qual_opt)
             _record_direct_usage(
                 model_key_l,

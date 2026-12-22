@@ -203,8 +203,14 @@ internal fun buildMhtmlPreviewHtml(bytes: ByteArray): String? {
         "<meta name=\"referrer\" content=\"no-referrer\">" +
         "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline' data:; font-src data:; media-src data:; base-uri 'none'; form-action 'none';\">"
     val headRegex = Regex("<head\\b[^>]*>", RegexOption.IGNORE_CASE)
-    return if (headRegex.containsMatchIn(sanitized)) {
-        sanitized.replaceFirst(headRegex) { "${it.value}$cspMeta" }
+    val headMatch = headRegex.find(sanitized)
+    return if (headMatch != null) {
+        val insertAt = headMatch.range.last + 1
+        buildString(sanitized.length + cspMeta.length) {
+            append(sanitized, 0, insertAt)
+            append(cspMeta)
+            append(sanitized, insertAt, sanitized.length)
+        }
     } else {
         val titleText = escapeMhtmlHtml(topTitle.ifBlank { "MHTML Preview" })
         "<!doctype html><html><head>$cspMeta<title>$titleText</title></head><body>$sanitized</body></html>"

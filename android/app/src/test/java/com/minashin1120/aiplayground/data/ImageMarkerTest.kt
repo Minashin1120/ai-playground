@@ -53,6 +53,11 @@ class ImageMarkerTest {
         assertEquals("w", cropHitTest(MarkerPoint(-50f, 60f), rect, 14f))
         assertEquals("n", cropHitTest(MarkerPoint(60f, -50f), rect, 14f))
         assertEquals("ne", cropHitTest(MarkerPoint(200f, -50f), rect, 14f))
+        assertTrue(MARKER_HANDLE_RADIUS >= 20f)
+        val small = MarkerRect(10f, 10f, 40f, 40f)
+        assertEquals("move", cropHitTest(MarkerPoint(30f, 30f), small, MARKER_HANDLE_RADIUS))
+        assertEquals("nw", cropHitTest(MarkerPoint(10f, 10f), small, MARKER_HANDLE_RADIUS))
+        assertEquals("w", cropHitTest(MarkerPoint(0f, 30f), small, MARKER_HANDLE_RADIUS))
     }
 
     @Test fun cropDragStaysInsideTheCanvas() {

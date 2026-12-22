@@ -17,6 +17,7 @@ import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -202,7 +203,8 @@ internal fun ImageMarkerEditor(
         val screenH = LocalConfiguration.current.screenHeightDp.dp
         BoxWithConstraints(
             Modifier.fillMaxWidth().padding(bottom = 16.dp).clip(stageShape).background(if (web.isLight) Color(0xFFF1F5F9) else Color(0xFF080D1D))
-                .border(1.dp, web.line, stageShape).padding(if (phone) 8.dp else 10.dp),
+                .border(1.dp, web.line, stageShape).padding(if (phone) 8.dp else 10.dp)
+                .then(if (mode == MarkerMode.CROP) Modifier.systemGestureExclusion() else Modifier),
             contentAlignment = Alignment.Center,
         ) {
             val areaW = constraints.maxWidth.toFloat()
@@ -263,19 +265,22 @@ internal fun ImageMarkerEditor(
                             var cropStart: MarkerRect? = null
                             val start = toCanvas(down.position)
                             val startInsideImage = start.x >= 0f && start.y >= 0f && start.x < canvasW && start.y < canvasH
+                            val activeSingleDrag = mode == MarkerMode.CROP || startInsideImage
                             var autoPoint: MarkerPoint? = null
                             var last = start
-                            if (startInsideImage) when (mode) {
+                            if (mode == MarkerMode.CROP) {
+                                val rect = cropRect ?: MarkerRect(0f, 0f, canvasW.toFloat(), canvasH.toFloat())
+                                cropStart = rect
+                                val cropHandlePx = (MARKER_HANDLE_RADIUS * density) / max(0.001f, scale * viewFit)
+                                cropMode = cropHitTest(start, rect, cropHandlePx)
+                                ActivityLog.log("change", "control" to "marker-crop", "marker" to true)
+                            } else if (startInsideImage) when (mode) {
                                 MarkerMode.DRAW -> {
                                     livePoints.clear()
                                     if (maskMode && autoFill) autoPoint = start else appendStrokePoint(livePoints, start, brushPx)
                                 }
                                 MarkerMode.MOSAIC -> liveMosaic = mosaicRectAt(start, brushPx)
-                                MarkerMode.CROP -> {
-                                    val rect = cropRect ?: MarkerRect(0f, 0f, canvasW.toFloat(), canvasH.toFloat())
-                                    cropStart = rect
-                                    cropMode = cropHitTest(start, rect, MARKER_HANDLE_RADIUS * density)
-                                }
+                                MarkerMode.CROP -> Unit
                             }
                             down.consume()
                             while (true) {
@@ -286,7 +291,7 @@ internal fun ImageMarkerEditor(
                                     if (!pinching) { pinching = true; livePoints.clear(); liveMosaic = null }
                                     scale = (scale * event.calculateZoom()).coerceIn(1f, MARKER_MAX_SCALE)
                                     offset = clampOffset(offset + event.calculatePan())
-                                } else if (!pinching && startInsideImage) {
+                                } else if (!pinching && activeSingleDrag) {
                                     val p = toCanvas(pressed[0].position)
                                     last = p
                                     when (mode) {
@@ -352,7 +357,7 @@ internal fun ImageMarkerEditor(
                             else drawPath(strokePath(livePoints), color, style = Stroke(brushPx, cap = StrokeCap.Round, join = StrokeJoin.Round))
                         }
                         val visible = history.drop(history.indexOfLast { it == MarkerOp.ClearOp } + 1)
-                        drawMarkerOverlay(mode, cropRect, visible.filterIsInstance<MarkerOp.MosaicOp>().map { it.rect }, liveMosaic)
+                        drawMarkerOverlay(mode, cropRect, visible.filterIsInstance<MarkerOp.MosaicOp>().map { it.rect }, liveMosaic, renderScale)
                     }
                 }
             }
@@ -572,7 +577,7 @@ private fun decodeForEditing(bytes: ByteArray): DecodedMarkerImage? {
 }
 
 /** Web `renderCropOverlay`: the dimmed outside of the crop, its frame, and the mosaic areas in mosaic mode. */
-private fun DrawScope.drawMarkerOverlay(mode: MarkerMode, crop: MarkerRect?, mosaics: List<MarkerRect>, preview: MarkerRect?) {
+private fun DrawScope.drawMarkerOverlay(mode: MarkerMode, crop: MarkerRect?, mosaics: List<MarkerRect>, preview: MarkerRect?, renderScale: Float = 1f) {
     fun frame(rect: MarkerRect, stroke: Color, fill: Color? = null, dashed: Boolean = false) {
         val topLeft = Offset(max(0f, rect.x), max(0f, rect.y))
         val area = Size(max(1f, rect.w), max(1f, rect.h))
@@ -586,7 +591,41 @@ private fun DrawScope.drawMarkerOverlay(mode: MarkerMode, crop: MarkerRect?, mos
         drawRect(dim, Offset(0f, crop.bottom), Size(size.width, size.height - crop.bottom))
         drawRect(dim, Offset(0f, crop.y), Size(crop.x, crop.h))
         drawRect(dim, Offset(crop.right, crop.y), Size(size.width - crop.right, crop.h))
-        frame(crop, Color(250, 204, 21).copy(alpha = if (mode == MarkerMode.CROP) 0.9f else 0.4f))
+        val handleColor = Color(250, 204, 21)
+        frame(crop, handleColor.copy(alpha = if (mode == MarkerMode.CROP) 0.9f else 0.4f))
+        if (mode == MarkerMode.CROP) {
+            val s = max(0.001f, renderScale)
+            val left = max(0f, crop.x)
+            val top = max(0f, crop.y)
+            val right = min(size.width, crop.right)
+            val bottom = min(size.height, crop.bottom)
+            val w = max(1f, right - left)
+            val h = max(1f, bottom - top)
+            val outlineColor = Color.Black.copy(alpha = 0.65f)
+            val outlineW = 1.5.dp.toPx() / s
+            val cornerRadius = 5.5.dp.toPx() / s
+            val edgeRadius = 4.dp.toPx() / s
+            val cx = (left + right) / 2f
+            val cy = (top + bottom) / 2f
+            fun drawKnob(center: Offset, radius: Float) {
+                drawCircle(handleColor, radius, center)
+                drawCircle(outlineColor, radius, center, style = Stroke(outlineW))
+            }
+            // Four corner knobs
+            drawKnob(Offset(left, top), cornerRadius)
+            drawKnob(Offset(right, top), cornerRadius)
+            drawKnob(Offset(left, bottom), cornerRadius)
+            drawKnob(Offset(right, bottom), cornerRadius)
+            // Four edge midpoint knobs when the crop box is large enough not to overlap corners
+            if (w > cornerRadius * 6f) {
+                drawKnob(Offset(cx, top), edgeRadius)
+                drawKnob(Offset(cx, bottom), edgeRadius)
+            }
+            if (h > cornerRadius * 6f) {
+                drawKnob(Offset(left, cy), edgeRadius)
+                drawKnob(Offset(right, cy), edgeRadius)
+            }
+        }
     }
     if (mode != MarkerMode.MOSAIC) return
     mosaics.forEach { frame(it, Color(250, 204, 21).copy(alpha = 0.9f), Color(250, 204, 21).copy(alpha = 0.10f)) }

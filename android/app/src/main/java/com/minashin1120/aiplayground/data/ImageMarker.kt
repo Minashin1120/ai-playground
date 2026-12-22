@@ -36,7 +36,7 @@ const val MARKER_OPACITY_MIN_PCT = 0.1
 const val MARKER_OPACITY_MAX_PCT = 100.0
 const val MARKER_HISTORY_LIMIT = 40
 const val MARKER_MIN_CROP_SIZE = 8f
-const val MARKER_HANDLE_RADIUS = 14f
+const val MARKER_HANDLE_RADIUS = 24f
 const val MARKER_MAX_SCALE = 4f
 
 /** Web `normalizeMarkerHexColor`. */
@@ -115,10 +115,11 @@ fun mosaicCells(rect: MarkerRect, block: Int, width: Int, height: Int): List<Int
 /** Web crop `hitTest`: which edge or corner a press grabs; outside the rectangle picks the nearest side. */
 fun cropHitTest(p: MarkerPoint, rect: MarkerRect?, handle: Float): String {
     if (rect == null) return "move"
-    val nearLeft = abs(p.x - rect.x) <= handle
-    val nearRight = abs(p.x - rect.right) <= handle
-    val nearTop = abs(p.y - rect.y) <= handle
-    val nearBottom = abs(p.y - rect.bottom) <= handle
+    val effectiveHandle = max(0f, min(handle, min(rect.w, rect.h) * 0.3f))
+    val nearLeft = abs(p.x - rect.x) <= effectiveHandle
+    val nearRight = abs(p.x - rect.right) <= effectiveHandle
+    val nearTop = abs(p.y - rect.y) <= effectiveHandle
+    val nearBottom = abs(p.y - rect.bottom) <= effectiveHandle
     when {
         nearLeft && nearTop -> return "nw"
         nearRight && nearTop -> return "ne"
@@ -129,7 +130,7 @@ fun cropHitTest(p: MarkerPoint, rect: MarkerRect?, handle: Float): String {
         nearLeft -> return "w"
         nearRight -> return "e"
     }
-    if (p.x > rect.x + handle && p.x < rect.right - handle && p.y > rect.y + handle && p.y < rect.bottom - handle) return "move"
+    if (p.x > rect.x + effectiveHandle && p.x < rect.right - effectiveHandle && p.y > rect.y + effectiveHandle && p.y < rect.bottom - effectiveHandle) return "move"
     val outsideX = if (p.x < rect.x) "w" else if (p.x > rect.right) "e" else null
     val outsideY = if (p.y < rect.y) "n" else if (p.y > rect.bottom) "s" else null
     if (outsideX != null && outsideY != null) return outsideY + outsideX

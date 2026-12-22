@@ -128,6 +128,7 @@ internal fun FileViewerDialog(
     val title = fileViewerTitle(request.reference, request.displayName)
     val kind = fileViewerKind(request)
     val officeFormat = officeDocumentFormat(title, request.ext, request.mime)
+    val mhtmlFile = isMhtmlFile(title, request.ext, request.mime)
     if (kind == AttachmentKind.IMAGE) {
         ImageViewer(request, loader, onDismiss, imageActions)
         return
@@ -182,6 +183,12 @@ internal fun FileViewerDialog(
                             officeFormat != null -> OfficeDocumentPreview(
                                 reference = request.reference,
                                 format = officeFormat,
+                                loader = loader,
+                                onDownload = { imageActions.onDownload(request.reference) },
+                                onOpenExternal = { onOpenExternal(request.reference) },
+                            )
+                            mhtmlFile -> MhtmlPreview(
+                                reference = request.reference,
                                 loader = loader,
                                 onDownload = { imageActions.onDownload(request.reference) },
                                 onOpenExternal = { onOpenExternal(request.reference) },
@@ -495,7 +502,7 @@ internal fun VideoPreview(file: File, autoPlay: Boolean = true) {
 
 /** Web `#file-viewer .fallback`: no preview, with ダウンロード and 新しいタブで開く. */
 @Composable
-private fun UnsupportedPreview(onDownload: () -> Unit, onOpen: () -> Unit) {
+internal fun UnsupportedPreview(onDownload: () -> Unit, onOpen: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text("この形式はプレビューできません。", fontSize = 12.sp, color = androidx.compose.ui.graphics.Color(0xFFCBD5F5))
         Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

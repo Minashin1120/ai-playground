@@ -647,10 +647,12 @@
         }
         function openFileViewer(url, filename = '') {
             if (!url) return;
-            const ext = (filename || url).split('.').pop().toLowerCase();
+            const cleanTarget = String(filename || url).split(/[?#]/)[0];
+            const ext = cleanTarget.includes('.') ? cleanTarget.split('.').pop().toLowerCase() : '';
             const imageExt = ['png','jpg','jpeg','webp','gif'];
             const videoExt = ['mp4','mov','mkv','avi','m4v','webm'];
             const audioExt = ['mp3','wav','m4a','ogg','flac'];
+            const mhtmlExt = ['mhtml','mht'];
             const docExt = ['pdf','txt','md','csv','log','json','docx'];
             if (imageExt.includes(ext)) {
                 openImageViewer(url);
@@ -674,6 +676,38 @@
                 audio.src = String(url);
                 audio.controls = true;
                 body.appendChild(audio);
+            } else if (mhtmlExt.includes(ext)) {
+                const serverPreviewUrl = getMhtmlPreviewServerUrl(url);
+                const frame = document.createElement('iframe');
+                frame.setAttribute('sandbox', '');
+                frame.referrerPolicy = 'no-referrer';
+                frame.style.background = '#fff';
+                if (serverPreviewUrl) {
+                    frame.src = serverPreviewUrl;
+                    body.appendChild(frame);
+                } else {
+                    const loading = document.createElement('div');
+                    loading.className = 'fallback';
+                    loading.textContent = 'MHTMLを読み込んでいます…';
+                    body.appendChild(loading);
+                    fetch(String(url))
+                        .then((res) => {
+                            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                            return res.arrayBuffer();
+                        })
+                        .then((buf) => {
+                            if (!viewer.classList.contains('visible')) return;
+                            const htmlDoc = buildLocalMhtmlPreviewHtml(new Uint8Array(buf));
+                            body.replaceChildren();
+                            frame.srcdoc = htmlDoc;
+                            body.appendChild(frame);
+                        })
+                        .catch(() => {
+                            if (!viewer.classList.contains('visible')) return;
+                            body.replaceChildren();
+                            body.appendChild(buildFileViewerFallback(url));
+                        });
+                }
             } else if (docExt.includes(ext)) {
                 const frame = document.createElement('iframe');
                 frame.src = String(url);
@@ -681,25 +715,7 @@
                 frame.referrerPolicy = 'no-referrer';
                 body.appendChild(frame);
             } else {
-                const fallback = document.createElement('div');
-                fallback.className = 'fallback';
-                fallback.appendChild(document.createTextNode('この形式はプレビューできません。'));
-                const actions = document.createElement('div');
-                actions.className = 'mt-3 flex justify-center gap-2';
-                const download = document.createElement('a');
-                download.href = String(url);
-                download.download = '';
-                download.className = 'px-3 py-1 bg-gray-800 text-white rounded text-xs border border-gray-700';
-                download.textContent = 'ダウンロード';
-                const open = document.createElement('a');
-                open.href = String(url);
-                open.target = '_blank';
-                open.rel = 'noopener noreferrer';
-                open.className = download.className;
-                open.textContent = '新しいタブで開く';
-                actions.append(download, open);
-                fallback.appendChild(actions);
-                body.appendChild(fallback);
+                body.appendChild(buildFileViewerFallback(url));
             }
             viewer.classList.add('visible');
         }

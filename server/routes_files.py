@@ -147,6 +147,50 @@ def serve_file_thumb(filename):
     resp = send_file(BytesIO(thumb_bytes), mimetype="image/webp")
     return _add_thumb_cache_headers(resp, etag=etag)
 
+@app.route('/files/preview/<path:filename>')
+@login_required
+def serve_file_preview(filename):
+    actual_rel_path = _resolve_user_upload_rel_path(filename, current_user.id)
+    if not actual_rel_path:
+        abort(403)
+    file_path = os.path.join(app.config['UPLOAD_FOLDER'], actual_rel_path)
+    if not _path_is_within(app.config['UPLOAD_FOLDER'], file_path):
+        abort(403)
+
+    file_ext = os.path.splitext(file_path)[1].lower()
+    if file_ext not in ('.mhtml', '.mht'):
+        abort(415)
+
+    enc_path = file_path + '.enc'
+    if not os.path.exists(file_path) and not os.path.exists(enc_path):
+        abort(404)
+
+    info = _get_file_disk_info(actual_rel_path)
+    data = _load_user_file_bytes(actual_rel_path, info)
+    if data is None:
+        if info and info.get("exists"):
+            return _unreadable_file_http_response(filename, is_thumb=False)
+        abort(404)
+
+    log_force(f"MHTML preview render start: user_id={current_user.id} ext={file_ext} bytes={len(data)}")
+    rendered_html = _render_mhtml_preview_html(data)
+    if rendered_html is None:
+        log_force(f"MHTML preview render error: user_id={current_user.id} ext={file_ext}")
+        abort(422)
+
+    resp = Response(rendered_html, mimetype="text/html; charset=utf-8")
+    resp.headers["Content-Security-Policy"] = (
+        "default-src 'none'; "
+        "img-src data:; "
+        "style-src 'unsafe-inline' data:; "
+        "font-src data:; "
+        "media-src data:; "
+        "base-uri 'none'; "
+        "form-action 'none'; "
+        "frame-ancestors 'self';"
+    )
+    return _add_file_privacy_headers(resp)
+
 @app.route('/files/<path:filename>')
 @login_required
 def serve_file(filename):

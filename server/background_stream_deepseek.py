@@ -11,8 +11,40 @@ resolved through the `app` namespace because `app.py` execs every server part
 into one module.
 """
 
-# Returned to background_chat_task when this branch ended the whole task.
-BACKGROUND_STREAM_EARLY_RETURN = object()
+def _execute_openai_compat_builtin_tool(
+    call_name,
+    call_arguments,
+    _execute_skill_tool,
+    _execute_project_file_tool,
+    _project_files_tool_enabled,
+):
+    """Execute use_skill or read_project_file for OpenAI-compatible tool loops.
+
+    Returns the tool result string, or ``None`` if ``call_name`` is not one of
+    these shared built-in tools.
+    """
+    if call_name == SKILL_TOOL_NAME:
+        try:
+            parsed_arguments = json.loads(call_arguments or "{}")
+            if not isinstance(parsed_arguments, dict):
+                raise ValueError("arguments must be a JSON object")
+            return _execute_skill_tool(str(parsed_arguments.get("name") or ""))
+        except Exception as tool_exc:
+            return f"Error: Invalid use_skill arguments: {tool_exc}"
+    if call_name == PROJECT_FILE_TOOL_NAME and _project_files_tool_enabled:
+        try:
+            parsed_arguments = json.loads(call_arguments or "{}")
+            if not isinstance(parsed_arguments, dict):
+                raise ValueError("arguments must be a JSON object")
+            return _execute_project_file_tool(
+                str(parsed_arguments.get("name") or ""),
+                offset=parsed_arguments.get("offset", 0),
+                limit=parsed_arguments.get("limit", PROJECT_FILE_READ_DEFAULT_LIMIT),
+            )
+        except Exception as tool_exc:
+            return f"Error: Invalid read_project_file arguments: {tool_exc}"
+    return None
+
 
 _DEEPSEEK_DSML_START_RE = re.compile(r"<\s*[｜|]+\s*DSML\s*[｜|]+", re.IGNORECASE)
 _DEEPSEEK_DSML_CALLS_BLOCK_RE = re.compile(
@@ -719,28 +751,15 @@ def background_stream_deepseek(local):
                 call_name = function_data.get("name")
                 call_arguments = function_data.get("arguments") or ""
                 code = ""
-                if call_name == SKILL_TOOL_NAME:
-                    try:
-                        parsed_arguments = json.loads(call_arguments or "{}")
-                        if not isinstance(parsed_arguments, dict):
-                            raise ValueError("arguments must be a JSON object")
-                        result = _execute_skill_tool(
-                            str(parsed_arguments.get("name") or "")
-                        )
-                    except Exception as tool_exc:
-                        result = f"Error: Invalid use_skill arguments: {tool_exc}"
-                elif call_name == PROJECT_FILE_TOOL_NAME and _project_files_tool_enabled:
-                    try:
-                        parsed_arguments = json.loads(call_arguments or "{}")
-                        if not isinstance(parsed_arguments, dict):
-                            raise ValueError("arguments must be a JSON object")
-                        result = _execute_project_file_tool(
-                            str(parsed_arguments.get("name") or ""),
-                            offset=parsed_arguments.get("offset", 0),
-                            limit=parsed_arguments.get("limit", PROJECT_FILE_READ_DEFAULT_LIMIT),
-                        )
-                    except Exception as tool_exc:
-                        result = f"Error: Invalid read_project_file arguments: {tool_exc}"
+                builtin_result = _execute_openai_compat_builtin_tool(
+                    call_name,
+                    call_arguments,
+                    _execute_skill_tool,
+                    _execute_project_file_tool,
+                    _project_files_tool_enabled,
+                )
+                if builtin_result is not None:
+                    result = builtin_result
                 elif call_name == "create_file":
                     try:
                         parsed_arguments = json.loads(call_arguments)

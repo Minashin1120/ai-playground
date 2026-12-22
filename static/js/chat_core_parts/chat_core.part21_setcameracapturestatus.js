@@ -809,19 +809,6 @@
             }
             return new Blob([view], { type: 'audio/wav' });
         }
-        function pickAudioRecorderType() {
-            if (typeof MediaRecorder === 'undefined') return '';
-            const candidates = [
-                'audio/webm;codecs=opus',
-                'audio/webm',
-                'audio/ogg;codecs=opus',
-                'audio/ogg'
-            ];
-            for (const c of candidates) {
-                if (MediaRecorder.isTypeSupported(c)) return c;
-            }
-            return '';
-        }
         function updateUploadRowFile(row, file) {
             if (!row || !row.row || !file) return;
             const nameEl = row.row.querySelector('.truncate');

@@ -13,7 +13,7 @@
 .fa-xs{font-size:.75em}
 .fa-sm{font-size:.875em}
 .fa-lg{font-size:1.25em;line-height:.05em;vertical-align:-.075em}
-@font-face{font-family:"Font Awesome 6 Free";font-style:normal;font-weight:900;font-display:swap;src:url(fa-solid-subset.woff2?h=bb630e47f6) format("woff2")}
+@font-face{font-family:"Font Awesome 6 Free";font-style:normal;font-weight:900;font-display:swap;src:url(fa-solid-subset.woff2?h=05831760f1) format("woff2")}
 @font-face{font-family:"Font Awesome 6 Free";font-style:normal;font-weight:400;font-display:swap;src:url(fa-regular-subset.woff2?h=3ae836fe40) format("woff2")}
 @font-face{font-family:"Font Awesome 6 Brands";font-style:normal;font-weight:400;font-display:swap;src:url(fa-brands-subset.woff2?h=1c2d4c8983) format("woff2")}
 .fa-align-left:before{content:"\f036"}
@@ -150,3 +150,4 @@
 .fa-wand-magic-sparkles:before{content:"\e2ca"}
 .fa-wifi:before{content:"\f1eb"}
 .fa-window-restore:before{content:"\f2d2"}
+.fa-wrench:before{content:"\f0ad"}

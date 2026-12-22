@@ -406,7 +406,6 @@ def receive_client_log():
     except Exception as e:
         log_force(f"CLIENT-DEBUG-ERROR: user={getattr(current_user, 'id', 'unknown')} err={e}")
         return jsonify({'status': 'error'}), 400
-import json
 
 _PRESET_OPTION_KEYS = {
     'enable_search', 'enable_url_context', 'enable_maps', 'enable_python', 'enable_file_creation',

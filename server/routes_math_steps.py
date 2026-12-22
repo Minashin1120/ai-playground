@@ -103,13 +103,6 @@ def _dump_math_steps_state(state):
     return json.dumps(_load_math_steps_state(state), ensure_ascii=False, separators=(",", ":"))
 
 
-def _parse_math_steps_state_json(raw):
-    """Payload helper: the stored state as an object (or None when absent)."""
-    if not raw:
-        return None
-    return _load_math_steps_state(raw)
-
-
 def _read_math_steps_state(message):
     """Read the state, decrypting it when the message is end-to-end encrypted."""
     raw = getattr(message, 'math_steps_state', None)
@@ -394,15 +387,7 @@ def _call_math_steps_simplify_model(user, model_key, prompt, gemini_free_tier=Fa
                 for block in (getattr(response, "content", None) or [])
                 if getattr(block, "type", None) == "text"
             ), call
-        base_url = None
-        if provider == "deepseek":
-            base_url = "https://api.deepseek.com"
-        elif provider == "zai":
-            base_url = "https://api.z.ai/api/paas/v4"
-        elif provider == "kimi":
-            base_url = "https://api.moonshot.ai/v1"
-        elif provider == "xai":
-            base_url = f"https://{_XAI_API_HOST}/v1"
+        base_url = _openai_compat_provider_base_url(provider)
         client = _get_openai_client(api_key, base_url=base_url)
         if provider in {"deepseek", "kimi", "xai", "zai"}:
             response = client.chat.completions.create(

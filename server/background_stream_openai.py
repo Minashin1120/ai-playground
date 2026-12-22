@@ -10,10 +10,6 @@ Module-level helpers are resolved through the `app` namespace because `app.py`
 execs every server part into one module.
 """
 
-# Returned to background_chat_task when this branch ended the whole task.
-BACKGROUND_STREAM_EARLY_RETURN = object()
-
-
 def _openai_inline_file_data_url(fi, f_bytes):
     """Build a base64 data URL for OpenAI inline file_data inputs."""
     mime = str(fi.get('mime') or '').split(';', 1)[0].strip()

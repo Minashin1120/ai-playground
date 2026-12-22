@@ -267,7 +267,6 @@
 
         /* ================= MCP チャット中イベント（実行カード・確認ダイアログ） ================= */
         let activeMcpDecision = null;
-        let mcpDecisionModalBound = false;
 
         const mcpCardIdSelector = (id) => 'mcp_card_' + String(id).replace(/[^A-Za-z0-9_-]/g, '_');
         const mcpEscHtml = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({
@@ -952,7 +951,6 @@
                 showToast("Skillの取得に失敗しました", "error", true);
             }
         }
-        async function createSkill(name, inst) { await apiFetch(CHAT_CONFIG.urls.handleSkills, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({name, instruction:inst})}); loadSkills(); }
 
         function applyActiveSkill(skill) {
             activeSkill = skill || null;
@@ -1032,10 +1030,6 @@
         }
         function setCurrentChatHeaderTitle(title) {
             currentThreadTitle = typeof title === 'string' ? title : null;
-            updateCurrentChatHeaderUi();
-        }
-        function resetTemporaryChatExpiresAt() {
-            tempChatExpiresAtMs = null;
             updateCurrentChatHeaderUi();
         }
         function applyTemporaryChatRuntimeMeta(data) {

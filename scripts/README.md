@@ -8,6 +8,7 @@
 | `verify_changes.sh` | 現時点の構文・Kotlin静的チェック・Android生成物の同期・版付き資産・文書・回帰テスト、任意の公開URL確認。成功時は1行、失敗時はログ末尾20行だけを表示（`--verbose` で各チェックを表示） | ファイルやサービスを変更せず検証するとき |
 | `check_kotlin_static.py` | 変更されたKotlinのコメント入れ子・閉じ忘れ・文字列・括弧をチェック（Android CI前） | Kotlinの構文チェックを変更するとき。`verify_changes.sh` / `record_changes.sh` が自動実行 |
 | `check_kotlin_refs.py` | 変更されたKotlinのプロジェクト型import漏れをチェック（Android CI前） | Kotlinのimportチェックを変更するとき。`verify_changes.sh` / `record_changes.sh` が自動実行 |
+| `_kotlin_check_common.py` | Kotlin静的チェッカー共通のGitルート・対象ファイル選択ヘルパー | `check_kotlin_static.py` / `check_kotlin_refs.py` のファイル列挙を変更するとき |
 | `show_versions.sh` | `SYSTEM_VERSION` / `APP_VERSION` と `_SERVER_PARTS` の読み込み順だけを表示 | 版番号やサーバー部品の順序を確認するとき |
 | `show_regions.sh` | `# region:` / `// region:` マーカーの領域名と行範囲だけを表示 | 巨大ファイルの全体を読まずに必要な領域を選ぶとき |
 | `sync_android_assets.sh` | WebソースからAndroidの生成物（serverless defaults・モデルカタログ・アイコン）を再生成 | Web/Androidの生成物を同期するとき。`prepare_version.sh` と `record_changes.sh --target android` が自動実行する |

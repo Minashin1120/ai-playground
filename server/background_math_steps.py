@@ -520,27 +520,6 @@ def build_math_steps_simplify_all_prompt(config, steps, context=""):
     )
 
 
-def parse_math_steps_simplify_all_result(text, original_steps):
-    """Parse `[[[STEP N]]]` sections into {index: [{title, body}]}."""
-    raw = str(text or "").strip()
-    if not raw:
-        return {}
-    matches = list(_MATH_STEPS_ALL_MARKER_RE.finditer(raw))
-    if not matches:
-        return {}
-    sections = {}
-    for pos, match in enumerate(matches):
-        idx = int(match.group(1))
-        if idx < 0 or idx >= len(original_steps):
-            continue
-        start = match.end()
-        end = matches[pos + 1].start() if pos + 1 < len(matches) else len(raw)
-        chunk = raw[start:end].strip()
-        if chunk:
-            sections[idx] = chunk
-    return sections
-
-
 _PYEXEC_FENCE_RE = re.compile(
     r"(?:^|\n)(`{3,}|~{3,})pyexec[ \t]*\n([\s\S]*?)\n\1[ \t]*(?=\n|$)"
 )

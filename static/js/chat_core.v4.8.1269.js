@@ -2118,16 +2118,6 @@
             });
             return template.innerHTML;
         };
-        const getRichPasteSelectionRange = (editor) => {
-            const selection = window.getSelection && window.getSelection();
-            if (!selection || !selection.rangeCount) return null;
-            const range = selection.getRangeAt(0);
-            if (editor && editor.contains(range.commonAncestorContainer)) return range;
-            const fallback = document.createRange();
-            fallback.selectNodeContents(editor);
-            fallback.collapse(false);
-            return fallback;
-        };
         const insertNodeIntoRichPasteEditor = (node) => {
             const editor = getRichPasteEditor();
             if (!editor || !node) return;
@@ -2563,41 +2553,6 @@
         const detectImageMimeType = (dataUrl) => {
             const match = String(dataUrl || '').match(/^data:(image\/[a-z0-9.+-]+);/i);
             return match ? match[1].toLowerCase() : 'image/png';
-        };
-        const loadRichPasteImageData = async (src, timeoutMs = 3000) => {
-            const rawSrc = String(src || '').trim();
-            if (!rawSrc) return null;
-            if (rawSrc.startsWith('data:image/')) {
-                return { dataUrl: rawSrc, mimeType: detectImageMimeType(rawSrc) };
-            }
-            let resolvedUrl = null;
-            try {
-                resolvedUrl = new URL(rawSrc, window.location.href);
-            } catch (e) {
-                return null;
-            }
-            const allowedSameOrigin = resolvedUrl.origin === window.location.origin;
-            if (!allowedSameOrigin) {
-                return null;
-            }
-            const fetchPromise = (async () => {
-                try {
-                    const response = await fetch(resolvedUrl.toString(), { credentials: 'same-origin', cache: 'force-cache' });
-                    if (!response.ok) return null;
-                    const blob = await response.blob();
-                    const dataUrl = await blobToDataUrl(blob);
-                    return {
-                        dataUrl,
-                        mimeType: blob.type || detectImageMimeType(dataUrl)
-                    };
-                } catch (e) {
-                    return null;
-                }
-            })();
-            return await Promise.race([
-                fetchPromise,
-                new Promise((resolve) => setTimeout(() => resolve(null), Math.max(250, timeoutMs)))
-            ]);
         };
         const buildRichPastePreviewHtml = (mode = 'preview') => {
             const editor = getRichPasteEditor();
@@ -3453,7 +3408,6 @@
         let tempChatHeartbeatTimer = null;
         let tempChatHeartbeatIntervalMs = 0;
         let tempChatHeartbeatInFlight = false;
-        let tempChatHeaderTicker = null;
         let enterToSend = CHAT_CONFIG.enterToSend;
         let autoSearchOnLinks = CHAT_CONFIG.autoSearchOnLinks;
         let useSwCache = CHAT_CONFIG.useSwCache;
@@ -4484,6 +4438,20 @@
             });
             return states;
         }
+        function setCodeWrapperCollapsedState(wrapper, collapsed) {
+            if (!wrapper) return;
+            wrapper.setAttribute('data-collapsed', collapsed ? 'true' : 'false');
+            wrapper.classList.toggle('collapsed', !!collapsed);
+            const btn = wrapper.querySelector('.code-toggle');
+            if (btn) {
+                btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+                btn.innerHTML = collapsed
+                    ? '<i class="fas fa-chevron-down"></i>'
+                    : '<i class="fas fa-chevron-up"></i>';
+                btn.title = collapsed ? '展開' : '折りたたむ';
+                btn.setAttribute('aria-label', collapsed ? '展開' : '折りたたむ');
+            }
+        }
         function applyCodeCollapse(container, states = [], defaultCollapsed = false) {
             if (!container) return;
             const map = new Map();
@@ -4491,17 +4459,7 @@
             container.querySelectorAll('.code-wrapper').forEach((wrapper, idx) => {
                 const key = String(idx);
                 const collapsed = map.has(key) ? map.get(key) : defaultCollapsed;
-                wrapper.setAttribute('data-collapsed', collapsed ? 'true' : 'false');
-                wrapper.classList.toggle('collapsed', !!collapsed);
-                const btn = wrapper.querySelector('.code-toggle');
-                if (btn) {
-                    btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
-                    btn.innerHTML = collapsed
-                        ? '<i class="fas fa-chevron-down"></i>'
-                        : '<i class="fas fa-chevron-up"></i>';
-                    btn.title = collapsed ? '展開' : '折りたたむ';
-                    btn.setAttribute('aria-label', collapsed ? '展開' : '折りたたむ');
-                }
+                setCodeWrapperCollapsedState(wrapper, collapsed);
             });
         }
         function snapshotCodeCollapseByMessage(container) {
@@ -4525,17 +4483,7 @@
                     const key = wrapper.getAttribute('data-code-key') || String(idx);
                     const stateKey = `${msgId}:${key}`;
                     const collapsed = map && map.has(stateKey) ? map.get(stateKey) : defaultCollapsed;
-                    wrapper.setAttribute('data-collapsed', collapsed ? 'true' : 'false');
-                    wrapper.classList.toggle('collapsed', !!collapsed);
-                    const btn = wrapper.querySelector('.code-toggle');
-                    if (btn) {
-                        btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
-                        btn.innerHTML = collapsed
-                            ? '<i class="fas fa-chevron-down"></i>'
-                            : '<i class="fas fa-chevron-up"></i>';
-                        btn.title = collapsed ? '展開' : '折りたたむ';
-                        btn.setAttribute('aria-label', collapsed ? '展開' : '折りたたむ');
-                    }
+                    setCodeWrapperCollapsedState(wrapper, collapsed);
                 });
             });
         }
@@ -5376,11 +5324,6 @@
         function allowedThinkingValues() {
             return thinkingSliderOptions().map((o) => o.value);
             // All options disabled (e.g. Claude uses budget only) -> nothing to pick.
-        }
-        function thinkingIndexFromValue(value) {
-            const allowed = allowedThinkingValues();
-            const idx = allowed.indexOf(String(value));
-            return idx < 0 ? Math.max(0, allowed.length - 1) : idx;
         }
         function syncThinkingSliderUi() {
             const slider = get('thinking-slider');
@@ -6507,9 +6450,6 @@
             // 3s window: slightly more tolerant of accidental double-taps / retries
             sendButtonSpamTimestamps = sendButtonSpamTimestamps.filter(t => now - t <= 3000);
             return sendButtonSpamTimestamps.length;
-        }
-        function resetSendButtonSpam() {
-            sendButtonSpamTimestamps = [];
         }
         async function runSendSpamVerification() {
             // Rapid send-button clicking is treated as suspicious: report it to
@@ -8781,7 +8721,6 @@
             return { audio: true, video: true };
         };
         const supportsAudioInputModel = () => getModelMediaSupport(get('model-select').value).audio;
-        const supportsVideoInputModel = () => getModelMediaSupport(get('model-select').value).video;
         const isImagePath = (path) => IMAGE_EXTS.includes(getFileExt(path || ''));
         const isAudioPath = (path) => AUDIO_EXTS.includes(getFileExt(path || ''));
         const isVideoPath = (path) => VIDEO_EXTS.includes(getFileExt(path || ''));
@@ -8927,8 +8866,6 @@
         };
         const isNanoBanana3Upscale = (model) => isNanoBanana3Model(model)
             && get('gemini-image-task')?.value === 'upscale';
-        const isNanoBanana3SvgLayering = (model) => isNanoBanana3Model(model)
-            && get('gemini-image-task')?.value === 'svg_layering';
         const isNanoBanana3MaskEnabled = (model) => isNanoBanana3Model(model)
             && (!get('gemini-image-task') || get('gemini-image-task').value === 'auto');
         const isIdeogramBackgroundRemoval = (model) => isIdeogramModel(model)
@@ -9006,7 +8943,6 @@
             const m = get('model-select').value;
             return m === 'gemini-2.5-flash-native-audio-preview-12-2025' || m === 'gemini-3.1-flash-live-preview' || m === 'gemini-3.8-live' || m === 'gemini-3.8-live-extended-thinking' || m === 'gemini-3.5-live-translate-preview' || m === 'gemini-3.5-transcribe-live';
         };
-        const isGeminiLiveExtendedThinkingModel = () => get('model-select').value === 'gemini-3.8-live-extended-thinking';
         const isGeminiLiveTranslateModel = () => get('model-select').value === 'gemini-3.5-live-translate-preview';
         const isGeminiLiveTranscribeModel = () => get('model-select').value === 'gemini-3.5-transcribe-live';
         // Live API documents these canonical BCP-47 codes; the panel offers
@@ -11187,9 +11123,8 @@
                 }
             }
         }
-        function updateWaifu2xUi() {
-            const wrap = get('waifu2x-options');
-            const active = isWaifu2xModel();
+        function syncLocalUpscalerPanelState(wrapId, active) {
+            const wrap = get(wrapId);
             if (wrap) wrap.classList.toggle('hidden', !active);
             const compressChk = get('enable-compress');
             const compressLbl = compressChk ? compressChk.closest('label') : null;
@@ -11202,6 +11137,10 @@
             if (input && active && !input.disabled) {
                 input.placeholder = '画像を添付して送信（メモは任意・端末内でローカル処理）';
             }
+        }
+        function updateWaifu2xUi() {
+            const active = isWaifu2xModel();
+            syncLocalUpscalerPanelState('waifu2x-options', active);
             if (!active) return;
             const archEl = get('waifu2x-arch');
             const styleEl = get('waifu2x-style');
@@ -11248,20 +11187,8 @@
             }
         }
         function updateRealEsrganUi() {
-            const wrap = get('realesrgan-options');
             const active = isRealEsrganModel();
-            if (wrap) wrap.classList.toggle('hidden', !active);
-            const compressChk = get('enable-compress');
-            const compressLbl = compressChk ? compressChk.closest('label') : null;
-            if (compressChk && compressLbl) {
-                const anyLocalUpscaler = isLocalUpscalerModel();
-                compressLbl.classList.toggle('opacity-50', anyLocalUpscaler);
-                compressLbl.classList.toggle('pointer-events-none', anyLocalUpscaler);
-            }
-            const input = get('prompt-input');
-            if (input && active && !input.disabled) {
-                input.placeholder = '画像を添付して送信（メモは任意・端末内でローカル処理）';
-            }
+            syncLocalUpscalerPanelState('realesrgan-options', active);
             if (!active) return;
             const modelEl = get('realesrgan-model');
             const outscaleEl = get('realesrgan-outscale');
@@ -17962,23 +17889,6 @@
                     }
                 }
 
-                async function cancelSession() {
-                    closeStream();
-                    if (sessionId) {
-                        try {
-                            await fetch('/api/gemini/music/cancel', noSpinner({
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ session_id: sessionId })
-                            }));
-                        } catch (e) {}
-                    }
-                    sessionId = null;
-                    stopElapsedTimer();
-                    resetPlayback();
-                    setStatus('準備完了', 'idle');
-                }
-
                 function resetControls() {
                     const container = $('lyria-prompt-rows');
                     if (container) container.innerHTML = '';
@@ -18371,20 +18281,6 @@
                     try { stsPlaybackAudio.src = ''; } catch (e) {}
                     stsPlaybackAudio = null;
                 }
-            }
-            async function playStsAudio(url) {
-                stopStsPlayback();
-                const audio = new Audio();
-                audio.src = url;
-                audio.preload = 'auto';
-                audio.autoplay = true;
-                audio.playsInline = true;
-                stsPlaybackAudio = audio;
-                await audio.play();
-                return new Promise(resolve => {
-                    audio.onended = () => resolve('ended');
-                    audio.onerror = () => resolve('error');
-                });
             }
             function cancelRecording() {
                 if (rtVoiceSession.isActive()) {
@@ -19046,11 +18942,6 @@
             const rounded = Math.round(clampMarkerOpacityPct(pctValue) * 10) / 10;
             return Number.isInteger(rounded) ? String(rounded) : String(rounded).replace(/\.0$/, '');
         }
-        function getMarkerStrokeStyle() {
-            const rgb = markerHexToRgb(markerState.colorHex);
-            const alpha = Math.max(MARKER_OPACITY_MIN_ALPHA, Math.min(1, Number(markerState.opacity) || 0.6));
-            return `rgba(${rgb.r},${rgb.g},${rgb.b},${alpha})`;
-        }
         function syncMarkerColorControls() {
             const colorHex = normalizeMarkerHexColor(markerState.colorHex);
             markerState.colorHex = colorHex;
@@ -19442,11 +19333,6 @@
                 });
             }
             return items;
-        }
-        function collectUploadedImageUrlsForSend() {
-            return collectAttachmentItemsForSend()
-                .filter((it) => normalizeAttachmentSource(it.source) === 'upload')
-                .map((it) => it.path);
         }
         function purgeUnsupportedAttachments(notify = true) {
             const support = getModelMediaSupport(get('model-select').value);
@@ -20475,19 +20361,6 @@
                 idx += 2;
             }
             return new Blob([view], { type: 'audio/wav' });
-        }
-        function pickAudioRecorderType() {
-            if (typeof MediaRecorder === 'undefined') return '';
-            const candidates = [
-                'audio/webm;codecs=opus',
-                'audio/webm',
-                'audio/ogg;codecs=opus',
-                'audio/ogg'
-            ];
-            for (const c of candidates) {
-                if (MediaRecorder.isTypeSupported(c)) return c;
-            }
-            return '';
         }
         function updateUploadRowFile(row, file) {
             if (!row || !row.row || !file) return;
@@ -22227,15 +22100,6 @@
             refreshCanvasPreviewPanel();
             return true;
         }
-        function applyCanvasSelectionByKey(codeKey) {
-            const blocks = Array.isArray(canvasPreviewState.blocks) ? canvasPreviewState.blocks : [];
-            if (!blocks.length) return false;
-            const targetKey = String(codeKey || '');
-            if (!targetKey) return false;
-            const index = blocks.findIndex((block) => block && block.key === targetKey);
-            if (index === -1) return false;
-            return applyCanvasSelection(index);
-        }
         function decodeCanvasPreviewButtonCode(btn) {
             if (!btn) return null;
             const codeEnc = btn.getAttribute('data-code') || '';
@@ -23888,17 +23752,22 @@
 
             // Smart vertical positioning to avoid going off-screen
             const rect = inputRow.getBoundingClientRect();
+            const desiredMaxHeight = 260; // px
+            const padding = 8;
+
+            positionFloatingSuggestionPopup(box, listEl, rect, desiredMaxHeight, padding);
+            slashSuggestionsVisible = true;
+        }
+
+        function positionFloatingSuggestionPopup(box, listEl, rect, desiredMaxHeight, padding) {
             const viewportHeight = window.innerHeight;
             const spaceBelow = viewportHeight - rect.bottom;
             const spaceAbove = rect.top;
 
-            const desiredMaxHeight = 260; // px
-            const padding = 8;
-
             box.style.position = 'fixed';
             box.style.left = `${Math.max(8, rect.left)}px`;
             box.style.zIndex = '80';
-            box.style.maxHeight = 'none'; // reset
+            box.style.maxHeight = 'none';
 
             // Decide whether to show below or above
             const showAbove = spaceBelow < 180 && spaceAbove > spaceBelow;
@@ -23918,7 +23787,6 @@
             }
 
             box.classList.remove('hidden');
-            slashSuggestionsVisible = true;
         }
         function selectSlashCommand(cmdId) {
             const input = get('prompt-input');
@@ -24228,33 +24096,10 @@
 
             // Smart vertical positioning (same logic as slash commands)
             const rect = inputRow.getBoundingClientRect();
-            const viewportHeight = window.innerHeight;
-            const spaceBelow = viewportHeight - rect.bottom;
-            const spaceAbove = rect.top;
-
             const desiredMaxHeight = 260;
             const padding = 8;
 
-            box.style.position = 'fixed';
-            box.style.left = `${Math.max(8, rect.left)}px`;
-            box.style.zIndex = '80';
-            box.style.maxHeight = 'none';
-
-            const showAbove = spaceBelow < 180 && spaceAbove > spaceBelow;
-
-            if (showAbove) {
-                const popupHeight = Math.min(desiredMaxHeight, spaceAbove - padding);
-                box.style.top = 'auto';
-                box.style.bottom = `${viewportHeight - rect.top + 4}px`;
-                listEl.style.maxHeight = `${popupHeight}px`;
-            } else {
-                const popupHeight = Math.min(desiredMaxHeight, spaceBelow - padding);
-                box.style.top = `${rect.bottom + 4}px`;
-                box.style.bottom = 'auto';
-                listEl.style.maxHeight = `${popupHeight}px`;
-            }
-
-            box.classList.remove('hidden');
+            positionFloatingSuggestionPopup(box, listEl, rect, desiredMaxHeight, padding);
             skillSuggestionsVisible = true;
         }
 
@@ -26399,7 +26244,6 @@
 
         /* ================= MCP チャット中イベント（実行カード・確認ダイアログ） ================= */
         let activeMcpDecision = null;
-        let mcpDecisionModalBound = false;
 
         const mcpCardIdSelector = (id) => 'mcp_card_' + String(id).replace(/[^A-Za-z0-9_-]/g, '_');
         const mcpEscHtml = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({
@@ -27084,7 +26928,6 @@
                 showToast("Skillの取得に失敗しました", "error", true);
             }
         }
-        async function createSkill(name, inst) { await apiFetch(CHAT_CONFIG.urls.handleSkills, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({name, instruction:inst})}); loadSkills(); }
 
         function applyActiveSkill(skill) {
             activeSkill = skill || null;
@@ -27164,10 +27007,6 @@
         }
         function setCurrentChatHeaderTitle(title) {
             currentThreadTitle = typeof title === 'string' ? title : null;
-            updateCurrentChatHeaderUi();
-        }
-        function resetTemporaryChatExpiresAt() {
-            tempChatExpiresAtMs = null;
             updateCurrentChatHeaderUi();
         }
         function applyTemporaryChatRuntimeMeta(data) {

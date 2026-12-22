@@ -308,7 +308,6 @@
         let tempChatHeartbeatTimer = null;
         let tempChatHeartbeatIntervalMs = 0;
         let tempChatHeartbeatInFlight = false;
-        let tempChatHeaderTicker = null;
         let enterToSend = CHAT_CONFIG.enterToSend;
         let autoSearchOnLinks = CHAT_CONFIG.autoSearchOnLinks;
         let useSwCache = CHAT_CONFIG.useSwCache;

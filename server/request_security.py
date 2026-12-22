@@ -500,9 +500,6 @@ def _bot_account_identifiers(user_id, user=None):
         pass
     return ips, tokens
 
-def _bot_lock_user_identifiers(user):
-    return _bot_account_identifiers(user.id, user)
-
 def _clear_bot_lock(user_id, user=None):
     """Remove the account's lock, its lock count, and the IP/cookie locks on its identifiers."""
     ips, tokens = _bot_account_identifiers(user_id, user)
@@ -524,18 +521,24 @@ def _bot_mask_identifier(kind, value):
     value = str(value or '')
     return value if kind == 'ip' else value[:8]
 
+def _redis_int(key):
+    try:
+        return int(redis_conn.get(key) or 0)
+    except Exception:
+        return 0
+
+
+def _redis_float(key):
+    try:
+        return float(redis_conn.get(key) or 0)
+    except Exception:
+        return 0.0
+
+
 def _bot_admin_state(user_id, user=None):
     """Current bot-detection state of an account (existing or deleted) for the admin screen."""
-    def _int(key):
-        try:
-            return int(redis_conn.get(key) or 0)
-        except Exception:
-            return 0
-    def _float(key):
-        try:
-            return float(redis_conn.get(key) or 0)
-        except Exception:
-            return 0.0
+    _int = _redis_int
+    _float = _redis_float
     def _ttl(key):
         try:
             return max(0, redis_conn.ttl(key) or 0)
@@ -694,16 +697,6 @@ def _log_bot_gate_block(event_type, details=None):
 
 def _build_bot_evidence_snapshot():
     """Build a human-readable evidence snapshot captured at ban time."""
-    def _redis_float(key):
-        try:
-            return float(redis_conn.get(key) or 0)
-        except Exception:
-            return 0.0
-    def _redis_int(key):
-        try:
-            return int(redis_conn.get(key) or 0)
-        except Exception:
-            return 0
     recent = []
     try:
         rows = BotEvidenceLog.query.filter_by(user_id=current_user.id)\

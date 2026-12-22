@@ -114,12 +114,6 @@ PRESET_SERVERS = [
 PRESET_BY_SLUG = {p["slug"]: p for p in PRESET_SERVERS}
 
 
-def _app_module():
-    # app.py が完全ロード済みの状態でのみ呼ばれる
-    import app as _app_mod
-    return _app_mod
-
-
 def _models():
     from mcp_service import models as m
     return m

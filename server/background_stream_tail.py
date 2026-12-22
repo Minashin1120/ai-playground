@@ -10,10 +10,6 @@ Module-level helpers are resolved through the `app` namespace because `app.py`
 execs every server part into one module.
 """
 
-# Returned to background_chat_task when the task must end without a new message.
-BACKGROUND_STREAM_EARLY_RETURN = object()
-
-
 def background_stream_tail(local):
     """Persist the assistant message and publish completion for the job."""
     _compact_thought_signature = local.get("_compact_thought_signature")

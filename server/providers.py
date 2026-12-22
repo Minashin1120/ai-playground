@@ -9,9 +9,6 @@ def is_gemini_model_key(model_key):
     mk = str(model_key or "").lower()
     return "gemini" in mk or is_gemini_video_model_key(mk) or is_gemini_music_model_key(mk) or is_gemini_agent_model_key(mk)
 
-def is_gemini_cyber_model_key(model_key):
-    return str(model_key or "").lower().strip() == "gemini-3.8-flash-cyber"
-
 def is_anthropic_model_key(model_key):
     mk = str(model_key or "").lower()
     return "claude" in mk
@@ -367,47 +364,6 @@ def is_gemini_flex_model_key(model_key):
     """True when the Gemini model can be served by the Flex inference tier."""
     mk = str(model_key or "").lower().strip()
     return mk in GEMINI_FLEX_MODEL_KEYS
-
-def _extract_interaction_text(interaction):
-    """Extract the full text from a Gemini Interactions API response.
-
-    The Interactions API returns content in ``outputs`` (older v1beta shape) or
-    ``steps[].content[]`` (newer shape); both are handled defensively because the
-    installed google-genai SDK is older than the Transcribe model documentation.
-    """
-    if interaction is None:
-        return ""
-    outputs = getattr(interaction, "outputs", None) or []
-    texts = []
-    for out in outputs or []:
-        if out is None:
-            continue
-        if isinstance(out, dict):
-            if out.get("type") == "text":
-                t = out.get("text") or ""
-                if t:
-                    texts.append(str(t))
-            continue
-        t = getattr(out, "text", None)
-        if t:
-            texts.append(str(t))
-    if texts:
-        return "".join(texts)
-    # Newer shape: steps[].content[].text
-    steps = getattr(interaction, "steps", None) or []
-    for step in steps or []:
-        contents = step.get("content") if isinstance(step, dict) else getattr(step, "content", None)
-        for c in contents or []:
-            if isinstance(c, dict):
-                if c.get("type") == "text":
-                    t = c.get("text") or ""
-                    if t:
-                        texts.append(str(t))
-            else:
-                t = getattr(c, "text", None)
-                if t:
-                    texts.append(str(t))
-    return "".join(texts)
 
 
 def _gemini_transcribe_rest(api_key, file_uri, mime_type, transcription_config, timeout=600):

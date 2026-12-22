@@ -31,7 +31,6 @@ Usage (from the app directory; see the public ROTATION doc for full steps)
 
 import argparse
 import datetime
-import glob
 import os
 import shutil
 import subprocess
@@ -43,7 +42,7 @@ APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if APP_DIR not in sys.path:
     sys.path.insert(0, APP_DIR)
 
-from cryptography.fernet import Fernet, InvalidToken  # noqa: E402
+from cryptography.fernet import Fernet  # noqa: E402
 
 # Importing the app loads the key ring (active + retained) and the DB engine.
 from app import app, db  # noqa: E402

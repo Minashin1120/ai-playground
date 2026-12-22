@@ -94,7 +94,7 @@ class SkillsUiRegressionTests(unittest.TestCase):
     def test_skill_notice_sits_above_the_message_content(self):
         source = part()
         self.assertIn("skillNoticeHtml", source)
-        self.assertIn("${ctrl}${qh}${skillNoticeHtml}${th}${contentHtml}", source)
+        self.assertIn("${ctrl}${mathStepAttachmentHtml}${qh}${skillNoticeHtml}${th}${contentHtml}", source)
 
 
 if __name__ == "__main__":

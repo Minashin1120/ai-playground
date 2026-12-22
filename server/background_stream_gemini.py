@@ -8,10 +8,6 @@ Module-level helpers are resolved through the `app` namespace because `app.py`
 execs every server part into one module.
 """
 
-# Returned to background_chat_task when this branch ended the whole task.
-BACKGROUND_STREAM_EARLY_RETURN = object()
-
-
 def background_stream_gemini(local):
     """Run the Gemini branch and report the values the shared tail needs."""
     # region: Gemini setup and local bindings

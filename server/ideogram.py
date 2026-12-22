@@ -20,7 +20,6 @@ IDEOGRAM_MODELS = {
     "ideogram-2a": ("ideogram-2a", "v2"),
     "ideogram-2.0": ("ideogram-2", "v2"),
 }
-IDEOGRAM_PRECISE_EDIT_PATH = "ideogram-4-5"
 
 IDEOGRAM_ASPECTS = ("auto", "1:1", "4:5", "5:4", "3:4", "4:3", "2:3", "3:2", "9:16", "16:9", "10:16", "16:10", "1:2", "2:1", "1:3", "3:1")
 # Aspect ratio -> (1K tier, 2K tier) exact sizes accepted by Ideogram 4.x.

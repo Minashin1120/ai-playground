@@ -8,10 +8,6 @@ Module-level helpers are resolved through the `app` namespace because `app.py`
 execs every server part into one module.
 """
 
-# Returned to the caller when this branch ended the whole task.
-BACKGROUND_STREAM_EARLY_RETURN = object()
-
-
 def background_stream_gemini_transcribe(local):
     """Transcribe an attached audio file and return the updated answer text."""
 

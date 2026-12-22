@@ -11,7 +11,6 @@ import json
 import logging
 import threading
 import time
-import traceback
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 
@@ -21,12 +20,9 @@ from . import registry as mcp_registry
 from . import tools as mcp_tools
 from .errors import (
     MCPAuthRequiredError,
-    MCPDecisionDeniedError,
     MCPError,
     MCPInsufficientScopeError,
-    MCPNotFoundError,
     MCPToolError,
-    MCPToolNotFoundError,
 )
 
 logger = logging.getLogger(__name__)

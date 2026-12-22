@@ -871,7 +871,6 @@
             return { audio: true, video: true };
         };
         const supportsAudioInputModel = () => getModelMediaSupport(get('model-select').value).audio;
-        const supportsVideoInputModel = () => getModelMediaSupport(get('model-select').value).video;
         const isImagePath = (path) => IMAGE_EXTS.includes(getFileExt(path || ''));
         const isAudioPath = (path) => AUDIO_EXTS.includes(getFileExt(path || ''));
         const isVideoPath = (path) => VIDEO_EXTS.includes(getFileExt(path || ''));
@@ -1017,8 +1016,6 @@
         };
         const isNanoBanana3Upscale = (model) => isNanoBanana3Model(model)
             && get('gemini-image-task')?.value === 'upscale';
-        const isNanoBanana3SvgLayering = (model) => isNanoBanana3Model(model)
-            && get('gemini-image-task')?.value === 'svg_layering';
         const isNanoBanana3MaskEnabled = (model) => isNanoBanana3Model(model)
             && (!get('gemini-image-task') || get('gemini-image-task').value === 'auto');
         const isIdeogramBackgroundRemoval = (model) => isIdeogramModel(model)
@@ -1096,7 +1093,6 @@
             const m = get('model-select').value;
             return m === 'gemini-2.5-flash-native-audio-preview-12-2025' || m === 'gemini-3.1-flash-live-preview' || m === 'gemini-3.8-live' || m === 'gemini-3.8-live-extended-thinking' || m === 'gemini-3.5-live-translate-preview' || m === 'gemini-3.5-transcribe-live';
         };
-        const isGeminiLiveExtendedThinkingModel = () => get('model-select').value === 'gemini-3.8-live-extended-thinking';
         const isGeminiLiveTranslateModel = () => get('model-select').value === 'gemini-3.5-live-translate-preview';
         const isGeminiLiveTranscribeModel = () => get('model-select').value === 'gemini-3.5-transcribe-live';
         // Live API documents these canonical BCP-47 codes; the panel offers

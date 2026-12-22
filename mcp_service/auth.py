@@ -11,15 +11,13 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
-import os
 import secrets
-import time
 import urllib.parse
 from datetime import datetime, timedelta
 
 from . import config
 from . import security
-from .errors import MCPAuthRequiredError, MCPConnectionError, MCPInsufficientScopeError, MCPValidationError
+from .errors import MCPAuthRequiredError, MCPConnectionError, MCPValidationError
 from . import registry as mcp_registry
 
 _STATE_PREFIX = "mcp_oauth_state:"
@@ -33,12 +31,7 @@ _GOOGLE_DISCOVERY = {
 
 
 def _redis():
-    import app as _a
-    try:
-        return _a.redis_conn
-    except Exception:
-        import redis as _redis
-        return _redis.from_url(_a.REDIS_URL)
+    return mcp_registry._redis()
 
 
 def _http_get_json(url, *, headers=None, timeout=15.0, extra_query=None):

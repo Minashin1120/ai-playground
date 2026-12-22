@@ -360,6 +360,22 @@
     const ihdrChunk = makePngChunk('IHDR', ihdr);
     const iendChunk = makePngChunk('IEND', null);
 
+    const assemblePngOutput = (idatChunks) => {
+      const parts = [PNG_SIG, ihdrChunk, ...idatChunks, iendChunk];
+      if (typeof Blob !== 'undefined') {
+        return new Blob(parts, { type: 'image/png' });
+      }
+      let total = 0;
+      for (let i = 0; i < parts.length; i++) total += parts[i].byteLength;
+      const merged = new Uint8Array(total);
+      let off = 0;
+      for (let i = 0; i < parts.length; i++) {
+        merged.set(parts[i], off);
+        off += parts[i].byteLength;
+      }
+      return merged;
+    };
+
     if (typeof CompressionStream === 'function') {
       const cs = new CompressionStream('deflate');
       const writer = cs.writable.getWriter();
@@ -408,19 +424,7 @@
         async finish() {
           await writer.close();
           await readPromise;
-          const parts = [PNG_SIG, ihdrChunk, ...idatChunks, iendChunk];
-          if (typeof Blob !== 'undefined') {
-            return new Blob(parts, { type: 'image/png' });
-          }
-          let total = 0;
-          for (let i = 0; i < parts.length; i++) total += parts[i].byteLength;
-          const merged = new Uint8Array(total);
-          let off = 0;
-          for (let i = 0; i < parts.length; i++) {
-            merged.set(parts[i], off);
-            off += parts[i].byteLength;
-          }
-          return merged;
+          return assemblePngOutput(idatChunks);
         },
         async abort() {
           try { await writer.abort(); } catch (_) {}
@@ -468,19 +472,7 @@
         const dv = new DataView(trailer.buffer);
         dv.setUint32(5, adler, false);
         idatChunks.push(makePngChunk('IDAT', trailer));
-        const parts = [PNG_SIG, ihdrChunk, ...idatChunks, iendChunk];
-        if (typeof Blob !== 'undefined') {
-          return new Blob(parts, { type: 'image/png' });
-        }
-        let total = 0;
-        for (let i = 0; i < parts.length; i++) total += parts[i].byteLength;
-        const merged = new Uint8Array(total);
-        let off = 0;
-        for (let i = 0; i < parts.length; i++) {
-          merged.set(parts[i], off);
-          off += parts[i].byteLength;
-        }
-        return merged;
+        return assemblePngOutput(idatChunks);
       },
       async abort() {}
     };

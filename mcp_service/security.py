@@ -10,7 +10,7 @@ import re
 import socket
 import threading
 import time
-from urllib.parse import urlparse, urlunparse
+from urllib.parse import urlparse
 
 from .errors import MCPSecurityError
 
@@ -149,12 +149,6 @@ def is_redirect_allowed(location, *, original_scheme=None):
         if parsed.scheme != "https":
             return False
     return True
-
-
-def normalize_redirect_location(base_url, location):
-    """Location ヘッダー値を絶対URLへ解決する。"""
-    from urllib.parse import urljoin
-    return urljoin(base_url, location)
 
 
 def _checked_connect_addresses(host, infos):

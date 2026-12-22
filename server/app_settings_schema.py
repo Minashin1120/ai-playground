@@ -205,20 +205,37 @@ def ensure_user_liquid_glass_column():
     _ensure_required_user_flags(('liquid_glass_enabled', 'light_mode_enabled'))
 
 
-def ensure_thread_last_model_column():
+def _ensure_table_columns(table_name, columns, *, commit=False, set_lock_timeout=True):
+    """Add missing columns on ``table_name`` if they do not exist yet.
+
+    ``columns`` is an iterable of ``(column_name, alter_ddl)`` tuples.
+    """
     try:
         with db.engine.connect() as conn:
-            res = conn.execute(text(
-                "SELECT COUNT(*) FROM information_schema.COLUMNS "
-                "WHERE TABLE_SCHEMA=DATABASE() "
-                "AND TABLE_NAME='thread' "
-                "AND COLUMN_NAME='last_model'"
-            )).scalar()
-            if not res:
-                conn.execute(text("SET SESSION lock_wait_timeout=1"))
-                conn.execute(text("ALTER TABLE thread ADD COLUMN last_model VARCHAR(64)"))
+            for column_name, ddl in columns:
+                res = conn.execute(
+                    text(
+                        "SELECT COUNT(*) FROM information_schema.COLUMNS "
+                        "WHERE TABLE_SCHEMA=DATABASE() "
+                        "AND TABLE_NAME=:table_name "
+                        "AND COLUMN_NAME=:column_name"
+                    ),
+                    {"table_name": table_name, "column_name": column_name},
+                ).scalar()
+                if not res:
+                    if set_lock_timeout:
+                        conn.execute(text("SET SESSION lock_wait_timeout=1"))
+                    conn.execute(text(ddl))
+            if commit:
+                conn.commit()
     except Exception:
         pass
+
+
+def ensure_thread_last_model_column():
+    _ensure_table_columns('thread', [
+        ("last_model", "ALTER TABLE thread ADD COLUMN last_model VARCHAR(64)"),
+    ])
 
 def ensure_user_minashin_columns():
     """Add the Minashin SSO columns to the user table.
@@ -227,84 +244,34 @@ def ensure_user_minashin_columns():
     before any authenticated request, so they are applied unconditionally at
     startup (like the other correctness-critical ensure_* migrations).
     """
+    _ensure_table_columns('user', [
+        ("minashin_sub", "ALTER TABLE user ADD COLUMN minashin_sub VARCHAR(128) NULL"),
+        ("minashin_email", "ALTER TABLE user ADD COLUMN minashin_email VARCHAR(128) NULL"),
+    ], commit=True)
     try:
         with db.engine.connect() as conn:
-            res = conn.execute(text(
-                "SELECT COUNT(*) FROM information_schema.COLUMNS "
-                "WHERE TABLE_SCHEMA=DATABASE() "
-                "AND TABLE_NAME='user' "
-                "AND COLUMN_NAME='minashin_sub'"
-            )).scalar()
-            if not res:
-                conn.execute(text("SET SESSION lock_wait_timeout=1"))
-                conn.execute(text("ALTER TABLE user ADD COLUMN minashin_sub VARCHAR(128) NULL"))
-            res_email = conn.execute(text(
-                "SELECT COUNT(*) FROM information_schema.COLUMNS "
-                "WHERE TABLE_SCHEMA=DATABASE() "
-                "AND TABLE_NAME='user' "
-                "AND COLUMN_NAME='minashin_email'"
-            )).scalar()
-            if not res_email:
-                conn.execute(text("SET SESSION lock_wait_timeout=1"))
-                conn.execute(text("ALTER TABLE user ADD COLUMN minashin_email VARCHAR(128) NULL"))
             try:
                 conn.execute(text(
                     "CREATE UNIQUE INDEX ux_user_minashin_sub ON user (minashin_sub)"
                 ))
+                conn.commit()
             except Exception:
                 # Index already exists (duplicate key on index name).
                 pass
-            conn.commit()
     except Exception:
         pass
 
 def ensure_thread_temporary_column():
-    try:
-        with db.engine.connect() as conn:
-            res = conn.execute(text(
-                "SELECT COUNT(*) FROM information_schema.COLUMNS "
-                "WHERE TABLE_SCHEMA=DATABASE() "
-                "AND TABLE_NAME='thread' "
-                "AND COLUMN_NAME='is_temporary'"
-            )).scalar()
-            if not res:
-                conn.execute(text("SET SESSION lock_wait_timeout=1"))
-                conn.execute(text("ALTER TABLE thread ADD COLUMN is_temporary BOOLEAN DEFAULT 0"))
-    except Exception:
-        pass
+    _ensure_table_columns('thread', [
+        ("is_temporary", "ALTER TABLE thread ADD COLUMN is_temporary BOOLEAN DEFAULT 0"),
+    ])
 
 def ensure_thread_prompt_caching_columns():
-    try:
-        with db.engine.connect() as conn:
-            res = conn.execute(text(
-                "SELECT COUNT(*) FROM information_schema.COLUMNS "
-                "WHERE TABLE_SCHEMA=DATABASE() "
-                "AND TABLE_NAME='thread' "
-                "AND COLUMN_NAME='enable_prompt_caching'"
-            )).scalar()
-            if not res:
-                conn.execute(text("SET SESSION lock_wait_timeout=1"))
-                conn.execute(text("ALTER TABLE thread ADD COLUMN enable_prompt_caching BOOLEAN DEFAULT 0"))
-            res2 = conn.execute(text(
-                "SELECT COUNT(*) FROM information_schema.COLUMNS "
-                "WHERE TABLE_SCHEMA=DATABASE() "
-                "AND TABLE_NAME='thread' "
-                "AND COLUMN_NAME='prompt_cache_provider'"
-            )).scalar()
-            if not res2:
-                conn.execute(text("SET SESSION lock_wait_timeout=1"))
-                conn.execute(text("ALTER TABLE thread ADD COLUMN prompt_cache_provider VARCHAR(32)"))
-            res3 = conn.execute(text(
-                "SELECT COUNT(*) FROM information_schema.COLUMNS "
-                "WHERE TABLE_SCHEMA=DATABASE() "
-                "AND TABLE_NAME='thread' "
-                "AND COLUMN_NAME='prompt_cache_nonce'"
-            )).scalar()
-            if not res3:
-                conn.execute(text("SET SESSION lock_wait_timeout=1"))
-                conn.execute(text("ALTER TABLE thread ADD COLUMN prompt_cache_nonce VARCHAR(32)"))
-    except Exception:
-        pass
+    _ensure_table_columns('thread', [
+        ("enable_prompt_caching", "ALTER TABLE thread ADD COLUMN enable_prompt_caching BOOLEAN DEFAULT 0"),
+        ("prompt_cache_provider", "ALTER TABLE thread ADD COLUMN prompt_cache_provider VARCHAR(32)"),
+        ("prompt_cache_nonce", "ALTER TABLE thread ADD COLUMN prompt_cache_nonce VARCHAR(32)"),
+    ])
 
 def ensure_import_signature_columns():
     """Add the import dedupe columns used by account-data imports.
@@ -353,19 +320,9 @@ def ensure_import_signature_columns():
 
 def ensure_feedback_agent_column():
     """Add ``feedback.agent_name`` (the AI agent that sent a feedback) before any feedback query selects it."""
-    try:
-        with db.engine.connect() as conn:
-            res = conn.execute(text(
-                "SELECT COUNT(*) FROM information_schema.COLUMNS "
-                "WHERE TABLE_SCHEMA=DATABASE() "
-                "AND TABLE_NAME='feedback' "
-                "AND COLUMN_NAME='agent_name'"
-            )).scalar()
-            if not res:
-                conn.execute(text("SET SESSION lock_wait_timeout=1"))
-                conn.execute(text("ALTER TABLE feedback ADD COLUMN agent_name VARCHAR(40)"))
-    except Exception:
-        pass
+    _ensure_table_columns('feedback', [
+        ("agent_name", "ALTER TABLE feedback ADD COLUMN agent_name VARCHAR(40)"),
+    ])
 
 def ensure_ban_appeal_outlives_account():
     """Drop ``ban_appeal``'s foreign key to ``user`` so appeals survive account deletion.
@@ -421,70 +378,23 @@ def ensure_feedback_public_ids():
 
 
 def ensure_message_token_io_columns():
-    try:
-        with db.engine.connect() as conn:
-            res_in = conn.execute(text(
-                "SELECT COUNT(*) FROM information_schema.COLUMNS "
-                "WHERE TABLE_SCHEMA=DATABASE() "
-                "AND TABLE_NAME='message' "
-                "AND COLUMN_NAME='tokens_in'"
-            )).scalar()
-            if not res_in:
-                conn.execute(text("SET SESSION lock_wait_timeout=1"))
-                conn.execute(text("ALTER TABLE message ADD COLUMN tokens_in INTEGER DEFAULT 0"))
-            res_out = conn.execute(text(
-                "SELECT COUNT(*) FROM information_schema.COLUMNS "
-                "WHERE TABLE_SCHEMA=DATABASE() "
-                "AND TABLE_NAME='message' "
-                "AND COLUMN_NAME='tokens_out'"
-            )).scalar()
-            if not res_out:
-                conn.execute(text("SET SESSION lock_wait_timeout=1"))
-                conn.execute(text("ALTER TABLE message ADD COLUMN tokens_out INTEGER DEFAULT 0"))
-            res_thought = conn.execute(text(
-                "SELECT COUNT(*) FROM information_schema.COLUMNS "
-                "WHERE TABLE_SCHEMA=DATABASE() "
-                "AND TABLE_NAME='message' "
-                "AND COLUMN_NAME='tokens_thought'"
-            )).scalar()
-            if not res_thought:
-                conn.execute(text("SET SESSION lock_wait_timeout=1"))
-                conn.execute(text("ALTER TABLE message ADD COLUMN tokens_thought INTEGER DEFAULT 0"))
-    except Exception:
-        pass
+    _ensure_table_columns('message', [
+        ("tokens_in", "ALTER TABLE message ADD COLUMN tokens_in INTEGER DEFAULT 0"),
+        ("tokens_out", "ALTER TABLE message ADD COLUMN tokens_out INTEGER DEFAULT 0"),
+        ("tokens_thought", "ALTER TABLE message ADD COLUMN tokens_thought INTEGER DEFAULT 0"),
+    ])
 
 def ensure_message_job_id_column():
     """Link an assistant answer to the job that produced its processing-time trace."""
-    try:
-        with db.engine.connect() as conn:
-            exists = conn.execute(text(
-                "SELECT COUNT(*) FROM information_schema.COLUMNS "
-                "WHERE TABLE_SCHEMA=DATABASE() "
-                "AND TABLE_NAME='message' "
-                "AND COLUMN_NAME='job_id'"
-            )).scalar()
-            if not exists:
-                conn.execute(text("SET SESSION lock_wait_timeout=1"))
-                conn.execute(text("ALTER TABLE message ADD COLUMN job_id VARCHAR(64) NULL"))
-                conn.commit()
-    except Exception:
-        pass
+    _ensure_table_columns('message', [
+        ("job_id", "ALTER TABLE message ADD COLUMN job_id VARCHAR(64) NULL"),
+    ], commit=True)
 
 def ensure_message_prompt_options_column():
     """Add message.prompt_options (prompt-bar settings recorded per user prompt)."""
-    try:
-        with db.engine.connect() as conn:
-            exists = conn.execute(text(
-                "SELECT COUNT(*) FROM information_schema.COLUMNS "
-                "WHERE TABLE_SCHEMA=DATABASE() "
-                "AND TABLE_NAME='message' "
-                "AND COLUMN_NAME='prompt_options'"
-            )).scalar()
-            if not exists:
-                conn.execute(text("SET SESSION lock_wait_timeout=1"))
-                conn.execute(text("ALTER TABLE message ADD COLUMN prompt_options TEXT NULL"))
-    except Exception:
-        pass
+    _ensure_table_columns('message', [
+        ("prompt_options", "ALTER TABLE message ADD COLUMN prompt_options TEXT NULL"),
+    ])
 
 def ensure_message_payload_longtext_columns():
     """Keep large encrypted messages and reasoning payloads above MySQL TEXT's 64 KiB limit."""
@@ -540,26 +450,12 @@ def ensure_message_payload_longtext_columns():
             )
 
 def ensure_user_system_prompt_columns():
-    try:
-        with db.engine.connect() as conn:
-            columns = [
-                ("system_prompt_enabled", "ALTER TABLE user ADD COLUMN system_prompt_enabled BOOLEAN DEFAULT 1"),
-                ("apply_global_system_prompt", "ALTER TABLE user ADD COLUMN apply_global_system_prompt BOOLEAN DEFAULT 1"),
-                ("apply_auto_system_prompt_notices", "ALTER TABLE user ADD COLUMN apply_auto_system_prompt_notices BOOLEAN DEFAULT 1"),
-                ("auto_system_prompt_notices_config", "ALTER TABLE user ADD COLUMN auto_system_prompt_notices_config TEXT"),
-            ]
-            for column_name, ddl in columns:
-                res = conn.execute(text(
-                    "SELECT COUNT(*) FROM information_schema.COLUMNS "
-                    "WHERE TABLE_SCHEMA=DATABASE() "
-                    "AND TABLE_NAME='user' "
-                    "AND COLUMN_NAME=:column_name"
-                ), {"column_name": column_name}).scalar()
-                if not res:
-                    conn.execute(text("SET SESSION lock_wait_timeout=1"))
-                    conn.execute(text(ddl))
-    except Exception:
-        pass
+    _ensure_table_columns('user', [
+        ("system_prompt_enabled", "ALTER TABLE user ADD COLUMN system_prompt_enabled BOOLEAN DEFAULT 1"),
+        ("apply_global_system_prompt", "ALTER TABLE user ADD COLUMN apply_global_system_prompt BOOLEAN DEFAULT 1"),
+        ("apply_auto_system_prompt_notices", "ALTER TABLE user ADD COLUMN apply_auto_system_prompt_notices BOOLEAN DEFAULT 1"),
+        ("auto_system_prompt_notices_config", "ALTER TABLE user ADD COLUMN auto_system_prompt_notices_config TEXT"),
+    ])
 
 def ensure_user_file_creation_columns():
     """Add the create_file tool default / last-used columns to the user table.
@@ -569,25 +465,10 @@ def ensure_user_file_creation_columns():
     (like the other correctness-critical ensure_* migrations) rather than gated
     behind RUN_SCHEMA_MIGRATIONS.
     """
-    try:
-        with db.engine.connect() as conn:
-            columns = [
-                ("default_enable_file_creation", "ALTER TABLE user ADD COLUMN default_enable_file_creation BOOLEAN DEFAULT 1"),
-                ("last_enable_file_creation", "ALTER TABLE user ADD COLUMN last_enable_file_creation BOOLEAN DEFAULT 1"),
-            ]
-            for column_name, ddl in columns:
-                res = conn.execute(text(
-                    "SELECT COUNT(*) FROM information_schema.COLUMNS "
-                    "WHERE TABLE_SCHEMA=DATABASE() "
-                    "AND TABLE_NAME='user' "
-                    "AND COLUMN_NAME=:column_name"
-                ), {"column_name": column_name}).scalar()
-                if not res:
-                    conn.execute(text("SET SESSION lock_wait_timeout=1"))
-                    conn.execute(text(ddl))
-            conn.commit()
-    except Exception:
-        pass
+    _ensure_table_columns('user', [
+        ("default_enable_file_creation", "ALTER TABLE user ADD COLUMN default_enable_file_creation BOOLEAN DEFAULT 1"),
+        ("last_enable_file_creation", "ALTER TABLE user ADD COLUMN last_enable_file_creation BOOLEAN DEFAULT 1"),
+    ], commit=True)
 
 def ensure_user_mcp_enable_columns():
     """Add the MCP default / last-used toggle columns to the user table.
@@ -597,321 +478,97 @@ def ensure_user_mcp_enable_columns():
     unconditionally at startup (like the other correctness-critical ensure_*
     migrations) rather than gated behind RUN_SCHEMA_MIGRATIONS.
     """
-    try:
-        with db.engine.connect() as conn:
-            columns = [
-                ("default_enable_mcp", "ALTER TABLE user ADD COLUMN default_enable_mcp BOOLEAN DEFAULT 1"),
-                ("last_enable_mcp", "ALTER TABLE user ADD COLUMN last_enable_mcp BOOLEAN DEFAULT 1"),
-            ]
-            for column_name, ddl in columns:
-                res = conn.execute(text(
-                    "SELECT COUNT(*) FROM information_schema.COLUMNS "
-                    "WHERE TABLE_SCHEMA=DATABASE() "
-                    "AND TABLE_NAME='user' "
-                    "AND COLUMN_NAME=:column_name"
-                ), {"column_name": column_name}).scalar()
-                if not res:
-                    conn.execute(text("SET SESSION lock_wait_timeout=1"))
-                    conn.execute(text(ddl))
-            conn.commit()
-    except Exception:
-        pass
+    _ensure_table_columns('user', [
+        ("default_enable_mcp", "ALTER TABLE user ADD COLUMN default_enable_mcp BOOLEAN DEFAULT 1"),
+        ("last_enable_mcp", "ALTER TABLE user ADD COLUMN last_enable_mcp BOOLEAN DEFAULT 1"),
+    ], commit=True)
 
 def ensure_user_gemini_backend_columns():
-    try:
-        with db.engine.connect() as conn:
-            columns = [
-                ("gemini_backend", "ALTER TABLE user ADD COLUMN gemini_backend VARCHAR(24) DEFAULT 'gemini_api'"),
-                ("gemini_vertex_project", "ALTER TABLE user ADD COLUMN gemini_vertex_project TEXT"),
-                ("gemini_vertex_location", "ALTER TABLE user ADD COLUMN gemini_vertex_location VARCHAR(64) DEFAULT 'global'"),
-                ("gemini_vertex_credentials_json", "ALTER TABLE user ADD COLUMN gemini_vertex_credentials_json TEXT"),
-                ("gemini_free_api_key", "ALTER TABLE user ADD COLUMN gemini_free_api_key TEXT"),
-                ("default_gemini_free_tier", "ALTER TABLE user ADD COLUMN default_gemini_free_tier BOOLEAN DEFAULT 0"),
-                ("last_gemini_free_tier", "ALTER TABLE user ADD COLUMN last_gemini_free_tier BOOLEAN DEFAULT 0"),
-                ("default_gemini_flex", "ALTER TABLE user ADD COLUMN default_gemini_flex BOOLEAN DEFAULT 0"),
-                ("last_gemini_flex", "ALTER TABLE user ADD COLUMN last_gemini_flex BOOLEAN DEFAULT 0"),
-            ]
-            for column_name, ddl in columns:
-                res = conn.execute(text(
-                    "SELECT COUNT(*) FROM information_schema.COLUMNS "
-                    "WHERE TABLE_SCHEMA=DATABASE() "
-                    "AND TABLE_NAME='user' "
-                    "AND COLUMN_NAME=:column_name"
-                ), {"column_name": column_name}).scalar()
-                if not res:
-                    conn.execute(text("SET SESSION lock_wait_timeout=1"))
-                    conn.execute(text(ddl))
-            conn.commit()
-    except Exception:
-        pass
+    _ensure_table_columns('user', [
+        ("gemini_backend", "ALTER TABLE user ADD COLUMN gemini_backend VARCHAR(24) DEFAULT 'gemini_api'"),
+        ("gemini_vertex_project", "ALTER TABLE user ADD COLUMN gemini_vertex_project TEXT"),
+        ("gemini_vertex_location", "ALTER TABLE user ADD COLUMN gemini_vertex_location VARCHAR(64) DEFAULT 'global'"),
+        ("gemini_vertex_credentials_json", "ALTER TABLE user ADD COLUMN gemini_vertex_credentials_json TEXT"),
+        ("gemini_free_api_key", "ALTER TABLE user ADD COLUMN gemini_free_api_key TEXT"),
+        ("default_gemini_free_tier", "ALTER TABLE user ADD COLUMN default_gemini_free_tier BOOLEAN DEFAULT 0"),
+        ("last_gemini_free_tier", "ALTER TABLE user ADD COLUMN last_gemini_free_tier BOOLEAN DEFAULT 0"),
+        ("default_gemini_flex", "ALTER TABLE user ADD COLUMN default_gemini_flex BOOLEAN DEFAULT 0"),
+        ("last_gemini_flex", "ALTER TABLE user ADD COLUMN last_gemini_flex BOOLEAN DEFAULT 0"),
+    ], commit=True)
 
 def ensure_user_deepseek_api_key_column():
-    try:
-        with db.engine.connect() as conn:
-            res = conn.execute(text(
-                "SELECT COUNT(*) FROM information_schema.COLUMNS "
-                "WHERE TABLE_SCHEMA=DATABASE() "
-                "AND TABLE_NAME='user' "
-                "AND COLUMN_NAME='deepseek_api_key'"
-            )).scalar()
-            if not res:
-                conn.execute(text("SET SESSION lock_wait_timeout=1"))
-                conn.execute(text("ALTER TABLE user ADD COLUMN deepseek_api_key TEXT"))
-    except Exception:
-        pass
+    _ensure_table_columns('user', [("deepseek_api_key", "ALTER TABLE user ADD COLUMN deepseek_api_key TEXT")])
 
 def ensure_user_kimi_api_key_column():
-    try:
-        with db.engine.connect() as conn:
-            res = conn.execute(text(
-                "SELECT COUNT(*) FROM information_schema.COLUMNS "
-                "WHERE TABLE_SCHEMA=DATABASE() "
-                "AND TABLE_NAME='user' "
-                "AND COLUMN_NAME='kimi_api_key'"
-            )).scalar()
-            if not res:
-                conn.execute(text("SET SESSION lock_wait_timeout=1"))
-                conn.execute(text("ALTER TABLE user ADD COLUMN kimi_api_key TEXT"))
-    except Exception:
-        pass
+    _ensure_table_columns('user', [("kimi_api_key", "ALTER TABLE user ADD COLUMN kimi_api_key TEXT")])
 
 def ensure_user_zai_api_key_column():
-    try:
-        with db.engine.connect() as conn:
-            res = conn.execute(text(
-                "SELECT COUNT(*) FROM information_schema.COLUMNS "
-                "WHERE TABLE_SCHEMA=DATABASE() "
-                "AND TABLE_NAME='user' "
-                "AND COLUMN_NAME='zai_api_key'"
-            )).scalar()
-            if not res:
-                conn.execute(text("SET SESSION lock_wait_timeout=1"))
-                conn.execute(text("ALTER TABLE user ADD COLUMN zai_api_key TEXT"))
-    except Exception:
-        pass
+    _ensure_table_columns('user', [("zai_api_key", "ALTER TABLE user ADD COLUMN zai_api_key TEXT")])
 
 def ensure_user_mistral_api_key_column():
-    try:
-        with db.engine.connect() as conn:
-            res = conn.execute(text(
-                "SELECT COUNT(*) FROM information_schema.COLUMNS "
-                "WHERE TABLE_SCHEMA=DATABASE() "
-                "AND TABLE_NAME='user' "
-                "AND COLUMN_NAME='mistral_api_key'"
-            )).scalar()
-            if not res:
-                conn.execute(text("SET SESSION lock_wait_timeout=1"))
-                conn.execute(text("ALTER TABLE user ADD COLUMN mistral_api_key TEXT"))
-    except Exception:
-        pass
+    _ensure_table_columns('user', [("mistral_api_key", "ALTER TABLE user ADD COLUMN mistral_api_key TEXT")])
 
 def ensure_user_ideogram_api_key_column():
-    try:
-        with db.engine.connect() as conn:
-            res = conn.execute(text(
-                "SELECT COUNT(*) FROM information_schema.COLUMNS "
-                "WHERE TABLE_SCHEMA=DATABASE() "
-                "AND TABLE_NAME='user' "
-                "AND COLUMN_NAME='ideogram_api_key'"
-            )).scalar()
-            if not res:
-                conn.execute(text("SET SESSION lock_wait_timeout=1"))
-                conn.execute(text("ALTER TABLE user ADD COLUMN ideogram_api_key TEXT"))
-    except Exception:
-        pass
+    _ensure_table_columns('user', [("ideogram_api_key", "ALTER TABLE user ADD COLUMN ideogram_api_key TEXT")])
 
 def ensure_user_sarashina_api_key_column():
-    try:
-        with db.engine.connect() as conn:
-            res = conn.execute(text(
-                "SELECT COUNT(*) FROM information_schema.COLUMNS "
-                "WHERE TABLE_SCHEMA=DATABASE() "
-                "AND TABLE_NAME='user' "
-                "AND COLUMN_NAME='sarashina_api_key'"
-            )).scalar()
-            if not res:
-                conn.execute(text("SET SESSION lock_wait_timeout=1"))
-                conn.execute(text("ALTER TABLE user ADD COLUMN sarashina_api_key TEXT"))
-    except Exception:
-        pass
+    _ensure_table_columns('user', [("sarashina_api_key", "ALTER TABLE user ADD COLUMN sarashina_api_key TEXT")])
 
 def ensure_user_anthropic_api_key_column():
-    try:
-        with db.engine.connect() as conn:
-            res = conn.execute(text(
-                "SELECT COUNT(*) FROM information_schema.COLUMNS "
-                "WHERE TABLE_SCHEMA=DATABASE() "
-                "AND TABLE_NAME='user' "
-                "AND COLUMN_NAME='anthropic_api_key'"
-            )).scalar()
-            if not res:
-                conn.execute(text("SET SESSION lock_wait_timeout=1"))
-                conn.execute(text("ALTER TABLE user ADD COLUMN anthropic_api_key TEXT"))
-    except Exception:
-        pass
+    _ensure_table_columns('user', [("anthropic_api_key", "ALTER TABLE user ADD COLUMN anthropic_api_key TEXT")])
 
 def ensure_user_2fa_default_columns():
-    try:
-        with db.engine.connect() as conn:
-            columns = [
-                ("skip_2fa_on_google_login", "ALTER TABLE user ADD COLUMN skip_2fa_on_google_login BOOLEAN DEFAULT 0"),
-                ("default_2fa_method", "ALTER TABLE user ADD COLUMN default_2fa_method VARCHAR(16) DEFAULT 'totp'"),
-            ]
-            for column_name, ddl in columns:
-                res = conn.execute(text(
-                    "SELECT COUNT(*) FROM information_schema.COLUMNS "
-                    "WHERE TABLE_SCHEMA=DATABASE() "
-                    "AND TABLE_NAME='user' "
-                    "AND COLUMN_NAME=:column_name"
-                ), {"column_name": column_name}).scalar()
-                if not res:
-                    conn.execute(text("SET SESSION lock_wait_timeout=1"))
-                    conn.execute(text(ddl))
-    except Exception:
-        pass
+    _ensure_table_columns('user', [
+        ("skip_2fa_on_google_login", "ALTER TABLE user ADD COLUMN skip_2fa_on_google_login BOOLEAN DEFAULT 0"),
+        ("default_2fa_method", "ALTER TABLE user ADD COLUMN default_2fa_method VARCHAR(16) DEFAULT 'totp'"),
+    ])
 
 def ensure_user_admin_api_key_mode_column():
-    try:
-        with db.engine.connect() as conn:
-            res = conn.execute(text(
-                "SELECT COUNT(*) FROM information_schema.COLUMNS "
-                "WHERE TABLE_SCHEMA=DATABASE() "
-                "AND TABLE_NAME='user' "
-                "AND COLUMN_NAME='admin_api_key_mode'"
-            )).scalar()
-            if not res:
-                conn.execute(text("SET SESSION lock_wait_timeout=1"))
-                conn.execute(text("ALTER TABLE user ADD COLUMN admin_api_key_mode VARCHAR(24) DEFAULT 'env_fallback'"))
-    except Exception:
-        pass
+    _ensure_table_columns('user', [
+        ("admin_api_key_mode", "ALTER TABLE user ADD COLUMN admin_api_key_mode VARCHAR(24) DEFAULT 'env_fallback'"),
+    ])
 
 def ensure_user_model_api_keys_column():
-    try:
-        with db.engine.connect() as conn:
-            res = conn.execute(text(
-                "SELECT COUNT(*) FROM information_schema.COLUMNS "
-                "WHERE TABLE_SCHEMA=DATABASE() "
-                "AND TABLE_NAME='user' "
-                "AND COLUMN_NAME='model_api_keys'"
-            )).scalar()
-            if not res:
-                conn.execute(text("SET SESSION lock_wait_timeout=1"))
-                conn.execute(text("ALTER TABLE user ADD COLUMN model_api_keys TEXT"))
-    except Exception:
-        pass
+    _ensure_table_columns('user', [
+        ("model_api_keys", "ALTER TABLE user ADD COLUMN model_api_keys TEXT"),
+    ])
 
 def ensure_user_temp_chat_timeout_column():
-    try:
-        with db.engine.connect() as conn:
-            res = conn.execute(text(
-                "SELECT COUNT(*) FROM information_schema.COLUMNS "
-                "WHERE TABLE_SCHEMA=DATABASE() "
-                "AND TABLE_NAME='user' "
-                "AND COLUMN_NAME='temp_chat_timeout_seconds'"
-            )).scalar()
-            if not res:
-                conn.execute(text("SET SESSION lock_wait_timeout=1"))
-                conn.execute(text(
-                    f"ALTER TABLE user ADD COLUMN temp_chat_timeout_seconds INTEGER DEFAULT {_TEMP_CHAT_DEFAULT_TIMEOUT_SECONDS}"
-                ))
-    except Exception:
-        pass
+    _ensure_table_columns('user', [
+        ("temp_chat_timeout_seconds", f"ALTER TABLE user ADD COLUMN temp_chat_timeout_seconds INTEGER DEFAULT {_TEMP_CHAT_DEFAULT_TIMEOUT_SECONDS}"),
+    ])
 
 def ensure_user_compact_prompt_mode_column():
-    try:
-        with db.engine.connect() as conn:
-            res = conn.execute(text(
-                "SELECT COUNT(*) FROM information_schema.COLUMNS "
-                "WHERE TABLE_SCHEMA=DATABASE() "
-                "AND TABLE_NAME='user' "
-                "AND COLUMN_NAME='compact_prompt_mode'"
-            )).scalar()
-            if not res:
-                conn.execute(text("SET SESSION lock_wait_timeout=1"))
-                conn.execute(text("ALTER TABLE user ADD COLUMN compact_prompt_mode BOOLEAN DEFAULT 0"))
-    except Exception:
-        pass
+    _ensure_table_columns('user', [
+        ("compact_prompt_mode", "ALTER TABLE user ADD COLUMN compact_prompt_mode BOOLEAN DEFAULT 0"),
+    ])
 
 def ensure_user_minimal_prompt_mode_column():
-    try:
-        with db.engine.connect() as conn:
-            res = conn.execute(text(
-                "SELECT COUNT(*) FROM information_schema.COLUMNS "
-                "WHERE TABLE_SCHEMA=DATABASE() "
-                "AND TABLE_NAME='user' "
-                "AND COLUMN_NAME='minimal_prompt_mode'"
-            )).scalar()
-            if not res:
-                conn.execute(text("SET SESSION lock_wait_timeout=1"))
-                conn.execute(text("ALTER TABLE user ADD COLUMN minimal_prompt_mode BOOLEAN DEFAULT 0"))
-    except Exception:
-        pass
+    _ensure_table_columns('user', [
+        ("minimal_prompt_mode", "ALTER TABLE user ADD COLUMN minimal_prompt_mode BOOLEAN DEFAULT 0"),
+    ])
 
 def ensure_user_branch_include_project_column():
-    try:
-        with db.engine.connect() as conn:
-            res = conn.execute(text(
-                "SELECT COUNT(*) FROM information_schema.COLUMNS "
-                "WHERE TABLE_SCHEMA=DATABASE() "
-                "AND TABLE_NAME='user' "
-                "AND COLUMN_NAME='branch_include_project'"
-            )).scalar()
-            if not res:
-                conn.execute(text("SET SESSION lock_wait_timeout=1"))
-                conn.execute(text("ALTER TABLE user ADD COLUMN branch_include_project BOOLEAN DEFAULT 0"))
-    except Exception:
-        pass
+    _ensure_table_columns('user', [
+        ("branch_include_project", "ALTER TABLE user ADD COLUMN branch_include_project BOOLEAN DEFAULT 0"),
+    ])
 
 def ensure_user_voice_studio_ui_column():
-    try:
-        with db.engine.connect() as conn:
-            res = conn.execute(text(
-                "SELECT COUNT(*) FROM information_schema.COLUMNS "
-                "WHERE TABLE_SCHEMA=DATABASE() "
-                "AND TABLE_NAME='user' "
-                "AND COLUMN_NAME='voice_studio_ui'"
-            )).scalar()
-            if not res:
-                conn.execute(text("SET SESSION lock_wait_timeout=1"))
-                conn.execute(text("ALTER TABLE user ADD COLUMN voice_studio_ui BOOLEAN DEFAULT 1"))
-    except Exception:
-        pass
+    _ensure_table_columns('user', [
+        ("voice_studio_ui", "ALTER TABLE user ADD COLUMN voice_studio_ui BOOLEAN DEFAULT 1"),
+    ])
 
 def ensure_user_math_steps_columns():
-    try:
-        with db.engine.connect() as conn:
-            columns = [
-                ("math_steps_enabled", "ALTER TABLE user ADD COLUMN math_steps_enabled BOOLEAN DEFAULT 0"),
-                ("math_steps_config", "ALTER TABLE user ADD COLUMN math_steps_config TEXT"),
-                ("default_math_steps", "ALTER TABLE user ADD COLUMN default_math_steps BOOLEAN DEFAULT 0"),
-            ]
-            for column_name, ddl in columns:
-                res = conn.execute(text(
-                    "SELECT COUNT(*) FROM information_schema.COLUMNS "
-                    "WHERE TABLE_SCHEMA=DATABASE() "
-                    "AND TABLE_NAME='user' "
-                    "AND COLUMN_NAME=:column_name"
-                ), {"column_name": column_name}).scalar()
-                if not res:
-                    conn.execute(text("SET SESSION lock_wait_timeout=1"))
-                    conn.execute(text(ddl))
-    except Exception:
-        pass
+    _ensure_table_columns('user', [
+        ("math_steps_enabled", "ALTER TABLE user ADD COLUMN math_steps_enabled BOOLEAN DEFAULT 0"),
+        ("math_steps_config", "ALTER TABLE user ADD COLUMN math_steps_config TEXT"),
+        ("default_math_steps", "ALTER TABLE user ADD COLUMN default_math_steps BOOLEAN DEFAULT 0"),
+    ])
 
 def ensure_message_math_steps_state_column():
-    try:
-        with db.engine.connect() as conn:
-            res = conn.execute(text(
-                "SELECT COUNT(*) FROM information_schema.COLUMNS "
-                "WHERE TABLE_SCHEMA=DATABASE() "
-                "AND TABLE_NAME='message' "
-                "AND COLUMN_NAME='math_steps_state'"
-            )).scalar()
-            if not res:
-                conn.execute(text("SET SESSION lock_wait_timeout=1"))
-                conn.execute(text("ALTER TABLE message ADD COLUMN math_steps_state TEXT"))
-    except Exception:
-        pass
+    _ensure_table_columns('message', [
+        ("math_steps_state", "ALTER TABLE message ADD COLUMN math_steps_state TEXT"),
+    ])
 
 def ensure_skill_fixed_prompts_column():
     try:
@@ -932,45 +589,17 @@ def ensure_skill_default_model_column():
     except Exception:
         db.session.rollback()
 def ensure_chat_latency_trace_columns():
-    try:
-        with db.engine.connect() as conn:
-            columns = [
-                ("client_done_at", "ALTER TABLE chat_latency_trace ADD COLUMN client_done_at DATETIME"),
-                ("client_total_latency_ms", "ALTER TABLE chat_latency_trace ADD COLUMN client_total_latency_ms INTEGER"),
-            ]
-            for column_name, ddl in columns:
-                res = conn.execute(text(
-                    "SELECT COUNT(*) FROM information_schema.COLUMNS "
-                    "WHERE TABLE_SCHEMA=DATABASE() "
-                    "AND TABLE_NAME='chat_latency_trace' "
-                    "AND COLUMN_NAME=:col"
-                ), {"col": column_name}).scalar()
-                if not res:
-                    conn.execute(text("SET SESSION lock_wait_timeout=1"))
-                    conn.execute(text(ddl))
-    except Exception:
-        pass
+    _ensure_table_columns('chat_latency_trace', [
+        ("client_done_at", "ALTER TABLE chat_latency_trace ADD COLUMN client_done_at DATETIME"),
+        ("client_total_latency_ms", "ALTER TABLE chat_latency_trace ADD COLUMN client_total_latency_ms INTEGER"),
+    ])
 
 def ensure_user_stt_settings_columns():
-    try:
-        with db.engine.connect() as conn:
-            columns = [
-                ("mic_transcribe_mode", "ALTER TABLE user ADD COLUMN mic_transcribe_mode VARCHAR(16) DEFAULT 'stt_api'"),
-                ("stt_model", "ALTER TABLE user ADD COLUMN stt_model VARCHAR(64)"),
-                ("llm_transcribe_prompt", "ALTER TABLE user ADD COLUMN llm_transcribe_prompt TEXT"),
-            ]
-            for column_name, ddl in columns:
-                res = conn.execute(text(
-                    "SELECT COUNT(*) FROM information_schema.COLUMNS "
-                    "WHERE TABLE_SCHEMA=DATABASE() "
-                    "AND TABLE_NAME='user' "
-                    "AND COLUMN_NAME=:column_name"
-                ), {"column_name": column_name}).scalar()
-                if not res:
-                    conn.execute(text("SET SESSION lock_wait_timeout=1"))
-                    conn.execute(text(ddl))
-    except Exception:
-        pass
+    _ensure_table_columns('user', [
+        ("mic_transcribe_mode", "ALTER TABLE user ADD COLUMN mic_transcribe_mode VARCHAR(16) DEFAULT 'stt_api'"),
+        ("stt_model", "ALTER TABLE user ADD COLUMN stt_model VARCHAR(64)"),
+        ("llm_transcribe_prompt", "ALTER TABLE user ADD COLUMN llm_transcribe_prompt TEXT"),
+    ])
 
 def cleanup_user_temp_system_prompt_columns():
     try:
@@ -995,49 +624,36 @@ def ensure_user_debug_settings_columns():
 
 
 def ensure_bot_evidence_columns():
-    try:
-        with db.engine.connect() as conn:
-            res = conn.execute(text("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME='user' AND TABLE_SCHEMA=DATABASE() AND COLUMN_NAME='bot_evidence'")).fetchone()
-            if not res:
-                conn.execute(text("SET SESSION lock_wait_timeout=1"))
-                conn.execute(text("ALTER TABLE user ADD COLUMN bot_evidence TEXT"))
-                conn.commit()
-    except Exception:
-        pass
-    try:
-        with db.engine.connect() as conn:
-            res = conn.execute(text("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME='ban_appeal' AND TABLE_SCHEMA=DATABASE() AND COLUMN_NAME='evidence'")).fetchone()
-            if not res:
-                conn.execute(text("SET SESSION lock_wait_timeout=1"))
-                conn.execute(text("ALTER TABLE ban_appeal ADD COLUMN evidence TEXT"))
-                conn.commit()
-    except Exception:
-        pass
+    _ensure_table_columns('user', [
+        ("bot_evidence", "ALTER TABLE user ADD COLUMN bot_evidence TEXT"),
+    ], commit=True)
+    _ensure_table_columns('ban_appeal', [
+        ("evidence", "ALTER TABLE ban_appeal ADD COLUMN evidence TEXT"),
+    ], commit=True)
 
 def ensure_user_cache_settings_columns():
-    try:
-        with db.engine.connect() as conn:
-            res = conn.execute(text("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME='user' AND TABLE_SCHEMA=DATABASE() AND COLUMN_NAME='clear_cache_on_version_update'")).fetchone()
-            if not res:
-                conn.execute(text("SET SESSION lock_wait_timeout=1"))
-                conn.execute(text("ALTER TABLE user ADD COLUMN clear_cache_on_version_update BOOLEAN DEFAULT 0"))
-                conn.commit()
-    except Exception:
-        pass
+    _ensure_table_columns('user', [
+        ("clear_cache_on_version_update", "ALTER TABLE user ADD COLUMN clear_cache_on_version_update BOOLEAN DEFAULT 0"),
+    ], commit=True)
 
 def ensure_user_default_model_columns():
     try:
         with db.engine.connect() as conn:
-            # check default_model
-            res = conn.execute(text("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME='user' AND TABLE_SCHEMA=DATABASE() AND COLUMN_NAME='default_model'")).fetchone()
-            if not res:
-                conn.execute(text("ALTER TABLE user ADD COLUMN default_model VARCHAR(64) DEFAULT 'gemini-3.6-flash'"))
-                conn.commit()
-            # check last_model
-            res = conn.execute(text("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME='user' AND TABLE_SCHEMA=DATABASE() AND COLUMN_NAME='last_model'")).fetchone()
-            if not res:
-                conn.execute(text("ALTER TABLE user ADD COLUMN last_model VARCHAR(64)"))
-                conn.commit()
+            def _ensure_col(col_name, ddl):
+                res = conn.execute(
+                    text(
+                        "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS "
+                        "WHERE TABLE_NAME='user' AND TABLE_SCHEMA=DATABASE() AND COLUMN_NAME=:col"
+                    ),
+                    {"col": col_name},
+                ).fetchone()
+                if not res:
+                    conn.execute(text(ddl))
+                    conn.commit()
+
+            # check default_model / last_model
+            _ensure_col("default_model", "ALTER TABLE user ADD COLUMN default_model VARCHAR(64) DEFAULT 'gemini-3.6-flash'")
+            _ensure_col("last_model", "ALTER TABLE user ADD COLUMN last_model VARCHAR(64)")
             # The preview endpoint is retired. Preserve thread-level references
             # for history, but move any remaining user settings to the GA model.
             conn.execute(text(
@@ -1049,32 +665,16 @@ def ensure_user_default_model_columns():
                 "WHERE last_model='gemini-3.1-flash-lite-preview'"
             ))
             conn.commit()
-            # check default_enable_url_context / default_enable_maps
-            res = conn.execute(text("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME='user' AND TABLE_SCHEMA=DATABASE() AND COLUMN_NAME='default_enable_url_context'")).fetchone()
-            if not res:
-                conn.execute(text("ALTER TABLE user ADD COLUMN default_enable_url_context BOOLEAN DEFAULT 0"))
-                conn.commit()
-            res = conn.execute(text("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME='user' AND TABLE_SCHEMA=DATABASE() AND COLUMN_NAME='default_enable_maps'")).fetchone()
-            if not res:
-                conn.execute(text("ALTER TABLE user ADD COLUMN default_enable_maps BOOLEAN DEFAULT 0"))
-                conn.commit()
-            # check last_enable_url_context / last_enable_maps
-            res = conn.execute(text("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME='user' AND TABLE_SCHEMA=DATABASE() AND COLUMN_NAME='last_enable_url_context'")).fetchone()
-            if not res:
-                conn.execute(text("ALTER TABLE user ADD COLUMN last_enable_url_context BOOLEAN DEFAULT 0"))
-                conn.commit()
-            res = conn.execute(text("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME='user' AND TABLE_SCHEMA=DATABASE() AND COLUMN_NAME='last_enable_maps'")).fetchone()
-            if not res:
-                conn.execute(text("ALTER TABLE user ADD COLUMN last_enable_maps BOOLEAN DEFAULT 0"))
-                conn.commit()
-            res = conn.execute(text("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME='user' AND TABLE_SCHEMA=DATABASE() AND COLUMN_NAME='rich_paste_prompt_default'")).fetchone()
-            if not res:
-                conn.execute(text("ALTER TABLE user ADD COLUMN rich_paste_prompt_default TEXT"))
-                conn.commit()
-            res = conn.execute(text("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME='user' AND TABLE_SCHEMA=DATABASE() AND COLUMN_NAME='rich_paste_prompt_use_custom_default'")).fetchone()
-            if not res:
-                conn.execute(text("ALTER TABLE user ADD COLUMN rich_paste_prompt_use_custom_default BOOLEAN DEFAULT 0"))
-                conn.commit()
+            # check default_enable_url_context / default_enable_maps / last_* / rich_paste_*
+            for col_name, ddl in (
+                ("default_enable_url_context", "ALTER TABLE user ADD COLUMN default_enable_url_context BOOLEAN DEFAULT 0"),
+                ("default_enable_maps", "ALTER TABLE user ADD COLUMN default_enable_maps BOOLEAN DEFAULT 0"),
+                ("last_enable_url_context", "ALTER TABLE user ADD COLUMN last_enable_url_context BOOLEAN DEFAULT 0"),
+                ("last_enable_maps", "ALTER TABLE user ADD COLUMN last_enable_maps BOOLEAN DEFAULT 0"),
+                ("rich_paste_prompt_default", "ALTER TABLE user ADD COLUMN rich_paste_prompt_default TEXT"),
+                ("rich_paste_prompt_use_custom_default", "ALTER TABLE user ADD COLUMN rich_paste_prompt_use_custom_default BOOLEAN DEFAULT 0"),
+            ):
+                _ensure_col(col_name, ddl)
     except Exception as e:
         logger.error(f"Failed to ensure user default model columns: {e}")
 

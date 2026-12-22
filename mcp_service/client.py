@@ -18,9 +18,7 @@ from .errors import (
     MCPAuthRequiredError,
     MCPConnectionError,
     MCPInsufficientScopeError,
-    MCPSecurityError,
     MCPTimeoutError,
-    MCPToolError,
 )
 
 
@@ -58,10 +56,6 @@ def _translate_sdk_error(exc, *, op="mcp_request"):
         if token in lowered:
             return MCPConnectionError(f"MCP connection failed during {op}: {text[:300]}")
     return MCPConnectionError(f"MCP request failed during {op}: {text[:300]}")
-
-
-def _http_headers_from_kwargs(**kwargs):
-    return kwargs.get("headers") or {}
 
 
 def _build_httpx_client(headers, read_timeout, call=False):

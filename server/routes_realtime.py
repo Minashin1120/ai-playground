@@ -1,3 +1,64 @@
+def _persist_voice_exchange_messages(
+    *,
+    thread_id,
+    model_key,
+    user_text,
+    assistant_text_clean,
+    assistant_thought_clean,
+    audio_url,
+    in_fname,
+    thought_data_builder,
+    parent_id=None,
+    resolve_latest_parent=True,
+):
+    """Persist a user+assistant voice exchange pair and return (user_msg, assistant_msg)."""
+    thought_tag = f"<thought>\n{assistant_thought_clean}\n</thought>\n" if assistant_thought_clean else ""
+    audio_tag = f'\n<audio controls src="{audio_url}" class="w-full mt-2"></audio>\n' if audio_url else ""
+    assistant_content = thought_tag + (assistant_text_clean + "\n" if assistant_text_clean else "") + audio_tag
+
+    u_content = encrypt_val(user_text) if current_user.enable_e2ee else user_text
+    a_content = encrypt_val(assistant_content) if current_user.enable_e2ee else assistant_content
+    user_tokens_in = count_tokens_for_display(user_text, model_key)
+    assistant_tokens_out = count_tokens_for_display(assistant_text_clean, model_key)
+    if assistant_thought_clean:
+        assistant_tokens_out += count_tokens_for_display(assistant_thought_clean, model_key)
+
+    if resolve_latest_parent and parent_id is None:
+        last_msg = Message.query.filter_by(thread_id=thread_id).order_by(Message.id.desc()).first()
+        if last_msg:
+            parent_id = last_msg.id
+
+    user_msg = Message(
+        thread_id=thread_id,
+        role='user',
+        content=u_content,
+        image_url=json.dumps([f"{current_user.id}/{in_fname}"]) if in_fname else None,
+        is_encrypted=current_user.enable_e2ee,
+        parent_id=parent_id,
+        model=model_key,
+        tokens_in=user_tokens_in,
+        tokens=sum_token_counts(user_tokens_in, None),
+    )
+    db.session.add(user_msg)
+    safe_db_commit()
+
+    thought_data = thought_data_builder(user_tokens_in, assistant_tokens_out)
+    assistant_msg = Message(
+        thread_id=thread_id,
+        role='assistant',
+        content=a_content,
+        model=model_key,
+        is_encrypted=current_user.enable_e2ee,
+        parent_id=user_msg.id,
+        thought_data=thought_data,
+        tokens_out=assistant_tokens_out,
+        tokens=sum_token_counts(None, assistant_tokens_out),
+    )
+    db.session.add(assistant_msg)
+    safe_db_commit()
+    return user_msg, assistant_msg
+
+
 # -----------------------------------------------------------------------------
 # Lyria RealTime studio API
 # -----------------------------------------------------------------------------
@@ -594,63 +655,33 @@ def save_sts_direct():
     user_text = (user_text or "Voice message").strip()
     assistant_text_clean = (assistant_text or "").strip()
     assistant_thought_clean = (assistant_thought or "").strip()
-    
-    thought_tag = f"<thought>\n{assistant_thought_clean}\n</thought>\n" if assistant_thought_clean else ""
-    audio_tag = f'\n<audio controls src="{audio_url}" class="w-full mt-2"></audio>\n' if audio_url else ""
-    assistant_content = thought_tag + (assistant_text_clean + "\n" if assistant_text_clean else "") + audio_tag
 
     try:
-        u_content = encrypt_val(user_text) if current_user.enable_e2ee else user_text
-        a_content = encrypt_val(assistant_content) if current_user.enable_e2ee else assistant_content
-        user_tokens_in = count_tokens_for_display(user_text, model_key)
-        assistant_tokens_out = count_tokens_for_display(assistant_text_clean, model_key)
-        if assistant_thought_clean:
-            assistant_tokens_out += count_tokens_for_display(assistant_thought_clean, model_key)
-        
-        parent_id = None
-        last_msg = Message.query.filter_by(thread_id=thread_db_id).order_by(Message.id.desc()).first()
-        if last_msg: parent_id = last_msg.id
+        def _build_direct_thought(_user_tokens_in, _assistant_tokens_out):
+            direct_call = ModelUsageCall(model_key, 'google')
+            client_usage = data.get('usage_metadata') or data.get('usage')
+            if isinstance(client_usage, dict):
+                direct_call.update_usage(client_usage)
+            direct_dur_ms = _usage_value(data, 'duration_ms') or max(audio_in_ms + audio_out_ms, audio_out_ms)
+            if audio_in_ms:
+                direct_call.record['audio_in_ms'] = audio_in_ms
+            if audio_out_ms:
+                direct_call.record['audio_out_ms'] = audio_out_ms
+            if direct_dur_ms:
+                direct_call.record['duration_ms'] = direct_dur_ms
+            direct_call.finished = True
+            return _encode_usage_thought_data([direct_call.snapshot()], current_user.enable_e2ee)
 
-        user_msg = Message(
+        _persist_voice_exchange_messages(
             thread_id=thread_db_id,
-            role='user',
-            content=u_content,
-            image_url=json.dumps([f"{current_user.id}/{in_fname}"]) if in_fname else None,
-            is_encrypted=current_user.enable_e2ee,
-            parent_id=parent_id,
-            model=model_key,
-            tokens_in=user_tokens_in,
-            tokens=sum_token_counts(user_tokens_in, None)
+            model_key=model_key,
+            user_text=user_text,
+            assistant_text_clean=assistant_text_clean,
+            assistant_thought_clean=assistant_thought_clean,
+            audio_url=audio_url,
+            in_fname=in_fname,
+            thought_data_builder=_build_direct_thought,
         )
-        db.session.add(user_msg)
-        safe_db_commit()
-
-        direct_call = ModelUsageCall(model_key, 'google')
-        client_usage = data.get('usage_metadata') or data.get('usage')
-        if isinstance(client_usage, dict):
-            direct_call.update_usage(client_usage)
-        direct_dur_ms = _usage_value(data, 'duration_ms') or max(audio_in_ms + audio_out_ms, audio_out_ms)
-        if audio_in_ms:
-            direct_call.record['audio_in_ms'] = audio_in_ms
-        if audio_out_ms:
-            direct_call.record['audio_out_ms'] = audio_out_ms
-        if direct_dur_ms:
-            direct_call.record['duration_ms'] = direct_dur_ms
-        direct_call.finished = True
-        sts_thought_data = _encode_usage_thought_data([direct_call.snapshot()], current_user.enable_e2ee)
-        assistant_msg = Message(
-            thread_id=thread_db_id,
-            role='assistant',
-            content=a_content,
-            model=model_key,
-            is_encrypted=current_user.enable_e2ee,
-            parent_id=user_msg.id,
-            thought_data=sts_thought_data,
-            tokens_out=assistant_tokens_out,
-            tokens=sum_token_counts(None, assistant_tokens_out)
-        )
-        db.session.add(assistant_msg)
-        safe_db_commit()
         return jsonify({'status': 'ok', 'thread_id': t.public_id})
     except Exception as e:
         logger.error(f"Failed to save STS message: {e}")

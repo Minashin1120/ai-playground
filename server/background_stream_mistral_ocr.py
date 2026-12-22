@@ -11,9 +11,6 @@ Module-level helpers are resolved through the `app` namespace because `app.py`
 execs every server part into one module.
 """
 
-BACKGROUND_STREAM_EARLY_RETURN = object()
-
-
 def background_stream_mistral_ocr(local):
     """Run the Mistral OCR branch and return the updated answer text."""
 

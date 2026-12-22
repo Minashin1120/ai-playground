@@ -13,9 +13,6 @@ Module-level helpers are resolved through the `app` namespace because `app.py`
 execs every server part into one module.
 """
 
-BACKGROUND_STREAM_EARLY_RETURN = object()
-
-
 def _sarashina_reasoning_effort(req_effort):
     eff = str(req_effort or "").strip().lower()
     if eff in ("low", "medium", "high"):
@@ -639,27 +636,14 @@ def background_stream_sarashina(local):
                 function_data = tool_call["function"]
                 call_name = function_data.get("name")
                 call_arguments = function_data.get("arguments") or ""
-                if call_name == SKILL_TOOL_NAME:
-                    try:
-                        parsed_arguments = json.loads(call_arguments or "{}")
-                        if not isinstance(parsed_arguments, dict):
-                            raise ValueError("arguments must be a JSON object")
-                        result = _execute_skill_tool(str(parsed_arguments.get("name") or ""))
-                    except Exception as tool_exc:
-                        result = f"Error: Invalid use_skill arguments: {tool_exc}"
-                elif call_name == PROJECT_FILE_TOOL_NAME and _project_files_tool_enabled:
-                    try:
-                        parsed_arguments = json.loads(call_arguments or "{}")
-                        if not isinstance(parsed_arguments, dict):
-                            raise ValueError("arguments must be a JSON object")
-                        result = _execute_project_file_tool(
-                            str(parsed_arguments.get("name") or ""),
-                            offset=parsed_arguments.get("offset", 0),
-                            limit=parsed_arguments.get("limit", PROJECT_FILE_READ_DEFAULT_LIMIT),
-                        )
-                    except Exception as tool_exc:
-                        result = f"Error: Invalid read_project_file arguments: {tool_exc}"
-                else:
+                result = _execute_openai_compat_builtin_tool(
+                    call_name,
+                    call_arguments,
+                    _execute_skill_tool,
+                    _execute_project_file_tool,
+                    _project_files_tool_enabled,
+                )
+                if result is None:
                     result = f"Error: Unsupported tool: {call_name or '(missing name)'}"
                 messages.append({
                     "role": "tool",

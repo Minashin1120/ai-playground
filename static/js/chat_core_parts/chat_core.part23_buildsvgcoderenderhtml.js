@@ -508,15 +508,6 @@
             refreshCanvasPreviewPanel();
             return true;
         }
-        function applyCanvasSelectionByKey(codeKey) {
-            const blocks = Array.isArray(canvasPreviewState.blocks) ? canvasPreviewState.blocks : [];
-            if (!blocks.length) return false;
-            const targetKey = String(codeKey || '');
-            if (!targetKey) return false;
-            const index = blocks.findIndex((block) => block && block.key === targetKey);
-            if (index === -1) return false;
-            return applyCanvasSelection(index);
-        }
         function decodeCanvasPreviewButtonCode(btn) {
             if (!btn) return null;
             const codeEnc = btn.getAttribute('data-code') || '';

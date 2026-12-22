@@ -14,6 +14,7 @@
 | `diagnostic_logging.py` | アカウントごとのオプトイン調査ログ、Redisの設定時間TTL、リクエスト・ワーカー・処理段階の関連付け | サーバー調査ログの同意・収集・保持・添付を変更するとき |
 | `logging_policy.py` / `logging_schema.json` | Web・Android・サーバーで共有する許可項目と機密除外、既存運用ログの安全な出力 | 記録項目・型・固定値、例外やSDKのログ出力を変更するとき |
 | `storage.py` | 容量制限、アップロードパス、添付の正規化、PDF/DOCX テキスト抽出、チャンクアップロード、サムネイルとメディアのメモリキャッシュ | ファイル保存、容量、添付、チャンク |
+| `mhtml_extract.py` | MHTML（`.mhtml` / `.mht`）のRFC 2557解析、チャット向けテキスト抽出、埋め込みリソースをインライン化したサニタイズ済みHTMLプレビュー生成 | MHTML のテキスト抽出・プレビュー表示を変更するとき |
 | `image_tools.py` | 画像ヘッダー解析・構造検証、cwebp／dwebp／ffmpeg／CairoSVG を子プロセスで使うサムネイル・PNG変換・SVG描画、PNG書き出しとTOTP用QR。Pillowは読み込まない | サムネイル、画像形式の変換、画像検証、QRコード |
 | `IMAGE_PROCESSING.md` | 画像処理の方針（常駐プロセスでPillowを読み込まない）、処理と形式ごとの経路、安全上の制約、既知の制限、変更時のルール | `image_tools.py` や画像を扱う呼び出し元を変更する前 |
 | `crypto.py` | 暗号化鍵リング、`encrypt_val` / `decrypt_val`、バイト暗号化、TTS 音声選択、`secure_delete` | 暗号化、鍵、削除 |

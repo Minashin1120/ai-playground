@@ -946,24 +946,28 @@ def _normalize_thread_title(value):
     title = re.sub(r"\s{2,}", " ", title)
     return (title or "Untitled")[:200]
 
-def _normalize_gem_payload(data, existing=None):
+def _payload_or_attr(data, existing, key, default):
+    if key in data:
+        return data.get(key)
+    return getattr(existing, key, default) if existing is not None else default
+
+
+def _normalize_named_instruction_fields(data, existing, default_name):
     if not isinstance(data, dict):
         raise ValueError("invalid_payload")
-
-    def value_for(key, default):
-        if key in data:
-            return data.get(key)
-        return getattr(existing, key, default) if existing is not None else default
-
-    name = str(value_for('name', 'My Gem') or '').replace('\x00', '').replace('<', '').replace('>', '').strip()
-    description = str(value_for('description', '') or '').replace('\x00', '').strip()
-    instruction = str(value_for('instruction', '') or '').replace('\x00', '').strip()
+    name = str(_payload_or_attr(data, existing, 'name', default_name) or '').replace('\x00', '').replace('<', '').replace('>', '').strip()
+    description = str(_payload_or_attr(data, existing, 'description', '') or '').replace('\x00', '').strip()
+    instruction = str(_payload_or_attr(data, existing, 'instruction', '') or '').replace('\x00', '').strip()
     if not name or len(name) > 100:
         raise ValueError("invalid_name")
     if len(description) > 4000 or len(instruction) > 100_000:
         raise ValueError("payload_too_large")
+    return name, description, instruction
 
-    fixed_raw = value_for('fixed_prompts_json', None)
+
+def _normalize_gem_payload(data, existing=None):
+    name, description, instruction = _normalize_named_instruction_fields(data, existing, 'My Gem')
+    fixed_raw = _payload_or_attr(data, existing, 'fixed_prompts_json', None)
     if 'fixed_prompts' in data:
         fixed_raw = data.get('fixed_prompts')
     fixed_prompts_json = None
@@ -987,7 +991,7 @@ def _normalize_gem_payload(data, existing=None):
             normalized_prompts.append({'name': prompt_name, 'content': prompt_content})
         fixed_prompts_json = json.dumps(normalized_prompts, ensure_ascii=False, separators=(',', ':'))
 
-    default_model = value_for('default_model', None)
+    default_model = _payload_or_attr(data, existing, 'default_model', None)
     default_model = str(default_model or '').strip() or None
     if default_model and default_model not in ALL_VALID_MODEL_IDS:
         raise ValueError("invalid_default_model")
@@ -1006,21 +1010,7 @@ def _normalize_skill_payload(data, existing=None):
     the row for older ``/api/gems`` clients, but neither the new UI nor the new
     API writes them.
     """
-    if not isinstance(data, dict):
-        raise ValueError("invalid_payload")
-
-    def value_for(key, default):
-        if key in data:
-            return data.get(key)
-        return getattr(existing, key, default) if existing is not None else default
-
-    name = str(value_for('name', 'My Skill') or '').replace('\x00', '').replace('<', '').replace('>', '').strip()
-    description = str(value_for('description', '') or '').replace('\x00', '').strip()
-    instruction = str(value_for('instruction', '') or '').replace('\x00', '').strip()
-    if not name or len(name) > 100:
-        raise ValueError("invalid_name")
-    if len(description) > 4000 or len(instruction) > 100_000:
-        raise ValueError("payload_too_large")
+    name, description, instruction = _normalize_named_instruction_fields(data, existing, 'My Skill')
     return {
         'name': name,
         'description': description,

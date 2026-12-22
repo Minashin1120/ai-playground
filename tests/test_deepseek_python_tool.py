@@ -281,6 +281,7 @@ class DeepSeekPythonToolTests(unittest.TestCase):
             _execute_skill_tool=lambda name: "",
             _execute_list_branch_images=target._execute_list_branch_images,
             _execute_import_branch_images=target._execute_import_branch_images,
+            _execute_openai_compat_builtin_tool=target._execute_openai_compat_builtin_tool,
             _guess_image_extension=target._guess_image_extension,
             json=json, pub=lambda *a: events.append(a),
         )
@@ -347,6 +348,7 @@ class DeepSeekPythonToolTests(unittest.TestCase):
             _execute_skill_tool=lambda name: "",
             _execute_list_branch_images=target._execute_list_branch_images,
             _execute_import_branch_images=target._execute_import_branch_images,
+            _execute_openai_compat_builtin_tool=target._execute_openai_compat_builtin_tool,
             _guess_image_extension=target._guess_image_extension,
             json=json, pub=lambda *a: events.append(a),
         )
@@ -432,6 +434,7 @@ class DeepSeekPythonToolTests(unittest.TestCase):
                 _execute_skill_tool=lambda name: "",
                 _execute_list_branch_images=target._execute_list_branch_images,
                 _execute_import_branch_images=target._execute_import_branch_images,
+                _execute_openai_compat_builtin_tool=target._execute_openai_compat_builtin_tool,
                 _guess_image_extension=target._guess_image_extension,
                 json=json, pub=lambda *a: events.append(a),
             )
@@ -510,6 +513,7 @@ class DeepSeekPythonToolTests(unittest.TestCase):
             _execute_skill_tool=lambda name: "",
             _execute_list_branch_images=target._execute_list_branch_images,
             _execute_import_branch_images=target._execute_import_branch_images,
+            _execute_openai_compat_builtin_tool=target._execute_openai_compat_builtin_tool,
             _guess_image_extension=target._guess_image_extension,
             json=json, pub=lambda *a: events.append(a),
         )

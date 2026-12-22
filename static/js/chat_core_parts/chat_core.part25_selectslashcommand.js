@@ -306,33 +306,10 @@
 
             // Smart vertical positioning (same logic as slash commands)
             const rect = inputRow.getBoundingClientRect();
-            const viewportHeight = window.innerHeight;
-            const spaceBelow = viewportHeight - rect.bottom;
-            const spaceAbove = rect.top;
-
             const desiredMaxHeight = 260;
             const padding = 8;
 
-            box.style.position = 'fixed';
-            box.style.left = `${Math.max(8, rect.left)}px`;
-            box.style.zIndex = '80';
-            box.style.maxHeight = 'none';
-
-            const showAbove = spaceBelow < 180 && spaceAbove > spaceBelow;
-
-            if (showAbove) {
-                const popupHeight = Math.min(desiredMaxHeight, spaceAbove - padding);
-                box.style.top = 'auto';
-                box.style.bottom = `${viewportHeight - rect.top + 4}px`;
-                listEl.style.maxHeight = `${popupHeight}px`;
-            } else {
-                const popupHeight = Math.min(desiredMaxHeight, spaceBelow - padding);
-                box.style.top = `${rect.bottom + 4}px`;
-                box.style.bottom = 'auto';
-                listEl.style.maxHeight = `${popupHeight}px`;
-            }
-
-            box.classList.remove('hidden');
+            positionFloatingSuggestionPopup(box, listEl, rect, desiredMaxHeight, padding);
             skillSuggestionsVisible = true;
         }
 

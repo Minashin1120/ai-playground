@@ -211,23 +211,6 @@
                     }
                 }
 
-                async function cancelSession() {
-                    closeStream();
-                    if (sessionId) {
-                        try {
-                            await fetch('/api/gemini/music/cancel', noSpinner({
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ session_id: sessionId })
-                            }));
-                        } catch (e) {}
-                    }
-                    sessionId = null;
-                    stopElapsedTimer();
-                    resetPlayback();
-                    setStatus('準備完了', 'idle');
-                }
-
                 function resetControls() {
                     const container = $('lyria-prompt-rows');
                     if (container) container.innerHTML = '';
@@ -620,20 +603,6 @@
                     try { stsPlaybackAudio.src = ''; } catch (e) {}
                     stsPlaybackAudio = null;
                 }
-            }
-            async function playStsAudio(url) {
-                stopStsPlayback();
-                const audio = new Audio();
-                audio.src = url;
-                audio.preload = 'auto';
-                audio.autoplay = true;
-                audio.playsInline = true;
-                stsPlaybackAudio = audio;
-                await audio.play();
-                return new Promise(resolve => {
-                    audio.onended = () => resolve('ended');
-                    audio.onerror = () => resolve('error');
-                });
             }
             function cancelRecording() {
                 if (rtVoiceSession.isActive()) {

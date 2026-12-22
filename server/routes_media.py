@@ -385,64 +385,34 @@ def speech_to_speech():
                     user_text = (input_text or "Voice message").strip()
                     assistant_text_clean = (assistant_text or "").strip()
                     assistant_thought_clean = (assistant_thought or "").strip()
-                    
-                    thought_tag = f"<thought>\n{assistant_thought_clean}\n</thought>\n" if assistant_thought_clean else ""
-                    audio_tag = f'\n<audio controls src="{audio_url}" class="w-full mt-2"></audio>\n'
-                    assistant_content = thought_tag + (assistant_text_clean + "\n" if assistant_text_clean else "") + audio_tag
 
                     # DB Save Logic
                     try:
-                        u_content = encrypt_val(user_text) if current_user.enable_e2ee else user_text
-                        a_content = encrypt_val(assistant_content) if current_user.enable_e2ee else assistant_content
-                        user_tokens_in = count_tokens_for_display(user_text, model_key)
-                        assistant_tokens_out = count_tokens_for_display(assistant_text_clean, model_key)
-                        if assistant_thought_clean:
-                            assistant_tokens_out += count_tokens_for_display(assistant_thought_clean, model_key)
-                        
-                        parent_id = None
-                        last_msg = Message.query.filter_by(thread_id=thread_id).order_by(Message.id.desc()).first()
-                        if last_msg: parent_id = last_msg.id
+                        def _build_stream_sts_thought(user_tokens_in, assistant_tokens_out):
+                            in_ms = _pcm_duration_ms(pcm_bytes, rate=rate_in)
+                            out_ms = _pcm_duration_ms(bytes(assistant_audio), rate=rate_out)
+                            return _encode_usage_thought_data([{
+                                'model': model_key,
+                                'input_tokens': user_tokens_in,
+                                'output_tokens': assistant_tokens_out,
+                                'audio_in_ms': in_ms,
+                                'audio_out_ms': out_ms,
+                                'duration_ms': in_ms + out_ms,
+                                'complete': True,
+                                'created_at': datetime.utcnow().isoformat() + 'Z',
+                            }], current_user.enable_e2ee)
 
-                        user_msg = Message(
-                            thread_id=thread_id,
-                            role='user',
-                            content=u_content,
-                            image_url=json.dumps([f"{current_user.id}/{in_fname}"]) if in_fname else None,
-                            is_encrypted=current_user.enable_e2ee,
-                            parent_id=parent_id,
-                            model=model_key,
-                            tokens_in=user_tokens_in,
-                            tokens=sum_token_counts(user_tokens_in, None)
-                        )
-                        db.session.add(user_msg)
-                        safe_db_commit()
-
-                        in_ms = _pcm_duration_ms(pcm_bytes, rate=rate_in)
-                        out_ms = _pcm_duration_ms(bytes(assistant_audio), rate=rate_out)
-                        sts_thought = _encode_usage_thought_data([{
-                            'model': model_key,
-                            'input_tokens': user_tokens_in,
-                            'output_tokens': assistant_tokens_out,
-                            'audio_in_ms': in_ms,
-                            'audio_out_ms': out_ms,
-                            'duration_ms': in_ms + out_ms,
-                            'complete': True,
-                            'created_at': datetime.utcnow().isoformat() + 'Z',
-                        }], current_user.enable_e2ee)
-                        assistant_msg = Message(
+                        _persist_voice_exchange_messages(
                             thread_id=thread_db_id if 'thread_db_id' in locals() else thread_id,
-                            role='assistant',
-                            content=a_content,
-                            model=model_key,
-                            is_encrypted=current_user.enable_e2ee,
-                            parent_id=user_msg.id,
-                            thought_data=sts_thought,
-                            tokens_out=assistant_tokens_out,
-                            tokens=sum_token_counts(None, assistant_tokens_out)
+                            model_key=model_key,
+                            user_text=user_text,
+                            assistant_text_clean=assistant_text_clean,
+                            assistant_thought_clean=assistant_thought_clean,
+                            audio_url=audio_url,
+                            in_fname=in_fname,
+                            thought_data_builder=_build_stream_sts_thought,
                         )
-                        db.session.add(assistant_msg)
-                        safe_db_commit()
-                        
+
                         # Send final metadata
                         yield json.dumps({
                             'final': True,
@@ -645,57 +615,32 @@ def speech_to_speech():
     user_text = (input_text or "Voice message").strip()
     assistant_text_clean = (assistant_text or "").strip()
     assistant_thought_clean = (assistant_thought or "").strip()
-    
-    thought_tag = f"<thought>\n{assistant_thought_clean}\n</thought>\n" if assistant_thought_clean else ""
-    audio_tag = f'\n<audio controls src="{audio_url}" class="w-full mt-2"></audio>\n'
-    assistant_content = thought_tag + (assistant_text_clean + "\n" if assistant_text_clean else "") + audio_tag
 
     try:
-        u_content = encrypt_val(user_text) if current_user.enable_e2ee else user_text
-        a_content = encrypt_val(assistant_content) if current_user.enable_e2ee else assistant_content
-        user_tokens_in = count_tokens_for_display(user_text, model_key)
-        assistant_tokens_out = count_tokens_for_display(assistant_text_clean, model_key)
-        # Add thought tokens to assistant tokens out if possible
-        if assistant_thought_clean:
-            assistant_tokens_out += count_tokens_for_display(assistant_thought_clean, model_key)
-        
-        user_msg = Message(
-            thread_id=thread_id,
-            role='user',
-            content=u_content,
-            image_url=json.dumps([f"{current_user.id}/{in_fname}"]) if in_fname else None,
-            is_encrypted=current_user.enable_e2ee,
-            parent_id=parent_id,
-            model=model_key,
-            tokens_in=user_tokens_in,
-            tokens=sum_token_counts(user_tokens_in, None)
-        )
-        db.session.add(user_msg)
-        safe_db_commit()
+        def _build_sts_thought(_user_tokens_in, _assistant_tokens_out):
+            sts_call = ModelUsageCall(model_key, provider)
+            if ws_usage:
+                sts_call.update_usage(ws_usage)
+            in_ms = _pcm_duration_ms(pcm_bytes, rate=rate_in)
+            out_ms = _pcm_duration_ms(assistant_audio, rate=rate_out)
+            sts_call.record['audio_in_ms'] = in_ms
+            sts_call.record['audio_out_ms'] = out_ms
+            sts_call.record['duration_ms'] = max(1000, in_ms + out_ms)
+            sts_call.finished = True
+            return _encode_usage_thought_data([sts_call.snapshot()], current_user.enable_e2ee)
 
-        sts_call = ModelUsageCall(model_key, provider)
-        if ws_usage:
-            sts_call.update_usage(ws_usage)
-        in_ms = _pcm_duration_ms(pcm_bytes, rate=rate_in)
-        out_ms = _pcm_duration_ms(assistant_audio, rate=rate_out)
-        sts_call.record['audio_in_ms'] = in_ms
-        sts_call.record['audio_out_ms'] = out_ms
-        sts_call.record['duration_ms'] = max(1000, in_ms + out_ms)
-        sts_call.finished = True
-        sts_thought = _encode_usage_thought_data([sts_call.snapshot()], current_user.enable_e2ee)
-        assistant_msg = Message(
+        _persist_voice_exchange_messages(
             thread_id=thread_id,
-            role='assistant',
-            content=a_content,
-            model=model_key,
-            is_encrypted=current_user.enable_e2ee,
-            parent_id=user_msg.id,
-            thought_data=sts_thought,
-            tokens_out=assistant_tokens_out,
-            tokens=sum_token_counts(None, assistant_tokens_out)
+            model_key=model_key,
+            user_text=user_text,
+            assistant_text_clean=assistant_text_clean,
+            assistant_thought_clean=assistant_thought_clean,
+            audio_url=audio_url,
+            in_fname=in_fname,
+            thought_data_builder=_build_sts_thought,
+            parent_id=parent_id,
+            resolve_latest_parent=False,
         )
-        db.session.add(assistant_msg)
-        safe_db_commit()
     except Exception as e:
         logger.error(f"STS message save failed: {e}")
 

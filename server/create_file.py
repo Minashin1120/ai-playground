@@ -225,6 +225,11 @@ hr {{ margin: 1em 0; border: 0; border-top: 0.7pt solid #d1d5db; }}
 {html_body}
 </body>
 </html>"""
+    return _run_weasyprint_pdf(document_html, fetch_timeout=5, process_timeout=90)
+
+
+def _run_weasyprint_pdf(document_html, *, fetch_timeout=5, process_timeout=90):
+    """Render an HTML string to PDF bytes via the local weasyprint subprocess."""
     weasyprint_bin = os.path.join(os.path.dirname(sys.executable), "weasyprint")
     if not os.path.isfile(weasyprint_bin):
         raise RuntimeError("weasyprint_command_not_found")
@@ -236,7 +241,7 @@ hr {{ margin: 1em 0; border: 0; border-top: 0.7pt solid #d1d5db; }}
             "--optimize-images",
             "--jpeg-quality", "92",
             "--dpi", "180",
-            "--timeout", "5",
+            "--timeout", str(int(fetch_timeout)),
             "--allowed-protocols", "data",
             "--no-http-redirects",
             "-", "-",
@@ -244,7 +249,7 @@ hr {{ margin: 1em 0; border: 0; border-top: 0.7pt solid #d1d5db; }}
         input=document_html.encode("utf-8"),
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
-        timeout=90,
+        timeout=process_timeout,
         check=False,
     )
     if completed.returncode != 0:

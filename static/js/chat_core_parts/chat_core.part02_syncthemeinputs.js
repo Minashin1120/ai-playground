@@ -967,16 +967,6 @@
             });
             return template.innerHTML;
         };
-        const getRichPasteSelectionRange = (editor) => {
-            const selection = window.getSelection && window.getSelection();
-            if (!selection || !selection.rangeCount) return null;
-            const range = selection.getRangeAt(0);
-            if (editor && editor.contains(range.commonAncestorContainer)) return range;
-            const fallback = document.createRange();
-            fallback.selectNodeContents(editor);
-            fallback.collapse(false);
-            return fallback;
-        };
         const insertNodeIntoRichPasteEditor = (node) => {
             const editor = getRichPasteEditor();
             if (!editor || !node) return;

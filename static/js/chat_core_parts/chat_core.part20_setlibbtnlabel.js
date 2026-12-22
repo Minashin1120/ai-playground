@@ -400,11 +400,6 @@
             const rounded = Math.round(clampMarkerOpacityPct(pctValue) * 10) / 10;
             return Number.isInteger(rounded) ? String(rounded) : String(rounded).replace(/\.0$/, '');
         }
-        function getMarkerStrokeStyle() {
-            const rgb = markerHexToRgb(markerState.colorHex);
-            const alpha = Math.max(MARKER_OPACITY_MIN_ALPHA, Math.min(1, Number(markerState.opacity) || 0.6));
-            return `rgba(${rgb.r},${rgb.g},${rgb.b},${alpha})`;
-        }
         function syncMarkerColorControls() {
             const colorHex = normalizeMarkerHexColor(markerState.colorHex);
             markerState.colorHex = colorHex;
@@ -796,11 +791,6 @@
                 });
             }
             return items;
-        }
-        function collectUploadedImageUrlsForSend() {
-            return collectAttachmentItemsForSend()
-                .filter((it) => normalizeAttachmentSource(it.source) === 'upload')
-                .map((it) => it.path);
         }
         function purgeUnsupportedAttachments(notify = true) {
             const support = getModelMediaSupport(get('model-select').value);

@@ -8,9 +8,8 @@ from __future__ import annotations
 
 import re
 import json
-from urllib.parse import urlparse
 
-from flask import Blueprint, current_app, g, jsonify, request, render_template
+from flask import Blueprint, g, jsonify, request, render_template
 from flask_login import current_user, login_required
 
 from . import registry as mcp_registry

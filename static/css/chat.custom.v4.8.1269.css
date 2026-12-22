@@ -2098,11 +2098,6 @@
             #settings-modal .settings-footer { padding: 10px 12px 14px; }
             #settings-modal .settings-footer button { padding: 10px 14px; }
             #settings-modal h2 { font-size: 16px; margin-bottom: 0; }
-            #settings-modal h3 { font-size: 12px; letter-spacing: 0.02em; }
-            #settings-modal label, #settings-modal span { font-size: 12px; }
-            #settings-modal input, #settings-modal select, #settings-modal textarea { font-size: 13px; padding: 9px 10px; }
-            #settings-modal textarea { min-height: 120px; }
-            #settings-modal .text-\[10px\] { font-size: 11px !important; }
         }
 
         /* Model Selector Modal — modern panel (unified with Settings Modal, V4.8.840) */
@@ -4257,7 +4252,6 @@ input[type="checkbox"]::after {
 
 /* Reduce motion: keep accessibility, kill loops */
 @media (prefers-reduced-motion: reduce) {
-    html { scroll-behavior: auto !important; }
     #chat-container,
     #thread-list,
     #settings-modal .overflow-y-auto,
@@ -5017,14 +5011,6 @@ body.liquid-glass-mode #skill-modal > div {
     --glass-fill-middle: rgba(60,83,116,0.2);
     --glass-fill-bottom: rgba(5,12,24,0.68);
     --glass-caustic-opacity: 0.34;
-}
-body.liquid-glass-mode .liquid-glass-clear {
-    --glass-fill-top: rgba(255,255,255,0.2);
-    --glass-fill-middle: rgba(24,34,52,0.16);
-    --glass-fill-bottom: rgba(2,6,14,0.34);
-    --glass-caustic-opacity: 0.38;
-    backdrop-filter: blur(18px) saturate(200%) contrast(1.1) brightness(0.94) !important;
-    -webkit-backdrop-filter: blur(18px) saturate(200%) contrast(1.1) brightness(0.94) !important;
 }
 body.liquid-glass-mode .liquid-glass-surface:focus-within {
     --glass-caustic-opacity: 0.42;

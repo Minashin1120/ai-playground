@@ -982,9 +982,8 @@
                 }
             }
         }
-        function updateWaifu2xUi() {
-            const wrap = get('waifu2x-options');
-            const active = isWaifu2xModel();
+        function syncLocalUpscalerPanelState(wrapId, active) {
+            const wrap = get(wrapId);
             if (wrap) wrap.classList.toggle('hidden', !active);
             const compressChk = get('enable-compress');
             const compressLbl = compressChk ? compressChk.closest('label') : null;
@@ -997,6 +996,10 @@
             if (input && active && !input.disabled) {
                 input.placeholder = '画像を添付して送信（メモは任意・端末内でローカル処理）';
             }
+        }
+        function updateWaifu2xUi() {
+            const active = isWaifu2xModel();
+            syncLocalUpscalerPanelState('waifu2x-options', active);
             if (!active) return;
             const archEl = get('waifu2x-arch');
             const styleEl = get('waifu2x-style');
@@ -1043,20 +1046,8 @@
             }
         }
         function updateRealEsrganUi() {
-            const wrap = get('realesrgan-options');
             const active = isRealEsrganModel();
-            if (wrap) wrap.classList.toggle('hidden', !active);
-            const compressChk = get('enable-compress');
-            const compressLbl = compressChk ? compressChk.closest('label') : null;
-            if (compressChk && compressLbl) {
-                const anyLocalUpscaler = isLocalUpscalerModel();
-                compressLbl.classList.toggle('opacity-50', anyLocalUpscaler);
-                compressLbl.classList.toggle('pointer-events-none', anyLocalUpscaler);
-            }
-            const input = get('prompt-input');
-            if (input && active && !input.disabled) {
-                input.placeholder = '画像を添付して送信（メモは任意・端末内でローカル処理）';
-            }
+            syncLocalUpscalerPanelState('realesrgan-options', active);
             if (!active) return;
             const modelEl = get('realesrgan-model');
             const outscaleEl = get('realesrgan-outscale');

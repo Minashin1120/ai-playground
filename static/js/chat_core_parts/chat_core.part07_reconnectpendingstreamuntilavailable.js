@@ -361,9 +361,6 @@
             sendButtonSpamTimestamps = sendButtonSpamTimestamps.filter(t => now - t <= 3000);
             return sendButtonSpamTimestamps.length;
         }
-        function resetSendButtonSpam() {
-            sendButtonSpamTimestamps = [];
-        }
         async function runSendSpamVerification() {
             // Rapid send-button clicking is treated as suspicious: report it to
             // the server, which temporarily locks the account (10 min) with a

@@ -706,35 +706,7 @@ th {{ background: #f3f4f6; }}
 {html_body}
 </body>
 </html>"""
-    weasyprint_bin = os.path.join(os.path.dirname(sys.executable), "weasyprint")
-    if not os.path.isfile(weasyprint_bin):
-        raise RuntimeError("weasyprint_command_not_found")
-    completed = subprocess.run(
-        [
-            weasyprint_bin,
-            "--quiet",
-            "--presentational-hints",
-            "--optimize-images",
-            "--jpeg-quality", "92",
-            "--dpi", "180",
-            "--timeout", "5",
-            "--allowed-protocols", "data",
-            "--no-http-redirects",
-            "-", "-",
-        ],
-        input=document_html.encode("utf-8"),
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        timeout=90,
-        check=False,
-    )
-    if completed.returncode != 0:
-        stderr = completed.stderr.decode("utf-8", errors="replace").strip()
-        raise RuntimeError(f"weasyprint_failed: {stderr[-1000:]}")
-    pdf_bytes = completed.stdout
-    if not isinstance(pdf_bytes, bytes) or not pdf_bytes.startswith(b"%PDF"):
-        raise RuntimeError("weasyprint_invalid_pdf")
-    return pdf_bytes
+    return _run_weasyprint_pdf(document_html, fetch_timeout=5, process_timeout=90)
 
 
 def _edit_file_allowed_ext(ext):

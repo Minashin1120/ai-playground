@@ -64,17 +64,3 @@ def background_mcp_env_builder(user_id, job_id, pub, check_stop, options, auto_n
         return state["env"]
 
     return ensure
-
-
-def background_mcp_summary_md(meta_out, internal_name):
-    """MCP実行結果をメッセージ本文へ追記するMarkdownを作る。"""
-    try:
-        if meta_out.get("ok") and meta_out.get("id"):
-            return ""
-        if meta_out.get("rejected"):
-            return f"\n\n> 🚫 **MCPツール実行（ユーザーが拒否）:** `{internal_name}`\n"
-        if meta_out.get("is_error"):
-            return ""
-        return ""
-    except Exception:
-        return ""

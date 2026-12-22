@@ -344,6 +344,20 @@
             });
             return states;
         }
+        function setCodeWrapperCollapsedState(wrapper, collapsed) {
+            if (!wrapper) return;
+            wrapper.setAttribute('data-collapsed', collapsed ? 'true' : 'false');
+            wrapper.classList.toggle('collapsed', !!collapsed);
+            const btn = wrapper.querySelector('.code-toggle');
+            if (btn) {
+                btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+                btn.innerHTML = collapsed
+                    ? '<i class="fas fa-chevron-down"></i>'
+                    : '<i class="fas fa-chevron-up"></i>';
+                btn.title = collapsed ? '展開' : '折りたたむ';
+                btn.setAttribute('aria-label', collapsed ? '展開' : '折りたたむ');
+            }
+        }
         function applyCodeCollapse(container, states = [], defaultCollapsed = false) {
             if (!container) return;
             const map = new Map();
@@ -351,17 +365,7 @@
             container.querySelectorAll('.code-wrapper').forEach((wrapper, idx) => {
                 const key = String(idx);
                 const collapsed = map.has(key) ? map.get(key) : defaultCollapsed;
-                wrapper.setAttribute('data-collapsed', collapsed ? 'true' : 'false');
-                wrapper.classList.toggle('collapsed', !!collapsed);
-                const btn = wrapper.querySelector('.code-toggle');
-                if (btn) {
-                    btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
-                    btn.innerHTML = collapsed
-                        ? '<i class="fas fa-chevron-down"></i>'
-                        : '<i class="fas fa-chevron-up"></i>';
-                    btn.title = collapsed ? '展開' : '折りたたむ';
-                    btn.setAttribute('aria-label', collapsed ? '展開' : '折りたたむ');
-                }
+                setCodeWrapperCollapsedState(wrapper, collapsed);
             });
         }
         function snapshotCodeCollapseByMessage(container) {
@@ -385,17 +389,7 @@
                     const key = wrapper.getAttribute('data-code-key') || String(idx);
                     const stateKey = `${msgId}:${key}`;
                     const collapsed = map && map.has(stateKey) ? map.get(stateKey) : defaultCollapsed;
-                    wrapper.setAttribute('data-collapsed', collapsed ? 'true' : 'false');
-                    wrapper.classList.toggle('collapsed', !!collapsed);
-                    const btn = wrapper.querySelector('.code-toggle');
-                    if (btn) {
-                        btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
-                        btn.innerHTML = collapsed
-                            ? '<i class="fas fa-chevron-down"></i>'
-                            : '<i class="fas fa-chevron-up"></i>';
-                        btn.title = collapsed ? '展開' : '折りたたむ';
-                        btn.setAttribute('aria-label', collapsed ? '展開' : '折りたたむ');
-                    }
+                    setCodeWrapperCollapsedState(wrapper, collapsed);
                 });
             });
         }

@@ -1,18 +1,22 @@
+def _chat_page_context():
+    easy_login_used = bool(session.pop('easy_login_used', False))
+    bot_config = {
+        "username": current_user.username,
+        "isAdmin": bool(getattr(current_user, "is_admin", False)),
+        "globalEnabled": get_bot_detection_global_enabled(),
+        "accountEnabled": current_user.bot_detection_enabled if current_user.bot_detection_enabled is not None else True,
+        "turnstileSiteKey": os.getenv('TURNSTILE_SITE_KEY') or "",
+        "turnstileVerified": _bot_turnstile_active() and _bot_turnstile_verified(),
+        "lock": _bot_lock_config()
+    }
+    return {"easy_login_used": easy_login_used, "bot_config": bot_config}
+
+
 @app.route('/')
 def index():
     if current_user.is_authenticated:
         if not current_user.is_setup_completed: return redirect(url_for('setup'))
-        easy_login_used = bool(session.pop('easy_login_used', False))
-        bot_config = {
-            "username": current_user.username,
-            "isAdmin": bool(getattr(current_user, "is_admin", False)),
-            "globalEnabled": get_bot_detection_global_enabled(),
-            "accountEnabled": current_user.bot_detection_enabled if current_user.bot_detection_enabled is not None else True,
-            "turnstileSiteKey": os.getenv('TURNSTILE_SITE_KEY') or "",
-            "turnstileVerified": _bot_turnstile_active() and _bot_turnstile_verified(),
-            "lock": _bot_lock_config()
-        }
-        return render_template('chat.html', easy_login_used=easy_login_used, bot_config=bot_config)
+        return render_template('chat.html', **_chat_page_context())
     return render_template('landing.html')
 
 @app.route('/settings')
@@ -40,17 +44,7 @@ def index():
 def modal_pages():
     if not current_user.is_setup_completed:
         return redirect(url_for('setup'))
-    easy_login_used = bool(session.pop('easy_login_used', False))
-    bot_config = {
-        "username": current_user.username,
-        "isAdmin": bool(getattr(current_user, "is_admin", False)),
-        "globalEnabled": get_bot_detection_global_enabled(),
-        "accountEnabled": current_user.bot_detection_enabled if current_user.bot_detection_enabled is not None else True,
-        "turnstileSiteKey": os.getenv('TURNSTILE_SITE_KEY') or "",
-        "turnstileVerified": _bot_turnstile_active() and _bot_turnstile_verified(),
-        "lock": _bot_lock_config()
-    }
-    return render_template('chat.html', easy_login_used=easy_login_used, bot_config=bot_config)
+    return render_template('chat.html', **_chat_page_context())
 
 @app.route('/c/<thread_id>')
 @login_required
@@ -58,18 +52,8 @@ def chat_permalink(thread_id):
     thread = resolve_thread_for_user(thread_id, current_user.id)
     if not thread:
         return render_template('404.html', message="指定されたチャットは存在しません。"), 404
-    easy_login_used = bool(session.pop('easy_login_used', False))
-    bot_config = {
-        "username": current_user.username,
-        "isAdmin": bool(getattr(current_user, "is_admin", False)),
-        "globalEnabled": get_bot_detection_global_enabled(),
-        "accountEnabled": current_user.bot_detection_enabled if current_user.bot_detection_enabled is not None else True,
-        "turnstileSiteKey": os.getenv('TURNSTILE_SITE_KEY') or "",
-        "turnstileVerified": _bot_turnstile_active() and _bot_turnstile_verified(),
-        "lock": _bot_lock_config()
-    }
     initial_thread_id = thread.public_id or thread.id
-    return render_template('chat.html', initial_thread_id=initial_thread_id, easy_login_used=easy_login_used, bot_config=bot_config)
+    return render_template('chat.html', initial_thread_id=initial_thread_id, **_chat_page_context())
 
 
 @app.route('/p/<project_uuid>')
@@ -78,39 +62,32 @@ def project_permalink(project_uuid):
     project = resolve_project_for_user(project_uuid, current_user.id)
     if not project:
         return render_template('404.html', message="指定されたプロジェクトは存在しません。"), 404
-    easy_login_used = bool(session.pop('easy_login_used', False))
-    bot_config = {
-        "username": current_user.username,
-        "isAdmin": bool(getattr(current_user, "is_admin", False)),
-        "globalEnabled": get_bot_detection_global_enabled(),
-        "accountEnabled": current_user.bot_detection_enabled if current_user.bot_detection_enabled is not None else True,
-        "turnstileSiteKey": os.getenv('TURNSTILE_SITE_KEY') or "",
-        "turnstileVerified": _bot_turnstile_active() and _bot_turnstile_verified(),
-        "lock": _bot_lock_config()
-    }
-    return render_template('chat.html', initial_project_id=project.uuid, easy_login_used=easy_login_used, bot_config=bot_config)
+    return render_template('chat.html', initial_project_id=project.uuid, **_chat_page_context())
+
+
+def _changelog_meta(path):
+    base = os.path.splitext(os.path.basename(path))[0]
+    m = re.match(r'^(\d{4}-\d{2}-\d{2})_v(.+)$', base)
+    if not m:
+        m = re.match(r'^(\d{8})_v(.+)$', base)
+    if m:
+        date_raw, version = m.group(1), m.group(2)
+        if len(date_raw) == 8:
+            date_fmt = f"{date_raw[0:4]}-{date_raw[4:6]}-{date_raw[6:8]}"
+        else:
+            date_fmt = date_raw
+        date_key = int(date_fmt.replace('-', ''))
+        ver_nums = tuple(int(x) for x in re.findall(r'\d+', version)) or (0,)
+        title = f"V{version} ({date_fmt})"
+        return date_key, ver_nums, title
+    return 0, (0,), base
+
 
 def _get_changelogs(page=1, limit=10):
     log_dir = app.config.get('CHANGELOG_FOLDER', os.path.join(os.path.dirname(__file__), 'static/changelogs'))
     all_logs = []
     if os.path.exists(log_dir):
         files = glob.glob(os.path.join(log_dir, '*.md'))
-        def _changelog_meta(path):
-            base = os.path.splitext(os.path.basename(path))[0]
-            m = re.match(r'^(\d{4}-\d{2}-\d{2})_v(.+)$', base)
-            if not m:
-                m = re.match(r'^(\d{8})_v(.+)$', base)
-            if m:
-                date_raw, version = m.group(1), m.group(2)
-                if len(date_raw) == 8:
-                    date_fmt = f"{date_raw[0:4]}-{date_raw[4:6]}-{date_raw[6:8]}"
-                else:
-                    date_fmt = date_raw
-                date_key = int(date_fmt.replace('-', ''))
-                ver_nums = tuple(int(x) for x in re.findall(r'\d+', version)) or (0,)
-                title = f"V{version} ({date_fmt})"
-                return date_key, ver_nums, title
-            return 0, (0,), base
         
         # Sort primarily by date (newest first), then by version as tiebreaker.
         # Date-based sorting is more reliable since version number tuple comparison
@@ -210,24 +187,6 @@ def api_changelogs_search():
 
     if os.path.exists(log_dir):
         files = glob.glob(os.path.join(log_dir, '*.md'))
-
-        def _changelog_meta(path):
-            base = os.path.splitext(os.path.basename(path))[0]
-            m = re.match(r'^(\d{4}-\d{2}-\d{2})_v(.+)$', base)
-            if not m:
-                m = re.match(r'^(\d{8})_v(.+)$', base)
-            if m:
-                date_raw, version = m.group(1), m.group(2)
-                if len(date_raw) == 8:
-                    date_fmt = f"{date_raw[0:4]}-{date_raw[4:6]}-{date_raw[6:8]}"
-                else:
-                    date_fmt = date_raw
-                date_key = int(date_fmt.replace('-', ''))
-                ver_nums = tuple(int(x) for x in re.findall(r'\d+', version)) or (0,)
-                title = f"V{version} ({date_fmt})"
-                return date_key, ver_nums, title
-            return 0, (0,), base
-
         files.sort(key=lambda p: (_changelog_meta(p)[0], _changelog_meta(p)[1]), reverse=True)
 
         q_lower = q.lower()

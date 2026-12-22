@@ -73,12 +73,6 @@ def _usage_model_rate(model):
     return rate if isinstance(rate, dict) else None
 
 
-def _usage_is_image_model(model):
-    """True when the official rate table bills this model per generated image."""
-    rate = _usage_model_rate(model)
-    return bool(rate and rate.get('unit') == 'image')
-
-
 def _usage_image_count(value):
     """Same interpretation as Web's `legacyImageRequest`: only a JSON list counts."""
     if not value:

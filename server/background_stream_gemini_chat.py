@@ -13,10 +13,6 @@ Module-level helpers are resolved through the `app` namespace because `app.py`
 execs every server part into one module.
 """
 
-# Returned to the caller when this branch ended the whole task.
-BACKGROUND_STREAM_EARLY_RETURN = object()
-
-
 def _sanitize_gemini_model_part_for_request(part):
     """Strip response-only fields rejected by Gemini API when echoing model parts.
 

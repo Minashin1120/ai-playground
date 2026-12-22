@@ -7,6 +7,10 @@ closing over it.  Module-level helpers are resolved through the `app`
 namespace because `app.py` execs every server part into one module.
 """
 
+# Shared sentinel returned by extracted `background_stream_*` branches when an
+# already-persisted early exit should bypass the shared stream tail.
+BACKGROUND_STREAM_EARLY_RETURN = object()
+
 
 def _iter_chat_history_ancestors(thread_id, parent_id, user_id, max_messages=0):
     """Read branch links cheaply, then load only selected ancestors in batches."""

@@ -346,15 +346,7 @@ def _call_coding_mode_repair_model(user, model_key, repair_prompt, gemini_free_t
             for block in (getattr(response, "content", None) or [])
             if getattr(block, "type", None) == "text"
         )
-    base_url = None
-    if provider == "deepseek":
-        base_url = "https://api.deepseek.com"
-    elif provider == "zai":
-        base_url = "https://api.z.ai/api/paas/v4"
-    elif provider == "kimi":
-        base_url = "https://api.moonshot.ai/v1"
-    elif provider == "xai":
-        base_url = f"https://{_XAI_API_HOST}/v1"
+    base_url = _openai_compat_provider_base_url(provider)
     client = _get_openai_client(api_key, base_url=base_url)
     if provider in {"deepseek", "kimi", "xai", "zai"}:
         response = client.chat.completions.create(
@@ -374,5 +366,18 @@ def _call_coding_mode_repair_model(user, model_key, repair_prompt, gemini_free_t
         store=False,
     )
     return _extract_openai_response_text(response)
+
+
+def _openai_compat_provider_base_url(provider):
+    """Return the OpenAI-compatible API base URL for non-OpenAI chat providers."""
+    if provider == "deepseek":
+        return "https://api.deepseek.com"
+    if provider == "zai":
+        return "https://api.z.ai/api/paas/v4"
+    if provider == "kimi":
+        return "https://api.moonshot.ai/v1"
+    if provider == "xai":
+        return f"https://{_XAI_API_HOST}/v1"
+    return None
 # endregion
 

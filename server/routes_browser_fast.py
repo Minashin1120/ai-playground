@@ -12,6 +12,21 @@ def _is_browser_fast_mode_model(model_key):
         and not any(marker in model_l for marker in ('image', 'nano', 'native-audio', 'tts', 'live'))
     )
 
+def _resolve_browser_fast_parent_message(thread, parent_raw, *, fallback_latest=True):
+    """Resolve parent_id within thread; returns (parent_message, error_response_or_None)."""
+    if parent_raw is not None and str(parent_raw).strip():
+        try:
+            parent_id = int(parent_raw)
+        except (TypeError, ValueError):
+            return None, (jsonify({'error': 'Invalid parent message'}), 400)
+        parent_message = Message.query.filter_by(id=parent_id, thread_id=thread.id).first()
+        if not parent_message:
+            return None, (jsonify({'error': 'Invalid parent message'}), 400)
+        return parent_message, None
+    if fallback_latest:
+        return Message.query.filter_by(thread_id=thread.id).order_by(Message.id.desc()).first(), None
+    return None, None
+
 # region: browser fast mode routes
 def _get_browser_fast_mode_user_key(user, model_key, use_free=False):
     """Return only a key owned by this user; never disclose admin/env fallback keys."""
@@ -132,17 +147,9 @@ def bootstrap_browser_fast_mode():
         thread = resolve_thread_for_user(thread_ref, current_user.id)
         if not thread:
             return jsonify({'error': 'Invalid thread'}), 403
-        parent_raw = data.get('parent_id')
-        if parent_raw is not None and str(parent_raw).strip():
-            try:
-                parent_id = int(parent_raw)
-            except (TypeError, ValueError):
-                return jsonify({'error': 'Invalid parent message'}), 400
-            parent_message = Message.query.filter_by(id=parent_id, thread_id=thread.id).first()
-            if not parent_message:
-                return jsonify({'error': 'Invalid parent message'}), 400
-        else:
-            parent_message = Message.query.filter_by(thread_id=thread.id).order_by(Message.id.desc()).first()
+        parent_message, parent_err = _resolve_browser_fast_parent_message(thread, data.get('parent_id'))
+        if parent_err:
+            return parent_err
 
     project = None
     include_project_instruction = True
@@ -379,17 +386,11 @@ def save_browser_fast_mode_chat():
             )
             db.session.add(thread)
             db.session.flush()
-        parent_message = None
-        if parent_raw is not None and str(parent_raw).strip():
-            try:
-                parent_id = int(parent_raw)
-            except (TypeError, ValueError):
-                return jsonify({'error': 'Invalid parent message'}), 400
-            parent_message = Message.query.filter_by(id=parent_id, thread_id=thread.id).first()
-            if not parent_message:
-                return jsonify({'error': 'Invalid parent message'}), 400
-        elif not created_thread:
-            parent_message = Message.query.filter_by(thread_id=thread.id).order_by(Message.id.desc()).first()
+        parent_message, parent_err = _resolve_browser_fast_parent_message(
+            thread, parent_raw, fallback_latest=(not created_thread)
+        )
+        if parent_err:
+            return parent_err
         submission_claimed, existing_submission = _claim_chat_submission(current_user.id, client_request_id)
         if not submission_claimed:
             if existing_submission and existing_submission.get("state") == "accepted":
@@ -571,17 +572,11 @@ def save_local_model_turn():
             db.session.add(thread)
             db.session.flush()
 
-        parent_message = None
-        if parent_raw is not None and str(parent_raw).strip():
-            try:
-                parent_id = int(parent_raw)
-            except (TypeError, ValueError):
-                return jsonify({'error': 'Invalid parent message'}), 400
-            parent_message = Message.query.filter_by(id=parent_id, thread_id=thread.id).first()
-            if not parent_message:
-                return jsonify({'error': 'Invalid parent message'}), 400
-        elif not created_thread:
-            parent_message = Message.query.filter_by(thread_id=thread.id).order_by(Message.id.desc()).first()
+        parent_message, parent_err = _resolve_browser_fast_parent_message(
+            thread, parent_raw, fallback_latest=(not created_thread)
+        )
+        if parent_err:
+            return parent_err
 
         submission_claimed, existing_submission = _claim_chat_submission(current_user.id, client_request_id)
         if not submission_claimed:

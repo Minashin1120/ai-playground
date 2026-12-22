@@ -84,14 +84,6 @@
     } catch (_) {}
   }
 
-  function pixelBucket(w, h) {
-    const mp = (w * h) / 1e6;
-    if (mp < 1) return '<1MP';
-    if (mp < 2.5) return '1-2.5MP';
-    if (mp < 6) return '2.5-6MP';
-    return '>=6MP';
-  }
-
   function getWorkerUrl() {
     const cfg = window.CHAT_CONFIG && window.CHAT_CONFIG.urls ? window.CHAT_CONFIG.urls : {};
     return cfg.animeDenoiseWorker || '/static/js/anime_denoise_worker.min.js';

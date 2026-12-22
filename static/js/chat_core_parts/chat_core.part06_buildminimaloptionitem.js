@@ -242,11 +242,6 @@
             return thinkingSliderOptions().map((o) => o.value);
             // All options disabled (e.g. Claude uses budget only) -> nothing to pick.
         }
-        function thinkingIndexFromValue(value) {
-            const allowed = allowedThinkingValues();
-            const idx = allowed.indexOf(String(value));
-            return idx < 0 ? Math.max(0, allowed.length - 1) : idx;
-        }
         function syncThinkingSliderUi() {
             const slider = get('thinking-slider');
             const label = get('thinking-slide-value');

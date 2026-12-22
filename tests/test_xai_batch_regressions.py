@@ -35,7 +35,7 @@ class XAIBatchRegressionTests(unittest.TestCase):
     def test_xai_batch_result_extracts_chat_completion_usage(self):
         routes = (APP_ROOT / "server/routes_batch.py").read_text(encoding="utf-8")
         start = routes.index("def _terminal_xai_message")
-        source = routes[start:routes.index("def _openai_batch_state", start)]
+        source = routes[start:routes.index("def _openai_file_text", start)]
         self.assertIn("chat_get_completion", source)
         self.assertIn("reasoning_content", source)
         self.assertIn("completion_tokens", source)

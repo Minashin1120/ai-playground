@@ -1151,17 +1151,22 @@
 
             // Smart vertical positioning to avoid going off-screen
             const rect = inputRow.getBoundingClientRect();
+            const desiredMaxHeight = 260; // px
+            const padding = 8;
+
+            positionFloatingSuggestionPopup(box, listEl, rect, desiredMaxHeight, padding);
+            slashSuggestionsVisible = true;
+        }
+
+        function positionFloatingSuggestionPopup(box, listEl, rect, desiredMaxHeight, padding) {
             const viewportHeight = window.innerHeight;
             const spaceBelow = viewportHeight - rect.bottom;
             const spaceAbove = rect.top;
 
-            const desiredMaxHeight = 260; // px
-            const padding = 8;
-
             box.style.position = 'fixed';
             box.style.left = `${Math.max(8, rect.left)}px`;
             box.style.zIndex = '80';
-            box.style.maxHeight = 'none'; // reset
+            box.style.maxHeight = 'none';
 
             // Decide whether to show below or above
             const showAbove = spaceBelow < 180 && spaceAbove > spaceBelow;
@@ -1181,5 +1186,4 @@
             }
 
             box.classList.remove('hidden');
-            slashSuggestionsVisible = true;
         }

@@ -394,18 +394,6 @@ def gemini_batch_status_api():
             detail = str(error_text or _batch_state_label(state))[:4000]
             _set_message_payload(message, f'**{_batch_state_label(state)}**\n\n{detail}')
 
-    def _openai_batch_state(raw_status):
-        return {
-            'validating': 'JOB_STATE_VALIDATING',
-            'in_progress': 'JOB_STATE_RUNNING',
-            'finalizing': 'JOB_STATE_FINALIZING',
-            'completed': 'JOB_STATE_SUCCEEDED',
-            'failed': 'JOB_STATE_FAILED',
-            'expired': 'JOB_STATE_EXPIRED',
-            'cancelling': 'JOB_STATE_CANCELLING',
-            'cancelled': 'JOB_STATE_CANCELLED',
-        }.get(str(raw_status or '').strip().lower(), 'JOB_STATE_PENDING')
-
     def _openai_file_text(client, file_id):
         response = client.files.content(file_id)
         raw = getattr(response, 'text', None)
@@ -606,7 +594,7 @@ def gemini_batch_status_api():
                         raise RuntimeError('OpenAI APIキーを確認してください')
                     client = _get_openai_client(api_key, base_url=None)
                     provider_payload = client.batches.retrieve(row.provider_job_name)
-                    state = _openai_batch_state(_batch_field(provider_payload, 'status'))
+                    state = _openai_batch_state_label(_batch_field(provider_payload, 'status'))
                     row.state = state
                     row.status_text = _batch_state_label(state)
                     row.output_file_id = _batch_field(provider_payload, 'output_file_id') or row.output_file_id
@@ -636,7 +624,7 @@ def gemini_batch_status_api():
                         raise RuntimeError('Z.AI APIキーを確認してください')
                     client = _get_openai_client(api_key, base_url='https://api.z.ai/api/paas/v4')
                     provider_payload = client.batches.retrieve(row.provider_job_name)
-                    state = _openai_batch_state(_batch_field(provider_payload, 'status'))
+                    state = _openai_batch_state_label(_batch_field(provider_payload, 'status'))
                     row.state = state
                     row.status_text = _batch_state_label(state)
                     row.output_file_id = _batch_field(provider_payload, 'output_file_id') or row.output_file_id

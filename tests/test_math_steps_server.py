@@ -868,6 +868,26 @@ class MathStepsServerTests(unittest.TestCase):
         simplify_prompt = target.build_math_steps_simplify_prompt(target.MATH_STEPS_DEFAULTS)
         self.assertIn("最終答えを冒頭に先出し・先取りしたりしない", simplify_prompt)
 
+    def test_prompt_covers_all_problems_proof_prose_and_problem_labels(self):
+        prompt = target.build_math_steps_system_prompt(target.MATH_STEPS_DEFAULTS)
+        for phrase in (
+            "画像内に複数の問題があるとき（基礎問・例題・演習問題・練習・類題・複数の大問など）",
+            "特定の1問（特に「演習問題」や「練習」など）だけを選んで他を省略してはならない",
+            "画像内に写っているすべての問題",
+            "複数問題では全ステップに問題ラベルを付ける",
+            "【大問1（1）】",
+            "見出し15文字以内の制限に含めない",
+            "### ノートに書く証明",
+            "式だけを並べて終わらせてはならない",
+            "実際に答案・ノートへそのまま書いて通る文章",
+            "証明の結びの文を必ず添える",
+        ):
+            self.assertIn(phrase, prompt)
+        simplify_prompt = target.build_math_steps_simplify_prompt(target.MATH_STEPS_DEFAULTS)
+        self.assertIn("`【大問1（1）】` などの問題ラベルがある場合は", simplify_prompt)
+        self.assertIn("### ノートに書く証明", simplify_prompt)
+        self.assertIn("論理のつなぎの言葉を必ず残す", simplify_prompt)
+
     def test_repair_diagram_mobile_auth_and_logging_schema(self):
         self.assertIn("math_steps_repair_diagram", target.MOBILE_ENDPOINT_METHODS)
         self.assertIn("POST", target.MOBILE_ENDPOINT_METHODS["math_steps_repair_diagram"])

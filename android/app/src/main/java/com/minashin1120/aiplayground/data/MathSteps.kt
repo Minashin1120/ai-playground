@@ -279,7 +279,21 @@ data class MathStepView(
     val body: String,
     val partCount: Int = 0,
     val depth: Int = 0,
+    val problemLabel: String = "",
 )
+
+private val PROBLEM_LABEL_PREFIX_RE = Regex("""^【([^】]{1,24})】\s*(.*)$""")
+private val PROBLEM_LABEL_TOKEN_RE = Regex("""(?:大問|小問|問題|問|基礎問|演習|練習|例題|類題|発展|確認|チェック|\d|[（(][0-9a-zA-ZivxIVX]+[）)])""")
+
+/** Splits a leading `【大問1（1）】` style label from a step heading (Web `splitMathStepProblemLabel`). */
+fun splitMathStepProblemLabel(rawTitle: String): Pair<String, String> {
+    val full = rawTitle.trim()
+    val match = PROBLEM_LABEL_PREFIX_RE.matchEntire(full)
+    if (match != null && PROBLEM_LABEL_TOKEN_RE.containsMatchIn(match.groupValues[1])) {
+        return match.groupValues[1].trim() to match.groupValues[2].trim()
+    }
+    return "" to full
+}
 
 /** Flattens original steps plus saved expanded replacements (same contract as Web). */
 fun buildMathStepViews(
@@ -288,18 +302,23 @@ fun buildMathStepViews(
 ): List<MathStepView> {
     val out = ArrayList<MathStepView>()
     for (step in original) {
+        val (parentLabel, parentTitle) = splitMathStepProblemLabel(step.title)
         val parts = expanded[step.index]
         if (!parts.isNullOrEmpty()) {
             parts.forEachIndexed { partIndex, part ->
+                val (partLabel, partTitle) = splitMathStepProblemLabel(part.title)
+                val resolvedLabel = partLabel.ifEmpty { parentLabel }
+                val resolvedTitle = if (partLabel.isNotEmpty()) partTitle else part.title.ifBlank { parentTitle }
                 out += MathStepView(
                     index = out.size,
                     sourceIndex = step.index,
                     partIndex = partIndex,
                     expanded = true,
-                    title = part.title.ifBlank { step.title },
+                    title = resolvedTitle,
                     body = part.body,
                     partCount = parts.size,
                     depth = part.depth.coerceIn(1, MathStepsState.MAX_SIMPLIFY_DEPTH),
+                    problemLabel = resolvedLabel,
                 )
             }
         } else {
@@ -308,10 +327,11 @@ fun buildMathStepViews(
                 sourceIndex = step.index,
                 partIndex = null,
                 expanded = false,
-                title = step.title,
+                title = parentTitle,
                 body = step.body,
                 partCount = 0,
                 depth = 0,
+                problemLabel = parentLabel,
             )
         }
     }
@@ -391,7 +411,7 @@ data class MathStepSection(
 
 private val SECTION_SUBHEADING = Regex("""^\s{0,3}#{3,6}\s+(.+?)\s*#*\s*$""")
 private val SECTION_ANSWER_RE = Regex("""^(?:最終的な?)?(?:答え|答えの確認|解答の確認|結論)(?:$|[\s（(：:・／/])""")
-private val SECTION_CALC_RE = Regex("""^(?:ノートに書く式|ノートに書く(?:こと|手順|計算)?|計算|途中式|式変形|式|書き直す式|解答)(?:$|[\s（(：:・／/])""")
+private val SECTION_CALC_RE = Regex("""^(?:ノートに書く(?:式|こと|手順|計算|証明)?|計算|途中式|式変形|式|書き直す式|証明|解答)(?:$|[\s（(：:・／/])""")
 private val SECTION_EXPLAIN_RE = Regex("""^(?:説明|解説|考え方|ポイント|見取り図|方針|作戦|公式|例|具体例|確認|理由|メモ|おさらい|前提)(?:$|[\s（(：:・／/])""")
 
 private fun classifyMathStepSectionHeading(rawHeading: String): Pair<MathStepSectionKind, String>? {

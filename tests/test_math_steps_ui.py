@@ -716,5 +716,73 @@ class MathStepsBrowserTests(unittest.TestCase):
         self.assertNoPageErrors(errors)
 
 
+    def test_all_steps_card_tap_problem_label_and_proof_section(self):
+        multi_text = '\n'.join([
+            '## ステップ 1 【大問1（1）】 解き方を確認する',
+            '### 説明',
+            '方針を決めます。',
+            '',
+            '## ステップ 2 【大問1（2）】 証明を書く',
+            '### 説明',
+            '二項定理に代入します。',
+            '',
+            '### ノートに書く証明',
+            '二項定理より $(a+b)^n = \\cdots$ である。',
+            '両辺に $a=1, b=1$ を代入すると $(1+1)^n = 2^n$ が成り立つ。',
+            '',
+            '## ステップ 3 【基礎問142】 答え',
+            '### 証明の方針',
+            'これは計算カードではなく見出しのまま残る。',
+            '',
+            '### 答え',
+            '以上より成り立つ。',
+        ])
+        page, errors = self.open_page()
+        self.render(page, multi_text, streaming=False)
+        # Single-step header shows problem label badge separately from the title.
+        prob_badge = page.locator('#math-steps-test-host .math-steps-header .math-steps-problem-badge')
+        self.assertTrue(prob_badge.is_visible())
+        self.assertEqual(prob_badge.inner_text(), '大問1（1）')
+        self.assertEqual(page.inner_text('#math-steps-test-host .math-steps-header .math-steps-title'), '解き方を確認する')
+        # Open all-steps view and verify card badges + proof card classification.
+        page.click('#math-steps-test-host .math-steps-toggle-all')
+        card_badges = page.locator('#math-steps-test-host .math-steps-all-item .math-steps-problem-badge')
+        self.assertEqual(card_badges.count(), 3)
+        self.assertEqual(card_badges.nth(0).inner_text(), '大問1（1）')
+        self.assertEqual(card_badges.nth(1).inner_text(), '大問1（2）')
+        self.assertEqual(card_badges.nth(2).inner_text(), '基礎問142')
+        self.assertEqual(page.locator('#math-steps-test-host .math-steps-sec-calc').count(), 1)
+        self.assertIn('ノートに書く証明', page.inner_text('#math-steps-test-host .math-steps-sec-calc .math-steps-sec-label'))
+        # Clicking the body of card 2 (not the header button) switches to step 2 in single-step view.
+        page.locator('#math-steps-test-host .math-steps-all-item[data-step-index="1"] .math-steps-sec-calc').click()
+        self.assertEqual(page.locator('#math-steps-test-host .math-steps-toggle-all').inner_text(), 'すべて表示')
+        self.assertIn('2 / 3', page.inner_text('#math-steps-test-host .math-steps-counter'))
+        self.assertEqual(prob_badge.inner_text(), '大問1（2）')
+        self.assertEqual(page.inner_text('#math-steps-test-host .math-steps-header .math-steps-title'), '証明を書く')
+        # Expanded sub-steps inherit parent problem label when the sub-step omits it.
+        page.evaluate(
+            "([text]) => {"
+            "  const host = document.getElementById('math-steps-test-host');"
+            "  host.innerHTML = '';"
+            "  window.renderMathStepsInto(host, text, {"
+            "    streaming: false,"
+            "    state: {"
+            "      current: 0, max_reached: 0, simplified: {},"
+            "      expanded: {'0': [{ title: '小さい数で確かめる', body: '### 説明\\n確認します。', depth: 1 }]}"
+            "    }"
+            "  });"
+            "}",
+            [multi_text],
+        )
+        self.assertEqual(
+            page.locator('#math-steps-test-host .math-steps-header .math-steps-problem-badge').inner_text(),
+            '大問1（1）',
+        )
+        # PDF export retains the problem label.
+        pdf_html = page.evaluate('(text) => window.buildMathStepsPdfHtml(text, {})', multi_text)
+        self.assertIn('【大問1（1）】', pdf_html)
+        self.assertNoPageErrors(errors)
+
+
 if __name__ == '__main__':
     unittest.main()

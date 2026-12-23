@@ -330,7 +330,7 @@
                 try {
                     const target = event && event.target;
                     if (!target || !target.closest) return;
-                    if (target.closest('button, a, summary, input, textarea, select, [data-math-steps-action]')) {
+                    if (target.closest('button, a, summary, input, textarea, select, [data-math-steps-action], .math-steps-all-item')) {
                         clearBodyTap();
                         return;
                     }

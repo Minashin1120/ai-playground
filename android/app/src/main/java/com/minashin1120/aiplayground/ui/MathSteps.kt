@@ -354,6 +354,9 @@ internal fun MathStepsContent(
         if (next != prev) {
             actions.onProgress(message, next, maxReached)
         }
+        if (source == "card_jump") {
+            Diagnostics.log("math_steps.toggle_show_all", "show_all" to false, "index" to next)
+        }
         if (scrollToTop) {
             actions.onScrollToTop()
         }
@@ -717,28 +720,34 @@ internal fun MathStepsContent(
                 }
             }
             if (!moved && (upMs - downMs) <= 350L) {
-                val now = upMs
-                if (now - tapLastMsRef[0] <= 400L) {
-                    tapCountRef[0] += 1
-                } else {
+                if (latestShowAllState.value) {
                     tapJobRef[0]?.cancel()
                     tapJobRef[0] = null
-                    tapCountRef[0] = 1
-                }
-                tapLastMsRef[0] = now
-                tapJobRef[0]?.cancel()
-                tapJobRef[0] = null
-                if (tapCountRef[0] == 2) {
-                    tapJobRef[0] = swipeScope.launch {
-                        delay(320L)
-                        tapCountRef[0] = 0
-                        if (!latestShowAllState.value) {
-                            latestTriggerSimplify.value()
-                        }
-                    }
-                } else if (tapCountRef[0] >= 3) {
                     tapCountRef[0] = 0
-                    latestTriggerSimplifyAll.value()
+                } else {
+                    val now = upMs
+                    if (now - tapLastMsRef[0] <= 400L) {
+                        tapCountRef[0] += 1
+                    } else {
+                        tapJobRef[0]?.cancel()
+                        tapJobRef[0] = null
+                        tapCountRef[0] = 1
+                    }
+                    tapLastMsRef[0] = now
+                    tapJobRef[0]?.cancel()
+                    tapJobRef[0] = null
+                    if (tapCountRef[0] == 2) {
+                        tapJobRef[0] = swipeScope.launch {
+                            delay(320L)
+                            tapCountRef[0] = 0
+                            if (!latestShowAllState.value) {
+                                latestTriggerSimplify.value()
+                            }
+                        }
+                    } else if (tapCountRef[0] >= 3) {
+                        tapCountRef[0] = 0
+                        latestTriggerSimplifyAll.value()
+                    }
                 }
             }
         }
@@ -824,6 +833,9 @@ internal fun MathStepsContent(
                         fontWeight = FontWeight.Bold,
                         color = accentColor,
                     )
+                    if (!showAllActive && view.problemLabel.isNotBlank()) {
+                        MathStepProblemBadge(view.problemLabel)
+                    }
                     if (headerBadge.isNotEmpty()) {
                         MathStepBadge(headerBadge, accentColor)
                     }
@@ -964,16 +976,15 @@ internal fun MathStepsContent(
                                             if (isCurrent) web.theme.rgb(if (web.isLight) 0.07f else 0.10f)
                                             else Color.Transparent
                                         )
+                                        .clickable(role = Role.Button) {
+                                            showAll = false
+                                            goTo(idx, source = "card_jump", scrollToTop = true)
+                                        }
                                         .padding(horizontal = 10.dp, vertical = 8.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     Row(
                                         Modifier.fillMaxWidth()
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .clickable(role = Role.Button) {
-                                                showAll = false
-                                                goTo(idx, source = "jump", scrollToTop = true)
-                                            }
                                             .padding(vertical = 2.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -985,6 +996,9 @@ internal fun MathStepsContent(
                                             fontWeight = FontWeight.Bold,
                                             color = accentColor,
                                         )
+                                        if (stepItem.problemLabel.isNotBlank()) {
+                                            MathStepProblemBadge(stepItem.problemLabel)
+                                        }
                                         val itemBadge = mathStepBadgeText(stepItem)
                                         if (itemBadge.isNotEmpty()) {
                                             MathStepBadge(itemBadge, accentColor)
@@ -1158,6 +1172,26 @@ internal fun MathStepsContent(
         }
         }
     }
+}
+
+@Composable
+private fun MathStepProblemBadge(text: String) {
+    val web = LocalWebPalette.current
+    val fg = if (web.isLight) Color(0xFF92400E) else Color(0xFFFDE68A)
+    val border = if (web.isLight) Color(0x59D97706) else Color(0x66FBBF24)
+    val bg = if (web.isLight) Color(0x1FF59E0B) else Color(0x24F59E0B)
+    Text(
+        text,
+        fontSize = 10.sp,
+        lineHeight = 13.sp,
+        fontWeight = FontWeight.Bold,
+        color = fg,
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .border(1.dp, border, RoundedCornerShape(999.dp))
+            .background(bg)
+            .padding(horizontal = 7.dp, vertical = 2.dp),
+    )
 }
 
 /** `#math-steps-gear` in the prompt bar: a cog inside the 数学ステップ chip. */

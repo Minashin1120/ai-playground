@@ -31014,6 +31014,8 @@
         // ------------------------------------------------------------------
         const MATH_STEPS_HEADING_RE = /^\s{0,3}#{1,6}\s*(?:ステップ|Step)\s*(\d+)\s*(.*)$/i;
         const MATH_STEPS_SUBHEADING_RE = /^\s{0,3}#{3,6}\s+(.+?)\s*#*\s*$/;
+        const MATH_STEPS_PROBLEM_LABEL_RE = /^【([^】]{1,24})】\s*(.*)$/;
+        const MATH_STEPS_PROBLEM_TOKEN_RE = /(?:大問|小問|問題|問|基礎問|演習|練習|例題|類題|発展|確認|チェック|\d|[（(][0-9a-zA-ZivxIVX]+[）)])/;
         const MATH_STEPS_MAX_SIMPLIFY_DEPTH = 4;
         const MATH_STEPS_DEFAULT_CONFIG = Object.freeze({
             basics: false,
@@ -31121,6 +31123,16 @@
             };
         }
 
+        function splitMathStepProblemLabel(rawTitle) {
+            const full = String(rawTitle || '').trim();
+            const match = full.match(MATH_STEPS_PROBLEM_LABEL_RE);
+            if (match && MATH_STEPS_PROBLEM_TOKEN_RE.test(match[1])) {
+                return { problemLabel: match[1].trim(), title: String(match[2] || '').trim() };
+            }
+            return { problemLabel: '', title: full };
+        }
+        window.splitMathStepProblemLabel = splitMathStepProblemLabel;
+
         // Flattens the original steps plus any saved replacements into the list the
         // reader navigates. Display index and source index differ after a split.
         function buildMathStepsDisplaySteps(originalSteps, expanded) {
@@ -31128,9 +31140,11 @@
             const source = Array.isArray(originalSteps) ? originalSteps : [];
             const map = (expanded && typeof expanded === 'object') ? expanded : {};
             source.forEach((step) => {
+                const parentMeta = splitMathStepProblemLabel(step.title || '');
                 const parts = map[String(step.index)];
                 if (Array.isArray(parts) && parts.length) {
                     parts.forEach((part, partIndex) => {
+                        const partMeta = splitMathStepProblemLabel(part.title || '');
                         out.push({
                             index: out.length,
                             sourceIndex: step.index,
@@ -31138,7 +31152,8 @@
                             partCount: parts.length,
                             depth: clampMathStepsDepth(part.depth, 1),
                             expanded: true,
-                            title: String(part.title || step.title || ''),
+                            problemLabel: partMeta.problemLabel || parentMeta.problemLabel,
+                            title: partMeta.problemLabel ? partMeta.title : String(part.title || parentMeta.title || ''),
                             body: String(part.body || '')
                         });
                     });
@@ -31151,7 +31166,8 @@
                     partCount: 0,
                     depth: 0,
                     expanded: false,
-                    title: step.title || '',
+                    problemLabel: parentMeta.problemLabel,
+                    title: parentMeta.title,
                     body: step.body || ''
                 });
             });
@@ -31227,7 +31243,7 @@
             if (/^(?:最終的な?)?(?:答え|答えの確認|解答の確認|結論)(?:$|[\s（(：:・／/])/.test(label)) {
                 return { kind: 'answer', label };
             }
-            if (/^(?:ノートに書く式|ノートに書く(?:こと|手順|計算)?|計算|途中式|式変形|式|書き直す式|解答)(?:$|[\s（(：:・／/])/.test(label)) {
+            if (/^(?:ノートに書く(?:式|こと|手順|計算|証明)?|計算|途中式|式変形|式|書き直す式|証明|解答)(?:$|[\s（(：:・／/])/.test(label)) {
                 return { kind: 'calc', label };
             }
             if (/^(?:説明|解説|考え方|ポイント|見取り図|方針|作戦|公式|例|具体例|確認|理由|メモ|おさらい|前提)(?:$|[\s（(：:・／/])/.test(label)) {
@@ -31446,12 +31462,13 @@
                 const md = mathStepsStepMarkdown(state, idx);
                 const activeClass = idx === state.current ? ' is-current' : '';
                 const label = `ステップ ${idx + 1}`;
+                const problemBadgeHtml = item.problemLabel ? `<span class="math-steps-problem-badge">${escapeHtml(item.problemLabel)}</span>` : '';
                 const badge = mathStepsBadgeText(item);
                 const badgeHtml = badge ? `<span class="math-steps-badge">${escapeHtml(badge)}</span>` : '';
                 const titleHtml = item.title ? `<span class="math-steps-all-title">${escapeHtml(item.title)}</span>` : '';
                 return `<div class="math-steps-all-item${activeClass}" data-step-index="${idx}">`
                     + `<button type="button" class="math-steps-all-head" data-math-steps-action="jump" data-step-index="${idx}" title="このステップを1つずつ表示で開く">`
-                    + `<span class="math-steps-all-num">${label}</span>${badgeHtml}${titleHtml}<span class="math-steps-all-jump">ここから</span>`
+                    + `<span class="math-steps-all-num">${label}</span>${problemBadgeHtml}${badgeHtml}${titleHtml}<span class="math-steps-all-jump">ここから</span>`
                     + `</button>`
                     + `<div class="prose prose-invert text-sm break-words math-steps-prose">${renderMathStepsBodyHtml(md)}</div>`
                     + `</div>`;
@@ -31503,12 +31520,14 @@
                 jobId ? `data-job-id="${escapeHtml(jobId)}"` : '',
                 `data-math-steps-state="${mathStepsStateAttr({ current: incoming.current, max_reached: incoming.max_reached, simplified: incoming.simplified, expanded: incoming.expanded })}"`
             ].filter(Boolean).join(' ');
+            const problemLabelText = state.showAll ? '' : (step.problemLabel || '');
             const badgeText = state.showAll ? '' : mathStepsBadgeText(step);
             const progressPct = state.showAll
                 ? 100
                 : Math.max(0, Math.min(100, Math.round(((state.current + 1) / Math.max(1, state.steps.length)) * 100)));
             return `<div class="math-steps content-area" role="group" aria-label="数学ステップ解説" ${attrs}>`
                 + `<div class="math-steps-header"><span class="math-steps-counter">${counterText}</span>`
+                + `<span class="math-steps-problem-badge"${problemLabelText ? '' : ' hidden'}>${escapeHtml(problemLabelText)}</span>`
                 + `<span class="math-steps-badge"${badgeText ? '' : ' hidden'}>${escapeHtml(badgeText)}</span>`
                 + `<span class="math-steps-title">${state.showAll ? '' : escapeHtml(step.title || '')}</span>`
                 + (showToggle ? `<button type="button" class="math-steps-toggle-all" data-math-steps-action="toggle-all" aria-pressed="${state.showAll ? 'true' : 'false'}">${state.showAll ? '1つずつ' : 'すべて表示'}</button>` : '')
@@ -31614,6 +31633,12 @@
                     ? 100
                     : Math.max(0, Math.min(100, Math.round(((state.current + 1) / Math.max(1, state.steps.length)) * 100)));
                 progressFill.style.width = `${progressPct}%`;
+            }
+            const problemBadgeEl = root.querySelector('.math-steps-problem-badge');
+            if (problemBadgeEl) {
+                const problemLabelText = state.showAll ? '' : (step.problemLabel || '');
+                problemBadgeEl.textContent = problemLabelText;
+                problemBadgeEl.hidden = !problemLabelText;
             }
             const badgeEl = root.querySelector('.math-steps-badge');
             if (badgeEl) {
@@ -32036,8 +32061,34 @@
         window.navigateMathStepsStep = navigateMathStepsStep;
 
         function handleMathStepsAction(event) {
-            const button = event.target && event.target.closest ? event.target.closest('[data-math-steps-action]') : null;
-            if (!button) return;
+            const target = event && event.target;
+            if (!target || !target.closest) return;
+            const button = target.closest('[data-math-steps-action]');
+            if (!button) {
+                // In all-steps view, tapping anywhere on a step card opens that step one-by-one.
+                const card = target.closest('.math-steps-all-item[data-step-index]');
+                if (!card) return;
+                if (target.closest('button, a, summary, input, textarea, select, .mathsvg-render, .mathsvg-repair-bar')) return;
+                try {
+                    const sel = window.getSelection ? window.getSelection() : null;
+                    if (sel && String(sel.toString() || '').trim()) return;
+                } catch (e) {}
+                const cardRoot = card.closest('.math-steps');
+                if (!cardRoot) return;
+                const cardState = getMathStepsRootState(cardRoot);
+                if (!cardState || !cardState.showAll) return;
+                const idx = clampMathStepsIndex(card.getAttribute('data-step-index'), cardState.steps.length - 1);
+                event.preventDefault();
+                navigateMathStepsStep(cardRoot, idx, {
+                    relative: false,
+                    force: true,
+                    direction: 'fade',
+                    scrollToBubbleTop: true,
+                    statusMessage: `ステップ ${idx + 1} を表示しています`,
+                    source: 'card_jump'
+                });
+                return;
+            }
             const root = button.closest('.math-steps');
             if (!root) return;
             const state = getMathStepsRootState(root);
@@ -32283,8 +32334,9 @@
             return steps.map((step) => {
                 const simplified = step.expanded ? '' : state.simplified[String(step.sourceIndex)];
                 const body = step.expanded ? step.body : ((simplified && simplified.trim()) ? simplified : step.body);
+                const pdfHeadingLabel = step.problemLabel ? `【${pdfEscapeAttr(step.problemLabel)}】 ` : '';
                 return `<div class="math-steps-pdf-step">`
-                    + `<h3 class="math-steps-pdf-heading">ステップ ${step.index + 1}${step.title ? ` ${pdfEscapeAttr(step.title)}` : ''}</h3>`
+                    + `<h3 class="math-steps-pdf-heading">ステップ ${step.index + 1}${pdfHeadingLabel || step.title ? ` ${pdfHeadingLabel}${pdfEscapeAttr(step.title)}` : ''}</h3>`
                     + `<div class="math-steps-pdf-body">${renderMathStepsBodyHtml(body)}</div>`
                     + ((step.expanded || (simplified && simplified.trim())) ? '<div class="math-steps-pdf-note">（やさしい説明）</div>' : '')
                     + `</div>`;
@@ -36150,7 +36202,7 @@
                 try {
                     const target = event && event.target;
                     if (!target || !target.closest) return;
-                    if (target.closest('button, a, summary, input, textarea, select, [data-math-steps-action]')) {
+                    if (target.closest('button, a, summary, input, textarea, select, [data-math-steps-action], .math-steps-all-item')) {
                         clearBodyTap();
                         return;
                     }

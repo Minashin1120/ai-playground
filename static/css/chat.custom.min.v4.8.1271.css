@@ -7497,6 +7497,20 @@ body:not(.liquid-glass-mode) #send-btn.pulse-ready {
     letter-spacing: 0.02em;
     color: var(--theme-300, #7dd3fc);
 }
+.math-steps-problem-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.1rem 0.45rem;
+    border-radius: 999px;
+    border: 1px solid rgba(251, 191, 36, 0.4);
+    background: rgba(245, 158, 11, 0.14);
+    color: #fde68a;
+    font-size: 0.64rem;
+    font-weight: 700;
+    line-height: 1.3;
+    white-space: nowrap;
+}
+.math-steps-problem-badge[hidden] { display: none; }
 .math-steps-badge {
     display: inline-flex;
     align-items: center;
@@ -7541,6 +7555,12 @@ body:not(.liquid-glass-mode) #send-btn.pulse-ready {
     border-radius: 0.65rem;
     border: 1px solid var(--line-soft, rgba(148, 163, 184, 0.2));
     background: rgba(148, 163, 184, 0.04);
+    cursor: pointer;
+    transition: border-color 0.16s ease, background 0.16s ease;
+}
+.math-steps-all-item:hover {
+    border-color: rgba(var(--theme-rgb, 13, 212, 191), 0.35);
+    background: rgba(var(--theme-rgb, 13, 212, 191), 0.06);
 }
 .math-steps-all-item.is-current {
     border-color: rgba(var(--theme-rgb, 13, 212, 191), 0.45);
@@ -7873,6 +7893,11 @@ body:not(.liquid-glass-mode) #send-btn.pulse-ready {
     .math-steps-counter,
     .math-steps-all-num,
     .math-steps-all-jump { color: #0f766e; }
+    .math-steps-problem-badge {
+        color: #92400e;
+        border-color: rgba(217, 119, 6, 0.35);
+        background: rgba(245, 158, 11, 0.12);
+    }
     .math-steps-badge {
         color: #0f766e;
         border-color: rgba(15, 118, 110, 0.3);
@@ -7912,6 +7937,10 @@ body:not(.liquid-glass-mode) #send-btn.pulse-ready {
     .math-steps-all-item {
         border-color: rgba(15, 23, 42, 0.12);
         background: rgba(15, 23, 42, 0.02);
+    }
+    .math-steps-all-item:hover {
+        border-color: rgba(15, 118, 110, 0.3);
+        background: rgba(13, 148, 136, 0.05);
     }
     .math-steps-all-item.is-current {
         border-color: rgba(15, 118, 110, 0.38);

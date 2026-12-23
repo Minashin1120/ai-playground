@@ -3,6 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <link rel="icon" href="/static/pwa/favicon.ico" sizes="any">
+  <link rel="icon" type="image/svg+xml" href="/static/pwa/logo.svg">
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/pwa/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/static/pwa/apple-touch-icon.png">
   <title>オフライン | AI Chat Playground</title>
   <style>
     :root {
@@ -59,6 +63,25 @@
       box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
       backdrop-filter: blur(20px);
     }
+    .offline-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .offline-brand-logo {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      flex-shrink: 0;
+      display: block;
+    }
+    .offline-brand-name {
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: var(--muted);
+    }
     .badge {
       display: inline-block;
       margin-bottom: 12px;
@@ -84,6 +107,14 @@
 </head>
 <body>
   <main class="panel" role="main" aria-live="polite">
+    <div class="offline-brand">
+      <svg class="offline-brand-logo" viewBox="0 0 108 108" width="28" height="28" aria-hidden="true">
+        <rect width="108" height="108" rx="24" fill="#5356D8"/>
+        <path fill="#FFFFFF" d="M25,27h58v43h-34l-16,13v-13h-8z"/>
+        <path fill="#5356D8" d="M54,32l4,12l12,4l-12,4l-4,12l-4,-12l-12,-4l12,-4z"/>
+      </svg>
+      <span class="offline-brand-name">AI Chat Playground</span>
+    </div>
     <div class="badge">オフライン</div>
     <h1>ネットワークに接続されていません</h1>
     <p>接続が復旧すると通常画面へ戻れます。以前に開いたページは、ブラウザの再読み込みで表示できる場合があります。</p>

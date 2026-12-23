@@ -125,12 +125,20 @@ html, body { overflow-x: clip; }
 .ld-brand {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
+    gap: 0.45rem;
     min-width: 0;
     flex: 0 1 auto; /* shrink if needed, never stretch empty space */
     max-width: calc(100% - 11.5rem); /* leave room for nav actions */
     text-decoration: none;
     line-height: 1.15;
+}
+.ld-brand-logo {
+    width: clamp(1.35rem, 4.2vw, 1.75rem);
+    height: clamp(1.35rem, 4.2vw, 1.75rem);
+    flex-shrink: 0;
+    display: block;
+    border-radius: 0.42rem;
+    box-shadow: 0 4px 12px rgba(83, 86, 216, 0.28);
 }
 .ld-brand-name {
     font-size: clamp(0.82rem, 3.1vw, 1.5rem);
@@ -771,7 +779,7 @@ html, body { overflow-x: clip; }
 .hub-node.active .hub-packet { opacity: 0.95; transition: opacity 0.4s ease; }
 
 .hub-glow {
-    fill: rgba(var(--theme-rgb), 0.16);
+    fill: rgba(83, 86, 216, 0.24);
     animation: ld-pulse 3.2s ease-in-out infinite;
     transform-origin: center;
     transform-box: fill-box;

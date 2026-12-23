@@ -124,7 +124,10 @@
     </div>
 
     <div id="auth-container" class="auth-card p-8 rounded-2xl w-full max-w-sm transition-all duration-500{% if auth_success %} opacity-0 pointer-events-none{% endif %}">
-        <h1 class="text-3xl mb-8 font-bold text-center auth-title">おかえりなさい</h1>
+        <div class="auth-brand">
+            <img src="{{ url_for('static', filename='pwa/logo.svg') }}?v={{ app_version }}" alt="AI Chat Playground" class="auth-brand-logo" width="52" height="52">
+        </div>
+        <h1 class="text-3xl mb-6 font-bold text-center auth-title">おかえりなさい</h1>
         
         <div id="login-error" class="hidden bg-rose-500/15 text-rose-200 p-3 rounded-lg mb-4 text-sm text-center border border-rose-400/40"></div>
         

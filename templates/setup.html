@@ -61,6 +61,9 @@
             {% endif %}
             <!-- Step 1: Welcome -->
             <div id="step-1" class="space-y-6 text-center">
+                <div class="auth-brand mb-0">
+                    <img src="{{ url_for('static', filename='pwa/logo.svg') }}?v={{ app_version }}" alt="AI Chat Playground" class="auth-brand-logo" width="56" height="56">
+                </div>
                 <h2 class="text-3xl font-extrabold bg-clip-text text-transparent bg-gradient-to-r from-teal-300 to-amber-300">AI Chat Playground</h2>
                 <div class="mx-auto w-full max-w-sm rounded-xl overflow-hidden border border-slate-700 shadow-xl mb-4 bg-slate-900/40">
                     <img src="{{ url_for('static', filename='github_promo.png') }}" alt="Open Source on GitHub" class="w-full h-auto">

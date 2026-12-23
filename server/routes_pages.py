@@ -347,6 +347,6 @@ def site_manifest():
 def favicon():
     return send_from_directory(
         os.path.join(app.static_folder, 'pwa'),
-        'icon-192.png',
-        mimetype='image/png'
+        'favicon.ico',
+        mimetype='image/x-icon'
     )

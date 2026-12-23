@@ -186,13 +186,6 @@
         });
         svg.classList.add('hub-svg');
 
-        var defs = svgEl('defs');
-        var grad = svgEl('linearGradient', { id: 'ld-hub-grad', x1: '0', y1: '0', x2: '1', y2: '1' });
-        grad.appendChild(svgEl('stop', { offset: '0%', 'stop-color': '#0dd4bf' }));
-        grad.appendChild(svgEl('stop', { offset: '100%', 'stop-color': '#34d399' }));
-        defs.appendChild(grad);
-        svg.appendChild(defs);
-
         /* Connection routes (drawn first, under everything) */
         g.nodes.forEach(function (n) {
             var grp = svgEl('g', { class: 'hub-node', 'data-key': n.key, style: '--nc:' + n.color });
@@ -215,15 +208,28 @@
             svg.appendChild(grp);
         });
 
-        /* Hub center */
+        /* Hub center — official app logo mark (108x108 Android icon geometry) */
         var hubG = svgEl('g', { class: 'hub-core' });
         var glow = svgEl('circle', { cx: g.hub.x, cy: g.hub.y, r: g.hub.r + 16, class: 'hub-glow' });
-        var disc = svgEl('circle', { cx: g.hub.x, cy: g.hub.y, r: g.hub.r, class: 'hub-disc', fill: 'url(#ld-hub-grad)' });
-        var icon = svgEl('text', { class: 'hub-icon', x: g.hub.x, y: g.hub.y + 7, 'text-anchor': 'middle' });
-        icon.textContent = '\uF075';
+        var disc = svgEl('circle', { cx: g.hub.x, cy: g.hub.y, r: g.hub.r, class: 'hub-disc', fill: '#5356D8' });
+        var logoScale = ((g.hub.r * 2 * 0.92) / 108).toFixed(4);
+        var logoG = svgEl('g', {
+            class: 'hub-logo',
+            transform: 'translate(' + g.hub.x + ' ' + g.hub.y + ') scale(' + logoScale + ') translate(-54 -54)'
+        });
+        logoG.appendChild(svgEl('path', {
+            class: 'hub-logo-bubble',
+            fill: '#FFFFFF',
+            d: 'M25,27h58v43h-34l-16,13v-13h-8z'
+        }));
+        logoG.appendChild(svgEl('path', {
+            class: 'hub-logo-sparkle',
+            fill: '#5356D8',
+            d: 'M54,32l4,12l12,4l-12,4l-4,12l-4,-12l-12,-4l12,-4z'
+        }));
         hubG.appendChild(glow);
         hubG.appendChild(disc);
-        hubG.appendChild(icon);
+        hubG.appendChild(logoG);
         svg.appendChild(hubG);
 
         /* Model nodes */

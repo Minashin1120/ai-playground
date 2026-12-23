@@ -26,6 +26,7 @@
 | `send_agent_feedback.py` | 別件の問題を管理者フィードバックへ登録、重複・機密らしき本文の拒否 | 今回直さない問題を見つけたとき |
 | `update_feedback_status.py` | 管理APIで状態・返信・対応者を更新 | 修正済みの既知フィードバックの状態を変えるとき |
 | `build_icon_subset.py` | 使用中のFont Awesomeアイコンの部分集合生成 | 同梱アイコンを更新するとき |
+| `generate_web_logo_assets.py` | Androidアプリアイコンと同一図柄からWeb版ロゴSVG・`favicon.ico`・PWAアイコン一式を生成 | 公式ロゴ・ファビコン・PWAアイコンを再生成するとき |
 | `fetch_denoise_model.py` | Real-ESRGAN anime 6B ONNXモデル（`esrgan.onnx`）を `instance/models/` へ取得・SHA-256検証して配置 | サーバー側へノイズ除去モデルを配置・確認するとき |
 | `test_landing_demo_dom.js` | 軽量DOM shimによるランディング画面検証 | ランディングのDOMを変更するとき |
 | `measure_landing_cdp.py / verify_landing_geometry.js` | ブラウザー上の描画・座標検証 | ランディングの配置・描画を確認するとき |

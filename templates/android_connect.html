@@ -4,6 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" href="{{ url_for('static', filename='pwa/favicon.ico') }}?v={{ app_version }}" sizes="any">
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='pwa/logo.svg') }}?v={{ app_version }}">
+  <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='pwa/icon-192.png') }}?v={{ app_version }}">
+  <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='pwa/apple-touch-icon.png') }}?v={{ app_version }}">
   <title>Android端末の連携 — AI Playground</title>
   <style>
     :root {
@@ -53,9 +57,8 @@
     .shell { width: min(100% - 32px, 680px); margin: 0 auto; padding: 48px 0 32px; }
     .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
     .brand-mark {
-      display: grid; place-items: center; width: 42px; height: 42px; border-radius: 14px;
-      color: #fff; background: linear-gradient(135deg, #6366f1, #d946ef);
-      box-shadow: 0 10px 25px rgba(99, 102, 241, .28); font-weight: 800;
+      display: block; width: 42px; height: 42px; border-radius: 12px; flex-shrink: 0;
+      box-shadow: 0 10px 25px rgba(83, 86, 216, .28);
     }
     .brand-name { font-size: 13px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
     .brand-user { margin-left: auto; color: var(--muted); font-size: 12px; }
@@ -101,7 +104,7 @@
 <body>
   <main class="shell">
     <div class="brand">
-      <div class="brand-mark" aria-hidden="true">✦</div>
+      <img class="brand-mark" src="{{ url_for('static', filename='pwa/logo.svg') }}?v={{ app_version }}" alt="" width="42" height="42" aria-hidden="true">
       <div class="brand-name">AI Playground</div>
       {% if current_user.is_authenticated %}<div class="brand-user">ログイン中: {{ current_user.username }}</div>{% endif %}
     </div>

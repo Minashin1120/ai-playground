@@ -46,6 +46,9 @@
     </div>
 
     <div class="auth-card p-8 rounded-2xl w-full max-w-sm">
+        <div class="auth-brand">
+            <img src="{{ url_for('static', filename='pwa/logo.svg') }}?v={{ app_version }}" alt="AI Chat Playground" class="auth-brand-logo" width="52" height="52">
+        </div>
         <h1 class="text-2xl mb-6 font-bold text-center auth-title">アカウント作成</h1>
         {% if error %}
         <div class="bg-rose-500/15 text-rose-200 p-3 rounded-lg mb-4 text-sm text-center border border-rose-400/40">{{ error }}</div>

@@ -189,6 +189,18 @@ body.app-shell::after {
     -webkit-backdrop-filter: blur(28px) saturate(170%);
     border-radius: var(--radius-xl);
 }
+.auth-brand {
+    display: flex;
+    justify-content: center;
+    margin-bottom: 1rem;
+}
+.auth-brand-logo {
+    width: 52px;
+    height: 52px;
+    border-radius: 14px;
+    display: block;
+    box-shadow: 0 12px 28px rgba(83, 86, 216, 0.32);
+}
 .auth-title {
     background: linear-gradient(135deg, #f8fafc 10%, var(--theme-300) 55%, #fde68a 120%);
     -webkit-background-clip: text;

@@ -9,6 +9,7 @@ import com.minashin1120.aiplayground.data.PROVIDER_KEY_FIELDS
 import com.minashin1120.aiplayground.data.PlaygroundApi
 import com.minashin1120.aiplayground.data.ServerInfo
 import com.minashin1120.aiplayground.data.ServerOrigin
+import com.minashin1120.aiplayground.data.ThreadItem
 import com.minashin1120.aiplayground.data.backend.ChatBackend
 import com.minashin1120.aiplayground.data.direct.DirectHttp
 import com.minashin1120.aiplayground.data.direct.DirectRouter
@@ -18,6 +19,7 @@ import com.minashin1120.aiplayground.data.local.LocalChatStore
 import com.minashin1120.aiplayground.data.local.LocalProfiles
 import com.minashin1120.aiplayground.data.local.LocalSettingsStore
 import com.minashin1120.aiplayground.data.local.ServerHistory
+import com.minashin1120.aiplayground.data.nullableString
 import com.minashin1120.aiplayground.data.originLabel
 import com.minashin1120.aiplayground.data.parseServerInfo
 import com.minashin1120.aiplayground.data.parseServerOrigin
@@ -148,7 +150,32 @@ internal class ChatProfiles(
             cachedThread = { id -> state.value.account?.let { account -> offlineCache.loadThread(account.id, id) } },
             cachedFile = { reference, limit -> attachmentFiles.cachedFileBytes(reference, limit) },
             isOffline = { state.value.offline },
-            afterAnswer = { syncRunner.afterAnswer() })
+            afterAnswer = { syncRunner.afterAnswer() },
+            cacheNewThread = { created ->
+                state.value.account?.let { account ->
+                    val id = created.optString("id")
+                    if (id.isNotBlank()) offlineCache.saveThread(
+                        account.id,
+                        ThreadItem(
+                            id = id,
+                            title = created.nullableString("title"),
+                            model = state.value.model,
+                            isTemporary = created.optBoolean("is_temporary"),
+                            projectId = created.nullableString("project_id").ifBlank { null },
+                            projectName = created.nullableString("project_name"),
+                        ),
+                        messages = emptyList(),
+                        hasOlder = false,
+                        oldestLoadedId = null,
+                        customInstruction = "",
+                        includeGlobalInstruction = true,
+                        temporaryRemainingSeconds = created.optLong("temp_chat_remaining_seconds")
+                            .takeIf { value -> !created.isNull("temp_chat_remaining_seconds") && value >= 0 },
+                        leafId = null,
+                        includeProjectInstruction = created.optBoolean("include_project_instruction", true),
+                    )
+                }
+            })
         localBackend = LocalChatBackend(profile.chats, profile.settings, defaults, DirectRouter(directHttp(), waifu2xEngine = waifu2xEngine, realEsrganEngine = realEsrganEngine), accountName, fallback,
             modeOf = { id -> state.value.account?.models?.firstOrNull { it.id == id }?.mode
                 ?: defaults.json.optJSONArray("models")?.let { rows -> (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }

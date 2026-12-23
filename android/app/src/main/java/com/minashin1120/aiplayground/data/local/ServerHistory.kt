@@ -1,6 +1,7 @@
 package com.minashin1120.aiplayground.data.local
 
 import com.minashin1120.aiplayground.data.ApiException
+import com.minashin1120.aiplayground.data.Diagnostics
 import com.minashin1120.aiplayground.data.backend.ChatBackend
 import kotlinx.coroutines.CancellationException
 import org.json.JSONArray
@@ -22,9 +23,16 @@ class ServerHistory(
     val isOffline: () -> Boolean,
     /** Schedules the outbox after an answer without waiting; failures stay in the outbox and are retried later. */
     val afterAnswer: suspend () -> Unit,
+    /** Caches a freshly created empty server thread so an immediate outage does not block sending. */
+    private val cacheNewThread: suspend (JSONObject) -> Unit = {},
 ) {
     /** A server chat: its `GET /api/threads/<id>` settings and the messages loaded (enough for the parent's ancestors). */
     class Snapshot(val thread: JSONObject, val messages: List<JSONObject>, val observedOnServer: Boolean = true)
+
+    /** Records a newly created empty server thread in the offline cache before its first history fetch. */
+    suspend fun rememberNewThread(created: JSONObject) {
+        cacheNewThread(created)
+    }
 
     /**
      * Reads server chat [id] from the newest message back until every ancestor of [parentId] is loaded
@@ -42,10 +50,12 @@ class ServerHistory(
                 return fromServer(id, parentId)
             } catch (e: Exception) {
                 if (!unreachable(e)) throw e
+                Diagnostics.log("gen.conversation", "cache_hit" to (cached != null), "offline" to false)
             }
         }
         if (cached == null || !complete(rows, parentId ?: rows.maxOfOrNull { it.optInt("id") })) throw ApiException(400, JSONObject().put("code", "serverless_history_unavailable")
             .put("error", "サーバーに接続できないため、このチャットの履歴を読み込めません。"))
+        if (isOffline()) Diagnostics.log("gen.conversation", "cache_hit" to true, "offline" to true)
         return Snapshot(cached, rows, observedOnServer = false)
     }
 

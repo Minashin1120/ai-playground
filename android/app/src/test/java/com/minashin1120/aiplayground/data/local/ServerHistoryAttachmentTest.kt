@@ -92,4 +92,35 @@ class ServerHistoryAttachmentTest {
         assertFalse(ServerHistory.complete(listOf(row(1, 2), row(2, 1)), 2))
     }
 
+    @Test fun freshlyCreatedEmptyThreadSurvivesImmediateServerOutage() = runBlocking {
+        var cached: JSONObject? = null
+        var offline = false
+        val failingServer = object : ChatBackend by server {
+            override suspend fun get(path: String, token: String?): JSONObject {
+                throw com.minashin1120.aiplayground.data.ApiException(503, JSONObject().put("error", "unavailable"))
+            }
+        }
+        val history = ServerHistory(
+            failingServer, { "token" }, { _, _ -> byteArrayOf() },
+            cachedThread = { cached },
+            cachedFile = { _, _ -> null },
+            isOffline = { offline },
+            afterAnswer = {},
+            cacheNewThread = { created ->
+                cached = JSONObject()
+                    .put("thread", JSONObject().put("id", created.getString("id")).put("title", created.optString("title")))
+                    .put("messages", JSONArray())
+                    .put("has_older_messages", false)
+            },
+        )
+        history.rememberNewThread(JSONObject().put("id", "new-server-thread").put("title", "New Chat"))
+        val snapshot503 = history.thread("new-server-thread", null)
+        assertFalse(snapshot503.observedOnServer)
+        assertTrue(snapshot503.messages.isEmpty())
+        offline = true
+        val snapshotOffline = history.thread("new-server-thread", null)
+        assertFalse(snapshotOffline.observedOnServer)
+        assertTrue(snapshotOffline.messages.isEmpty())
+    }
+
 }

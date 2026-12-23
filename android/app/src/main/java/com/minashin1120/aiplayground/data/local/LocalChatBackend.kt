@@ -293,7 +293,15 @@ class LocalChatBackend(
         val temporary = payload.optBoolean("is_temporary")
         if (remote != null && fallback != null && !temporary && !remote.isOffline()) {
             try {
-                return fallback.post("/api/threads", payload, token)
+                val created = fallback.post("/api/threads", payload, token)
+                try {
+                    remote.rememberNewThread(created)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Diagnostics.failure("thread.open_error", e)
+                }
+                return created
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -578,7 +586,9 @@ class LocalChatBackend(
         val onServerParent = chat.serverId != null && parent != null && !LocalChatStore.isPendingId(parent)
         val preferences = promptPreferences()
         if (!body.has("skills") && body.optBoolean("enable_skills", true)) body.put("skills", settings.skills())
+        val cachedThreadMeta = chat.settings.optJSONObject("thread")
         val projectUuid = chat.settings.optString("project_id").takeIf { !chat.settings.isNull("project_id") && it.isNotBlank() && it != "null" }
+            ?: cachedThreadMeta?.optString("project_id")?.takeIf { !cachedThreadMeta.isNull("project_id") && it.isNotBlank() && it != "null" }
             ?: body.optString("project_id").takeIf { !body.isNull("project_id") && it.isNotBlank() && it != "null" }
         val projectJson = projects.resolve(projectUuid, token)
         val projectInstruction = projectJson?.optString("instruction").orEmpty()
@@ -622,7 +632,7 @@ class LocalChatBackend(
             model = model, files = savedFiles, quote = quote, skillUuid = skillUuid, skillName = skillName,
             promptOptions = com.minashin1120.aiplayground.data.promptOptionsRecord(body)))
         // Server `chat_stream`: the first message names a new chat.
-        val title = chat.settings.optString("title")
+        val title = chat.settings.optString("title").ifBlank { cachedThreadMeta?.optString("title").orEmpty() }
         val newTitle = if (title == "New Chat" && message.isNotBlank()) {
             val snippet = message.take(50).trim().replace('\n', ' ')
             normalizeTitle(snippet + if (message.length > 50) "..." else "")

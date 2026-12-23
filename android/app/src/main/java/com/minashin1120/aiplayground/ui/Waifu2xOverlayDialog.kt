@@ -1,6 +1,5 @@
 package com.minashin1120.aiplayground.ui
 
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,7 +17,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
@@ -62,7 +60,7 @@ internal fun Waifu2xOverlayDialog(
     LaunchedEffect(displayBytes) {
         previewBitmap = if (displayBytes != null) {
             withContext(Dispatchers.Default) {
-                runCatching { decodeWaifu2xPreviewBitmap(displayBytes, maxSide = 2048) }.getOrNull()
+                runCatching { decodeSampledPreviewBitmap(displayBytes, maxSide = 2048) }.getOrNull()
             }
         } else null
     }
@@ -428,19 +426,4 @@ private fun Waifu2xTabPill(text: String, active: Boolean, onClick: () -> Unit) {
             .clickable(role = Role.Tab, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 5.dp),
     )
-}
-
-private fun decodeWaifu2xPreviewBitmap(
-    bytes: ByteArray,
-    maxSide: Int,
-): androidx.compose.ui.graphics.ImageBitmap? {
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-    val longest = maxOf(bounds.outWidth, bounds.outHeight)
-    var sample = 1
-    while (longest > 0 && longest / sample > maxSide) {
-        sample *= 2
-    }
-    val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.asImageBitmap()
 }

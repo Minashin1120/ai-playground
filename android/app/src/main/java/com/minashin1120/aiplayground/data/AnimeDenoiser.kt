@@ -16,16 +16,10 @@ package com.minashin1120.aiplayground.data
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
-import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
-import android.os.Build
-import android.os.Environment
-import android.provider.DocumentsContract
-import android.provider.MediaStore
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.nio.FloatBuffer
@@ -366,32 +360,7 @@ internal fun buildDenoisedFileName(name: String): String {
 }
 
 internal fun saveDenoisedPngToDevice(context: Context, fileName: String, pngBytes: ByteArray, tree: Uri? = null) {
-    val resolver = context.contentResolver
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        val values = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
-            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-            put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/$IMAGE_SPLIT_SAVE_FOLDER")
-            put(MediaStore.Images.Media.IS_PENDING, 1)
-        }
-        val target = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-            ?: throw IOException("端末に保存できません。")
-        try {
-            resolver.openOutputStream(target)?.use { it.write(pngBytes) }
-                ?: throw IOException("保存先を開けません。")
-            resolver.update(target, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
-        } catch (e: Exception) {
-            runCatching { resolver.delete(target, null, null) }
-            throw e
-        }
-    } else {
-        val folder = tree ?: throw IOException("保存先のフォルダーが選択されていません。")
-        val parent = DocumentsContract.buildDocumentUriUsingTree(folder, DocumentsContract.getTreeDocumentId(folder))
-        val target = DocumentsContract.createDocument(resolver, parent, "image/png", fileName)
-            ?: throw IOException("端末に保存できません。")
-        resolver.openOutputStream(target)?.use { it.write(pngBytes) }
-            ?: throw IOException("保存先を開けません。")
-    }
+    saveLocalPngToDevice(context, fileName, pngBytes, tree)
 }
 
 internal const val ANIME_DENOISE_LICENSE_TEXT: String =

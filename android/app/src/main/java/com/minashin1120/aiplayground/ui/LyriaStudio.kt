@@ -24,7 +24,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -160,33 +159,6 @@ internal fun LyriaStudioDialog(state: ChatState, model: ChatViewModel, onDismiss
         panelMaxWidth = 760.dp,
         footerArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
     )
-}
-
-/** A Web Tailwind modal panel (`bg-gray-800 rounded-lg p-4 sm:p-6 m-4 gap-3`); [content] gets whether the md: layout applies. */
-@Composable
-private fun TwPanelFrame(onDismiss: () -> Unit, border: Color, panelMaxWidth: Dp, content: @Composable ColumnScope.(Boolean) -> Unit) {
-    val web = LocalWebPalette.current
-    WebOverlayModal(onDismiss, grayOverlay(), 4.dp) { phone ->
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val wide = maxWidth >= 768.dp
-            Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-                verticalArrangement = if (phone) Arrangement.Top else Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                val shape = RoundedCornerShape(8.dp)
-                Column(
-                    Modifier.padding(16.dp).widthIn(max = panelMaxWidth).fillMaxWidth().modalPanelTaps().clip(shape)
-                        .background(web.twBg(Tw.gray800)).border(1.dp, border, shape).padding(if (phone) 16.dp else 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) { content(wide) }
-            }
-        }
-    }
-}
-
-private fun Modifier.drawTopRule(color: Color): Modifier = drawBehind {
-    drawLine(color, androidx.compose.ui.geometry.Offset.Zero, androidx.compose.ui.geometry.Offset(size.width, 0f), 1.dp.toPx())
 }
 
 /** `#lyria-studio-status`: coloured dot (pulsing while connecting or streaming), text and `mm:ss`. */

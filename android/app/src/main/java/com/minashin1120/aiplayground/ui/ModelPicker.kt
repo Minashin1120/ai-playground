@@ -2,7 +2,6 @@
 
 package com.minashin1120.aiplayground.ui
 
-import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -49,27 +48,6 @@ internal val MODEL_TAGS = listOf(
     "All", "OpenAI", "Gemini", "Anthropic", "Kimi", "DeepSeek", "ZAI", "Mistral", "Ideogram", "xAI", "Image", "Video", "Audio",
     "Music", "Transcription", "OCR", "Reasoning", "Fast", "Agent", "Agentic View",
 )
-
-/** Group icon of the Web `MODELS` category (`fas fa-star text-yellow-400` → drawable). */
-@DrawableRes
-internal fun modelGroupIcon(iconClass: String): Int? = when (iconClass.split(' ').firstOrNull { it.startsWith("fa-") }) {
-    "fa-star" -> R.drawable.fa_solid_star
-    "fa-bolt" -> R.drawable.fa_solid_bolt
-    "fa-brain" -> R.drawable.fa_solid_brain
-    "fa-clapperboard" -> R.drawable.fa_solid_clapperboard
-    "fa-closed-captioning" -> R.drawable.fa_solid_closed_captioning
-    "fa-file" -> R.drawable.fa_solid_file
-    "fa-headset" -> R.drawable.fa_solid_headset
-    "fa-history" -> R.drawable.fa_solid_history
-    "fa-image" -> R.drawable.fa_solid_image
-    "fa-magic" -> R.drawable.fa_solid_magic
-    "fa-microphone" -> R.drawable.fa_solid_microphone
-    "fa-music" -> R.drawable.fa_solid_music
-    "fa-paint-brush" -> R.drawable.fa_solid_paint_brush
-    "fa-robot" -> R.drawable.fa_solid_robot
-    "fa-rocket" -> R.drawable.fa_solid_rocket
-    else -> null
-}
 
 /** Web `renderModelList` visibility: search text, PromptCache provider lock and the active tag. */
 internal fun modelVisible(model: ModelInfo, query: String, tag: String, lockedProvider: String?): Boolean {

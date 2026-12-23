@@ -1,6 +1,5 @@
 package com.minashin1120.aiplayground.ui
 
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,7 +18,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
@@ -103,7 +101,7 @@ internal fun DenoisableChatImageBlock(
     LaunchedEffect(overrideBytes) {
         overrideBitmap = if (overrideBytes != null) {
             withContext(Dispatchers.Default) {
-                runCatching { decodeAnimeDenoisePreviewBitmap(overrideBytes, maxSide = 2048) }.getOrNull()
+                runCatching { decodeSampledPreviewBitmap(overrideBytes, maxSide = 2048) }.getOrNull()
             }
         } else null
     }
@@ -182,7 +180,7 @@ internal fun AnimeDenoiseDialog(
     LaunchedEffect(activeBytes) {
         previewBitmap = if (activeBytes != null) {
             withContext(Dispatchers.Default) {
-                runCatching { decodeAnimeDenoisePreviewBitmap(activeBytes, maxSide = 2048) }.getOrNull()
+                runCatching { decodeSampledPreviewBitmap(activeBytes, maxSide = 2048) }.getOrNull()
             }
         } else null
     }
@@ -539,19 +537,4 @@ private fun CompareTabButton(label: String, selected: Boolean, onClick: () -> Un
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 4.dp),
     )
-}
-
-private fun decodeAnimeDenoisePreviewBitmap(
-    bytes: ByteArray,
-    maxSide: Int,
-): androidx.compose.ui.graphics.ImageBitmap? {
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-    val longest = maxOf(bounds.outWidth, bounds.outHeight)
-    var sample = 1
-    while (longest > 0 && longest / sample > maxSide) {
-        sample *= 2
-    }
-    val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.asImageBitmap()
 }

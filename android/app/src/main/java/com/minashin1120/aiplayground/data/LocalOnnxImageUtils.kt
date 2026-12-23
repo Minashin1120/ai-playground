@@ -16,6 +16,7 @@ import android.provider.MediaStore
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.IOException
+import java.io.OutputStream
 import java.util.zip.CRC32
 import java.util.zip.Deflater
 import kotlin.math.PI
@@ -532,19 +533,26 @@ internal fun bleedLocalTransparentRgbInPlace(pixels: IntArray, w: Int, h: Int): 
     return true
 }
 
-internal fun saveLocalPngToDevice(context: Context, fileName: String, pngBytes: ByteArray, tree: Uri? = null) {
+/** Saves an image to `Pictures/AI Playground` on Android 10+, or into the user-picked SAF folder on older versions. */
+internal fun saveImageToDevice(
+    context: Context,
+    fileName: String,
+    mimeType: String,
+    tree: Uri? = null,
+    write: (OutputStream) -> Unit,
+) {
     val resolver = context.contentResolver
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
-            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+            put(MediaStore.Images.Media.MIME_TYPE, mimeType)
             put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/$IMAGE_SPLIT_SAVE_FOLDER")
             put(MediaStore.Images.Media.IS_PENDING, 1)
         }
         val target = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
             ?: throw IOException("端末に保存できません。")
         try {
-            resolver.openOutputStream(target)?.use { it.write(pngBytes) }
+            resolver.openOutputStream(target)?.use(write)
                 ?: throw IOException("保存先を開けません。")
             resolver.update(target, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
         } catch (e: Exception) {
@@ -554,9 +562,13 @@ internal fun saveLocalPngToDevice(context: Context, fileName: String, pngBytes: 
     } else {
         val folder = tree ?: throw IOException("保存先のフォルダーが選択されていません。")
         val parent = DocumentsContract.buildDocumentUriUsingTree(folder, DocumentsContract.getTreeDocumentId(folder))
-        val target = DocumentsContract.createDocument(resolver, parent, "image/png", fileName)
+        val target = DocumentsContract.createDocument(resolver, parent, mimeType, fileName)
             ?: throw IOException("端末に保存できません。")
-        resolver.openOutputStream(target)?.use { it.write(pngBytes) }
+        resolver.openOutputStream(target)?.use(write)
             ?: throw IOException("保存先を開けません。")
     }
+}
+
+internal fun saveLocalPngToDevice(context: Context, fileName: String, pngBytes: ByteArray, tree: Uri? = null) {
+    saveImageToDevice(context, fileName, "image/png", tree) { it.write(pngBytes) }
 }

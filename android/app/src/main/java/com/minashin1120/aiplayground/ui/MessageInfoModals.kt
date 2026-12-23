@@ -1,7 +1,6 @@
 package com.minashin1120.aiplayground.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -308,39 +306,5 @@ private fun InfoRow(label: String, value: String) {
     Row(Modifier.fillMaxWidth()) {
         Text(label, color = color, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.weight(1f))
         Text(value, color = color, fontSize = 12.sp, lineHeight = 16.sp, fontFamily = FontFamily.Monospace)
-    }
-}
-
-@Composable
-private fun SmallModalButton(label: String, background: Color, onClick: () -> Unit) {
-    val web = LocalWebPalette.current
-    Box(
-        Modifier.clip(RoundedCornerShape(4.dp)).background(background).clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-    ) { Text(label, color = web.twText(Tw.white), fontSize = 12.sp, lineHeight = 16.sp) }
-}
-
-/** `bg-gray-900 border border-gray-700 rounded-xl max-w-sm p-4` modal with the corner close button. */
-@Composable
-internal fun SmallInfoModal(onDismiss: () -> Unit, content: @Composable () -> Unit) {
-    val web = LocalWebPalette.current
-    WebOverlayModal(onDismiss, if (web.isLight) Color(0xFFF7F9FC) else Tw.gray900.copy(alpha = 0.9f), 4.dp) { _ ->
-        val shape = RoundedCornerShape(12.dp)
-        Box(
-            Modifier
-                .padding(16.dp)
-                .widthIn(max = 384.dp)
-                .fillMaxWidth()
-                .modalPanelTaps()
-                .clip(shape)
-                .background(web.twBg(Tw.gray900))
-                .border(1.dp, web.twBorder(Tw.gray700), shape)
-                .padding(16.dp),
-        ) {
-            Column { content() }
-            Box(Modifier.align(Alignment.TopEnd).clickable(onClickLabel = "閉じる", role = Role.Button, onClick = onDismiss)) {
-                FaIcon(R.drawable.fa_solid_times, "閉じる", size = 14.dp, tint = web.twText(Tw.gray400))
-            }
-        }
     }
 }

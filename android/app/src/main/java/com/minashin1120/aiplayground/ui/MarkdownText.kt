@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,12 +17,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -766,13 +763,6 @@ internal fun codeDownloadName(language: String): String {
 internal fun ProvideMarkdownCodeActions(actions: MarkdownCodeActions, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalMarkdownCodeActions provides actions, content = content)
 }
-
-/** Kept for callers that only need the plain body color. */
-@Composable
-internal fun markdownTextColor(): Color = markdownColors().text
-
-@Suppress("unused")
-private fun widthCap(): Modifier = Modifier.widthIn(max = 832.dp)
 
 /** `.canvas-code-placeholder`: a dashed theme pill in place of a fence while Canvas mode is on. */
 @Composable

@@ -47,10 +47,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -70,10 +68,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -83,7 +79,6 @@ import com.minashin1120.aiplayground.ChatViewModel
 import com.minashin1120.aiplayground.R
 import com.minashin1120.aiplayground.data.ComposerRules
 import com.minashin1120.aiplayground.data.MathStepsConfig
-import com.minashin1120.aiplayground.data.OptionRule
 import com.minashin1120.aiplayground.data.isGptImageModel
 import com.minashin1120.aiplayground.data.isIdeogramBackgroundRemoval
 import com.minashin1120.aiplayground.data.isIdeogramObjectRemoval
@@ -94,8 +89,6 @@ import com.minashin1120.aiplayground.data.SLASH_COMMANDS
 import com.minashin1120.aiplayground.data.slashPaletteFilter
 import com.minashin1120.aiplayground.data.stripSlashCommand
 import com.minashin1120.aiplayground.data.visibleSlashCommands
-import com.minashin1120.aiplayground.data.THINKING_LEVELS
-import com.minashin1120.aiplayground.data.EFFORT_LEVELS
 import com.minashin1120.aiplayground.data.codingBarText
 import com.minashin1120.aiplayground.data.isAudioPath
 import com.minashin1120.aiplayground.data.isVideoPath

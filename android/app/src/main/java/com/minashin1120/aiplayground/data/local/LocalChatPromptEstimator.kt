@@ -2,7 +2,6 @@ package com.minashin1120.aiplayground.data.local
 
 import com.minashin1120.aiplayground.data.ActivityLog
 import com.minashin1120.aiplayground.data.direct.AttachmentExtractor
-import com.minashin1120.aiplayground.data.direct.DirectAttachment
 import com.minashin1120.aiplayground.data.direct.DirectRequest
 import com.minashin1120.aiplayground.data.direct.DirectRouter
 import com.minashin1120.aiplayground.data.direct.DirectTurn

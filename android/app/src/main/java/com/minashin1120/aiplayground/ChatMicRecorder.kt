@@ -2,7 +2,6 @@ package com.minashin1120.aiplayground
 
 import android.app.Application
 import com.minashin1120.aiplayground.data.PlaygroundApi
-import com.minashin1120.aiplayground.data.backend.ChatBackend
 import com.minashin1120.aiplayground.data.direct.TranscriptionDirect
 import com.minashin1120.aiplayground.data.local.LocalSettingsStore
 import com.minashin1120.aiplayground.data.modelMediaSupport

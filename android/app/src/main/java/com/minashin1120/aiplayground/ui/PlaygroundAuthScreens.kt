@@ -29,7 +29,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.semantics
@@ -44,7 +43,6 @@ import com.minashin1120.aiplayground.ChatViewModel
 import com.minashin1120.aiplayground.ImportSettingChange
 import com.minashin1120.aiplayground.data.BanAppealState
 import com.minashin1120.aiplayground.data.ConnectionStatus
-import com.minashin1120.aiplayground.data.Diagnostics
 import com.minashin1120.aiplayground.data.ServerOrigin
 import com.minashin1120.aiplayground.data.defaultMessage
 import com.minashin1120.aiplayground.data.originLabel

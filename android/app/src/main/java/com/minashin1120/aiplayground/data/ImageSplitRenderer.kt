@@ -1,6 +1,5 @@
 package com.minashin1120.aiplayground.data
 
-import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -16,9 +15,6 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
-import android.os.Environment
-import android.provider.DocumentsContract
-import android.provider.MediaStore
 import android.provider.OpenableColumns
 import androidx.core.content.FileProvider
 import androidx.exifinterface.media.ExifInterface
@@ -153,31 +149,10 @@ private fun renderImageSplitLogged(context: Context, uri: Uri, options: ImageSpl
 
 /** 保存のみ: Pictures/AI Playground on Android 10+, or the folder the user picked on older versions. */
 internal fun saveSplitOutputs(context: Context, outputs: List<SplitOutput>, tree: Uri?): Int {
-    val resolver = context.contentResolver
     var saved = 0
     for (output in outputs) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val values = ContentValues().apply {
-                put(MediaStore.Images.Media.DISPLAY_NAME, output.name)
-                put(MediaStore.Images.Media.MIME_TYPE, output.mime)
-                put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/$IMAGE_SPLIT_SAVE_FOLDER")
-                put(MediaStore.Images.Media.IS_PENDING, 1)
-            }
-            val target = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                ?: throw IOException("端末に保存できません。")
-            try {
-                copyTo(resolver.openOutputStream(target), output)
-                resolver.update(target, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
-            } catch (e: Exception) {
-                runCatching { resolver.delete(target, null, null) }
-                throw e
-            }
-        } else {
-            val folder = tree ?: throw IOException("保存先のフォルダーが選択されていません。")
-            val parent = DocumentsContract.buildDocumentUriUsingTree(folder, DocumentsContract.getTreeDocumentId(folder))
-            val target = DocumentsContract.createDocument(resolver, parent, output.mime, output.name)
-                ?: throw IOException("端末に保存できません。")
-            copyTo(resolver.openOutputStream(target), output)
+        saveImageToDevice(context, output.name, output.mime, tree) { out ->
+            output.open().use { it.copyTo(out) }
         }
         saved++
     }
@@ -187,10 +162,6 @@ internal fun saveSplitOutputs(context: Context, outputs: List<SplitOutput>, tree
 /** FileProvider URI so the upload reads the same display name and type as a picked file. */
 internal fun splitShareUri(context: Context, file: File): Uri =
     FileProvider.getUriForFile(context, "${context.packageName}.files", file)
-
-private fun copyTo(target: java.io.OutputStream?, output: SplitOutput) {
-    (target ?: throw IOException("端末に保存できません。")).use { out -> output.open().use { it.copyTo(out) } }
-}
 
 private fun writeOutput(context: Context, bitmap: Bitmap, file: File, settings: CompressionSettings): SplitOutput {
     // Previously each piece was encoded as PNG, decoded again, compressed and copied.

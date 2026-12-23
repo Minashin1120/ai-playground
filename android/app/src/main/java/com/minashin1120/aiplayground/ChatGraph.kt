@@ -228,14 +228,11 @@ internal class ChatGraph(
     )
     /** 端末モードの回答（送信の端末モード判定・停止）。 */
     internal val deviceAnswer: ChatDeviceAnswer = ChatDeviceAnswer(
-        scope = viewModelScope,
         state = state,
         mutable = mutable,
         generations = generations,
         syncRunner = syncRunner,
-        updateAnswer = answers::update,
         loadMessages = { id, inPlace, streamFinished -> loadMessages(id, inPlace = inPlace, streamFinished = streamFinished) },
-        report = { e -> viewModelScope.launch { report(e) } },
         uploadsLocal = { uploadsLocal },
     )
     /** 回答ストリームの受信（イベント適用・再接続）。送信や添付とは別ファイルで読めるよう切り出している。 */

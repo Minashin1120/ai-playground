@@ -7,7 +7,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -43,7 +42,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.minashin1120.aiplayground.ChatState
 import com.minashin1120.aiplayground.ChatViewModel
-import com.minashin1120.aiplayground.data.LyriaPrompt
 import com.minashin1120.aiplayground.data.ModelInfo
 import com.minashin1120.aiplayground.data.RealtimeState
 import com.minashin1120.aiplayground.data.RealtimeTurn
@@ -526,11 +524,6 @@ internal fun LiveRealtimeBubbles(realtime: RealtimeState) {
 /** Web `isStsModel`: the voice dock replaces the text row for these models. */
 internal fun isRealtimeAudioModel(model: ModelInfo?): Boolean =
     model != null && model.selectable && (model.mode == REALTIME_AUDIO_MODE || model.id in ONE_SHOT_STS_MODELS)
-
-internal fun realtimeModels(state: ChatState): List<Pair<String, String>> =
-    state.account?.models.orEmpty()
-        .filter(::isRealtimeAudioModel)
-        .map { it.id to it.name }
 
 private fun isGeminiLive(model: String): Boolean = model == "gemini-2.5-flash-native-audio-preview-12-2025" ||
     model.startsWith("gemini-3.1-flash-live") ||

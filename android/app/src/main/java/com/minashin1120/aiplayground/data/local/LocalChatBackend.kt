@@ -20,7 +20,6 @@ import com.minashin1120.aiplayground.data.direct.SystemPromptBuilder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.ensureActive
 import com.minashin1120.aiplayground.data.ActivityLog
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.NonCancellable

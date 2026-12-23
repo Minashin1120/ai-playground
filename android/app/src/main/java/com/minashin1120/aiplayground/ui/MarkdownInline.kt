@@ -62,7 +62,6 @@ import androidx.compose.ui.unit.takeOrElse
 
 private val InlineCodeSize = 13.68.sp
 private const val CODE_PAD = "codepad"
-private const val MATH_TAG = "math"
 
 /** Inline code spans carry a start/end placeholder so the background gets the Web 6.4px padding. */
 internal data class InlineMarkdown(val text: AnnotatedString, val codeRanges: List<IntRange>, val math: List<InlineMath> = emptyList())

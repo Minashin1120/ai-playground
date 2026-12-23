@@ -147,25 +147,6 @@ internal fun BranchManagerDialog(
     }
 }
 
-@Composable
-private fun BranchHeader(onDismiss: () -> Unit) {
-    val web = LocalWebPalette.current
-    val rule = web.twBorder(Tw.gray700)
-    Row(
-        Modifier.fillMaxWidth().padding(bottom = 12.dp)
-            .drawBehind { drawLine(rule, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) }
-            .padding(bottom = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        FaIcon(R.drawable.fa_solid_sitemap, null, size = 18.dp, tint = web.twText(Tw.purple400), modifier = Modifier.padding(end = 8.dp))
-        Text("ブランチ管理", fontSize = 18.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, color = web.twText(Tw.white), modifier = Modifier.weight(1f))
-        Box(
-            Modifier.size(32.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onDismiss),
-            contentAlignment = Alignment.Center,
-        ) { FaIcon(R.drawable.fa_solid_times, "閉じる", size = 16.dp, tint = web.twText(Tw.gray400)) }
-    }
-}
-
 /** `#branch-tree-container`: the tree, scrollable in both directions (at least 400px tall). */
 @Composable
 private fun BranchTree(

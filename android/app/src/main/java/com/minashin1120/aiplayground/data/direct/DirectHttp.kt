@@ -10,12 +10,10 @@ import okhttp3.Callback
 import okhttp3.CookieJar
 import okhttp3.EventListener
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.RequestBody
-import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import org.json.JSONObject
 import java.io.EOFException
@@ -86,7 +84,6 @@ class DirectHttp(
     // Long-lived SSE readers must not occupy the dispatch slots needed by uploads and ordinary calls.
     private val streamingClient = client.newBuilder().dispatcher(okhttp3.Dispatcher())
         .connectionPool(okhttp3.ConnectionPool()).build()
-    private val jsonType = "application/json; charset=utf-8".toMediaType()
 
     fun request(url: String, headers: Map<String, String>): Request.Builder {
         val target = url.toHttpUrlOrNull() ?: throw IOException("接続先のURLが不正です。")

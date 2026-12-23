@@ -533,3 +533,19 @@ private fun LoadingShimmer(modifier: Modifier) {
         }
     }
 }
+
+/** Decodes an image byte array downsampled so its longest side stays within [maxSide] pixels. */
+internal fun decodeSampledPreviewBitmap(
+    bytes: ByteArray,
+    maxSide: Int,
+): androidx.compose.ui.graphics.ImageBitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    val longest = maxOf(bounds.outWidth, bounds.outHeight)
+    var sample = 1
+    while (longest > 0 && longest / sample > maxSide) {
+        sample *= 2
+    }
+    val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.asImageBitmap()
+}

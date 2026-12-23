@@ -53,7 +53,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -656,9 +655,5 @@ internal fun WebModalFooter(
         )
     }
 }
-
-/** Spacer helper matching Tailwind `gap-*`/`w-*` in dp. */
-@Composable
-internal fun HSpace(width: Dp) = Spacer(Modifier.width(width))
 
 private fun Modifier.semanticsLabel(label: String): Modifier = semantics { contentDescription = label }

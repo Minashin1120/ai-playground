@@ -3,28 +3,14 @@
 // verifies pinned SHA-256 hashes, and caches them in app-private storage for offline reuse.
 package com.minashin1120.aiplayground.data
 
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import okhttp3.Call
-import okhttp3.Callback
 import okhttp3.CookieJar
 import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.Response
 import java.io.File
-import java.io.IOException
-import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.coroutines.resume
 
 data class Waifu2xModelProgress(
     val downloadedBytes: Long,
@@ -202,182 +188,39 @@ class Waifu2xModelStore(
         if (target.exists()) target.delete()
         dir.mkdirs()
 
-        val part = File(dir, "${target.name}.part")
-        part.delete()
-        try {
-            val request = Request.Builder()
-                .url(url)
-                .header("Accept", "application/octet-stream")
-                .header("User-Agent", "AIPlayground-Android/waifu2x")
-                .get()
-                .build()
-            val digest = MessageDigest.getInstance("SHA-256")
-            var downloaded = 0L
-            execute(request) { response ->
-                if (!response.isSuccessful) {
-                    throw IOException("Waifu2x モデルのダウンロードに失敗しました（HTTP ${response.code}）。")
-                }
-                val body = response.body ?: throw IOException("モデル応答が空です。")
-                val total = body.contentLength().takeIf { it > 0L } ?: expectedSize
-                if (total > MAX_MODEL_BYTES) {
-                    throw IOException("モデルサイズが上限を超えています。")
-                }
-                body.byteStream().use { input ->
-                    part.outputStream().buffered().use { output ->
-                        val buffer = ByteArray(BUFFER_SIZE)
-                        while (true) {
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            downloaded += count
-                            if (downloaded > MAX_MODEL_BYTES) {
-                                throw IOException("モデルサイズが上限を超えています。")
-                            }
-                            output.write(buffer, 0, count)
-                            digest.update(buffer, 0, count)
-                            onProgress(downloaded, total)
-                        }
-                    }
-                }
-            }
-            val actualHash = digest.digest().joinToString("") { b -> "%02x".format(Locale.US, b) }
-            if (actualHash != expectedHash) {
-                throw IOException("Waifu2x モデルのSHA-256検証に失敗しました。")
-            }
-            target.delete()
-            if (!part.renameTo(target)) {
-                throw IOException("モデルファイルを保存できませんでした。")
-            }
-            verifiedFiles[target.absolutePath] = target.length() to target.lastModified()
-            return target
-        } catch (e: Throwable) {
-            part.delete()
-            if (e is CancellationException) throw e
-            throw dnsFailureMessage(e)?.let { IOException(it, e) } ?: e
-        }
+        downloadVerifiedModelFile(
+            client = client,
+            url = url,
+            target = target,
+            expectedSha256 = expectedHash,
+            maxBytes = MAX_MODEL_BYTES,
+            userAgent = "AIPlayground-Android/waifu2x",
+            httpErrorPrefix = "Waifu2x モデルのダウンロードに失敗しました",
+            hashErrorMessage = "Waifu2x モデルのSHA-256検証に失敗しました。",
+            fallbackTotalBytes = expectedSize,
+            onProgress = { downloaded, total -> onProgress(downloaded, total ?: expectedSize) },
+        )
+        verifiedFiles[target.absolutePath] = target.length() to target.lastModified()
+        return target
     }
 
     suspend fun ensureModel(
         spec: Waifu2xModelSpec,
         onProgress: suspend (Waifu2xModelProgress) -> Unit = {},
     ): File = withContext(Dispatchers.IO) {
-        val target = modelFile(spec)
-        val expectedHash = spec.sha256.lowercase(Locale.US)
-        if (target.isFile) {
-            val stamp = target.length() to target.lastModified()
-            if (verifiedFiles[target.absolutePath] == stamp && stamp.first > 0L) {
-                return@withContext target
-            }
-            if (sha256(target) == expectedHash) {
-                verifiedFiles[target.absolutePath] = target.length() to target.lastModified()
-                return@withContext target
-            }
-        }
-        verifiedFiles.remove(target.absolutePath)
-        if (target.exists()) target.delete()
-        modelsDir.mkdirs()
-
-        val url = urlOverride?.invoke(spec) ?: spec.url
-        val part = File(modelsDir, "${spec.localFileName}.part")
-        part.delete()
-        try {
-            val request = Request.Builder()
-                .url(url)
-                .header("Accept", "application/octet-stream")
-                .header("User-Agent", "AIPlayground-Android/waifu2x")
-                .get()
-                .build()
-            val digest = MessageDigest.getInstance("SHA-256")
-            var downloaded = 0L
-            execute(request) { response ->
-                if (!response.isSuccessful) {
-                    throw IOException("Waifu2x モデルのダウンロードに失敗しました（HTTP ${response.code}）。")
-                }
-                val body = response.body ?: throw IOException("モデル応答が空です。")
-                val total = body.contentLength().takeIf { it > 0L } ?: spec.sizeBytes
-                if (total > MAX_MODEL_BYTES) {
-                    throw IOException("モデルサイズが上限を超えています。")
-                }
-                body.byteStream().use { input ->
-                    part.outputStream().buffered().use { output ->
-                        val buffer = ByteArray(BUFFER_SIZE)
-                        while (true) {
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            downloaded += count
-                            if (downloaded > MAX_MODEL_BYTES) {
-                                throw IOException("モデルサイズが上限を超えています。")
-                            }
-                            output.write(buffer, 0, count)
-                            digest.update(buffer, 0, count)
-                            onProgress(Waifu2xModelProgress(downloaded, total))
-                        }
-                    }
-                }
-            }
-            val actualHash = digest.digest().joinToString("") { b -> "%02x".format(Locale.US, b) }
-            if (actualHash != spec.sha256.lowercase(Locale.US)) {
-                throw IOException("Waifu2x モデルのSHA-256検証に失敗しました。")
-            }
-            target.delete()
-            if (!part.renameTo(target)) {
-                throw IOException("モデルファイルを保存できませんでした。")
-            }
-            verifiedFiles[target.absolutePath] = target.length() to target.lastModified()
-            target
-        } catch (e: Throwable) {
-            part.delete()
-            if (e is CancellationException) throw e
-            throw dnsFailureMessage(e)?.let { IOException(it, e) } ?: e
-        }
-    }
-
-    private suspend fun <T> execute(request: Request, consume: suspend (Response) -> T): T = coroutineScope {
-        val call = client.newCall(request)
-        val finished = AtomicBoolean(false)
-        val cancellation = launch(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
-            try { awaitCancellation() }
-            finally { if (!finished.get()) call.cancel() }
-        }
-        try {
-            awaitResponse(call).use { consume(it) }
-        } finally {
-            finished.set(true)
-            cancellation.cancel()
-        }
-    }
-
-    private suspend fun awaitResponse(call: Call): Response = suspendCancellableCoroutine { continuation ->
-        continuation.invokeOnCancellation { call.cancel() }
-        call.enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) {
-                if (continuation.isActive) continuation.resumeWith(Result.failure(e))
-            }
-
-            override fun onResponse(call: Call, response: Response) {
-                if (continuation.isActive) {
-                    continuation.resume(response)
-                } else {
-                    response.close()
-                }
-            }
-        })
+        ensureVerifiedFile(
+            dir = modelsDir,
+            target = modelFile(spec),
+            url = urlOverride?.invoke(spec) ?: spec.url,
+            expectedHash = spec.sha256.lowercase(Locale.US),
+            expectedSize = spec.sizeBytes,
+            onProgress = { downloaded, total -> onProgress(Waifu2xModelProgress(downloaded, total)) },
+        )
     }
 
     companion object {
-        private const val BUFFER_SIZE = 64 * 1024
         private const val MAX_MODEL_BYTES = 64L * 1024L * 1024L
 
-        fun sha256(file: File): String {
-            val digest = MessageDigest.getInstance("SHA-256")
-            file.inputStream().buffered().use { input ->
-                val buffer = ByteArray(BUFFER_SIZE)
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    digest.update(buffer, 0, count)
-                }
-            }
-            return digest.digest().joinToString("") { b -> "%02x".format(Locale.US, b) }
-        }
+        fun sha256(file: File): String = sha256File(file)
     }
 }

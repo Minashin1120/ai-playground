@@ -771,22 +771,3 @@ private fun OpacityNumber(value: Double, onChange: (Double) -> Unit) {
             .border(1.dp, web.twBorder(Tw.gray600), shape).padding(horizontal = 6.dp, vertical = 3.dp),
     )
 }
-
-/** A Web Tailwind modal panel (`bg-gray-800 rounded-lg p-6 m-4`, `p-3 m-2` on phones). */
-@Composable
-internal fun TwModalFrame(onDismiss: () -> Unit, maxPanelWidth: androidx.compose.ui.unit.Dp, content: @Composable ColumnScope.(Boolean) -> Unit) {
-    val web = LocalWebPalette.current
-    WebOverlayModal(onDismiss, grayOverlay(), 4.dp) { phone ->
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-            verticalArrangement = if (phone) Arrangement.Top else Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            val shape = RoundedCornerShape(8.dp)
-            Column(
-                Modifier.padding(if (phone) 8.dp else 16.dp).widthIn(max = maxPanelWidth).fillMaxWidth().modalPanelTaps().clip(shape)
-                    .background(web.twBg(Tw.gray800)).border(1.dp, web.twBorder(Tw.gray700), shape).padding(if (phone) 12.dp else 24.dp),
-            ) { content(phone) }
-        }
-    }
-}

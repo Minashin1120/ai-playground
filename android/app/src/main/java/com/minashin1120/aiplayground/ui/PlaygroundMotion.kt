@@ -322,10 +322,6 @@ internal fun Modifier.pressScale(interactionSource: InteractionSource): Modifier
     }
 }
 
-/** Fade used when list rows are inserted or removed; null disables it under reduced motion. */
-internal fun listFade(reduce: Boolean): FiniteAnimationSpec<Float>? =
-    if (reduce) null else tween(PlaygroundMotion.MEDIUM, easing = PlaygroundMotion.Standard)
-
 /** Movement of list rows that shift because others were inserted, removed or reordered. */
 internal fun listPlacement(reduce: Boolean): FiniteAnimationSpec<IntOffset>? =
     if (reduce) null else spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset.VisibilityThreshold)

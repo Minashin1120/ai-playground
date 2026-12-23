@@ -1,7 +1,6 @@
 package com.minashin1120.aiplayground
 
 import android.app.Application
-import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel

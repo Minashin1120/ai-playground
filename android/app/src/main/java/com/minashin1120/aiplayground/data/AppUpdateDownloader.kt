@@ -1,18 +1,13 @@
 package com.minashin1120.aiplayground.data
 
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
-import okhttp3.Call
-import okhttp3.Callback
 import okhttp3.CookieJar
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -26,7 +21,6 @@ import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
@@ -151,7 +145,7 @@ class AppUpdateDownloader internal constructor(
 
             trace("done", null, "bytes" to downloadedBytes, "chunks" to chunkCount)
             stage = 202; trace("start")
-            val actualHash = inlineSha256 ?: sha256(partial)
+            val actualHash = inlineSha256 ?: sha256File(partial)
             if (actualHash != expectedHash) {
                 throw IOException("更新APKの検証に失敗しました。")
             }
@@ -513,46 +507,7 @@ class AppUpdateDownloader internal constructor(
         httpClient: OkHttpClient,
         request: Request,
         consume: suspend (Response) -> T,
-    ): T = coroutineScope {
-        val call = httpClient.newCall(request)
-        val finished = AtomicBoolean(false)
-        val cancellation = launch(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
-            try { awaitCancellation() }
-            finally { if (!finished.get()) call.cancel() }
-        }
-        try {
-            awaitResponse(call).use { consume(it) }
-        } finally {
-            finished.set(true)
-            cancellation.cancel()
-        }
-    }
-
-    private suspend fun awaitResponse(call: Call): Response = suspendCancellableCoroutine { continuation ->
-        continuation.invokeOnCancellation { call.cancel() }
-        call.enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) {
-                if (continuation.isActive) continuation.resumeWith(Result.failure(e))
-            }
-
-            override fun onResponse(call: Call, response: Response) {
-                continuation.resume(response) { response.close() }
-            }
-        })
-    }
-
-    private fun sha256(file: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().buffered(BUFFER_SIZE).use { input ->
-            val buffer = ByteArray(BUFFER_SIZE)
-            while (true) {
-                val count = input.read(buffer)
-                if (count < 0) break
-                digest.update(buffer, 0, count)
-            }
-        }
-        return digest.digest().toHexSha256()
-    }
+    ): T = executeCancellableCall(httpClient, request, consume)
 
     private class ProgressThrottle(
         private val total: Long?,
@@ -611,8 +566,5 @@ class AppUpdateDownloader internal constructor(
             if (start < 0L || end < start || total <= end) return null
             return ContentRange(start, end, total)
         }
-
-        private fun ByteArray.toHexSha256(): String =
-            joinToString("") { byte -> "%02x".format(byte) }
     }
 }

@@ -3,7 +3,6 @@ package com.minashin1120.aiplayground
 import com.minashin1120.aiplayground.data.Diagnostics
 import com.minashin1120.aiplayground.data.LiveAnswer
 import com.minashin1120.aiplayground.data.local.LocalChatStore
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -11,14 +10,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 
 internal class ChatDeviceAnswer(
-    private val scope: CoroutineScope,
-    private val state: kotlinx.coroutines.flow.StateFlow<ChatState>,
+    private val state: StateFlow<ChatState>,
     private val mutable: MutableStateFlow<ChatState>,
     private val generations: ChatGenerations,
     private val syncRunner: ChatSyncRunner,
-    private val updateAnswer: (ChatGenerations.Answer, (ChatState) -> ChatState) -> Unit,
     private val loadMessages: suspend (String, Boolean, Boolean) -> Unit,
-    private val report: (Throwable) -> Unit,
     private val uploadsLocal: () -> Boolean = { state.value.localProfile },
 ) {
     fun answeringOnDevice(): Boolean = isDeviceAnswer(state.value.streaming, uploadsLocal(), state.value.jobId)

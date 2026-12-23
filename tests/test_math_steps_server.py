@@ -316,6 +316,15 @@ class MathStepsServerTests(unittest.TestCase):
         self.assertIn("[[[STEP 0]]]", all_prompt)
         self.assertIn("[[[STEP 1]]]", all_prompt)
 
+    def test_prompt_requires_explaining_math_symbols(self):
+        system_prompt = target.build_math_steps_system_prompt(target.MATH_STEPS_DEFAULTS)
+        simplify_prompt = target.build_math_steps_simplify_prompt(target.MATH_STEPS_DEFAULTS)
+        for text in (system_prompt, simplify_prompt):
+            for phrase in ("\\binom{n}{k}", "読み方", "何を意味する記号か", "小さい具体的な数の例", "\\binom{6}{4}"):
+                self.assertIn(phrase, text)
+        self.assertIn("数式記号・表記の意味を省略しない", simplify_prompt)
+        self.assertIn("Lv.2・Lv.3以降", simplify_prompt)
+
     def test_prompt_requires_origin_reason_and_unskipped_steps(self):
         self.assertNotIn("\t", target.MATH_STEPS_FORMAT_PROMPT)
         self.assertNotIn("\f", target.MATH_STEPS_FORMAT_PROMPT)

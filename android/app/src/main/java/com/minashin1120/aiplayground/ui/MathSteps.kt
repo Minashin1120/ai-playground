@@ -618,15 +618,26 @@ internal fun MathStepsContent(
         }
     }
 
+    val latestViewState = rememberUpdatedState(view)
+    val latestMessageState = rememberUpdatedState(message)
+    val latestOriginalState = rememberUpdatedState(original)
+    val latestExpandedState = rememberUpdatedState(expanded)
+    val latestSimplifiedState = rememberUpdatedState(simplified)
+    val latestMaxReachedState = rememberUpdatedState(maxReached)
+    val latestSimplifyingState = rememberUpdatedState(simplifying)
+    val latestActionsState = rememberUpdatedState(actions)
+
     fun triggerSimplify() {
-        if (simplifying || message.id.toIntOrNull() == null) return
-        val target = view
+        val msg = latestMessageState.value
+        if (latestSimplifyingState.value || msg.id.toIntOrNull() == null) return
+        val target = latestViewState.value
+        val actionSet = latestActionsState.value
         val targetBodyNorm = target.body.replace(Regex("\\s+"), " ").trim()
         simplifying = true
         simplifyingAll = false
         simplifyError = null
         simplifyStatus = null
-        actions.onSimplify(message, target.sourceIndex, target.partIndex) { parts, error ->
+        actionSet.onSimplify(msg, target.sourceIndex, target.partIndex) { parts, error ->
             simplifying = false
             if (parts.isNullOrEmpty()) simplifyError = error ?: "やさしい説明を作れませんでした"
             else if (target.partIndex == null && parts.size == 1 &&
@@ -635,8 +646,8 @@ internal fun MathStepsContent(
                 simplifyError = "元の説明と同じ内容になったため、やさしい説明を作れませんでした"
                 Diagnostics.log("math_steps.simplify_unchanged", "index" to target.sourceIndex)
             } else {
-                expanded = expanded + (target.sourceIndex to parts)
-                simplified = simplified - target.sourceIndex
+                expanded = latestExpandedState.value + (target.sourceIndex to parts)
+                simplified = latestSimplifiedState.value - target.sourceIndex
                 quoteRevealIndex = -1
                 quoteRevealOriginal = false
                 val returnedDepth = parts.getOrNull(target.partIndex ?: 0)?.depth
@@ -655,44 +666,48 @@ internal fun MathStepsContent(
     }
 
     fun triggerSimplifyAll() {
-        if (simplifying || message.id.toIntOrNull() == null) return
-        val prevSourceIndex = view.sourceIndex
-        val prevPartIndex = view.partIndex
+        val msg = latestMessageState.value
+        if (latestSimplifyingState.value || msg.id.toIntOrNull() == null) return
+        val prevView = latestViewState.value
+        val prevSourceIndex = prevView.sourceIndex
+        val prevPartIndex = prevView.partIndex
+        val actionSet = latestActionsState.value
         simplifying = true
         simplifyingAll = true
         simplifyError = null
         simplifyStatus = null
-        actions.onSimplifyAll(message) { nextExpanded, error ->
+        actionSet.onSimplifyAll(msg) { nextExpanded, error ->
             simplifying = false
             simplifyingAll = false
             if (nextExpanded.isNullOrEmpty()) simplifyError = error ?: "やさしい説明を作れませんでした"
             else {
                 expanded = nextExpanded
                 simplified = emptyMap()
-                val rebuilt = buildMathStepViews(original, nextExpanded)
+                val rebuilt = buildMathStepViews(latestOriginalState.value, nextExpanded)
                 val matched = (if (prevPartIndex != null) {
                     rebuilt.indexOfFirst { it.sourceIndex == prevSourceIndex && it.partIndex == prevPartIndex }
                 } else -1).let { idx ->
                     if (idx >= 0) idx else rebuilt.indexOfFirst { it.sourceIndex == prevSourceIndex }
                 }
-                val prevIndex = current
-                val targetIndex = (if (matched >= 0) matched else current).coerceIn(0, rebuilt.lastIndex)
+                val prevIndex = latestCurrentState.value
+                val prevMaxReached = latestMaxReachedState.value
+                val targetIndex = (if (matched >= 0) matched else prevIndex).coerceIn(0, rebuilt.lastIndex)
+                val nextMaxReached = maxOf(prevMaxReached, targetIndex).coerceAtMost(rebuilt.lastIndex)
                 current = targetIndex
-                if (targetIndex > maxReached) maxReached = targetIndex
-                if (maxReached > rebuilt.lastIndex) maxReached = rebuilt.lastIndex
+                maxReached = nextMaxReached
                 savedCurrent = targetIndex
                 quoteRevealIndex = -1
                 quoteRevealOriginal = false
                 if (targetIndex != prevIndex) {
-                    actions.onProgress(message, targetIndex, maxReached)
+                    actionSet.onProgress(msg, targetIndex, nextMaxReached)
                 }
                 simplifyStatus = "全ステップをやさしい説明に分けました（計${rebuilt.size}ステップ）"
             }
         }
     }
 
-    val latestTriggerSimplify = rememberUpdatedState(::triggerSimplify)
-    val latestTriggerSimplifyAll = rememberUpdatedState(::triggerSimplifyAll)
+    val latestTriggerSimplify = rememberUpdatedState<() -> Unit>({ triggerSimplify() })
+    val latestTriggerSimplifyAll = rememberUpdatedState<() -> Unit>({ triggerSimplifyAll() })
     val tapJobRef = remember(stateKey) { arrayOfNulls<Job>(1) }
     val tapCountRef = remember(stateKey) { intArrayOf(0) }
     val tapLastMsRef = remember(stateKey) { longArrayOf(0L) }

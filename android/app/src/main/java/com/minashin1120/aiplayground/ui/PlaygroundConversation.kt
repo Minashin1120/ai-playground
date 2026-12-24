@@ -618,7 +618,6 @@ private fun ConversationContent(
                             Modifier
                                 .onGloballyPositioned { itemCoordsRef.coords = it }
                                 .padding(top = groupTopGap)
-                                .animateItem(fadeInSpec = null, placementSpec = listPlacement(reduce), fadeOutSpec = null)
                         ) {
                             CompositionLocalProvider(LocalMessageItemCoordsRef provides itemCoordsRef) {
                             ConversationMessageEntry(rowKey, answer = message.role == "assistant",
@@ -755,7 +754,7 @@ private fun ConversationContent(
                     hasPreviousItem = true
                     item(key = keys.liveKey) {
                     val entering = remember { keys.consumeFresh(keys.liveKey) }
-                    Box(Modifier.padding(top = topGap).animateItem(fadeInSpec = null, placementSpec = listPlacement(reduce), fadeOutSpec = null)) {
+                    Box(Modifier.padding(top = topGap)) {
                         ConversationMessageEntry(keys.liveKey, answer = true, animate = entering, answers = answerMotions) {
                             LiveMessage(state, onFile, { quoted -> model.quoteMessage(quoted, null, keys.liveKey) }, loader, model::resolveMcpDecision)
                         }
@@ -783,7 +782,7 @@ private fun ConversationContent(
                     val firstTopGap = if (hasPreviousItem) 20.dp else 0.dp
                     hasPreviousItem = true
                     itemsIndexed(state.settingsBubbles, key = { _, it -> it.id }) { idx, bubble ->
-                        Box(Modifier.padding(top = if (idx == 0) firstTopGap else 20.dp).animateItem(fadeInSpec = null, placementSpec = listPlacement(reduce), fadeOutSpec = null)) {
+                        Box(Modifier.padding(top = if (idx == 0) firstTopGap else 20.dp)) {
                             SettingsBubbleView(bubble, state.model, onFile, loader, onSettingJump)
                         }
                     }

@@ -321,7 +321,3 @@ internal fun Modifier.pressScale(interactionSource: InteractionSource): Modifier
         scaleY = scale
     }
 }
-
-/** Movement of list rows that shift because others were inserted, removed or reordered. */
-internal fun listPlacement(reduce: Boolean): FiniteAnimationSpec<IntOffset>? =
-    if (reduce) null else spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset.VisibilityThreshold)

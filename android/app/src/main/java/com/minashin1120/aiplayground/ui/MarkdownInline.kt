@@ -406,10 +406,13 @@ internal fun InlineText(text: String, style: TextStyle, colors: MarkdownColors) 
 /** True inside a bubble-wide selection, so nested text joins it instead of starting its own. */
 private val LocalMessageSelection = staticCompositionLocalOf { false }
 
+/** False in list/overview modes (e.g. MathSteps 「すべて表示」) where card taps must win over text selection. */
+internal val LocalMessageSelectionEnabled = staticCompositionLocalOf { true }
+
 /** Joins the bubble selection, except for text in an independently scrolling viewport. */
 @Composable
 internal fun MessageSelection(independent: Boolean = false, content: @Composable () -> Unit) {
-    if (LocalMessageSelection.current && !independent) content()
+    if (!LocalMessageSelectionEnabled.current || (LocalMessageSelection.current && !independent)) content()
     else {
         val trace = LocalInteractionTrace.current ?: rememberInteractionTrace("message")
         ProvideMathCopy {

@@ -149,7 +149,7 @@ internal fun PlaygroundDialogs(
     // region: Thread, history, skill and settings dialogs
     ModalHost(overlays.branchOpen && state.selected != null) {
         BranchManagerDialog(state, onDismiss = { overlays.branchOpen = false }, onSwitch = model::switchBranch,
-            onDelete = model::deleteMessage, notify = model::notify)
+            onDelete = { model.deleteMessage(it, singleOnly = false) }, notify = model::notify)
     }
     ModalHost(overlays.historyOpen) { HistoryDialog(state, sidebarActions(closeDrawer), onDismiss = { overlays.historyOpen = false }) }
     ModalHost(overlays.alphaOpen) { AlphaInfoDialog(onDismiss = { overlays.alphaOpen = false }) }

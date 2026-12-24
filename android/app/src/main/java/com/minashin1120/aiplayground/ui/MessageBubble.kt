@@ -356,12 +356,22 @@ internal fun MessageBubble(
                         val markup = com.minashin1120.aiplayground.data.missingFileMarkup(display, message.missingFiles)
                         CompositionLocalProvider(LocalShowGptImageDenoise provides isGptGeneratedImageMessage(message.model)) {
                             if (mathSteps) {
+                                val mathHeaderMarginPx = with(LocalDensity.current) { 10.dp.toPx() }
+                                val fallbackHeaderPx = with(LocalDensity.current) { 52.dp.toPx() }
+                                val adjustedQuoteLocated: ((Float) -> Unit)? = onQuoteFlashLocated?.let { callback ->
+                                    { y ->
+                                        val headerPx = mathStickyMetrics?.headerHeightPx
+                                            ?.takeIf { it > 0 }?.toFloat() ?: fallbackHeaderPx
+                                        callback(y - headerPx - mathHeaderMarginPx)
+                                    }
+                                }
                                 MathStepsContent(
                                     text = markup, message = message, actions = mathStepsActions, config = mathStepsConfig,
                                     loader = loader, onOpen = onFile, startCollapsed = true,
                                     canvasMode = LocalCanvasMode.current,
+                                    flashToken = flashToken,
                                     flashQuote = flashQuote, flashAlpha = flash.value,
-                                    onQuoteFlashLocated = onQuoteFlashLocated,
+                                    onQuoteFlashLocated = adjustedQuoteLocated,
                                     stickyControlsTopOffsetPx = controlsTopOffsetPx,
                                     stickyMetrics = mathStickyMetrics,
                                     jumpStepIndex = mathStepJumpIndex,

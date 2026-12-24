@@ -468,7 +468,16 @@
         }
 
         async function deleteThread(e, id) { e.stopPropagation(); if(!confirm("Delete?")) return; await apiFetch(CHAT_CONFIG.urls.handleThreadItem.replace('0', id), {method:'DELETE'}); if(currentThreadId === id) startNewChat(); else loadThreads(); }
-        async function deleteMessage(id, confirmed) { if(!confirmed && !confirm("Delete this message and subsequent history?")) return; await apiFetch(CHAT_CONFIG.urls.deleteMessage.replace('0', id), {method:'DELETE'}); loadMessages(currentThreadId); }
+        async function deleteMessage(id, confirmed, options = {}) {
+            const scope = (options && options.scope === 'following') ? 'following' : 'single';
+            const promptText = scope === 'following'
+                ? 'このメッセージと以降の履歴をすべて削除しますか？'
+                : 'このメッセージを削除しますか？';
+            if (!confirmed && !confirm(promptText)) return;
+            const url = CHAT_CONFIG.urls.deleteMessage.replace('0', id) + `?scope=${encodeURIComponent(scope)}`;
+            await apiFetch(url, { method: 'DELETE' });
+            loadMessages(currentThreadId);
+        }
         let activePdfPrintFrame = null;
         const PDF_IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'avif', 'svg']);
         const PDF_PRINT_ROUTE = CHAT_CONFIG.urls.exportThreadPdf;

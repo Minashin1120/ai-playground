@@ -262,6 +262,28 @@ class MobileSyncApiTests(unittest.TestCase):
                 target.db.session.execute(target.db.text('DROP TRIGGER IF EXISTS immediate_message_parent'))
                 target.db.session.commit()
 
+    def test_delete_single_message_keeps_subsequent_history_and_reparents_children(self):
+        token = self.token()
+        first, second, third = self.uid(), self.uid(), self.uid()
+        pushed = self.push_chat(token, self.uid(), [
+            {'client_uuid': first, 'role': 'user', 'content': 'prompt', 'created_at_ms': 1_700_000_000_000},
+            {'client_uuid': second, 'role': 'assistant', 'content': 'answer', 'parent': {'client_uuid': first}, 'created_at_ms': 1_700_000_001_000},
+            {'client_uuid': third, 'role': 'user', 'content': 'followup', 'parent': {'client_uuid': second}, 'created_at_ms': 1_700_000_002_000},
+        ]).json['threads'][0]
+        ids = {m['client_uuid']: m['id'] for m in pushed['messages']}
+        response = self.call(f'/api/messages/{ids[first]}?scope=single', token, 'DELETE')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json.get('scope'), 'single')
+        with target.app.app_context():
+            self.assertIsNone(target.db.session.get(target.Message, ids[first]))
+            self.assertIsNone(target.SyncMessageRef.query.filter_by(client_uuid=first).first())
+            second_msg = target.db.session.get(target.Message, ids[second])
+            third_msg = target.db.session.get(target.Message, ids[third])
+            self.assertIsNotNone(second_msg)
+            self.assertIsNotNone(third_msg)
+            self.assertIsNone(second_msg.parent_id)
+            self.assertEqual(third_msg.parent_id, ids[second])
+
     def test_other_users_and_cookies_cannot_use_sync(self):
         token = self.token()
         pushed = self.push_chat(token, self.uid(), [{'client_uuid': self.uid(), 'role': 'user', 'content': 'mine'}]).json['threads'][0]

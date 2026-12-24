@@ -285,9 +285,31 @@ def delete_message(mid):
     _lock_chat_files(current_user.id)
     msg = Message.query.get_or_404(mid)
     if msg.thread.user_id != current_user.id: return jsonify({'error': '403'}), 403
-    _delete_message_and_following(msg, current_user.id)
+    thread_id = msg.thread_id
+    scope = (request.args.get('scope') or 'following').strip().lower()
+    if scope == 'single':
+        _delete_single_message(msg, current_user.id)
+    else:
+        _delete_message_and_following(msg, current_user.id)
     safe_db_commit()
-    return jsonify({'status': 'ok'})
+    app.logger.info('message_deleted user_id=%s thread_id=%s message_id=%s scope=%s',
+                    current_user.id, thread_id, mid, scope)
+    return jsonify({'status': 'ok', 'scope': scope})
+
+
+def _delete_single_message(msg, user_id):
+    """Deletes only [msg] and re-parents its direct children to [msg.parent_id] to preserve the rest of the thread."""
+    thread_id = msg.thread_id
+    target_id = msg.id
+    parent_id = msg.parent_id
+    refs = set(_message_file_refs(msg, user_id))
+    _delete_unreferenced_upload_refs(user_id, refs, exclude_messages=[target_id])
+    # Re-parent direct children before deleting so MySQL self-FK checks pass and subsequent history stays intact.
+    Message.query.filter(Message.thread_id == thread_id, Message.parent_id == target_id).update(
+        {Message.parent_id: parent_id}, synchronize_session=False)
+    Message.query.filter(Message.thread_id == thread_id, Message.id == target_id).delete(synchronize_session=False)
+    SyncMessageRef.query.filter(SyncMessageRef.message_id == target_id).delete(synchronize_session=False)
+    _sync_touch_threads(db.session.connection(), [thread_id])
 
 
 def _delete_message_and_following(msg, user_id):

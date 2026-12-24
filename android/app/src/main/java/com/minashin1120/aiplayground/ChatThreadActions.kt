@@ -136,14 +136,15 @@ internal class ChatThreadActions(
             true, origin.optInt("message_id").takeIf { it > 0 })
     }
 
-    /** Web `deleteMessage`: removes the message and everything after it, then reloads the thread. */
-    fun deleteMessage(message: ChatMessage) {
+    /** Web `deleteMessage`: removes only the target message by default (`singleOnly = true`), or the branch and everything after it when `singleOnly = false`. */
+    fun deleteMessage(message: ChatMessage, singleOnly: Boolean = true) {
         val id = numericId(message) ?: return
         val thread = state.value.selected ?: return
+        val scopeParam = if (singleOnly) "single" else "following"
         scope.launch {
             if (notifyDeleteMessageOffline(thread.id, id, "オフライン中はメッセージを削除できません。")) return@launch
             try {
-                backend().delete("/api/messages/$id", token())
+                backend().delete("/api/messages/$id?scope=$scopeParam", token())
                 if (state.value.selected?.id == thread.id) {
                     // Web reloads the chat without `preserveDraft`, which runs `cancelEdit`.
                     pendingSend.clearEdit()

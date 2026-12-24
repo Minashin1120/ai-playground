@@ -387,7 +387,13 @@ def mobile_sync_push():
         db.session.delete(thread)
         deleted_threads.append(str(public_id))
     deleted_messages = []
-    for raw_id in (body.get('deleted_messages') or [])[:200]:
+    for raw_item in (body.get('deleted_messages') or [])[:200]:
+        scope = 'following'
+        if isinstance(raw_item, dict):
+            raw_id = raw_item.get('id')
+            scope = str(raw_item.get('scope') or 'following').strip().lower()
+        else:
+            raw_id = raw_item
         try:
             message = db.session.get(Message, int(raw_id))
         except (TypeError, ValueError):
@@ -397,7 +403,10 @@ def mobile_sync_push():
             continue
         if message.thread.user_id != current_user.id:
             continue
-        _delete_message_and_following(message, current_user.id)
+        if scope == 'single':
+            _delete_single_message(message, current_user.id)
+        else:
+            _delete_message_and_following(message, current_user.id)
         deleted_messages.append(raw_id)
     safe_db_commit()
     return jsonify({'status': 'ok', 'threads': results, 'deleted_threads': deleted_threads,

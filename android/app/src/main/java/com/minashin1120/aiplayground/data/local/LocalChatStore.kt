@@ -481,18 +481,37 @@ class LocalChatStore(private val root: File, private val crypto: EncryptedFileSt
     fun threadRow(id: String): JSONObject? = findThread(loadIndex(), id)?.let { JSONObject(it.toString()) }
 
     /**
-     * Server `delete_message`: removes the message and every message created at or after it in the same chat
-     * (all branches). Returns the thread id, or null when the message is unknown.
+     * Server `delete_message`: when [singleOnly] is true, removes only the target message and re-parents
+     * its direct children to keep subsequent history intact; otherwise removes the message and every
+     * message created at or after it in the same chat (all branches).
+     * Returns the thread id, or null when the message is unknown.
      */
     @Synchronized
-    fun deleteMessage(id: Int): String? {
+    fun deleteMessage(id: Int, singleOnly: Boolean = false): String? {
         val index = loadIndex()
         for (thread in threads(index)) {
             val threadId = thread.getString("id")
             val rows = loadMessages(threadId)
             val target = rows.firstOrNull { it.optInt("id") == id } ?: continue
-            val cutoff = target.optLong("created_ms")
-            val (removed, kept) = rows.partition { it.optLong("created_ms") >= cutoff }
+            val (removed, kept) = if (singleOnly) {
+                val targetParent = target.opt("parent_id").takeIf { it != null && it != JSONObject.NULL } ?: JSONObject.NULL
+                val nextKept = mutableListOf<JSONObject>()
+                val nextRemoved = mutableListOf<JSONObject>()
+                for (row in rows) {
+                    if (row.optInt("id") == id) {
+                        nextRemoved.add(row)
+                    } else {
+                        if (row.optInt("parent_id", -1) == id) {
+                            row.put("parent_id", targetParent)
+                        }
+                        nextKept.add(row)
+                    }
+                }
+                nextRemoved to nextKept
+            } else {
+                val cutoff = target.optLong("created_ms")
+                rows.partition { it.optLong("created_ms") >= cutoff }
+            }
             val deleted = index.getJSONArray("deleted_messages")
             removed.forEach { row ->
                 row.opt("server_id")?.takeIf { it != JSONObject.NULL }?.let {

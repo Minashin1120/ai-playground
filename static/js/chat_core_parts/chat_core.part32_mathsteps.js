@@ -920,6 +920,17 @@
                 button.dataset.busy = '1';
                 button.disabled = true;
                 button.innerHTML = `<i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i>${allSteps ? '全ステップをやさしくしています…' : 'やさしくしています…'}`;
+                if (options && options.fromTap) {
+                    button.classList.remove('math-steps-simplify-pulse');
+                    void button.offsetWidth;
+                    button.classList.add('math-steps-simplify-pulse');
+                }
+            }
+            if (root) {
+                root.dataset.simplifying = allSteps ? 'all' : 'single';
+            }
+            if (options && options.fromTap) {
+                playMathStepsSimplifyTapEffect(root, options);
             }
             mathStepsStatus(
                 root,
@@ -956,8 +967,10 @@
                     state.current = nextIndex;
                     state.maxReached = clampMathStepsIndex(Math.max(state.maxReached, state.current), state.steps.length - 1);
                     state.showOriginal.clear();
+                    if (root) delete root.dataset.simplifying;
                     if (button) {
                         delete button.dataset.busy;
+                        button.classList.remove('math-steps-simplify-pulse');
                         button.disabled = false;
                         button.innerHTML = '<i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>もっとやさしく';
                     }
@@ -988,8 +1001,10 @@
                 state.steps = buildMathStepsDisplaySteps(state.originalSteps, state.expanded);
                 state.current = clampMathStepsIndex(state.current, state.steps.length - 1);
                 state.showOriginal.delete(state.current);
+                if (root) delete root.dataset.simplifying;
                 if (button) {
                     delete button.dataset.busy;
+                    button.classList.remove('math-steps-simplify-pulse');
                     button.disabled = false;
                     button.innerHTML = '<i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>もっとやさしく';
                 }
@@ -1006,14 +1021,47 @@
                 mathStepsStatus(root, doneMsg);
                 paintMathStepsRoot(root, { direction: 'fade' });
             }).catch((error) => {
+                if (root) delete root.dataset.simplifying;
                 mathStepsStatus(root, '');
                 showToast(error && error.message ? error.message : 'やさしい説明を作れませんでした', 'error', true);
                 if (button) {
                     delete button.dataset.busy;
+                    button.classList.remove('math-steps-simplify-pulse');
                     button.disabled = false;
                     button.innerHTML = '<i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>もっとやさしく';
                 }
             });
+        }
+
+        function playMathStepsSimplifyTapEffect(root, options = {}) {
+            try {
+                if (!root) return;
+                const body = root.querySelector('.math-steps-body');
+                if (!body) return;
+                const rect = body.getBoundingClientRect();
+                const allSteps = !!(options && options.allSteps);
+                const relX = (typeof options.clientX === 'number' && rect.width > 0)
+                    ? Math.max(16, Math.min(rect.width - 16, options.clientX - rect.left))
+                    : rect.width * 0.5;
+                const relY = (typeof options.clientY === 'number' && rect.height > 0)
+                    ? Math.max(16, Math.min(rect.height - 16, options.clientY - rect.top))
+                    : Math.min(64, rect.height * 0.35);
+
+                const ripple = document.createElement('span');
+                ripple.className = 'math-steps-tap-ripple' + (allSteps ? ' is-all' : '');
+                ripple.style.left = `${relX}px`;
+                ripple.style.top = `${relY}px`;
+                body.appendChild(ripple);
+                setTimeout(() => { try { ripple.remove(); } catch (e) {} }, 600);
+
+                const badge = document.createElement('span');
+                badge.className = 'math-steps-tap-badge' + (allSteps ? ' is-all' : '');
+                badge.style.left = `${relX}px`;
+                badge.style.top = `${Math.max(24, relY - 12)}px`;
+                badge.innerHTML = `<i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>${allSteps ? '全ステップをやさしく…' : 'もっとやさしく…'}`;
+                body.appendChild(badge);
+                setTimeout(() => { try { badge.remove(); } catch (e) {} }, 1000);
+            } catch (e) {}
         }
 
         // ------------------------------------------------------------------

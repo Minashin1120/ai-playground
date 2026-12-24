@@ -6,7 +6,13 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -178,6 +184,7 @@ internal fun MathStepsContent(
     onOpen: (String) -> Unit,
     startCollapsed: Boolean,
     canvasMode: Boolean,
+    flashToken: Long = 0L,
     flashQuote: String? = null,
     flashAlpha: Float = 0f,
     onQuoteFlashLocated: ((Float) -> Unit)? = null,
@@ -208,8 +215,9 @@ internal fun MathStepsContent(
     var pendingScrollToAllIndex by remember(stateKey) { mutableIntStateOf(-1) }
     val headerBottomRootYRef = remember(stateKey) { floatArrayOf(0f) }
     // A quote jump opens the step that contains the quoted text and holds it against a saved-progress echo.
-    var appliedFlash by remember(stateKey) { mutableStateOf<String?>(null) }
+    var appliedFlashToken by remember(stateKey) { mutableLongStateOf(0L) }
     var appliedJumpToken by remember(stateKey) { mutableLongStateOf(0L) }
+    var instantTransitionIndex by remember(stateKey) { mutableIntStateOf(-1) }
     var quoteRevealIndex by remember(stateKey) { mutableIntStateOf(-1) }
     var quoteRevealOriginal by remember(stateKey) { mutableStateOf(false) }
     if (jumpStepToken != 0L && jumpStepToken != appliedJumpToken && jumpStepIndex != null) {
@@ -219,19 +227,21 @@ internal fun MathStepsContent(
         pendingScrollToAllIndex = -1
         quoteRevealIndex = targetIndex
         quoteRevealOriginal = false
+        instantTransitionIndex = targetIndex
         if (current != targetIndex) current = targetIndex
         if (targetIndex > maxReached) maxReached = targetIndex
         savedCurrent = targetIndex
         Diagnostics.log("math_steps.attachment_jump", "index" to targetIndex, "steps" to steps.size)
     }
     val incomingFlash = flashQuote?.takeIf { it.isNotBlank() }
-    if (incomingFlash != null && incomingFlash != appliedFlash) {
-        appliedFlash = incomingFlash
+    if (flashToken != 0L && flashToken != appliedFlashToken && incomingFlash != null) {
+        appliedFlashToken = flashToken
         val target = findMathQuoteTarget(steps, simplified, incomingFlash, current)
         if (target != null) {
             quoteRevealIndex = target.index
             quoteRevealOriginal = target.revealOriginal
             showAll = false
+            instantTransitionIndex = target.index
             if (current != target.index) current = target.index
             if (current > maxReached) maxReached = current
         } else {
@@ -633,8 +643,51 @@ internal fun MathStepsContent(
         }
     }
 
-    val latestTriggerSimplify = rememberUpdatedState<() -> Unit>({ triggerSimplify() })
-    val latestTriggerSimplifyAll = rememberUpdatedState<() -> Unit>({ triggerSimplifyAll() })
+    var tapEffectToken by remember(stateKey) { mutableLongStateOf(0L) }
+    var tapEffectPos by remember(stateKey) { mutableStateOf(Offset.Unspecified) }
+    var tapEffectAll by remember(stateKey) { mutableStateOf(false) }
+    val tapRippleProgress = remember(stateKey) { Animatable(1f) }
+    val tapBadgeProgress = remember(stateKey) { Animatable(1f) }
+    val simplifyBtnScale = remember(stateKey) { Animatable(1f) }
+    LaunchedEffect(tapEffectToken) {
+        if (tapEffectToken == 0L) return@LaunchedEffect
+        launch {
+            if (reduce) {
+                tapRippleProgress.snapTo(1f)
+            } else {
+                tapRippleProgress.snapTo(0f)
+                tapRippleProgress.animateTo(1f, tween(520, easing = PlaygroundMotion.WebEaseOut))
+            }
+        }
+        launch {
+            tapBadgeProgress.snapTo(0f)
+            tapBadgeProgress.animateTo(1f, tween(if (reduce) 700 else 920, easing = LinearEasing))
+        }
+        launch {
+            if (!reduce) {
+                simplifyBtnScale.snapTo(1f)
+                simplifyBtnScale.animateTo(0.92f, tween(110, easing = FastOutSlowInEasing))
+                simplifyBtnScale.animateTo(1.06f, tween(140, easing = FastOutSlowInEasing))
+                simplifyBtnScale.animateTo(1f, tween(150, easing = FastOutSlowInEasing))
+            }
+        }
+    }
+    val latestTriggerSimplify = rememberUpdatedState<(Offset?) -> Unit>({ pos ->
+        if (pos != null && !latestSimplifyingState.value && latestMessageState.value.id.toIntOrNull() != null) {
+            tapEffectPos = pos
+            tapEffectAll = false
+            tapEffectToken += 1
+        }
+        triggerSimplify()
+    })
+    val latestTriggerSimplifyAll = rememberUpdatedState<(Offset?) -> Unit>({ pos ->
+        if (pos != null && !latestSimplifyingState.value && latestMessageState.value.id.toIntOrNull() != null) {
+            tapEffectPos = pos
+            tapEffectAll = true
+            tapEffectToken += 1
+        }
+        triggerSimplifyAll()
+    })
     val tapJobRef = remember(stateKey) { arrayOfNulls<Job>(1) }
     val tapCountRef = remember(stateKey) { intArrayOf(0) }
     val tapLastMsRef = remember(stateKey) { longArrayOf(0L) }
@@ -683,12 +736,12 @@ internal fun MathStepsContent(
                             delay(320L)
                             tapCountRef[0] = 0
                             if (!latestShowAllState.value) {
-                                latestTriggerSimplify.value()
+                                latestTriggerSimplify.value(startPos)
                             }
                         }
                     } else if (tapCountRef[0] >= 3) {
                         tapCountRef[0] = 0
-                        latestTriggerSimplifyAll.value()
+                        latestTriggerSimplifyAll.value(startPos)
                     }
                 }
             }
@@ -704,7 +757,12 @@ internal fun MathStepsContent(
         animationSpec = if (reduce) snap() else tween(durationMillis = stepDurationMs, easing = stepEase),
         label = "math steps progress",
     )
-    Column(
+    val stickyHeaderHeightDp = with(density) {
+        if (headerHeightPx > 0) headerHeightPx.toDp() else 52.dp
+    }
+    // Render content first and the sticky header last inside a Box so hit-testing always gives the
+    // sticky header (and its 「1つずつ」 button) priority over tall all-steps cards beneath it.
+    Box(
         Modifier
             .fillMaxWidth()
             .onGloballyPositioned { coords ->
@@ -718,10 +776,360 @@ internal fun MathStepsContent(
                 }
             }
             .semantics { contentDescription = "数学ステップ解説" },
-        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Column(
             Modifier
+                .fillMaxWidth()
+                .padding(top = stickyHeaderHeightDp + 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+        fun jumpFromShowAll(idx: Int) {
+            if (!showAll) return
+            showAll = false
+            goTo(idx, source = "card_jump", scrollToTop = true)
+        }
+
+        if (showAllActive) {
+            // Render all-steps directly outside AnimatedContent / SizeTransform(clip=true) /
+            // graphicsLayer / clipToBounds and disable nested SelectionContainer so tapping any
+            // step card or 「ここから」 reliably switches back to single-step mode.
+            CompositionLocalProvider(
+                LocalSvgAnimation provides config.animation,
+                LocalMessageSelectionEnabled provides false,
+            ) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    steps.forEachIndexed { idx, stepItem ->
+                        key(stepItem.index, stepItem.sourceIndex, stepItem.partIndex) {
+                            val isCurrent = idx == current
+                            val stepBody = if (stepItem.expanded) stepItem.body else (simplified[stepItem.sourceIndex] ?: stepItem.body)
+                            Column(
+                                Modifier.fillMaxWidth()
+                                    .onGloballyPositioned { coords ->
+                                        if (pendingScrollToAllIndex == idx) {
+                                            pendingScrollToAllIndex = -1
+                                            val targetTop = coords.positionInRoot().y
+                                            val guard = headerBottomRootYRef[0] + with(density) { 10.dp.toPx() }
+                                            val delta = targetTop - guard
+                                            if (abs(delta) > 4f) {
+                                                actions.onScrollByPx(delta)
+                                            }
+                                        }
+                                    }
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .border(
+                                        1.dp,
+                                        if (isCurrent) web.theme.rgb(0.45f) else web.lineSoft,
+                                        RoundedCornerShape(10.dp),
+                                    )
+                                    .background(
+                                        if (isCurrent) web.theme.rgb(if (web.isLight) 0.07f else 0.10f)
+                                        else Color.Transparent
+                                    )
+                                    .clickable(role = Role.Button) { jumpFromShowAll(idx) }
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth()
+                                        .heightIn(min = 32.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable(role = Role.Button) { jumpFromShowAll(idx) }
+                                        .padding(vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        "ステップ ${idx + 1}",
+                                        fontSize = 11.sp,
+                                        lineHeight = 15.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = accentColor,
+                                    )
+                                    if (stepItem.problemLabel.isNotBlank()) {
+                                        MathStepProblemBadge(stepItem.problemLabel)
+                                    }
+                                    val itemBadge = mathStepBadgeText(stepItem)
+                                    if (itemBadge.isNotEmpty()) {
+                                        MathStepBadge(itemBadge, accentColor)
+                                    }
+                                    if (stepItem.title.isNotBlank()) {
+                                        Text(
+                                            stepItem.title,
+                                            fontSize = 11.sp,
+                                            lineHeight = 15.sp,
+                                            color = web.muted,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    } else {
+                                        Spacer(Modifier.weight(1f))
+                                    }
+                                    Text(
+                                        "ここから",
+                                        fontSize = 10.sp,
+                                        lineHeight = 14.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = accentColor,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .border(1.dp, web.theme.rgb(if (web.isLight) 0.30f else 0.38f), RoundedCornerShape(999.dp))
+                                            .background(web.theme.rgb(if (web.isLight) 0.08f else 0.14f))
+                                            .clickable(role = Role.Button) { jumpFromShowAll(idx) }
+                                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                                    )
+                                }
+                                val itemRepair = remember(message.id, stepItem.sourceIndex, stepItem.partIndex) {
+                                    MathSvgRepairHandler { diagramIndex, done ->
+                                        actions.onRepairDiagram(message, stepItem.sourceIndex, stepItem.partIndex, diagramIndex, done)
+                                    }
+                                }
+                                val itemSvgCounter = remember(stepItem.index, stepBody) { intArrayOf(0) }
+                                CompositionLocalProvider(
+                                    LocalMathSvgRepair provides itemRepair,
+                                    LocalMathSvgIndexCounter provides itemSvgCounter,
+                                ) {
+                                    MathStepsSectionBody(
+                                        stepBody, loader, onOpen, startCollapsed, canvasMode,
+                                        flashQuote = null, flashAlpha = 0f, onQuoteFlashLocated = null,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            val currentBodyVersion = view.body.hashCode() * 31 + (simplified[view.sourceIndex]?.hashCode() ?: 0) + if (view.expanded) 1 else 0
+            val renderKey = MathStepRenderKey(showAll = false, index = current, version = currentBodyVersion)
+            val dragVisualPx = if (reduce) 0f else dragOffset.value
+            val simplifyGlowAlpha = if (simplifying && !reduce) {
+                val pulseTransition = rememberInfiniteTransition(label = "math simplify pulse")
+                pulseTransition.animateFloat(
+                    initialValue = 0.16f,
+                    targetValue = 0.56f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(680, easing = FastOutSlowInEasing),
+                        repeatMode = RepeatMode.Reverse,
+                    ),
+                    label = "math simplify glow alpha",
+                ).value
+            } else if (simplifying) {
+                0.35f
+            } else {
+                0f
+            }
+
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .onSizeChanged { stageWidthPx = it.width }
+                    .then(
+                        if (simplifyGlowAlpha > 0f) {
+                            Modifier.border(
+                                1.5.dp,
+                                (if (simplifyingAll) Color(0xFFA855F7) else web.theme.rgb(1f)).copy(alpha = simplifyGlowAlpha),
+                                RoundedCornerShape(12.dp),
+                            )
+                        } else Modifier
+                    )
+                    .clipToBounds()
+                    .then(swipeModifier)
+                    .then(bodyMultiTapModifier),
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer { translationX = dragVisualPx },
+                ) {
+                    AnimatedContent(
+                        targetState = renderKey,
+                        transitionSpec = {
+                            val skipAnim = reduce || (instantTransitionIndex >= 0 && targetState.index == instantTransitionIndex)
+                            val sizeTransform = SizeTransform(clip = true) { _, _ ->
+                                if (skipAnim) snap<IntSize>() else tween<IntSize>(stepDurationMs, easing = stepEase)
+                            }
+                            if (skipAnim) {
+                                ContentTransform(
+                                    targetContentEnter = EnterTransition.None,
+                                    initialContentExit = ExitTransition.None,
+                                    sizeTransform = sizeTransform,
+                                )
+                            } else if (targetState.index == initialState.index) {
+                                ContentTransform(
+                                    targetContentEnter = fadeIn(tween(220, easing = stepEase)),
+                                    initialContentExit = fadeOut(tween(150, easing = stepEase)),
+                                    sizeTransform = sizeTransform,
+                                )
+                            } else {
+                                val forward = targetState.index > initialState.index
+                                ContentTransform(
+                                    targetContentEnter = slideInHorizontally(tween(stepDurationMs, easing = stepEase)) { fullWidth ->
+                                        if (forward) fullWidth + stepGapPx else -(fullWidth + stepGapPx)
+                                    },
+                                    initialContentExit = slideOutHorizontally(tween(stepDurationMs, easing = stepEase)) { fullWidth ->
+                                        if (forward) -(fullWidth + stepGapPx) else fullWidth + stepGapPx
+                                    },
+                                    sizeTransform = sizeTransform,
+                                )
+                            }
+                        },
+                        label = "math step content",
+                    ) { state ->
+                        if (instantTransitionIndex == state.index) {
+                            LaunchedEffect(state.index, appliedFlashToken, appliedJumpToken) {
+                                instantTransitionIndex = -1
+                            }
+                        }
+                        val stepView = steps.getOrNull(state.index) ?: view
+                        val storedBody = if (stepView.expanded) stepView.body else simplified[stepView.sourceIndex]
+                        val revealOriginal = quoteRevealOriginal && quoteRevealIndex == state.index && !stepView.expanded
+                        val easyBody = if (revealOriginal) null else storedBody
+                        val canRestore = stepView.expanded || storedBody != null
+                        val singleRepair = remember(message.id, stepView.sourceIndex, stepView.partIndex) {
+                            MathSvgRepairHandler { diagramIndex, done ->
+                                actions.onRepairDiagram(message, stepView.sourceIndex, stepView.partIndex, diagramIndex, done)
+                            }
+                        }
+                        val singleSvgCounter = remember(stepView.index, easyBody ?: stepView.body) { intArrayOf(0) }
+                        CompositionLocalProvider(
+                            LocalSvgAnimation provides config.animation,
+                            LocalMathSvgRepair provides singleRepair,
+                            LocalMathSvgIndexCounter provides singleSvgCounter,
+                        ) {
+                            if (easyBody != null) {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    MathStepsSectionBody(
+                                        easyBody, loader, onOpen, startCollapsed, canvasMode,
+                                        flashQuote = flashQuote, flashAlpha = flashAlpha, onQuoteFlashLocated = onQuoteFlashLocated,
+                                    )
+                                    if (canRestore) {
+                                        Text(
+                                            "元の説明に戻す",
+                                            fontSize = 11.sp,
+                                            color = web.theme300,
+                                            modifier = Modifier.clip(RoundedCornerShape(6.dp))
+                                                .clickable(role = Role.Button) {
+                                                    val sourceIndex = stepView.sourceIndex
+                                                    var restoredIndex = current
+                                                    if (stepView.expanded) {
+                                                        val without = expanded - sourceIndex
+                                                        val nextSteps = buildMathStepViews(original, without)
+                                                        val first = nextSteps.indexOfFirst { it.sourceIndex == sourceIndex }
+                                                            .takeIf { it >= 0 } ?: 0
+                                                        expanded = without
+                                                        simplified = simplified - sourceIndex
+                                                        current = first.coerceIn(0, nextSteps.lastIndex)
+                                                        if (maxReached > nextSteps.lastIndex) maxReached = nextSteps.lastIndex
+                                                        restoredIndex = current
+                                                    } else {
+                                                        simplified = simplified - sourceIndex
+                                                    }
+                                                    savedCurrent = restoredIndex
+                                                    simplifyStatus = "元の説明に戻しました"
+                                                    actions.onRestoreOriginal(message, sourceIndex, restoredIndex)
+                                                }
+                                                .padding(vertical = 6.dp, horizontal = 4.dp),
+                                        )
+                                    }
+                                }
+                            } else {
+                                MathStepsSectionBody(
+                                    stepView.body, loader, onOpen, startCollapsed, canvasMode,
+                                    flashQuote = flashQuote, flashAlpha = flashAlpha, onQuoteFlashLocated = onQuoteFlashLocated,
+                                )
+                            }
+                        }
+                    }
+                }
+                // Tap-triggered simplify ripple & floating badge overlay (double/triple tap).
+                MathStepsTapEffectOverlay(
+                    token = tapEffectToken,
+                    tapPos = tapEffectPos,
+                    allSteps = tapEffectAll,
+                    rippleProgress = tapRippleProgress.value,
+                    badgeProgress = tapBadgeProgress.value,
+                    reduce = reduce,
+                    accentColor = accentColor,
+                )
+            }
+        }
+
+        if (!showAllActive) {
+        simplifyError?.let { errText ->
+            Text(errText,
+                fontSize = 11.sp, lineHeight = 16.sp, color = Tw.rose300)
+        }
+        simplifyStatus?.takeIf { simplifyError == null }?.let { statusText ->
+            Text(statusText,
+                fontSize = 11.sp, lineHeight = 16.sp, color = web.muted)
+        }
+
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            // Web `.math-steps-actions`: the large next/finish button first, then the small actions.
+            WebButton(
+                onClick = { if (current < lastIndex) goTo(current + 1, source = "next", scrollToTop = true) },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                variant = if (current < lastIndex) WebButtonVariant.Primary else WebButtonVariant.Gray,
+                enabled = current < lastIndex,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 22.dp, vertical = 12.dp),
+                fontSize = 14.sp,
+            ) { Text(if (current < lastIndex) "わかった、次へ" else "完了") }
+        }
+
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            WebButton(
+                onClick = { goTo(current - 1, source = "prev", scrollToTop = true) },
+                variant = WebButtonVariant.Gray,
+                enabled = current > 0,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                fontSize = 12.sp,
+            ) { Text("前へ") }
+            Text(
+                "最初から",
+                fontSize = 11.sp,
+                color = web.muted,
+                modifier = Modifier.clip(RoundedCornerShape(6.dp))
+                    .clickable(enabled = current > 0, role = Role.Button) { goTo(0, source = "restart", scrollToTop = true) }
+                    .padding(vertical = 10.dp, horizontal = 6.dp),
+            )
+            Spacer(Modifier.weight(1f))
+            val btnScale = simplifyBtnScale.value
+            WebButton(
+                onClick = { triggerSimplify() },
+                onLongClick = { triggerSimplifyAll() },
+                modifier = Modifier.graphicsLayer {
+                    scaleX = btnScale
+                    scaleY = btnScale
+                },
+                variant = WebButtonVariant.Gray,
+                enabled = !simplifying && message.id.toIntOrNull() != null,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                fontSize = 12.sp,
+            ) {
+                FaIcon(R.drawable.fa_solid_wand_magic_sparkles, null, size = 12.dp)
+                Text(
+                    when {
+                        simplifying && simplifyingAll -> "全ステップをやさしくしています…"
+                        simplifying -> "やさしくしています…"
+                        else -> "もっとやさしく"
+                    }
+                )
+            }
+        }
+        }
+        }
+
+        // Sticky header placed last in the Box so it stays above all step cards for both drawing and hit-testing.
+        Column(
+            Modifier
+                .align(Alignment.TopStart)
                 .fillMaxWidth()
                 .offset {
                     val maxShift = (containerHeightPx - headerHeightPx).coerceAtLeast(0)
@@ -834,294 +1242,6 @@ internal fun MathStepsContent(
                 Modifier.fillMaxWidth(animatedProgress).fillMaxHeight().clip(RoundedCornerShape(999.dp))
                     .background(if (web.isLight) web.theme.t700 else web.theme300),
             )
-        }
-        }
-
-        fun jumpFromShowAll(idx: Int) {
-            if (!showAll) return
-            showAll = false
-            goTo(idx, source = "card_jump", scrollToTop = true)
-        }
-
-        if (showAllActive) {
-            // Render all-steps directly outside AnimatedContent / SizeTransform(clip=true) /
-            // graphicsLayer / clipToBounds so very tall lists keep accurate hit-test bounds
-            // for steps near the bottom.
-            CompositionLocalProvider(LocalSvgAnimation provides config.animation) {
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    steps.forEachIndexed { idx, stepItem ->
-                        key(stepItem.index, stepItem.sourceIndex, stepItem.partIndex) {
-                            val isCurrent = idx == current
-                            val stepBody = if (stepItem.expanded) stepItem.body else (simplified[stepItem.sourceIndex] ?: stepItem.body)
-                            Column(
-                                Modifier.fillMaxWidth()
-                                    .onGloballyPositioned { coords ->
-                                        if (pendingScrollToAllIndex == idx) {
-                                            pendingScrollToAllIndex = -1
-                                            val targetTop = coords.positionInRoot().y
-                                            val guard = headerBottomRootYRef[0] + with(density) { 10.dp.toPx() }
-                                            val delta = targetTop - guard
-                                            if (abs(delta) > 4f) {
-                                                actions.onScrollByPx(delta)
-                                            }
-                                        }
-                                    }
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .border(
-                                        1.dp,
-                                        if (isCurrent) web.theme.rgb(0.45f) else web.lineSoft,
-                                        RoundedCornerShape(10.dp),
-                                    )
-                                    .background(
-                                        if (isCurrent) web.theme.rgb(if (web.isLight) 0.07f else 0.10f)
-                                        else Color.Transparent
-                                    )
-                                    .clickable(role = Role.Button) { jumpFromShowAll(idx) }
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Row(
-                                    Modifier.fillMaxWidth()
-                                        .heightIn(min = 32.dp)
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .clickable(role = Role.Button) { jumpFromShowAll(idx) }
-                                        .padding(vertical = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Text(
-                                        "ステップ ${idx + 1}",
-                                        fontSize = 11.sp,
-                                        lineHeight = 15.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = accentColor,
-                                    )
-                                    if (stepItem.problemLabel.isNotBlank()) {
-                                        MathStepProblemBadge(stepItem.problemLabel)
-                                    }
-                                    val itemBadge = mathStepBadgeText(stepItem)
-                                    if (itemBadge.isNotEmpty()) {
-                                        MathStepBadge(itemBadge, accentColor)
-                                    }
-                                    if (stepItem.title.isNotBlank()) {
-                                        Text(
-                                            stepItem.title,
-                                            fontSize = 11.sp,
-                                            lineHeight = 15.sp,
-                                            color = web.muted,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                    } else {
-                                        Spacer(Modifier.weight(1f))
-                                    }
-                                    Text(
-                                        "ここから",
-                                        fontSize = 10.sp,
-                                        lineHeight = 14.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = accentColor,
-                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-                                    )
-                                }
-                                val itemRepair = remember(message.id, stepItem.sourceIndex, stepItem.partIndex) {
-                                    MathSvgRepairHandler { diagramIndex, done ->
-                                        actions.onRepairDiagram(message, stepItem.sourceIndex, stepItem.partIndex, diagramIndex, done)
-                                    }
-                                }
-                                val itemSvgCounter = remember(stepItem.index, stepBody) { intArrayOf(0) }
-                                CompositionLocalProvider(
-                                    LocalMathSvgRepair provides itemRepair,
-                                    LocalMathSvgIndexCounter provides itemSvgCounter,
-                                ) {
-                                    MathStepsSectionBody(
-                                        stepBody, loader, onOpen, startCollapsed, canvasMode,
-                                        flashQuote = null, flashAlpha = 0f, onQuoteFlashLocated = null,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        } else {
-            val currentBodyVersion = view.body.hashCode() * 31 + (simplified[view.sourceIndex]?.hashCode() ?: 0) + if (view.expanded) 1 else 0
-            val renderKey = MathStepRenderKey(showAll = false, index = current, version = currentBodyVersion)
-            val dragVisualPx = if (reduce) 0f else dragOffset.value
-
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .onSizeChanged { stageWidthPx = it.width }
-                    .clipToBounds()
-                    .then(swipeModifier)
-                    .then(bodyMultiTapModifier),
-            ) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .graphicsLayer { translationX = dragVisualPx },
-                ) {
-                    AnimatedContent(
-                        targetState = renderKey,
-                        transitionSpec = {
-                            val sizeTransform = SizeTransform(clip = true) { _, _ ->
-                                if (reduce) snap<IntSize>() else tween<IntSize>(stepDurationMs, easing = stepEase)
-                            }
-                            if (reduce) {
-                                ContentTransform(
-                                    targetContentEnter = EnterTransition.None,
-                                    initialContentExit = ExitTransition.None,
-                                    sizeTransform = sizeTransform,
-                                )
-                            } else if (targetState.index == initialState.index) {
-                                ContentTransform(
-                                    targetContentEnter = fadeIn(tween(220, easing = stepEase)),
-                                    initialContentExit = fadeOut(tween(150, easing = stepEase)),
-                                    sizeTransform = sizeTransform,
-                                )
-                            } else {
-                                val forward = targetState.index > initialState.index
-                                ContentTransform(
-                                    targetContentEnter = slideInHorizontally(tween(stepDurationMs, easing = stepEase)) { fullWidth ->
-                                        if (forward) fullWidth + stepGapPx else -(fullWidth + stepGapPx)
-                                    },
-                                    initialContentExit = slideOutHorizontally(tween(stepDurationMs, easing = stepEase)) { fullWidth ->
-                                        if (forward) -(fullWidth + stepGapPx) else fullWidth + stepGapPx
-                                    },
-                                    sizeTransform = sizeTransform,
-                                )
-                            }
-                        },
-                        label = "math step content",
-                    ) { state ->
-                        val stepView = steps.getOrNull(state.index) ?: view
-                        val storedBody = if (stepView.expanded) stepView.body else simplified[stepView.sourceIndex]
-                        val revealOriginal = quoteRevealOriginal && quoteRevealIndex == state.index && !stepView.expanded
-                        val easyBody = if (revealOriginal) null else storedBody
-                        val canRestore = stepView.expanded || storedBody != null
-                        val singleRepair = remember(message.id, stepView.sourceIndex, stepView.partIndex) {
-                            MathSvgRepairHandler { diagramIndex, done ->
-                                actions.onRepairDiagram(message, stepView.sourceIndex, stepView.partIndex, diagramIndex, done)
-                            }
-                        }
-                        val singleSvgCounter = remember(stepView.index, easyBody ?: stepView.body) { intArrayOf(0) }
-                        CompositionLocalProvider(
-                            LocalSvgAnimation provides config.animation,
-                            LocalMathSvgRepair provides singleRepair,
-                            LocalMathSvgIndexCounter provides singleSvgCounter,
-                        ) {
-                            if (easyBody != null) {
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    MathStepsSectionBody(
-                                        easyBody, loader, onOpen, startCollapsed, canvasMode,
-                                        flashQuote = flashQuote, flashAlpha = flashAlpha, onQuoteFlashLocated = onQuoteFlashLocated,
-                                    )
-                                    if (canRestore) {
-                                        Text(
-                                            "元の説明に戻す",
-                                            fontSize = 11.sp,
-                                            color = web.theme300,
-                                            modifier = Modifier.clip(RoundedCornerShape(6.dp))
-                                                .clickable(role = Role.Button) {
-                                                    val sourceIndex = stepView.sourceIndex
-                                                    var restoredIndex = current
-                                                    if (stepView.expanded) {
-                                                        val without = expanded - sourceIndex
-                                                        val nextSteps = buildMathStepViews(original, without)
-                                                        val first = nextSteps.indexOfFirst { it.sourceIndex == sourceIndex }
-                                                            .takeIf { it >= 0 } ?: 0
-                                                        expanded = without
-                                                        simplified = simplified - sourceIndex
-                                                        current = first.coerceIn(0, nextSteps.lastIndex)
-                                                        if (maxReached > nextSteps.lastIndex) maxReached = nextSteps.lastIndex
-                                                        restoredIndex = current
-                                                    } else {
-                                                        simplified = simplified - sourceIndex
-                                                    }
-                                                    savedCurrent = restoredIndex
-                                                    simplifyStatus = "元の説明に戻しました"
-                                                    actions.onRestoreOriginal(message, sourceIndex, restoredIndex)
-                                                }
-                                                .padding(vertical = 6.dp, horizontal = 4.dp),
-                                        )
-                                    }
-                                }
-                            } else {
-                                MathStepsSectionBody(
-                                    stepView.body, loader, onOpen, startCollapsed, canvasMode,
-                                    flashQuote = flashQuote, flashAlpha = flashAlpha, onQuoteFlashLocated = onQuoteFlashLocated,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        if (!showAllActive) {
-        simplifyError?.let { errText ->
-            Text(errText,
-                fontSize = 11.sp, lineHeight = 16.sp, color = Tw.rose300)
-        }
-        simplifyStatus?.takeIf { simplifyError == null }?.let { statusText ->
-            Text(statusText,
-                fontSize = 11.sp, lineHeight = 16.sp, color = web.muted)
-        }
-
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            // Web `.math-steps-actions`: the large next/finish button first, then the small actions.
-            WebButton(
-                onClick = { if (current < lastIndex) goTo(current + 1, source = "next", scrollToTop = true) },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
-                variant = if (current < lastIndex) WebButtonVariant.Primary else WebButtonVariant.Gray,
-                enabled = current < lastIndex,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 22.dp, vertical = 12.dp),
-                fontSize = 14.sp,
-            ) { Text(if (current < lastIndex) "わかった、次へ" else "完了") }
-        }
-
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            WebButton(
-                onClick = { goTo(current - 1, source = "prev", scrollToTop = true) },
-                variant = WebButtonVariant.Gray,
-                enabled = current > 0,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                fontSize = 12.sp,
-            ) { Text("前へ") }
-            Text(
-                "最初から",
-                fontSize = 11.sp,
-                color = web.muted,
-                modifier = Modifier.clip(RoundedCornerShape(6.dp))
-                    .clickable(enabled = current > 0, role = Role.Button) { goTo(0, source = "restart", scrollToTop = true) }
-                    .padding(vertical = 10.dp, horizontal = 6.dp),
-            )
-            Spacer(Modifier.weight(1f))
-            WebButton(
-                onClick = { triggerSimplify() },
-                onLongClick = { triggerSimplifyAll() },
-                variant = WebButtonVariant.Gray,
-                enabled = !simplifying && message.id.toIntOrNull() != null,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                fontSize = 12.sp,
-            ) {
-                FaIcon(R.drawable.fa_solid_wand_magic_sparkles, null, size = 12.dp)
-                Text(
-                    when {
-                        simplifying && simplifyingAll -> "全ステップをやさしくしています…"
-                        simplifying -> "やさしくしています…"
-                        else -> "もっとやさしく"
-                    }
-                )
-            }
         }
         }
     }

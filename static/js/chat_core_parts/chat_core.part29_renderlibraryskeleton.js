@@ -564,7 +564,7 @@
         get('br-delete-btn').onclick = () => {
             if (!selectedBranchNodeId) return;
             if (!confirm('このブランチを削除してもよろしいですか？（その後の全てのメッセージも削除されます）')) return;
-            deleteMessage(selectedBranchNodeId, true);
+            deleteMessage(selectedBranchNodeId, true, { scope: 'following' });
             selectedBranchNodeId = null;
             setTimeout(() => { renderBranchTreeVisualization(); updateBranchDetailPane(); }, 500);
         };

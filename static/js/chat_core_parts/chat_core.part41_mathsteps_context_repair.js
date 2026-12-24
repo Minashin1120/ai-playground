@@ -439,6 +439,8 @@
                     }
                     if (bodyTapCount === 2) {
                         const targetRoot = root;
+                        const tapX = typeof event.clientX === 'number' ? event.clientX : null;
+                        const tapY = typeof event.clientY === 'number' ? event.clientY : null;
                         bodyTapTimer = setTimeout(() => {
                             bodyTapTimer = null;
                             bodyTapCount = 0;
@@ -447,16 +449,18 @@
                             if (!state || state.showAll || state.streaming) return;
                             const btn = targetRoot.querySelector('.math-steps-simplify');
                             if (!btn || btn.disabled || btn.dataset.busy === '1') return;
-                            requestMathStepsSimplify(targetRoot, btn);
+                            requestMathStepsSimplify(targetRoot, btn, { fromTap: true, clientX: tapX, clientY: tapY });
                         }, BODY_DOUBLE_WAIT_MS);
                     } else if (bodyTapCount >= 3) {
                         const targetRoot = root;
+                        const tapX = typeof event.clientX === 'number' ? event.clientX : null;
+                        const tapY = typeof event.clientY === 'number' ? event.clientY : null;
                         clearBodyTap();
                         const state = getMathStepsRootState(targetRoot);
                         if (!state || state.streaming) return;
                         const btn = targetRoot.querySelector('.math-steps-simplify');
                         if (btn && (btn.disabled || btn.dataset.busy === '1')) return;
-                        requestMathStepsSimplify(targetRoot, btn, { allSteps: true });
+                        requestMathStepsSimplify(targetRoot, btn, { allSteps: true, fromTap: true, clientX: tapX, clientY: tapY });
                     }
                 } catch (e) { console.error(e); }
             });

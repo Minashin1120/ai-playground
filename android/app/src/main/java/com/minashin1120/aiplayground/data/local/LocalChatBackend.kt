@@ -363,7 +363,7 @@ class LocalChatBackend(
     }
 
     private suspend fun deleteLocal(path: String, token: String): JSONObject {
-        val route = split(path).first
+        val (route, query) = split(path)
         return when {
             route.startsWith("/api/threads/") && route.count { it == '/' } == 3 -> {
                 val (id, resolved) = threadPath(route, "")
@@ -374,10 +374,11 @@ class LocalChatBackend(
             }
             route.startsWith("/api/messages/") -> {
                 val id = route.removePrefix("/api/messages/").toIntOrNull() ?: throw ApiException(404, JSONObject().put("error", "not_found"))
+                val singleOnly = query["scope"] == "single"
                 // In serverless mode, ids below the pending range are server messages; unsent ones under
                 // them are dropped by the next sync (the server rejects their parent).
                 if (remote != null && !LocalChatStore.isPendingId(id)) return server().delete(path, token).also { onChanged() }
-                store.deleteMessage(id - idOffset) ?: throw ApiException(404, JSONObject().put("error", "not_found"))
+                store.deleteMessage(id - idOffset, singleOnly = singleOnly) ?: throw ApiException(404, JSONObject().put("error", "not_found"))
                 onChanged()
                 JSONObject().put("status", "ok")
             }

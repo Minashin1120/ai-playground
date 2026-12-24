@@ -27515,7 +27515,16 @@
         }
 
         async function deleteThread(e, id) { e.stopPropagation(); if(!confirm("Delete?")) return; await apiFetch(CHAT_CONFIG.urls.handleThreadItem.replace('0', id), {method:'DELETE'}); if(currentThreadId === id) startNewChat(); else loadThreads(); }
-        async function deleteMessage(id, confirmed) { if(!confirmed && !confirm("Delete this message and subsequent history?")) return; await apiFetch(CHAT_CONFIG.urls.deleteMessage.replace('0', id), {method:'DELETE'}); loadMessages(currentThreadId); }
+        async function deleteMessage(id, confirmed, options = {}) {
+            const scope = (options && options.scope === 'following') ? 'following' : 'single';
+            const promptText = scope === 'following'
+                ? 'このメッセージと以降の履歴をすべて削除しますか？'
+                : 'このメッセージを削除しますか？';
+            if (!confirmed && !confirm(promptText)) return;
+            const url = CHAT_CONFIG.urls.deleteMessage.replace('0', id) + `?scope=${encodeURIComponent(scope)}`;
+            await apiFetch(url, { method: 'DELETE' });
+            loadMessages(currentThreadId);
+        }
         let activePdfPrintFrame = null;
         const PDF_IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'avif', 'svg']);
         const PDF_PRINT_ROUTE = CHAT_CONFIG.urls.exportThreadPdf;
@@ -28692,7 +28701,7 @@
         get('br-delete-btn').onclick = () => {
             if (!selectedBranchNodeId) return;
             if (!confirm('このブランチを削除してもよろしいですか？（その後の全てのメッセージも削除されます）')) return;
-            deleteMessage(selectedBranchNodeId, true);
+            deleteMessage(selectedBranchNodeId, true, { scope: 'following' });
             selectedBranchNodeId = null;
             setTimeout(() => { renderBranchTreeVisualization(); updateBranchDetailPane(); }, 500);
         };
@@ -31942,6 +31951,17 @@
                 button.dataset.busy = '1';
                 button.disabled = true;
                 button.innerHTML = `<i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i>${allSteps ? '全ステップをやさしくしています…' : 'やさしくしています…'}`;
+                if (options && options.fromTap) {
+                    button.classList.remove('math-steps-simplify-pulse');
+                    void button.offsetWidth;
+                    button.classList.add('math-steps-simplify-pulse');
+                }
+            }
+            if (root) {
+                root.dataset.simplifying = allSteps ? 'all' : 'single';
+            }
+            if (options && options.fromTap) {
+                playMathStepsSimplifyTapEffect(root, options);
             }
             mathStepsStatus(
                 root,
@@ -31978,8 +31998,10 @@
                     state.current = nextIndex;
                     state.maxReached = clampMathStepsIndex(Math.max(state.maxReached, state.current), state.steps.length - 1);
                     state.showOriginal.clear();
+                    if (root) delete root.dataset.simplifying;
                     if (button) {
                         delete button.dataset.busy;
+                        button.classList.remove('math-steps-simplify-pulse');
                         button.disabled = false;
                         button.innerHTML = '<i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>もっとやさしく';
                     }
@@ -32010,8 +32032,10 @@
                 state.steps = buildMathStepsDisplaySteps(state.originalSteps, state.expanded);
                 state.current = clampMathStepsIndex(state.current, state.steps.length - 1);
                 state.showOriginal.delete(state.current);
+                if (root) delete root.dataset.simplifying;
                 if (button) {
                     delete button.dataset.busy;
+                    button.classList.remove('math-steps-simplify-pulse');
                     button.disabled = false;
                     button.innerHTML = '<i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>もっとやさしく';
                 }
@@ -32028,14 +32052,47 @@
                 mathStepsStatus(root, doneMsg);
                 paintMathStepsRoot(root, { direction: 'fade' });
             }).catch((error) => {
+                if (root) delete root.dataset.simplifying;
                 mathStepsStatus(root, '');
                 showToast(error && error.message ? error.message : 'やさしい説明を作れませんでした', 'error', true);
                 if (button) {
                     delete button.dataset.busy;
+                    button.classList.remove('math-steps-simplify-pulse');
                     button.disabled = false;
                     button.innerHTML = '<i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>もっとやさしく';
                 }
             });
+        }
+
+        function playMathStepsSimplifyTapEffect(root, options = {}) {
+            try {
+                if (!root) return;
+                const body = root.querySelector('.math-steps-body');
+                if (!body) return;
+                const rect = body.getBoundingClientRect();
+                const allSteps = !!(options && options.allSteps);
+                const relX = (typeof options.clientX === 'number' && rect.width > 0)
+                    ? Math.max(16, Math.min(rect.width - 16, options.clientX - rect.left))
+                    : rect.width * 0.5;
+                const relY = (typeof options.clientY === 'number' && rect.height > 0)
+                    ? Math.max(16, Math.min(rect.height - 16, options.clientY - rect.top))
+                    : Math.min(64, rect.height * 0.35);
+
+                const ripple = document.createElement('span');
+                ripple.className = 'math-steps-tap-ripple' + (allSteps ? ' is-all' : '');
+                ripple.style.left = `${relX}px`;
+                ripple.style.top = `${relY}px`;
+                body.appendChild(ripple);
+                setTimeout(() => { try { ripple.remove(); } catch (e) {} }, 600);
+
+                const badge = document.createElement('span');
+                badge.className = 'math-steps-tap-badge' + (allSteps ? ' is-all' : '');
+                badge.style.left = `${relX}px`;
+                badge.style.top = `${Math.max(24, relY - 12)}px`;
+                badge.innerHTML = `<i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>${allSteps ? '全ステップをやさしく…' : 'もっとやさしく…'}`;
+                body.appendChild(badge);
+                setTimeout(() => { try { badge.remove(); } catch (e) {} }, 1000);
+            } catch (e) {}
         }
 
         // ------------------------------------------------------------------
@@ -36363,6 +36420,8 @@
                     }
                     if (bodyTapCount === 2) {
                         const targetRoot = root;
+                        const tapX = typeof event.clientX === 'number' ? event.clientX : null;
+                        const tapY = typeof event.clientY === 'number' ? event.clientY : null;
                         bodyTapTimer = setTimeout(() => {
                             bodyTapTimer = null;
                             bodyTapCount = 0;
@@ -36371,16 +36430,18 @@
                             if (!state || state.showAll || state.streaming) return;
                             const btn = targetRoot.querySelector('.math-steps-simplify');
                             if (!btn || btn.disabled || btn.dataset.busy === '1') return;
-                            requestMathStepsSimplify(targetRoot, btn);
+                            requestMathStepsSimplify(targetRoot, btn, { fromTap: true, clientX: tapX, clientY: tapY });
                         }, BODY_DOUBLE_WAIT_MS);
                     } else if (bodyTapCount >= 3) {
                         const targetRoot = root;
+                        const tapX = typeof event.clientX === 'number' ? event.clientX : null;
+                        const tapY = typeof event.clientY === 'number' ? event.clientY : null;
                         clearBodyTap();
                         const state = getMathStepsRootState(targetRoot);
                         if (!state || state.streaming) return;
                         const btn = targetRoot.querySelector('.math-steps-simplify');
                         if (btn && (btn.disabled || btn.dataset.busy === '1')) return;
-                        requestMathStepsSimplify(targetRoot, btn, { allSteps: true });
+                        requestMathStepsSimplify(targetRoot, btn, { allSteps: true, fromTap: true, clientX: tapX, clientY: tapY });
                     }
                 } catch (e) { console.error(e); }
             });

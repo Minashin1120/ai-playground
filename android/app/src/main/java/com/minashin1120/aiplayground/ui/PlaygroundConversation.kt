@@ -248,30 +248,50 @@ private fun ConversationContent(
     var mathStepJumpToken by remember(state.chatNavigationId) { mutableLongStateOf(0L) }
     // The token whose quoted range was already aligned under the top bar; later layout reports are ignored.
     var quoteAlignedToken by remember(state.chatNavigationId) { mutableLongStateOf(-1L) }
+    var quoteScrollSettledToken by remember(state.chatNavigationId) { mutableLongStateOf(0L) }
+    var quotePendingToken by remember(state.chatNavigationId) { mutableLongStateOf(0L) }
+    var quotePendingWindowY by remember(state.chatNavigationId) { mutableFloatStateOf(Float.NaN) }
     var listTopWindow by remember(state.chatNavigationId) { mutableFloatStateOf(0f) }
     val quoteTopMarginPx = with(LocalDensity.current) { QUOTE_JUMP_TOP_MARGIN_DP.dp.toPx() }
-    fun markQuoteFlash(row: Int, quote: String?) {
-        if (quote.isNullOrBlank()) return
+    fun markQuoteFlash(row: Int, quote: String?): Long {
+        if (quote.isNullOrBlank()) return 0L
         quoteFlashRow = state.messages.getOrNull(row)?.let { keys.keyAt(row, it) } ?: keys.liveKey
         quoteFlashText = quote.trim()
         quoteFlashToken += 1
+        quotePendingToken = 0L
+        quotePendingWindowY = Float.NaN
+        return quoteFlashToken
     }
     /**
      * Web has no quote jump. Android first lands on the message row, then moves its quoted range to just
-     * under the token bar; landing on the row alone can leave a selection from a long answer below the
-     * composer, where its flash cannot be seen.
+     * under the token bar (and below any sticky math-step header); landing on the row alone can leave a
+     * selection from a long answer below the composer, where its flash cannot be seen.
      */
     fun alignQuoteUnderTopBar(windowY: Float) {
         val token = quoteFlashToken
         if (token == 0L || token == quoteAlignedToken) return
+        quotePendingToken = token
+        quotePendingWindowY = windowY
+    }
+    LaunchedEffect(quoteScrollSettledToken, quotePendingToken, quotePendingWindowY) {
+        val token = quoteScrollSettledToken
+        if (token == 0L || token != quotePendingToken || token == quoteAlignedToken) return@LaunchedEffect
+        val reportedY = quotePendingWindowY
+        if (reportedY.isNaN()) return@LaunchedEffect
+        // Wait one frame so step switching / inline math layout settles before computing the final delta.
+        withFrameNanos { }
+        if (quoteFlashToken != token || quoteAlignedToken == token) return@LaunchedEffect
+        val latestY = quotePendingWindowY
+        if (latestY.isNaN()) return@LaunchedEffect
         quoteAlignedToken = token
-        val delta = quoteScrollDelta(windowY, listTopWindow, quoteTopMarginPx)
-        if (abs(delta) < 0.5f) return
-        scope.launch {
-            try { scroll.scrollBy(delta) }
-            catch (e: CancellationException) { throw e }
-            catch (e: Exception) {}
+        val delta = quoteScrollDelta(latestY, listTopWindow, quoteTopMarginPx)
+        if (abs(delta) < 2f) return@LaunchedEffect
+        try {
+            if (reduce) scroll.scrollBy(delta)
+            else scroll.animateScrollBy(delta, tween(220, easing = PlaygroundMotion.WebEaseOut))
         }
+        catch (e: CancellationException) { throw e }
+        catch (_: Exception) {}
     }
     val pathTotals = remember(state.messages) { buildTokenTotals(state.messages) }
     val costContext = LocalContext.current
@@ -344,11 +364,12 @@ private fun ConversationContent(
         fun trace(phase: String) = ActivityLog.log("ui.interaction",
             "op" to op, "ui_element" to "message", "interaction_stage" to "scroll", "phase" to phase)
         trace("start")
+        val token = markQuoteFlash(row, quote)
         scope.launch {
             try {
                 scrollToQuoteRow(row, quote)
                 trace("done")
-                markQuoteFlash(row, quote)
+                if (token != 0L) quoteScrollSettledToken = token
             }
             catch (e: CancellationException) { trace("cancelled"); throw e }
             catch (e: Exception) { trace("error") }
@@ -378,10 +399,11 @@ private fun ConversationContent(
             QuoteTarget.Live -> state.messages.size
             QuoteTarget.Missing -> { trace("error"); return@LaunchedEffect }
         }
+        val token = markQuoteFlash(row, state.quote)
         try {
             scrollToQuoteRow(row, state.quote)
             trace("done")
-            markQuoteFlash(row, state.quote)
+            if (token != 0L) quoteScrollSettledToken = token
         } catch (e: CancellationException) { trace("cancelled"); throw e }
         catch (e: Exception) { trace("error") }
     }
@@ -862,8 +884,8 @@ private fun ConversationContent(
             dismissButton = { TextButton(onClick = { branchingMessage = null }) { Text("キャンセル") } })
     }
     deletingMessage?.let { message ->
-        BrowserConfirmDialog("Delete this message and subsequent history?") { ok ->
-            if (ok) model.deleteMessage(message)
+        BrowserConfirmDialog("このメッセージを削除しますか？") { ok ->
+            if (ok) model.deleteMessage(message, singleOnly = true)
             deletingMessage = null
         }
     }

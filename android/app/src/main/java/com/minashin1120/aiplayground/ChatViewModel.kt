@@ -529,7 +529,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     fun renameThread(thread: ThreadItem, title: String) = threadActions.renameThread(thread, title)
     fun branchChat(message: ChatMessage, confirmed: Boolean = false) = threadActions.branchChat(message, confirmed)
     fun openBranchOrigin() = threadActions.openBranchOrigin()
-    fun deleteMessage(message: ChatMessage) = threadActions.deleteMessage(message)
+    fun deleteMessage(message: ChatMessage, singleOnly: Boolean = true) = threadActions.deleteMessage(message, singleOnly)
     fun setThreadEncryption(enable: Boolean, onReauth: (retry: () -> Unit) -> Unit, onDone: (Boolean) -> Unit) =
         threadActions.setThreadEncryption(enable, onReauth, onDone)
 

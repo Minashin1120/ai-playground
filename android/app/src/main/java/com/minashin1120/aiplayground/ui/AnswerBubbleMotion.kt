@@ -30,7 +30,7 @@ internal fun ConversationMessageEntry(
     content: @Composable () -> Unit,
 ) {
     if (!answer) {
-        StaggerIn(0, animate = animate, content = content)
+        content()
         return
     }
     val reduce = LocalReduceMotion.current

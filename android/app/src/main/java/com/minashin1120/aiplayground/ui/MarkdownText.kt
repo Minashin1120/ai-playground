@@ -804,17 +804,15 @@ private fun SvgRenderBox(markup: String, style: TextStyle, fromCode: Boolean = f
             idx
         } else 0
     }
-    var repairOpen by remember(markup) { mutableStateOf(false) }
-    var repairing by remember(markup) { mutableStateOf(false) }
-    var repairError by remember(markup) { mutableStateOf<String?>(null) }
+    var viewerOpen by remember(markup) { mutableStateOf(false) }
     val shape = RoundedCornerShape(12.dp)
     val density = LocalDensity.current.density
     val cardBg = Color(0xFFF8FAFC)
-    var sampleBgIsLight by remember(markup) { mutableStateOf(true) }
+    val canOpenViewer = svg != null || repairHandler != null
     Column(
         Modifier.fillMaxWidth().clip(shape).background(cardBg).border(1.dp, Color(148, 163, 184).copy(alpha = 0.25f), shape)
             .then(
-                if (repairHandler != null) Modifier.clickable { repairOpen = !repairOpen; repairError = null }
+                if (canOpenViewer) Modifier.clickable(role = Role.Button, onClickLabel = "図を拡大表示") { viewerOpen = true }
                 else Modifier
             )
             .padding(12.dp),
@@ -848,88 +846,20 @@ private fun SvgRenderBox(markup: String, style: TextStyle, fromCode: Boolean = f
                             .also { svg.renderToCanvas(android.graphics.Canvas(it)) }
                     }.getOrNull()
                 }
-                LaunchedEffect(bitmap, markup) {
-                    sampleBgIsLight = sampleSvgBottomRightIsLight(bitmap, cardBg)
-                }
                 if (bitmap != null) androidx.compose.foundation.Image(bitmap.asImageBitmap(), contentDescription = null)
                 else if (fromCode) Text("SVGを描画できませんでした", style = style.copy(fontSize = 12.sp, color = Color(0xFF64748B)), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                 else Text(markup, style = style)
             }
         }
-        if (repairHandler != null && (repairOpen || repairing || repairError != null)) {
-            val buttonBg = if (sampleBgIsLight) Color(0xFF0F172A) else Color(0xFFF8FAFC)
-            val buttonFg = if (sampleBgIsLight) Color(0xFFF8FAFC) else Color(0xFF0F172A)
-            val buttonBorder = if (sampleBgIsLight) Color(0x33FFFFFF) else Color(0x330F172A)
-            val errorColor = if (sampleBgIsLight) Color(0xFFDC2626) else Color(0xFFFCA5A5)
-            Row(
-                Modifier.fillMaxWidth().padding(top = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-            ) {
-                repairError?.let { err ->
-                    Text(err, fontSize = 11.sp, color = errorColor, modifier = Modifier.weight(1f))
-                }
-                val btnShape = RoundedCornerShape(8.dp)
-                Row(
-                    Modifier
-                        .clip(btnShape)
-                        .background(if (repairing) buttonBg.copy(alpha = 0.72f) else buttonBg)
-                        .border(1.dp, buttonBorder, btnShape)
-                        .clickable(enabled = !repairing) {
-                            repairing = true
-                            repairError = null
-                            repairHandler.onRepair(diagramIndex) { ok, err ->
-                                repairing = false
-                                if (ok) repairOpen = false
-                                else repairError = err ?: "図を修正できませんでした"
-                            }
-                        }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    FaIcon(R.drawable.fa_solid_screwdriver_wrench, null, size = 11.dp, tint = buttonFg)
-                    Text(
-                        if (repairing) "図を修正しています…" else "この図を修正",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = buttonFg,
-                    )
-                }
-            }
-        }
     }
-}
-
-private fun sampleSvgBottomRightIsLight(bitmap: android.graphics.Bitmap?, cardBg: Color): Boolean {
-    if (bitmap == null || bitmap.width <= 0 || bitmap.height <= 0) return true
-    return runCatching {
-        val bgR = cardBg.red * 255f
-        val bgG = cardBg.green * 255f
-        val bgB = cardBg.blue * 255f
-        val startX = (bitmap.width * 0.60f).toInt().coerceIn(0, bitmap.width - 1)
-        val startY = (bitmap.height * 0.78f).toInt().coerceIn(0, bitmap.height - 1)
-        val stepX = ((bitmap.width - startX) / 8).coerceAtLeast(1)
-        val stepY = ((bitmap.height - startY) / 4).coerceAtLeast(1)
-        var sumLum = 0f
-        var count = 0
-        var y = startY
-        while (y < bitmap.height) {
-            var x = startX
-            while (x < bitmap.width) {
-                val px = bitmap.getPixel(x, y)
-                val a = ((px ushr 24) and 0xFF) / 255f
-                val r = (((px ushr 16) and 0xFF) * a) + bgR * (1f - a)
-                val g = (((px ushr 8) and 0xFF) * a) + bgG * (1f - a)
-                val b = ((px and 0xFF) * a) + bgB * (1f - a)
-                sumLum += (0.2126f * r + 0.7152f * g + 0.0722f * b) / 255f
-                count += 1
-                x += stepX
-            }
-            y += stepY
-        }
-        if (count == 0) true else (sumLum / count) >= 0.55f
-    }.getOrDefault(true)
+    if (viewerOpen) {
+        SvgViewerDialog(
+            markup = markup,
+            diagramIndex = diagramIndex,
+            repairHandler = repairHandler,
+            onDismiss = { viewerOpen = false },
+        )
+    }
 }
 
 private data class SvgFrame(val width: Int, val height: Int)

@@ -204,7 +204,7 @@
             viewerClosing = false;
             if (viewer) {
                 if (wasClosing) viewer.style.transition = 'none';
-                viewer.classList.remove('visible', 'closing', 'viewer-shared-open', 'viewer-dragging');
+                viewer.classList.remove('visible', 'closing', 'viewer-shared-open', 'viewer-dragging', 'viewer-svg');
                 viewer.style.removeProperty('--viewer-drag-bg-alpha');
                 viewer.style.removeProperty('--viewer-drag-chrome-opacity');
                 viewer.style.background = '';
@@ -293,6 +293,21 @@
             const prevBtn = document.querySelector('.viewer-nav.prev');
             const nextBtn = document.querySelector('.viewer-nav.next');
             const item = viewerImages[viewerIndex];
+            const viewer = get('image-viewer');
+            if (viewer) viewer.classList.toggle('viewer-svg', Boolean(item && item.isSvg));
+            const repairButton = get('viewer-repair-svg');
+            if (repairButton) {
+                const canRepair = Boolean(item && typeof item.onRepair === 'function');
+                repairButton.style.display = canRepair ? 'flex' : 'none';
+                if (repairButton.dataset.busy !== '1') {
+                    repairButton.disabled = false;
+                    repairButton.innerHTML = '<i class="fas fa-wrench" aria-hidden="true"></i><span>この図を修正</span>';
+                }
+            }
+            const copyUrlButton = get('viewer-copy-url');
+            if (copyUrlButton) copyUrlButton.style.display = (item && item.isSvg) ? 'none' : 'flex';
+            const reuseButton = get('viewer-reuse-image');
+            if (reuseButton) reuseButton.style.display = (item && item.isSvg) ? 'none' : 'flex';
             const editButton = get('viewer-edit-image');
             if (editButton) editButton.style.display = getViewerAttachmentRow(item) ? 'flex' : 'none';
             const denoiseButton = get('viewer-denoise-image');
@@ -327,6 +342,26 @@
             if (!row) return;
             closeImageViewer({ immediate: true });
             openMarkerModalForRow(row);
+        }
+
+        function repairCurrentViewerSvg() {
+            if (!viewerImages.length) return;
+            const item = viewerImages[viewerIndex];
+            if (!item || typeof item.onRepair !== 'function') return;
+            const repairButton = get('viewer-repair-svg');
+            if (repairButton && repairButton.dataset.busy === '1') return;
+            item.onRepair(repairButton, (ok, updatedUrl) => {
+                if (repairButton) {
+                    delete repairButton.dataset.busy;
+                    repairButton.disabled = false;
+                    repairButton.innerHTML = '<i class="fas fa-wrench" aria-hidden="true"></i><span>この図を修正</span>';
+                }
+                if (ok && updatedUrl && viewerImages[viewerIndex] === item) {
+                    item.url = updatedUrl;
+                    const img = get('image-viewer-img');
+                    if (img) img.src = updatedUrl;
+                }
+            });
         }
 
         async function openAnimeDenoiseForRow(row) {

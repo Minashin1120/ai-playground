@@ -22,11 +22,12 @@
         </div>
         <button class="viewer-nav next" data-progress-no-spinner="true" onclick="navImage(1)"><i class="fas fa-chevron-right"></i></button>
         <div class="viewer-toolbar">
+            <button id="viewer-repair-svg" onclick="repairCurrentViewerSvg()" data-progress-no-spinner="true" title="この図を修正" aria-label="この図を修正" style="display: none"><i class="fas fa-wrench"></i><span>この図を修正</span></button>
             <button id="viewer-edit-image" onclick="editCurrentAttachmentImage()" data-progress-no-spinner="true" title="画像編集" aria-label="画像編集" style="display: none"><i class="fas fa-pen"></i></button>
             <button id="viewer-denoise-image" onclick="denoiseCurrentViewerImage()" data-progress-no-spinner="true" title="ノイズ除去" aria-label="ノイズ除去" style="display: none"><i class="fas fa-wand-magic-sparkles"></i></button>
             <button onclick="downloadCurrentImage()" data-progress-no-spinner="true" title="Download"><i class="fas fa-download"></i></button>
-            <button onclick="copyCurrentImageUrl()" data-progress-no-spinner="true" title="Copy URL"><i class="fas fa-link"></i></button>
-            <button onclick="reuseCurrentImage()" data-progress-no-spinner="true" title="Reuse as Attachment"><i class="fas fa-reply"></i></button>
+            <button id="viewer-copy-url" onclick="copyCurrentImageUrl()" data-progress-no-spinner="true" title="Copy URL"><i class="fas fa-link"></i></button>
+            <button id="viewer-reuse-image" onclick="reuseCurrentImage()" data-progress-no-spinner="true" title="Reuse as Attachment"><i class="fas fa-reply"></i></button>
             <button onclick="closeImageViewer()" data-progress-no-spinner="true" title="Close"><i class="fas fa-times"></i></button>
         </div>
     </div>

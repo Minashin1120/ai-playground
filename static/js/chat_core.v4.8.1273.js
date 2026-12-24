@@ -33881,7 +33881,7 @@
             viewerClosing = false;
             if (viewer) {
                 if (wasClosing) viewer.style.transition = 'none';
-                viewer.classList.remove('visible', 'closing', 'viewer-shared-open', 'viewer-dragging');
+                viewer.classList.remove('visible', 'closing', 'viewer-shared-open', 'viewer-dragging', 'viewer-svg');
                 viewer.style.removeProperty('--viewer-drag-bg-alpha');
                 viewer.style.removeProperty('--viewer-drag-chrome-opacity');
                 viewer.style.background = '';
@@ -33970,6 +33970,21 @@
             const prevBtn = document.querySelector('.viewer-nav.prev');
             const nextBtn = document.querySelector('.viewer-nav.next');
             const item = viewerImages[viewerIndex];
+            const viewer = get('image-viewer');
+            if (viewer) viewer.classList.toggle('viewer-svg', Boolean(item && item.isSvg));
+            const repairButton = get('viewer-repair-svg');
+            if (repairButton) {
+                const canRepair = Boolean(item && typeof item.onRepair === 'function');
+                repairButton.style.display = canRepair ? 'flex' : 'none';
+                if (repairButton.dataset.busy !== '1') {
+                    repairButton.disabled = false;
+                    repairButton.innerHTML = '<i class="fas fa-wrench" aria-hidden="true"></i><span>この図を修正</span>';
+                }
+            }
+            const copyUrlButton = get('viewer-copy-url');
+            if (copyUrlButton) copyUrlButton.style.display = (item && item.isSvg) ? 'none' : 'flex';
+            const reuseButton = get('viewer-reuse-image');
+            if (reuseButton) reuseButton.style.display = (item && item.isSvg) ? 'none' : 'flex';
             const editButton = get('viewer-edit-image');
             if (editButton) editButton.style.display = getViewerAttachmentRow(item) ? 'flex' : 'none';
             const denoiseButton = get('viewer-denoise-image');
@@ -34004,6 +34019,26 @@
             if (!row) return;
             closeImageViewer({ immediate: true });
             openMarkerModalForRow(row);
+        }
+
+        function repairCurrentViewerSvg() {
+            if (!viewerImages.length) return;
+            const item = viewerImages[viewerIndex];
+            if (!item || typeof item.onRepair !== 'function') return;
+            const repairButton = get('viewer-repair-svg');
+            if (repairButton && repairButton.dataset.busy === '1') return;
+            item.onRepair(repairButton, (ok, updatedUrl) => {
+                if (repairButton) {
+                    delete repairButton.dataset.busy;
+                    repairButton.disabled = false;
+                    repairButton.innerHTML = '<i class="fas fa-wrench" aria-hidden="true"></i><span>この図を修正</span>';
+                }
+                if (ok && updatedUrl && viewerImages[viewerIndex] === item) {
+                    item.url = updatedUrl;
+                    const img = get('image-viewer-img');
+                    if (img) img.src = updatedUrl;
+                }
+            });
         }
 
         async function openAnimeDenoiseForRow(row) {
@@ -36071,27 +36106,57 @@
             return bar;
         }
 
-        function requestMathStepsRepairDiagram(root, svgEl, button) {
+        function svgElementToDataUri(containerEl) {
+            if (!containerEl) return '';
+            const img = containerEl.querySelector('img');
+            if (img && (img.currentSrc || img.src)) return img.currentSrc || img.src;
+            const svgNode = containerEl.tagName && containerEl.tagName.toLowerCase() === 'svg'
+                ? containerEl
+                : containerEl.querySelector('svg');
+            if (!svgNode) return '';
+            try {
+                let raw = new XMLSerializer().serializeToString(svgNode);
+                raw = raw.replace(/<svg\b([^>]*)>/i, (tag, attrs) => {
+                    let next = attrs;
+                    if (!/\sxmlns\s*=/i.test(next)) next = ` xmlns="http://www.w3.org/2000/svg"${next}`;
+                    if (/\bxlink:/i.test(raw) && !/\sxmlns:xlink\s*=/i.test(next)) next = ` xmlns:xlink="http://www.w3.org/1999/xlink"${next}`;
+                    return `<svg${next}>`;
+                });
+                return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(raw)}`;
+            } catch (e) {
+                return '';
+            }
+        }
+
+        function requestMathStepsRepairDiagram(root, svgEl, button, opts) {
+            const onDone = opts && typeof opts.onDone === 'function' ? opts.onDone : null;
             const state = getMathStepsRootState(root);
             const target = mathStepsRootTargets(root);
-            if (!state || !target) return;
+            if (!state || !target) { if (onDone) onDone(false, ''); return; }
             if (!target.message_id) {
                 showToast('回答が保存された後に図を修正できます', 'info', false);
+                if (onDone) onDone(false, '');
                 return;
             }
             if (state.streaming) {
                 showToast('回答の生成が終わってから図を修正できます', 'info', false);
+                if (onDone) onDone(false, '');
                 return;
             }
-            const allItem = svgEl.closest('.math-steps-all-item[data-step-index]');
-            const displayIdx = allItem
-                ? clampMathStepsIndex(allItem.getAttribute('data-step-index'), state.steps.length - 1)
-                : state.current;
+            const allItem = svgEl ? svgEl.closest('.math-steps-all-item[data-step-index]') : null;
+            const displayIdx = (opts && typeof opts.displayIdx === 'number')
+                ? clampMathStepsIndex(opts.displayIdx, state.steps.length - 1)
+                : (allItem
+                    ? clampMathStepsIndex(allItem.getAttribute('data-step-index'), state.steps.length - 1)
+                    : state.current);
+            const isAllMode = Boolean((opts && opts.isAllMode) || allItem);
             const step = state.steps[displayIdx];
-            if (!step) return;
+            if (!step) { if (onDone) onDone(false, ''); return; }
             const scopeEl = allItem || root.querySelector('.math-steps-body') || root;
             const svgs = Array.from(scopeEl.querySelectorAll('.mathsvg-render'));
-            const diagramIndex = Math.max(0, svgs.indexOf(svgEl));
+            const diagramIndex = (opts && typeof opts.diagramIndex === 'number' && opts.diagramIndex >= 0)
+                ? opts.diagramIndex
+                : Math.max(0, svgs.indexOf(svgEl));
             if (button) {
                 button.dataset.busy = '1';
                 button.disabled = true;
@@ -36138,6 +36203,16 @@
                 mathStepsStatus(root, '図を修正しました');
                 showToast('図を修正しました', 'success', false);
                 paintMathStepsRoot(root, { direction: 'fade' });
+                let updatedUrl = '';
+                try {
+                    const nextScope = isAllMode
+                        ? root.querySelector(`.math-steps-all-item[data-step-index="${displayIdx}"]`)
+                        : (root.querySelector('.math-steps-body') || root);
+                    const nextSvgs = nextScope ? Array.from(nextScope.querySelectorAll('.mathsvg-render')) : [];
+                    const refreshed = nextSvgs[diagramIndex] || null;
+                    if (refreshed) updatedUrl = svgElementToDataUri(refreshed);
+                } catch (e) {}
+                if (onDone) onDone(true, updatedUrl);
             }).catch((error) => {
                 mathStepsStatus(root, '');
                 showToast(error && error.message ? error.message : '図を修正できませんでした', 'error', true);
@@ -36146,6 +36221,7 @@
                     button.disabled = false;
                     button.innerHTML = '<i class="fas fa-wrench" aria-hidden="true"></i><span>この図を修正</span>';
                 }
+                if (onDone) onDone(false, '');
             });
         }
         window.requestMathStepsRepairDiagram = requestMathStepsRepairDiagram;
@@ -36156,15 +36232,51 @@
                     const target = event && event.target;
                     if (!target || !target.closest) return;
                     if (target.closest('.mathsvg-repair-bar')) return;
-                    const svgEl = target.closest('.math-steps .mathsvg-render');
-                    if (svgEl) {
-                        ensureMathSvgRepairBar(svgEl);
-                        const willOpen = !svgEl.classList.contains('is-repair-open');
-                        closeAllMathSvgRepairBars(willOpen ? svgEl : null);
-                        svgEl.classList.toggle('is-repair-open', willOpen);
-                    } else {
-                        closeAllMathSvgRepairBars();
+                    const mathSvgEl = target.closest('.math-steps .mathsvg-render');
+                    if (mathSvgEl) {
+                        const url = svgElementToDataUri(mathSvgEl);
+                        if (url && typeof openViewerWithItems === 'function') {
+                            event.preventDefault();
+                            const root = mathSvgEl.closest('.math-steps');
+                            const state = root ? getMathStepsRootState(root) : null;
+                            const allItem = mathSvgEl.closest('.math-steps-all-item[data-step-index]');
+                            const displayIdx = allItem && state
+                                ? clampMathStepsIndex(allItem.getAttribute('data-step-index'), state.steps.length - 1)
+                                : (state ? state.current : 0);
+                            const scopeEl = allItem || (root && root.querySelector('.math-steps-body')) || root;
+                            const svgs = scopeEl ? Array.from(scopeEl.querySelectorAll('.mathsvg-render')) : [];
+                            const diagramIndex = Math.max(0, svgs.indexOf(mathSvgEl));
+                            const isAllMode = Boolean(allItem);
+                            openViewerWithItems([{
+                                url,
+                                filename: 'diagram.svg',
+                                element: mathSvgEl.querySelector('img') || mathSvgEl,
+                                isSvg: true,
+                                onRepair: root ? (btn, done) => requestMathStepsRepairDiagram(root, mathSvgEl, btn, {
+                                    onDone: done,
+                                    displayIdx,
+                                    diagramIndex,
+                                    isAllMode,
+                                }) : null,
+                            }], 0);
+                        }
+                        return;
                     }
+                    const svgBox = target.closest('.svg-render-box');
+                    if (svgBox) {
+                        const url = svgElementToDataUri(svgBox);
+                        if (url && typeof openViewerWithItems === 'function') {
+                            event.preventDefault();
+                            openViewerWithItems([{
+                                url,
+                                filename: 'diagram.svg',
+                                element: svgBox.querySelector('img') || svgBox,
+                                isSvg: true,
+                            }], 0);
+                        }
+                        return;
+                    }
+                    closeAllMathSvgRepairBars();
                 } catch (e) { console.error(e); }
             });
             const clearStepBtn = typeof get === 'function' ? get('clear-math-step-context-btn') : document.getElementById('clear-math-step-context-btn');

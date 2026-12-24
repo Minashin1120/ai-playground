@@ -510,26 +510,10 @@ private fun FeedbackImagesField(
     onPickImages: ((List<Uri>, (List<Uri>) -> Unit) -> Unit)? = null,
     onChange: (List<Uri>) -> Unit,
 ) {
-    val context = LocalContext.current
     val current by rememberUpdatedState(images)
     val change by rememberUpdatedState(onChange)
-    val launchPick: () -> Unit = if (onPickImages != null) {
-        { onPickImages(current, change) }
-    } else {
-        val pickImages = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { picked ->
-            var next = current
-            for (uri in picked) {
-                val type = context.contentResolver.getType(uri)
-                val size = runCatching { context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } }.getOrNull() ?: -1L
-                if (type == null || type !in FEEDBACK_IMAGE_TYPES) { notify("PNG・JPEG・WebP・GIF の画像を選択してください"); continue }
-                if (size > FEEDBACK_IMAGE_MAX_BYTES) { notify("画像は1枚5MBまでです"); continue }
-                if (next.size >= FEEDBACK_IMAGE_MAX_COUNT) { notify("添付できる画像は4枚までです"); break }
-                next = next + uri
-            }
-            change(next)
-        }
-        { pickImages.launch("image/*") }
-    }
+    val picker = if (onPickImages != null) onPickImages else rememberFeedbackImagePicker(notify)
+    val launchPick: () -> Unit = { picker(current, change) }
     Column {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SettingsSmallButton("画像を添付", launchPick, icon = R.drawable.fa_solid_image)

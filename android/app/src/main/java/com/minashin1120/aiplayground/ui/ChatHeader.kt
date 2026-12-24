@@ -45,15 +45,31 @@ internal fun MobileChatHeader(
     onFeedback: () -> Unit = {},
 ) {
     val web = LocalWebPalette.current
+    val backdropBlur = LocalBackdropBlurEnabled.current
     val temporary = state.selected?.isTemporary == true || state.newThreadTemporary
     val background = if (web.isLight) Color.White.copy(alpha = 0.84f) else Color(7, 10, 20).copy(alpha = 0.72f)
+    val glassTint = if (web.isLight) Color.White.copy(alpha = 0.56f) else Color(7, 10, 20).copy(alpha = 0.50f)
     val rule = if (web.isLight) Color(15, 23, 42).copy(alpha = 0.10f) else web.lineSoft
     Column(
         Modifier
             .fillMaxWidth()
-            .shadow(24.dp, ambientColor = Color.Black.copy(alpha = 0.18f), spotColor = Color.Black.copy(alpha = 0.18f))
-            .background(web.bg1)
-            .background(background),
+            .then(
+                if (backdropBlur) {
+                    Modifier.backdropGlass(
+                        fallbackColor = web.bg1,
+                        glassTint = glassTint,
+                        blurRadius = 24.dp,
+                        saturation = if (web.isLight) 1.25f else 1.45f,
+                        highlightAlpha = if (web.isLight) 0.16f else 0.08f,
+                        useClipFallback = false,
+                    )
+                } else {
+                    Modifier
+                        .shadow(24.dp, ambientColor = Color.Black.copy(alpha = 0.18f), spotColor = Color.Black.copy(alpha = 0.18f))
+                        .background(web.bg1)
+                        .background(background)
+                }
+            ),
     ) {
         Row(
             Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 10.dp),

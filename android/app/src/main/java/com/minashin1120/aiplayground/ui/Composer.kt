@@ -319,6 +319,7 @@ fun Composer(
         }
         if (thinkingSliderOpen && minimal) ThinkingSlideBar(state, model, rules, onDismiss = { thinkingSliderOpen = false })
         val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+        val backdropBlur = LocalBackdropBlurEnabled.current
         Column(
             Modifier
                 .align(Alignment.TopCenter)
@@ -327,9 +328,10 @@ fun Composer(
                 .navigationBarsPadding()
                 // When the keyboard is open, fill the lower 12dp gap too so messages and cursor handles never show through.
                 // When closed in edge-to-edge minimal mode, the backing ends above the lower gap and gesture area.
-                .then(if (minimal && imeOpen) Modifier.background(web.bg1.copy(alpha = 1f)) else Modifier)
+                // When frosted-glass backdrop blur is active, keep the outer column clear so messages scroll visibly behind the shell.
+                .then(if (minimal && imeOpen && !backdropBlur) Modifier.background(web.bg1.copy(alpha = 1f)) else Modifier)
                 .padding(bottom = 12.dp)
-                .then(if (minimal && !imeOpen) Modifier.background(web.bg1.copy(alpha = 1f)) else Modifier)
+                .then(if (minimal && !imeOpen && !backdropBlur) Modifier.background(web.bg1.copy(alpha = 1f)) else Modifier)
                 .padding(start = 8.8.dp, end = 8.8.dp, top = if (minimal) 7.2.dp else 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -502,9 +504,17 @@ fun Composer(
 private fun Modifier.composerDock(web: WebPalette, minimal: Boolean, phone: Boolean): Modifier {
     if (minimal) return this
     val bg = if (web.isLight) Color.White.copy(alpha = 0.84f) else Color(6, 9, 18).copy(alpha = 0.58f)
+    val glassTint = if (web.isLight) Color.White.copy(alpha = 0.54f) else Color(6, 9, 18).copy(alpha = 0.44f)
     val border = if (web.isLight) Color(15, 23, 42).copy(alpha = 0.10f) else Color(226, 232, 240).copy(alpha = 0.08f)
     val glow = web.theme.rgb(0.62f * 0.8f)
-    return background(bg).drawBehind {
+    return backdropGlass(
+        fallbackColor = bg,
+        glassTint = glassTint,
+        blurRadius = 26.dp,
+        saturation = if (web.isLight) 1.25f else 1.45f,
+        highlightAlpha = if (web.isLight) 0.16f else 0.08f,
+        useClipFallback = false,
+    ).drawBehind {
         drawLine(border, Offset(0f, 0f), Offset(size.width, 0f), strokeWidth = 1.dp.toPx())
         val inset = (if (phone) 16.dp else 20.dp).toPx().coerceAtLeast(size.width / 2f - 416.dp.toPx())
         drawRect(
@@ -709,8 +719,17 @@ private fun SuggestionPalette(title: String, items: List<PaletteItem>, highlight
     val web = LocalWebPalette.current
     val shape = RoundedCornerShape(8.dp)
     Column(
-        Modifier.fillMaxWidth().padding(bottom = 4.dp).clip(shape)
-            .background(if (web.isLight) Color.White.copy(alpha = 0.9f) else Tw.gray800)
+        Modifier.fillMaxWidth().padding(bottom = 4.dp)
+            .backdropGlass(
+                fallbackColor = if (web.isLight) Color.White.copy(alpha = 0.9f) else Tw.gray800,
+                glassTint = if (web.isLight) Color.White.copy(alpha = 0.70f) else Color(17, 24, 39).copy(alpha = 0.66f),
+                shape = shape,
+                cornerRadius = 8.dp,
+                blurRadius = 20.dp,
+                saturation = if (web.isLight) 1.25f else 1.40f,
+                highlightAlpha = if (web.isLight) 0.14f else 0.08f,
+            )
+            .clip(shape)
             .border(1.dp, if (web.isLight) Color(15, 23, 42).copy(alpha = 0.10f) else Tw.gray700, shape),
     ) {
         Row(
@@ -797,10 +816,24 @@ private fun InputRow(
         modifier
             .fillMaxWidth()
             .then(if (expanded) Modifier.fillMaxHeight() else Modifier.padding(top = 1.28.dp).heightIn(min = 46.4.dp))
-            .clip(shellShape)
             .then(
-                if (web.isLight) Modifier.background(Color.White)
-                else Modifier.background(Brush.linearGradient(listOf(Color(21, 31, 55).copy(alpha = 0.82f), Color(7, 12, 25).copy(alpha = 0.93f))))
+                if (minimal) {
+                    Modifier.backdropGlass(
+                        fallbackColor = if (web.isLight) Color.White else Color(12, 18, 34),
+                        fallbackBrush = if (web.isLight) null else Brush.linearGradient(listOf(Color(21, 31, 55).copy(alpha = 0.82f), Color(7, 12, 25).copy(alpha = 0.93f))),
+                        glassTint = if (web.isLight) Color.White.copy(alpha = 0.62f) else Color(12, 18, 34).copy(alpha = 0.56f),
+                        shape = shellShape,
+                        cornerRadius = if (phone) 17.dp else 20.dp,
+                        blurRadius = 24.dp,
+                        saturation = if (web.isLight) 1.25f else 1.45f,
+                        highlightAlpha = if (web.isLight) 0.18f else 0.11f,
+                    ).clip(shellShape)
+                } else {
+                    Modifier.clip(shellShape).then(
+                        if (web.isLight) Modifier.background(Color.White)
+                        else Modifier.background(Brush.linearGradient(listOf(Color(21, 31, 55).copy(alpha = 0.82f), Color(7, 12, 25).copy(alpha = 0.93f))))
+                    )
+                }
             )
             .border(1.dp, shellBorder, shellShape)
             .padding(4.48.dp),

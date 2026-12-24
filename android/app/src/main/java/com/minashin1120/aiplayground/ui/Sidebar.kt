@@ -216,9 +216,18 @@ internal const val WEB_GITHUB_URL = "https://github.com/Minashin1120/ai-playgrou
 @Composable
 internal fun Sidebar(state: ChatState, versionName: String, actions: SidebarActions, modifier: Modifier = Modifier) {
     val colors = sidebarColors()
+    val web = LocalWebPalette.current
+    val glassTint = if (web.isLight) Color.White.copy(alpha = 0.72f) else Color(7, 10, 20).copy(alpha = 0.72f)
     Row(modifier.fillMaxHeight().width(PlaygroundDimens.drawerPane)) {
         Column(
-            Modifier.weight(1f).fillMaxHeight().background(colors.background),
+            Modifier.weight(1f).fillMaxHeight().backdropGlass(
+                fallbackColor = colors.background,
+                glassTint = glassTint,
+                blurRadius = 28.dp,
+                saturation = if (web.isLight) 1.25f else 1.45f,
+                highlightAlpha = if (web.isLight) 0.14f else 0.06f,
+                useClipFallback = false,
+            ),
         ) {
             SidebarHeader(state, colors, actions)
             SidebarProjects(state, colors, actions)

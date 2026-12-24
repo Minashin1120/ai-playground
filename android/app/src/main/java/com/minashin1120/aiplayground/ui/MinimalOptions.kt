@@ -73,7 +73,14 @@ internal fun TopModelBar(state: ChatState, onPickModel: () -> Unit) {
     val web = LocalWebPalette.current
     Box(
         Modifier.fillMaxWidth()
-            .background(if (web.isLight) Color.White.copy(alpha = 0.72f) else Color(7, 10, 20).copy(alpha = 0.72f))
+            .backdropGlass(
+                fallbackColor = if (web.isLight) Color.White.copy(alpha = 0.72f) else Color(7, 10, 20).copy(alpha = 0.72f),
+                glassTint = if (web.isLight) Color.White.copy(alpha = 0.54f) else Color(7, 10, 20).copy(alpha = 0.48f),
+                blurRadius = 20.dp,
+                saturation = if (web.isLight) 1.25f else 1.40f,
+                highlightAlpha = if (web.isLight) 0.14f else 0.07f,
+                useClipFallback = false,
+            )
             .drawBehind { drawRect(web.lineSoft, Offset(0f, size.height - 1.dp.toPx()), androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx())) }
             .padding(horizontal = 12.dp, vertical = 5.6.dp),
         contentAlignment = Alignment.Center,
@@ -207,8 +214,16 @@ internal fun MinimalOptionsPopup(
                 Column(
                     Modifier.widthIn(max = 416.dp).fillMaxWidth().heightIn(max = maxPanel)
                         .graphicsLayer { translationY = dragY }
+                        .backdropGlass(
+                            fallbackColor = if (web.isLight) Color.White.copy(alpha = 0.96f) else Color(10, 16, 32).copy(alpha = 0.92f),
+                            glassTint = if (web.isLight) Color.White.copy(alpha = 0.74f) else Color(10, 16, 32).copy(alpha = 0.68f),
+                            shape = shape,
+                            cornerRadius = 18.dp,
+                            blurRadius = 24.dp,
+                            saturation = if (web.isLight) 1.25f else 1.45f,
+                            highlightAlpha = if (web.isLight) 0.16f else 0.10f,
+                        )
                         .clip(shape)
-                        .background(if (web.isLight) Color.White.copy(alpha = 0.96f) else Color(10, 16, 32).copy(alpha = 0.92f))
                         .border(1.dp, if (web.isLight) Color(15, 23, 42).copy(alpha = 0.12f) else Color(226, 232, 240).copy(alpha = 0.14f), shape)
                         // Web: a downward swipe from the top closes the panel like a bottom sheet.
                         .pointerInput(Unit) {

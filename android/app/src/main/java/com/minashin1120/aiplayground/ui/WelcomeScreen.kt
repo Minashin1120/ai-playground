@@ -139,13 +139,26 @@ private fun WelcomeModelButton(label: String, onClick: () -> Unit) {
 @Composable
 internal fun ScrollToBottomPill(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val web = LocalWebPalette.current
+    val backdropBlur = LocalBackdropBlurEnabled.current
+    val pillShape = RoundedCornerShape(999.dp)
     Row(
         modifier
             .heightIn(min = 37.6.dp)
-            .shadow(20.dp, RoundedCornerShape(999.dp), ambientColor = Color(2, 6, 23).copy(alpha = 0.42f), spotColor = Color(2, 6, 23).copy(alpha = 0.42f))
-            .clip(RoundedCornerShape(999.dp))
-            .background(Color(10, 16, 32).copy(alpha = 0.94f))
-            .border(1.dp, web.theme.rgb(0.42f), RoundedCornerShape(999.dp))
+            .then(
+                if (backdropBlur) Modifier
+                else Modifier.shadow(20.dp, pillShape, ambientColor = Color(2, 6, 23).copy(alpha = 0.42f), spotColor = Color(2, 6, 23).copy(alpha = 0.42f))
+            )
+            .backdropGlass(
+                fallbackColor = Color(10, 16, 32).copy(alpha = 0.94f),
+                glassTint = Color(10, 16, 32).copy(alpha = 0.60f),
+                shape = pillShape,
+                cornerRadius = 999.dp,
+                blurRadius = 18.dp,
+                saturation = 1.45f,
+                highlightAlpha = 0.14f,
+            )
+            .clip(pillShape)
+            .border(1.dp, web.theme.rgb(0.42f), pillShape)
             .clickable(onClickLabel = "一番下まで移動して自動スクロールを再開", role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.4.dp, vertical = 8.8.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -52,6 +53,7 @@ import com.minashin1120.aiplayground.ANDROID_17_APP_BUBBLE_API
 import com.minashin1120.aiplayground.ChatViewModel
 import com.minashin1120.aiplayground.AppChangelogUiState
 import com.minashin1120.aiplayground.AppUpdateUiState
+import com.minashin1120.aiplayground.observeBackdropBlurEnabled
 import com.minashin1120.aiplayground.data.isImageReference
 import com.minashin1120.aiplayground.data.isIdeogramObjectRemoval
 import com.minashin1120.aiplayground.data.isNanoBanana3MaskEnabled
@@ -118,6 +120,7 @@ fun PlaygroundScreen(
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    val backdropBlurEnabled by remember(context) { observeBackdropBlurEnabled(context) }.collectAsStateWithLifecycle()
     val minimalPromptMode = state.preferences?.effectivePromptBarMode == "minimal"
     val gestureNavigation = remember(context) {
         val modeId = context.resources.getIdentifier("config_navBarInteractionMode", "integer", "android")
@@ -142,6 +145,7 @@ fun PlaygroundScreen(
         CompositionLocalProvider(
             LocalContentColor provides colors.onBackground,
             LocalReduceMotion provides reduceMotion,
+            LocalBackdropBlurEnabled provides backdropBlurEnabled,
             LocalAttachmentDownloader provides model::downloadAttachment,
             LocalImageCacheKey provides model::attachmentImageCacheKey,
             LocalAnimeDenoiseTrigger provides model::openAnimeDenoiseForMessageImage,
@@ -226,6 +230,7 @@ fun PlaygroundScreen(
             }
             val overlays = remember { PlaygroundOverlays() }
             var composerHeight by remember { mutableIntStateOf(0) }
+            var topModelBarHeight by remember { mutableIntStateOf(0) }
             var bubbleAfterNotificationPermission by remember { mutableStateOf(false) }
             // ログの収集を強化: which modals and panels are open (names only).
             val panelStates = listOf(
@@ -650,28 +655,36 @@ fun PlaygroundScreen(
                         }
                     }
                 ) { padding ->
-                    // The minimal composer floats above the list. Reserving bottomBar height here
-                    // would clip the list before it can draw behind the transparent gesture area.
-                    Column(Modifier.fillMaxSize().padding(
-                        top = padding.calculateTopPadding(),
-                        bottom = if (edgeToEdgeMinimal) 0.dp else padding.calculateBottomPadding(),
+                    val screen = when {
+                        state.starting -> PlaygroundScreenKind.Starting
+                        state.setupRequired -> PlaygroundScreenKind.Setup
+                        state.account == null -> PlaygroundScreenKind.Auth
+                        else -> PlaygroundScreenKind.Chat
+                    }
+                    // Let the conversation scroll behind translucent frosted-glass chrome when SDK 37.2+
+                    // backdrop blur is enabled, and behind the edge-to-edge minimal composer.
+                    val floatTopBar = backdropBlurEnabled && screen == PlaygroundScreenKind.Chat && state.viewingProject == null
+                    val floatBottomBar = (edgeToEdgeMinimal || backdropBlurEnabled) && screen == PlaygroundScreenKind.Chat && state.viewingProject == null
+                    val showTopModelBar = screen == PlaygroundScreenKind.Chat && state.preferences?.effectivePromptBarMode == "minimal"
+                    val topOverlayDp = if (floatTopBar) {
+                        padding.calculateTopPadding() + if (showTopModelBar) with(LocalDensity.current) { topModelBarHeight.toDp() } else 0.dp
+                    } else 0.dp
+                    val bottomOverlayDp = if (floatBottomBar) {
+                        if (edgeToEdgeMinimal) with(LocalDensity.current) { composerHeight.toDp() }
+                        else padding.calculateBottomPadding()
+                    } else 0.dp
+                    Box(Modifier.fillMaxSize().padding(
+                        top = if (floatTopBar) 0.dp else padding.calculateTopPadding(),
+                        bottom = if (floatBottomBar) 0.dp else padding.calculateBottomPadding(),
                         start = padding.calculateStartPadding(LocalLayoutDirection.current),
                         end = padding.calculateEndPadding(LocalLayoutDirection.current),
                     )) {
-                        val screen = when {
-                            state.starting -> PlaygroundScreenKind.Starting
-                            state.setupRequired -> PlaygroundScreenKind.Setup
-                            state.account == null -> PlaygroundScreenKind.Auth
-                            else -> PlaygroundScreenKind.Chat
-                        }
-                        // Web `#top-model-bar` (minimal prompt bar): the model button under the header.
-                        AnimatedVisibility(screen == PlaygroundScreenKind.Chat && state.preferences?.effectivePromptBarMode == "minimal",
-                            enter = expandFadeIn(reduceMotion), exit = shrinkFadeOut(reduceMotion)) {
-                            TopModelBar(state) { overlays.modelPicker = true }
-                        }
                         AnimatedContent(
                             targetState = screen,
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            modifier = Modifier.fillMaxSize().then(
+                                if (showTopModelBar && !floatTopBar) Modifier.padding(top = with(LocalDensity.current) { topModelBarHeight.toDp() })
+                                else Modifier
+                            ),
                             transitionSpec = {
                                 if (reduceMotion) EnterTransition.None togetherWith ExitTransition.None
                                 else (fadeIn(tween(PlaygroundMotion.LONG, delayMillis = 60, easing = PlaygroundMotion.Standard)) +
@@ -742,13 +755,16 @@ fun PlaygroundScreen(
                                                     onDeleteThread = { overlays.deleting = it },
                                                 )
                                             } else {
+                                                val hasProjectBanner = !state.activeProjectId.isNullOrBlank()
                                                 Column(Modifier.fillMaxSize()) {
                                                     state.activeProjectId?.takeIf { it.isNotBlank() }?.let { activeUuid ->
-                                                        ProjectChatBanner(
-                                                            projectName = state.activeProjectName,
-                                                            onOpenProject = { model.openProjectView(activeUuid) },
-                                                            onExitProject = { model.newChat() },
-                                                        )
+                                                        Box(Modifier.padding(top = topOverlayDp)) {
+                                                            ProjectChatBanner(
+                                                                projectName = state.activeProjectName,
+                                                                onOpenProject = { model.openProjectView(activeUuid) },
+                                                                onExitProject = { model.newChat() },
+                                                            )
+                                                        }
                                                     }
                                                     Box(Modifier.weight(1f).fillMaxWidth()) {
                                                         ProvideMarkdownCodeActions(codeActions) {
@@ -762,7 +778,8 @@ fun PlaygroundScreen(
                                                             Conversation(
                                                             state, model, openInApp, loader,
                                                             animationsEnabled = animationsEnabled,
-                                                            bottomOverlay = if (edgeToEdgeMinimal) with(LocalDensity.current) { composerHeight.toDp() } else 0.dp,
+                                                            topOverlay = if (hasProjectBanner) 0.dp else topOverlayDp,
+                                                            bottomOverlay = bottomOverlayDp,
                                                             onSettingJump = { key ->
                                                                 val target = AI_SETTING_JUMP_TARGETS[key]
                                                                 if (target?.richPaste == true) overlays.richPasteOpen = true
@@ -783,6 +800,19 @@ fun PlaygroundScreen(
                                     }
                                 }
                             }
+                        }
+                        // Web `#top-model-bar` (minimal prompt bar): overlaid at top so frosted blur samples scrolling messages.
+                        AnimatedVisibility(
+                            showTopModelBar,
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .fillMaxWidth()
+                                .padding(top = if (floatTopBar) padding.calculateTopPadding() else 0.dp)
+                                .onSizeChanged { topModelBarHeight = it.height },
+                            enter = expandFadeIn(reduceMotion),
+                            exit = shrinkFadeOut(reduceMotion),
+                        ) {
+                            TopModelBar(state) { overlays.modelPicker = true }
                         }
                     }
                 }

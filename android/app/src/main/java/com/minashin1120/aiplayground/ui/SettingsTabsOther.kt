@@ -58,6 +58,10 @@ import com.minashin1120.aiplayground.data.formatByteSize
 import com.minashin1120.aiplayground.isToolbarNotificationEnabled
 import com.minashin1120.aiplayground.isVibrationEnabled
 import com.minashin1120.aiplayground.setVibrationEnabled
+import com.minashin1120.aiplayground.isBackdropBlurSupported
+import com.minashin1120.aiplayground.observeBackdropBlurEnabled
+import com.minashin1120.aiplayground.setBackdropBlurEnabled
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.minashin1120.aiplayground.DEFAULT_TRANSLATION_LANGUAGE
 import com.minashin1120.aiplayground.loadTranslationSetting
 import com.minashin1120.aiplayground.setTranslationLanguage
@@ -92,7 +96,7 @@ internal class SettingsExtras(
 
 /** ANDROID_ONLY.md: the "Android" card at the end of the General tab (account, app update, bubble). */
 internal fun androidCard(state: ChatState, extras: SettingsExtras): SettingsCardSpec =
-    SettingsCardSpec(SettingsTab.General, "android", "Android", "Android アカウント アプリ更新 更新を確認 バブル ツールバー通知 通知パネル 画像を分割 バイブレーション 振動 翻訳 AIで翻訳 テキスト選択 共有 画像 圧縮 画像・圧縮詳細設定 翻訳先の言語 Thinking Level Thinking Budget Reasoning Effort") {
+    SettingsCardSpec(SettingsTab.General, "android", "Android", "Android アカウント アプリ更新 更新を確認 バブル ツールバー通知 通知パネル 画像を分割 バイブレーション 振動 背景ぼかし すりガラス フロストガラス backdrop blur 翻訳 AIで翻訳 テキスト選択 共有 画像 圧縮 画像・圧縮詳細設定 翻訳先の言語 Thinking Level Thinking Budget Reasoning Effort") {
         val update = extras.appUpdate
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SettingsFieldLabel("アカウント")
@@ -122,6 +126,7 @@ internal fun androidCard(state: ChatState, extras: SettingsExtras): SettingsCard
             )
             ToolbarNotificationSetting(extras.onNotify)
             VibrationSetting()
+            BackdropBlurSetting()
             TranslationSettingFields(state, extras.onNotify)
         }
     }
@@ -158,6 +163,19 @@ private fun VibrationSetting() {
         enabled = on
     })
     SettingsDesc("オフにすると、メッセージの送信時と回答の完了時に端末を振動させません。")
+}
+
+/** ANDROID_ONLY.md: opt-in frosted-glass backdrop blur using RenderNode.setBackdropRenderEffect (SDK 37.2+ only). */
+@Composable
+private fun BackdropBlurSetting() {
+    if (!isBackdropBlurSupported()) return
+    val context = LocalContext.current
+    val enabled by remember(context) { observeBackdropBlurEnabled(context) }.collectAsStateWithLifecycle()
+    SettingsFieldLabel("背景ぼかし（すりガラス効果）", Modifier.padding(top = 4.dp))
+    SettingsCheck("背景のぼかし・すりガラス効果を有効にする", enabled, { on ->
+        setBackdropBlurEnabled(context, on)
+    })
+    SettingsDesc("Android 17 QPR2（API 37.2）以降でのみ表示されます。ヘッダー、プロンプトバー、サイドバー、「一番下へ」ボタン、オプションパネルの背後にある会話をぼかして表示します（既定はオフ）。")
 }
 
 /**

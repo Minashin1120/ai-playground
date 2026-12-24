@@ -16,7 +16,11 @@ val releaseAbis = providers.gradleProperty("releaseAbis").orNull
     ?: listOf("arm64-v8a", "armeabi-v7a")
 android {
     namespace = "com.minashin1120.aiplayground"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
     // Must match the NDK r30 toolchain used to compile prebuilt ncnn-20261020-android-vulkan.
     ndkVersion = "30.0.16248370"
     defaultConfig {

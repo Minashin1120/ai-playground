@@ -83,6 +83,7 @@ internal fun Conversation(
     onFile: (String) -> Unit,
     loader: FileBytesLoader?,
     animationsEnabled: Boolean,
+    topOverlay: androidx.compose.ui.unit.Dp = 0.dp,
     bottomOverlay: androidx.compose.ui.unit.Dp = 0.dp,
     onSettingJump: (String) -> Unit = {},
 ) {
@@ -109,7 +110,7 @@ internal fun Conversation(
         label = "chat conversation transition",
     ) { transitionId ->
         val contentState = if (transitionId == state.chatTransitionId) state else shownByTransition[transitionId] ?: state
-        ProvideQuoteSelection({ quoted -> model.quoteMessage(quoted) }) { ConversationContent(contentState, model, onFile, loader, onSettingJump, bottomOverlay) }
+        ProvideQuoteSelection({ quoted -> model.quoteMessage(quoted) }) { ConversationContent(contentState, model, onFile, loader, onSettingJump, topOverlay, bottomOverlay) }
     }
 }
 // endregion
@@ -187,6 +188,7 @@ private fun ConversationContent(
     onFile: (String) -> Unit,
     loader: FileBytesLoader?,
     onSettingJump: (String) -> Unit = {},
+    topOverlay: androidx.compose.ui.unit.Dp = 0.dp,
     bottomOverlay: androidx.compose.ui.unit.Dp = 0.dp,
 ) {
     val reduce = LocalReduceMotion.current
@@ -450,6 +452,7 @@ private fun ConversationContent(
         Row(Modifier.weight(1f).fillMaxWidth()) {
         val focusManager = LocalFocusManager.current
         var viewportBounds by remember { mutableStateOf<ConversationViewportBounds?>(null) }
+        val topOverlayPx = with(LocalDensity.current) { topOverlay.toPx() }
         val bottomOverlayPx = with(LocalDensity.current) { bottomOverlay.toPx() }
         Box(Modifier.weight(1f).fillMaxHeight().onBackgroundTap(onTap = { focusManager.clearFocus() }, onUnhandledTap = { activeMessageId = null },
             listPosition = { scroll.firstVisibleItemIndex to scroll.firstVisibleItemScrollOffset })) {
@@ -462,15 +465,15 @@ private fun ConversationContent(
                         val old = sendMotion?.viewport
                         if (old != null && old.width != next.width) sendMotion?.finish()
                         sendMotion?.viewport = next
-                        // Quote jumps align the flashed range under this viewport's top edge.
-                        listTopWindow = coordinates.positionInWindow().y
-                        val rootTop = coordinates.positionInRoot().y
-                        val rootBottom = (rootTop + coordinates.size.height.toFloat() - bottomOverlayPx).coerceAtLeast(rootTop)
+                        // Quote jumps align the flashed range under this viewport's top edge (below any frosted header).
+                        listTopWindow = coordinates.positionInWindow().y + topOverlayPx
+                        val rootTop = coordinates.positionInRoot().y + topOverlayPx
+                        val rootBottom = (coordinates.positionInRoot().y + coordinates.size.height.toFloat() - bottomOverlayPx).coerceAtLeast(rootTop)
                         val updatedBounds = ConversationViewportBounds(topRootY = rootTop, bottomRootY = rootBottom)
                         if (viewportBounds != updatedBounds) viewportBounds = updatedBounds
                     },
                 // `#chat-container`: 12px padding on phones, 20px between message groups.
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp + bottomOverlay),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp + topOverlay, bottom = 12.dp + bottomOverlay),
             ) {
             var hasPreviousItem = false
             if (loadingThread) {
@@ -799,11 +802,11 @@ private fun ConversationContent(
                     }
                 }
             }
-            if (loadFailed) ChatLoadError(onRetry = model::retryOpenThread, modifier = Modifier.align(Alignment.TopCenter))
+            if (loadFailed) ChatLoadError(onRetry = model::retryOpenThread, modifier = Modifier.align(Alignment.TopCenter).padding(top = topOverlay))
             val showWelcome = state.messages.isEmpty() && !state.busy && !loadingThread && !loadFailed && !live && !state.realtime.active && !welcomeDismissed
             androidx.compose.animation.AnimatedVisibility(
                 visible = showWelcome,
-                modifier = Modifier.padding(bottom = bottomOverlay),
+                modifier = Modifier.padding(top = topOverlay, bottom = bottomOverlay),
                 enter = fadeIn(motionTween(reduce)),
                 exit = fadeOut(motionTween(reduce, PlaygroundMotion.SHORT)),
                 label = "welcome",
@@ -848,7 +851,7 @@ private fun ConversationContent(
             }
         }
         if (sideCanvas) CanvasPanel(canvasSourceText(state), fullScreen = false, notify = model::notify, onClose = model::toggleCanvas,
-            modifier = Modifier.width(canvasSidePanelWidth(screenWidth)).fillMaxHeight())
+            modifier = Modifier.width(canvasSidePanelWidth(screenWidth)).fillMaxHeight().padding(top = topOverlay, bottom = bottomOverlay))
         }
     }
     branchingMessage?.let { message ->

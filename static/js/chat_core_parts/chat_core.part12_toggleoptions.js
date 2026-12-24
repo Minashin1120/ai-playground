@@ -504,6 +504,17 @@
                                 ? window.buildMathSvgRenderHtml(mathSvgCode)
                                 : '';
                         }
+                        if (lowerLang === 'mathcalc' || lowerLang === 'math_calc' || lowerLang === 'math-calc') {
+                            // 筆算・縦書き計算図: 宣言記法からSVG画像だけを描画する（通常チャット・数学ステップ共通）。
+                            if (markdownOpenFenceBody !== null
+                                && markdownOpenFenceBody.replace(/\s+/g, '') === raw.replace(/\s+/g, '')) {
+                                return '';
+                            }
+                            if (window.MathCalc && typeof window.MathCalc.renderHtml === 'function') {
+                                const rendered = window.MathCalc.renderHtml(raw);
+                                if (rendered) return rendered;
+                            }
+                        }
                         let h = '';
                         try {
                             const lang = hljs.getLanguage(l) ? l : 'plaintext';

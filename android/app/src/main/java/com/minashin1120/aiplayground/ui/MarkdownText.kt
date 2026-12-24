@@ -340,7 +340,7 @@ private fun BlockContent(
         )
         MarkdownBlock.Rule -> Box(Modifier.fillMaxWidth().height(1.dp).background(colors.rule))
         MarkdownBlock.CanvasPlaceholder -> CanvasPlaceholderPill(style)
-        is MarkdownBlock.Svg -> SvgRenderBox(block.markup, style, block.fromCode)
+        is MarkdownBlock.Svg -> SvgRenderBox(block.markup, style, block.fromCode, block.repairable)
         is MarkdownBlock.Details -> DetailsBlock(block, style, colors, loader, onOpen, startCollapsed)
         is MarkdownBlock.Audio -> InlineAudioPlayer(block.src, onOpen)
         is MarkdownBlock.FileCard -> FileCardBlock(block, onOpen)
@@ -790,13 +790,13 @@ internal val LocalMathSvgIndexCounter = compositionLocalOf<IntArray?> { null }
 
 /** Web `.svg-render-box`: the drawing on a light, checkered card; it never loads external references. */
 @Composable
-private fun SvgRenderBox(markup: String, style: TextStyle, fromCode: Boolean = false) {
+private fun SvgRenderBox(markup: String, style: TextStyle, fromCode: Boolean = false, repairable: Boolean = fromCode) {
     val svg = remember(markup) {
         if (markup.length > 300_000) null else runCatching { com.caverock.androidsvg.SVG.getFromString(markup) }.getOrNull()
     }
     if (svg == null && !fromCode) { Text(markup, style = style); return }
-    val repairHandler = if (fromCode) LocalMathSvgRepair.current else null
-    val counter = if (fromCode) LocalMathSvgIndexCounter.current else null
+    val repairHandler = if (repairable) LocalMathSvgRepair.current else null
+    val counter = if (repairable) LocalMathSvgIndexCounter.current else null
     val diagramIndex = remember(markup, counter) {
         if (counter != null) {
             val idx = counter[0]

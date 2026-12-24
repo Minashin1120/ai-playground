@@ -75,6 +75,7 @@
     </script>
     <script src="{{ url_for('static', filename='js/connection_monitor.min.js') }}?v={{ app_version }}" defer></script>
     <script src="{{ url_for('static', filename='js/local_image_sync.min.js') }}?v={{ app_version }}" defer></script>
+    <script src="{{ url_for('static', filename='js/math_calc.min.js') }}?v={{ app_version }}" defer></script>
     {% for bundle in chat_core_bundles %}
     <script src="{{ url_for('static', filename=bundle) }}?v={{ app_version }}" defer></script>
     {% endfor %}

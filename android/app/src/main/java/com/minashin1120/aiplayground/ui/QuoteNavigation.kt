@@ -171,16 +171,24 @@ internal fun readerQuoteText(source: String): String {
             }
             if (marker != null) {
                 val lang = line.trim().removePrefix(marker).trim().substringBefore(' ').substringBefore('\t').lowercase()
-                if (lang == "mathsvg") {
+                if (lang == "mathsvg" || MathCalcRenderer.isMathCalcFence(lang)) {
                     var j = if (lineEnd < text.length) lineEnd + 1 else text.length
+                    val bodyStart = j
+                    var bodyEnd = j
                     while (j < text.length) {
                         val end = text.indexOf('\n', j).let { if (it < 0) text.length else it }
                         val candidate = text.substring(j, end).trim()
                         val closed = candidate.isNotEmpty() && candidate.all { it == marker[0] }
+                        if (closed) {
+                            bodyEnd = j
+                            j = if (end < text.length) end + 1 else text.length
+                            break
+                        }
                         j = if (end < text.length) end + 1 else text.length
-                        if (closed) break
+                        bodyEnd = j
                     }
-                    out.append('［').append('図').append('］')
+                    if (lang == "mathsvg") out.append('［').append('図').append('］')
+                    else out.append(MathCalcRenderer.toPlainText(text.substring(bodyStart, bodyEnd)))
                     if (j < text.length) out.append('\n')
                     i = j
                     continue

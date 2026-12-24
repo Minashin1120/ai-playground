@@ -1339,10 +1339,13 @@
         function prepareMathStepsCopyText(text) {
             const source = String(text || '');
             if (!source) return source;
-            const withoutMathSvg = (value) => String(value || '').replace(
-                /(`{3,}|~{3,})mathsvg[^\n]*\n[\s\S]*?\n\1[ \t]*(?=\n|$)/gi,
-                '［図］\n'
-            );
+            const withoutMathSvg = (value) => String(value || '')
+                .replace(/(`{3,}|~{3,})mathsvg[^\n]*\n[\s\S]*?\n\1[ \t]*(?=\n|$)/gi, '［図］\n')
+                .replace(/(`{3,}|~{3,})(?:mathcalc|math[_-]calc)[^\n]*\n([\s\S]*?)\n\1[ \t]*(?=\n|$)/gi, (_, _fence, body) => (
+                    (window.MathCalc && typeof window.MathCalc.toPlainText === 'function'
+                        ? window.MathCalc.toPlainText(body)
+                        : '［筆算］') + '\n'
+                ));
             const parsed = parseMathSteps(source);
             if (!parsed.steps.length) return withoutMathSvg(source);
             const lines = [];

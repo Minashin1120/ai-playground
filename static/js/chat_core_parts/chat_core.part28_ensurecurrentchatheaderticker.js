@@ -639,8 +639,8 @@
         .math-steps-sec-answer .math-steps-sec-head { color: #047857; }
         .math-steps-sec-body > :first-child { margin-top: 0; }
         .math-steps-sec-body > :last-child { margin-bottom: 0; }
-        .mathsvg-render { display:block; text-align:center; margin: 10px 0; }
-        .mathsvg-render img { max-width:100%; height:auto; border-radius:12px; border:1px solid rgba(148,163,184,0.28); }
+        .mathsvg-render, .mathcalc-render { display:block; text-align:center; margin: 10px 0; }
+        .mathsvg-render img, .mathcalc-render img { max-width:100%; height:auto; border-radius:12px; border:1px solid rgba(148,163,184,0.28); }
         .attachments { margin-top: 14px; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
         .attachment { border-radius: 16px; border: 1px solid var(--line); background: #f8fafc; overflow: hidden; break-inside: avoid; }
         .attachment img { width: 100%; height: auto; display: block; }

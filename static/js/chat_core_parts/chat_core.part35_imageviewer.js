@@ -301,7 +301,7 @@
                 repairButton.style.display = canRepair ? 'flex' : 'none';
                 if (repairButton.dataset.busy !== '1') {
                     repairButton.disabled = false;
-                    repairButton.innerHTML = '<i class="fas fa-wrench" aria-hidden="true"></i><span>この図を修正</span>';
+                    repairButton.innerHTML = '<i class="fas fa-screwdriver-wrench" aria-hidden="true"></i><span>この図を修正</span>';
                 }
             }
             const copyUrlButton = get('viewer-copy-url');
@@ -354,7 +354,7 @@
                 if (repairButton) {
                     delete repairButton.dataset.busy;
                     repairButton.disabled = false;
-                    repairButton.innerHTML = '<i class="fas fa-wrench" aria-hidden="true"></i><span>この図を修正</span>';
+                    repairButton.innerHTML = '<i class="fas fa-screwdriver-wrench" aria-hidden="true"></i><span>この図を修正</span>';
                 }
                 if (ok && updatedUrl && viewerImages[viewerIndex] === item) {
                     item.url = updatedUrl;

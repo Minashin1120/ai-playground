@@ -11970,6 +11970,17 @@
                                 ? window.buildMathSvgRenderHtml(mathSvgCode)
                                 : '';
                         }
+                        if (lowerLang === 'mathcalc' || lowerLang === 'math_calc' || lowerLang === 'math-calc') {
+                            // 筆算・縦書き計算図: 宣言記法からSVG画像だけを描画する（通常チャット・数学ステップ共通）。
+                            if (markdownOpenFenceBody !== null
+                                && markdownOpenFenceBody.replace(/\s+/g, '') === raw.replace(/\s+/g, '')) {
+                                return '';
+                            }
+                            if (window.MathCalc && typeof window.MathCalc.renderHtml === 'function') {
+                                const rendered = window.MathCalc.renderHtml(raw);
+                                if (rendered) return rendered;
+                            }
+                        }
                         let h = '';
                         try {
                             const lang = hljs.getLanguage(l) ? l : 'plaintext';
@@ -13435,6 +13446,7 @@
                 { key: 'attachment_names', label: '添付ファイル名（LLM入力時）', hint: '利用可能変数: {{attachment_names}} / {{attachment_count}}' },
                 { key: 'quote_source', label: '引用元（引用して送信時）', hint: '利用可能変数: {{quote_source}}（引用元の発言者と会話内の番号が入ります）' },
                 { key: 'mathjax', label: 'MathJax（LaTeX数式）' },
+                { key: 'mathcalc', label: '筆算・縦書き計算図（mathcalc）' },
                 { key: 'image_analysis', label: '画像解析（Vision Model指示文）' },
                 { key: 'nano_banana_segmentation', label: 'Nano Banana 3 物体セグメンテーション' },
                 { key: 'nano_banana_layer_decomposition', label: 'Nano Banana 3 レイヤー分解' },
@@ -21532,8 +21544,10 @@
                     window.marked.parseInline(protectedMath.text), protectedMath.blocks, opts));
             }
             const extracted = extractMarkdownFootnotes(protectedMath.text);
-            // ストリーミング中の閉じていない SVG コードブロックは描画しない（コードの renderer が参照する）
-            markdownOpenFenceBody = /<\/svg/i.test(source) ? findOpenMarkdownFenceBody(source) : null;
+            // ストリーミング中の閉じていない SVG / mathcalc コードブロックは描画しない（コードの renderer が参照する）
+            markdownOpenFenceBody = (/<\/svg/i.test(source) || /(?:^|\n)[ \t]*(?:`{3,}|~{3,})\s*(?:mathcalc|math[_-]calc)\b/i.test(source))
+                ? findOpenMarkdownFenceBody(source)
+                : null;
             let parsed = '';
             try {
                 parsed = window.marked.parse(extracted.text);
@@ -27672,8 +27686,8 @@
         .math-steps-sec-answer .math-steps-sec-head { color: #047857; }
         .math-steps-sec-body > :first-child { margin-top: 0; }
         .math-steps-sec-body > :last-child { margin-bottom: 0; }
-        .mathsvg-render { display:block; text-align:center; margin: 10px 0; }
-        .mathsvg-render img { max-width:100%; height:auto; border-radius:12px; border:1px solid rgba(148,163,184,0.28); }
+        .mathsvg-render, .mathcalc-render { display:block; text-align:center; margin: 10px 0; }
+        .mathsvg-render img, .mathcalc-render img { max-width:100%; height:auto; border-radius:12px; border:1px solid rgba(148,163,184,0.28); }
         .attachments { margin-top: 14px; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
         .attachment { border-radius: 16px; border: 1px solid var(--line); background: #f8fafc; overflow: hidden; break-inside: avoid; }
         .attachment img { width: 100%; height: auto; display: block; }
@@ -32347,10 +32361,13 @@
         function prepareMathStepsCopyText(text) {
             const source = String(text || '');
             if (!source) return source;
-            const withoutMathSvg = (value) => String(value || '').replace(
-                /(`{3,}|~{3,})mathsvg[^\n]*\n[\s\S]*?\n\1[ \t]*(?=\n|$)/gi,
-                '［図］\n'
-            );
+            const withoutMathSvg = (value) => String(value || '')
+                .replace(/(`{3,}|~{3,})mathsvg[^\n]*\n[\s\S]*?\n\1[ \t]*(?=\n|$)/gi, '［図］\n')
+                .replace(/(`{3,}|~{3,})(?:mathcalc|math[_-]calc)[^\n]*\n([\s\S]*?)\n\1[ \t]*(?=\n|$)/gi, (_, _fence, body) => (
+                    (window.MathCalc && typeof window.MathCalc.toPlainText === 'function'
+                        ? window.MathCalc.toPlainText(body)
+                        : '［筆算］') + '\n'
+                ));
             const parsed = parseMathSteps(source);
             if (!parsed.steps.length) return withoutMathSvg(source);
             const lines = [];
@@ -33978,7 +33995,7 @@
                 repairButton.style.display = canRepair ? 'flex' : 'none';
                 if (repairButton.dataset.busy !== '1') {
                     repairButton.disabled = false;
-                    repairButton.innerHTML = '<i class="fas fa-wrench" aria-hidden="true"></i><span>この図を修正</span>';
+                    repairButton.innerHTML = '<i class="fas fa-screwdriver-wrench" aria-hidden="true"></i><span>この図を修正</span>';
                 }
             }
             const copyUrlButton = get('viewer-copy-url');
@@ -34031,7 +34048,7 @@
                 if (repairButton) {
                     delete repairButton.dataset.busy;
                     repairButton.disabled = false;
-                    repairButton.innerHTML = '<i class="fas fa-wrench" aria-hidden="true"></i><span>この図を修正</span>';
+                    repairButton.innerHTML = '<i class="fas fa-screwdriver-wrench" aria-hidden="true"></i><span>この図を修正</span>';
                 }
                 if (ok && updatedUrl && viewerImages[viewerIndex] === item) {
                     item.url = updatedUrl;
@@ -36100,7 +36117,7 @@
                 bar = document.createElement('div');
                 bar.className = 'mathsvg-repair-bar';
                 bar.innerHTML = '<button type="button" class="mathsvg-repair-btn" data-math-steps-action="repair-diagram" title="ほかの本文を変えず、この図だけを修正します">'
-                    + '<i class="fas fa-wrench" aria-hidden="true"></i><span>この図を修正</span></button>';
+                    + '<i class="fas fa-screwdriver-wrench" aria-hidden="true"></i><span>この図を修正</span></button>';
                 svgEl.appendChild(bar);
             }
             return bar;
@@ -36219,7 +36236,7 @@
                 if (button) {
                     delete button.dataset.busy;
                     button.disabled = false;
-                    button.innerHTML = '<i class="fas fa-wrench" aria-hidden="true"></i><span>この図を修正</span>';
+                    button.innerHTML = '<i class="fas fa-screwdriver-wrench" aria-hidden="true"></i><span>この図を修正</span>';
                 }
                 if (onDone) onDone(false, '');
             });

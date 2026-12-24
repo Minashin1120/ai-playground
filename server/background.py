@@ -741,6 +741,15 @@ def background_chat_task(job_id, thread_id, model_key, message_id, options, user
                     else:
                         options['system_prompt'] = mathjax_notice
 
+            if _auto_notice_enabled("mathcalc"):
+                mathcalc_notice = _auto_notice_text("mathcalc")
+                curr_p = options.get('system_prompt') or ""
+                if str(mathcalc_notice).strip() and str(mathcalc_notice).strip() not in curr_p:
+                    if curr_p.strip():
+                        options['system_prompt'] = f"{curr_p}\n\n{mathcalc_notice}"
+                    else:
+                        options['system_prompt'] = mathcalc_notice
+
             # Nano Banana 3 prompt-driven tasks: the instruction is an
             # auto system prompt notice so users can see, edit, or disable it.
             apply_nano_banana_task_notice(options, model_key, _auto_notice_enabled, _auto_notice_text)

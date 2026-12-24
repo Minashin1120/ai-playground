@@ -7811,7 +7811,8 @@ body:not(.liquid-glass-mode) #send-btn.pulse-ready {
     font-size: 0.7rem;
     color: var(--muted, #94a3b8);
 }
-.mathsvg-render {
+.mathsvg-render,
+.mathcalc-render {
     position: relative;
     display: block;
     margin: 0.7rem 0;
@@ -7821,6 +7822,9 @@ body:not(.liquid-glass-mode) #send-btn.pulse-ready {
     background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(248, 250, 252, 0.96));
     overflow: auto;
     cursor: pointer;
+}
+.mathcalc-render {
+    cursor: default;
 }
 .mathsvg-repair-bar {
     display: none;
@@ -7872,7 +7876,8 @@ body:not(.liquid-glass-mode) #send-btn.pulse-ready {
         color: #0f172a;
     }
 }
-.mathsvg-render > img {
+.mathsvg-render > img,
+.mathcalc-render > img {
     display: block;
     width: auto;
     max-width: 100%;
@@ -7965,7 +7970,8 @@ body:not(.liquid-glass-mode) #send-btn.pulse-ready {
         background: rgba(15, 23, 42, 0.04);
     }
     .math-steps-restore { color: #0f766e; }
-    .mathsvg-render { border-color: rgba(15, 23, 42, 0.14); }
+    .mathsvg-render,
+    .mathcalc-render { border-color: rgba(15, 23, 42, 0.14); }
 }
 @media (prefers-reduced-motion: reduce) {
     .math-steps-next,

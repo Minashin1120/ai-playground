@@ -1074,8 +1074,10 @@
                     window.marked.parseInline(protectedMath.text), protectedMath.blocks, opts));
             }
             const extracted = extractMarkdownFootnotes(protectedMath.text);
-            // ストリーミング中の閉じていない SVG コードブロックは描画しない（コードの renderer が参照する）
-            markdownOpenFenceBody = /<\/svg/i.test(source) ? findOpenMarkdownFenceBody(source) : null;
+            // ストリーミング中の閉じていない SVG / mathcalc コードブロックは描画しない（コードの renderer が参照する）
+            markdownOpenFenceBody = (/<\/svg/i.test(source) || /(?:^|\n)[ \t]*(?:`{3,}|~{3,})\s*(?:mathcalc|math[_-]calc)\b/i.test(source))
+                ? findOpenMarkdownFenceBody(source)
+                : null;
             let parsed = '';
             try {
                 parsed = window.marked.parse(extracted.text);

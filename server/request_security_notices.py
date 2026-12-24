@@ -77,6 +77,20 @@ AUTO_SYSTEM_PROMPT_NOTICE_MATHJAX = (
     "Inline formulas should be enclosed in \\( ... \\) and block formulas in $$ ... $$."
 )
 
+AUTO_SYSTEM_PROMPT_NOTICE_MATHCALC = (
+    "For vertical calculations—polynomial long division, numeric long division, "
+    "vertical addition/subtraction/multiplication, synthetic division, ladder division (prime factorization / GCD / LCM), "
+    "and cross-factoring (たすき掛け)—use a `mathcalc` fenced block instead of hand-coding SVG or horizontal approximations. "
+    "The client renders it automatically into a crisp vertical layout:\n"
+    "- Polynomial long division: `type: polydiv`, `divisor: x - 3`, `dividend: 2x^3 + 2x^2 - 23x + 10` "
+    "(optional `stage: N` for partial steps, or `|`-separated `quotient:` & `steps:` lines `- ...` / `= ...` for symbolic coefficients)\n"
+    "- Numeric long division: `type: longdiv`, `divisor: 208`, `dividend: 871` (optional `decimals: N`, `stage: N`)\n"
+    "- Vertical arithmetic: `type: add` / `sub` / `mul`, `operands: 123, 45` (decimals supported; optional `stage: N` for mul)\n"
+    "- Synthetic division: `type: synthetic`, `coeffs: 2, 2, -23, 10`, `root: 3` (optional `stage: N`, `mul:`, `result:`)\n"
+    "- Ladder division (すだれ算): `type: ladder`, `numbers: 24, 36` (optional `mode: gcd|lcm|factor`, or explicit `steps:` with `divisor | n1, n2`)\n"
+    "- Cross-factoring (たすき掛け): `type: tasuki`, `left: 2, 3`, `right: 3, 1` (optional `target:`, `caption:`, `cross:`, `bottom:`)"
+)
+
 AUTO_SYSTEM_PROMPT_NOTICE_IMAGE_ANALYSIS = (
     "Describe this image in extreme detail, covering every single element from corner to corner. "
     "Include: all visible text (transcribed verbatim), objects, people (count, appearance, expressions, clothing), "
@@ -218,6 +232,7 @@ AUTO_SYSTEM_PROMPT_NOTICE_KEYS = (
     "attachment_names",
     "quote_source",
     "mathjax",
+    "mathcalc",
     "image_analysis",
     "nano_banana_segmentation",
     "nano_banana_layer_decomposition",
@@ -243,6 +258,7 @@ AUTO_SYSTEM_PROMPT_NOTICE_LABELS = {
     "attachment_names": "添付ファイル名 (LLM入力時)",
     "quote_source": "引用元 (引用して送信時)",
     "mathjax": "MathJax (LaTeX数式)",
+    "mathcalc": "筆算・縦書き計算図 (mathcalc)",
     "image_analysis": "画像解析 (Vision Model指示文)",
     "nano_banana_segmentation": "Nano Banana 3 物体セグメンテーション",
     "nano_banana_layer_decomposition": "Nano Banana 3 レイヤー分解",
@@ -268,6 +284,7 @@ AUTO_SYSTEM_PROMPT_NOTICE_DEFAULTS = {
     "attachment_names": AUTO_SYSTEM_PROMPT_NOTICE_ATTACHMENT_NAMES,
     "quote_source": AUTO_SYSTEM_PROMPT_NOTICE_QUOTE_SOURCE,
     "mathjax": AUTO_SYSTEM_PROMPT_NOTICE_MATHJAX,
+    "mathcalc": AUTO_SYSTEM_PROMPT_NOTICE_MATHCALC,
     "image_analysis": AUTO_SYSTEM_PROMPT_NOTICE_IMAGE_ANALYSIS,
     "nano_banana_segmentation": AUTO_SYSTEM_PROMPT_NOTICE_NANO_BANANA_SEGMENTATION,
     "nano_banana_layer_decomposition": AUTO_SYSTEM_PROMPT_NOTICE_NANO_BANANA_LAYER_DECOMPOSITION,

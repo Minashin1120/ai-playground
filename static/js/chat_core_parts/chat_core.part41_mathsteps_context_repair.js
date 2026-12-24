@@ -193,7 +193,7 @@
                 bar = document.createElement('div');
                 bar.className = 'mathsvg-repair-bar';
                 bar.innerHTML = '<button type="button" class="mathsvg-repair-btn" data-math-steps-action="repair-diagram" title="ほかの本文を変えず、この図だけを修正します">'
-                    + '<i class="fas fa-wrench" aria-hidden="true"></i><span>この図を修正</span></button>';
+                    + '<i class="fas fa-screwdriver-wrench" aria-hidden="true"></i><span>この図を修正</span></button>';
                 svgEl.appendChild(bar);
             }
             return bar;
@@ -312,7 +312,7 @@
                 if (button) {
                     delete button.dataset.busy;
                     button.disabled = false;
-                    button.innerHTML = '<i class="fas fa-wrench" aria-hidden="true"></i><span>この図を修正</span>';
+                    button.innerHTML = '<i class="fas fa-screwdriver-wrench" aria-hidden="true"></i><span>この図を修正</span>';
                 }
                 if (onDone) onDone(false, '');
             });

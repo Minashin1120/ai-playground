@@ -208,6 +208,16 @@ if [[ -f static/js/local_image_sync.js ]]; then
     --line-limit=100 \
     --outfile=static/js/local_image_sync.min.js
 fi
+if [[ -f static/js/math_calc.js ]]; then
+  "${ESBUILD[@]}" static/js/math_calc.js \
+    --minify \
+    --legal-comments=none \
+    --keep-names \
+    --format=iife \
+    --target=es2020 \
+    --line-limit=100 \
+    --outfile=static/js/math_calc.min.js
+fi
 
 python3 - "$JS_SRC" "$CSS_SRC" "$CSS_MIN" "${JS_MINS[@]}" <<'PY'
 import sys

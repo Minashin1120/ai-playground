@@ -125,6 +125,12 @@ object SystemPromptBuilder {
             val text = notices.text("mathjax")
             combined = if (combined.isBlank()) text else "$combined\n\n$text"
         }
+        if (notices.enabled("mathcalc")) {
+            val text = notices.text("mathcalc").trim()
+            if (text.isNotBlank() && !combined.contains(text)) {
+                combined = if (combined.isBlank()) text else "$combined\n\n$text"
+            }
+        }
         val nb3TaskNotice = if (body.optString("model").lowercase() == "gemini-nano-banana-3") when (body.optString("gemini_image_task").lowercase()) {
             "segmentation" -> "nano_banana_segmentation"
             "layer_decomposition" -> "nano_banana_layer_decomposition"

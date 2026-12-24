@@ -15,6 +15,7 @@
 | [test_edit_keeps_manual_model_regressions.py](../test_edit_keeps_manual_model_regressions.py) | edit / keeps / manual / model |
 | [test_feedback_ui_requests.py](../test_feedback_ui_requests.py) | feedback / ui / requests |
 | [test_minimal_prompt_mode_regressions.py](../test_minimal_prompt_mode_regressions.py) | minimal / prompt / mode |
+| [test_math_calc.py](../test_math_calc.py) | 筆算・縦書き計算図アセット（mathcalc）の描画・同期・Chromium描画 |
 | [test_modal_design_system_regressions.py](../test_modal_design_system_regressions.py) | モーダルの共通構造・共通CSS・ライトテーマ上書き |
 | [test_math_steps_ui.py](../test_math_steps_ui.py) | 数学ステップの描画・次へ/前へ・mathsvg・進捗保存・「もっとやさしく」 |
 | [test_modal_performance_regressions.py](../test_modal_performance_regressions.py) | modal / performance |

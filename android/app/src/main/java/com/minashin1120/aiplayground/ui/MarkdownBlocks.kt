@@ -24,7 +24,7 @@ internal sealed interface MarkdownBlock {
     /** A fence moved to the Canvas panel (Web `.canvas-code-placeholder`). */
     data object CanvasPlaceholder : MarkdownBlock
     /** Raw `<svg>` markup in the answer, drawn in Web `.svg-render-box`; [fromCode] is the drawing above a closed SVG fence. */
-    data class Svg(val markup: String, val fromCode: Boolean = false) : MarkdownBlock
+    data class Svg(val markup: String, val fromCode: Boolean = false, val repairable: Boolean = fromCode) : MarkdownBlock
     /** Raw `<details>`: the browser's disclosure (▶ summary), closed unless it has `open`. */
     data class Details(val summary: String, val blocks: List<MarkdownBlock>, val open: Boolean) : MarkdownBlock
     /** Raw `<audio controls src>` written by the server for generated speech / music: an inline player. */
@@ -353,12 +353,18 @@ private fun parseBlocks(lines: List<String>): List<MarkdownBlock> {
                     index++
                 }
                 val text = body.joinToString("\n")
-                when (language) {
+                when (language.lowercase()) {
                     // Web keeps Python runs out of the answer body (they open from the footer button).
                     "pyexec" -> Unit
                     "chat_error" -> result += MarkdownBlock.ChatError(text)
                     // Web `mathsvg`: the drawing only, never the usual code header/preview/download UI.
-                    "mathsvg" -> if (closed) renderableSvgCode(language, text)?.let { result += MarkdownBlock.Svg(it, fromCode = true) }
+                    "mathsvg" -> if (closed) renderableSvgCode(language, text)?.let { result += MarkdownBlock.Svg(it, fromCode = true, repairable = true) }
+                    // Web `mathcalc`: declarative vertical calculation / math layout rendered directly to SVG.
+                    "mathcalc", "math_calc", "math-calc" -> if (closed) {
+                        val svg = MathCalcRenderer.renderSvg(text)
+                        if (svg != null) result += MarkdownBlock.Svg(svg, fromCode = true, repairable = false)
+                        else result += MarkdownBlock.Code(language, text)
+                    }
                     else -> {
                         // A fence still open while the answer streams stays code until it closes.
                         if (closed) renderableSvgCode(language, text)?.let { result += MarkdownBlock.Svg(it, fromCode = true) }

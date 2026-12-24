@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -14,6 +15,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -26,6 +28,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
@@ -151,12 +154,30 @@ internal fun NoticeAlertDialog(
     text: @Composable (() -> Unit)? = null,
     properties: DialogProperties = DialogProperties(),
 ) {
+    val web = LocalWebPalette.current
+    val backdropBlur = LocalBackdropBlurEnabled.current
+    val containerColor = if (backdropBlur) {
+        if (web.isLight) Color.White.copy(alpha = 0.78f) else Color(10, 15, 30).copy(alpha = 0.78f)
+    } else AlertDialogDefaults.containerColor
     AlertDialog(
         onDismissRequest = onDismissRequest,
-        confirmButton = { NoticeWindowHost(); confirmButton() },
+        confirmButton = {
+            if (backdropBlur) {
+                val view = LocalView.current
+                val blurPx = with(LocalDensity.current) { 20.dp.roundToPx() }
+                DisposableEffect(view, blurPx) {
+                    val window = (view.parent as? DialogWindowProvider)?.window
+                    applyWindowBackdropBlur(window, blurPx)
+                    onDispose { applyWindowBackdropBlur(window, 0) }
+                }
+            }
+            NoticeWindowHost()
+            confirmButton()
+        },
         dismissButton = dismissButton,
         title = title,
         text = text,
+        containerColor = containerColor,
         properties = properties,
     )
 }

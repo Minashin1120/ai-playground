@@ -134,8 +134,9 @@ internal fun FileViewerDialog(
         return
     }
     // Web `#file-viewer`: a dark panel with the file name and the round close button.
+    val backdropBlur = LocalBackdropBlurEnabled.current
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        WebModalWindow(0.dp)
+        WebModalWindow(if (backdropBlur) 20.dp else 0.dp)
         Box(
             Modifier.fillMaxSize().modalBackdropDismiss(enabled = true, onDismissRequest = onDismiss),
             contentAlignment = Alignment.Center,
@@ -148,10 +149,25 @@ internal fun FileViewerDialog(
                 Column(
                     Modifier.width(minOf(screen.screenWidthDp.dp * 0.92f, 980.dp)).heightIn(max = screen.screenHeightDp.dp * 0.86f)
                         .modalPanelTaps()
-                        .clip(shape).background(androidx.compose.ui.graphics.Color(10, 16, 30).copy(alpha = 0.92f)).border(1.dp, web.line, shape),
+                        .backdropGlassModalPanel(
+                            web = web,
+                            shape = shape,
+                            cornerRadius = 16.dp,
+                            fallbackColor = androidx.compose.ui.graphics.Color(10, 16, 30).copy(alpha = 0.92f),
+                            fallbackBorder = web.line,
+                            glassTint = androidx.compose.ui.graphics.Color(10, 16, 30).copy(alpha = 0.72f),
+                        ),
                 ) {
                     Row(
-                        Modifier.fillMaxWidth().drawBehind {
+                        Modifier.fillMaxWidth()
+                            .backdropGlassSurface(
+                                web = web,
+                                fallbackColor = androidx.compose.ui.graphics.Color.Transparent,
+                                glassTint = androidx.compose.ui.graphics.Color(10, 16, 30).copy(alpha = 0.44f),
+                                blurRadius = 18.dp,
+                                useClipFallback = false,
+                            )
+                            .drawBehind {
                             drawRect(androidx.compose.ui.graphics.Color(148, 163, 184).copy(alpha = 0.12f),
                                 Offset(0f, size.height - 1.dp.toPx()), androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx()))
                         }.padding(horizontal = 14.dp, vertical = 10.dp),

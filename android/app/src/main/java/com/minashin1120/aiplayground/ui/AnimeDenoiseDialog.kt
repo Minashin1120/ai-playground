@@ -490,12 +490,19 @@ internal fun AnimeDenoiseBackgroundStrip(
     onRestore: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val web = LocalWebPalette.current
     val pct = (uiState.progress * 100f).roundToInt().coerceIn(0, 100)
     val done = !uiState.running && uiState.resultBytes != null
     Column(
         modifier
             .fillMaxWidth()
-            .background(if (done) Color(0xE6064E3B) else Color(0xE60F172A))
+            .backdropGlassSurface(
+                web = web,
+                fallbackColor = if (done) Color(0xE6064E3B) else Color(0xE60F172A),
+                glassTint = if (done) Color(0x9E064E3B) else Color(0x9E0F172A),
+                blurRadius = 20.dp,
+                useClipFallback = false,
+            )
             .clickable(role = Role.Button, onClick = onRestore)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),

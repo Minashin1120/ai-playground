@@ -9,10 +9,14 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.minashin1120.aiplayground.observeBackdropBlurEnabled
 
 /**
  * Material color roles filled from the Web `:root` tokens ([WebPalette]) so that Material components
@@ -128,7 +132,13 @@ fun PlaygroundTheme(darkTheme: Boolean = isSystemInDarkTheme(), themeColor: Stri
         surfaceContainer = scheme.surfaceContainer.copy(alpha = 0.82f),
         surfaceContainerHigh = scheme.surfaceContainerHigh.copy(alpha = 0.88f),
     ) else scheme
-    CompositionLocalProvider(LocalWebPalette provides web) {
+    val context = LocalContext.current
+    val observedBackdropBlur by remember(context) { observeBackdropBlurEnabled(context) }.collectAsStateWithLifecycle()
+    val backdropBlur = LocalBackdropBlurEnabled.current || observedBackdropBlur
+    CompositionLocalProvider(
+        LocalWebPalette provides web,
+        LocalBackdropBlurEnabled provides backdropBlur,
+    ) {
         MaterialTheme(
             colorScheme = themed,
             typography = WebTypography,

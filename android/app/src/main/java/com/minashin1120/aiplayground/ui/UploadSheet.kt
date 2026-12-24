@@ -20,7 +20,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -64,9 +67,30 @@ internal fun UploadSheet(
     onDenoiseAttachment: (Attachment) -> Unit = {},
 ) {
     val web = LocalWebPalette.current
+    val backdropBlur = LocalBackdropBlurEnabled.current
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var renaming by remember { mutableStateOf<Attachment?>(null) }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = web.twBg(Tw.gray800)) {
+    val sheetContainer = if (backdropBlur) {
+        if (web.isLight) Color.White.copy(alpha = 0.78f) else Color(10, 15, 30).copy(alpha = 0.76f)
+    } else web.twBg(Tw.gray800)
+    val sheetScrim = if (backdropBlur) {
+        if (web.isLight) Color(15, 23, 42).copy(alpha = 0.22f) else Color(3, 7, 16).copy(alpha = 0.44f)
+    } else androidx.compose.material3.BottomSheetDefaults.ScrimColor
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheet,
+        containerColor = sheetContainer,
+        scrimColor = sheetScrim,
+    ) {
+        if (backdropBlur) {
+            val view = LocalView.current
+            val blurPx = with(LocalDensity.current) { 22.dp.roundToPx() }
+            DisposableEffect(view, blurPx) {
+                val window = (view.parent as? DialogWindowProvider)?.window
+                applyWindowBackdropBlur(window, blurPx)
+                onDispose { applyWindowBackdropBlur(window, 0) }
+            }
+        }
         NoticeWindowHost()
         val columns = if (LocalConfiguration.current.screenWidthDp >= 768) 3 else 2
         Column(

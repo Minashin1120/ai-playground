@@ -316,8 +316,17 @@ internal fun LiveSearchBox(state: String) {
     ).value else 1f
     val shape = RoundedCornerShape(11.2.dp)
     Row(
-        Modifier.padding(bottom = 8.dp).fillMaxWidth().alpha(pulse).clip(shape)
-            .background(if (web.isLight) Color.White else Color(8, 14, 28).copy(alpha = 0.8f)).border(1.dp, web.line, shape)
+        Modifier.padding(bottom = 8.dp).fillMaxWidth().alpha(pulse)
+            .backdropGlassSurface(
+                web = web,
+                fallbackColor = if (web.isLight) Color.White else Color(8, 14, 28).copy(alpha = 0.8f),
+                glassTint = if (web.isLight) Color.White.copy(alpha = 0.62f) else Color(8, 14, 28).copy(alpha = 0.54f),
+                shape = shape,
+                cornerRadius = 11.2.dp,
+                blurRadius = 16.dp,
+            )
+            .clip(shape)
+            .border(1.dp, web.line, shape)
             .padding(horizontal = 12.8.dp, vertical = 8.8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -444,8 +453,19 @@ internal fun GlobalProgressSpinner(label: String?, modifier: Modifier = Modifier
         enter = if (reduce) fadeIn(tween(0)) else fadeIn(tween(180)) + slideInVertically(tween(180)) { 12 },
         exit = if (reduce) fadeOut(tween(0)) else fadeOut(tween(180)) + slideOutVertically(tween(180)) { 12 },
     ) {
+        val web = LocalWebPalette.current
         Row(
-            Modifier.clip(CircleShape).background(Color(2, 6, 23).copy(alpha = 0.92f))
+            Modifier
+                .backdropGlassSurface(
+                    web = web,
+                    fallbackColor = Color(2, 6, 23).copy(alpha = 0.92f),
+                    glassTint = Color(2, 6, 23).copy(alpha = 0.60f),
+                    shape = CircleShape,
+                    cornerRadius = 999.dp,
+                    blurRadius = 18.dp,
+                    highlightAlpha = 0.14f,
+                )
+                .clip(CircleShape)
                 .border(1.dp, Color(148, 163, 184).copy(alpha = 0.35f), CircleShape).padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {

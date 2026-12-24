@@ -18,6 +18,7 @@ import com.minashin1120.aiplayground.data.SplitOutput
 import com.minashin1120.aiplayground.data.renderImageSplit
 import com.minashin1120.aiplayground.data.saveSplitOutputs
 import com.minashin1120.aiplayground.ui.ImageSplitDialog
+import com.minashin1120.aiplayground.ui.PlaygroundTheme
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -54,13 +55,15 @@ class ImageSplitOverlayActivity : ComponentActivity() {
                 savedInstanceState.getBoolean("save_mark_pieces"))
         }
         setContent {
-            request?.let { current ->
-                ImageSplitDialog(current, onDismiss = ::finish,
-                    onAttach = { split(it, save = false) },
-                    onSaveOnly = { options ->
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) split(options, save = true)
-                        else { pendingSave = options; pickFolder.launch(null) }
-                    }, attachLabel = "分割して共有")
+            PlaygroundTheme {
+                request?.let { current ->
+                    ImageSplitDialog(current, onDismiss = ::finish,
+                        onAttach = { split(it, save = false) },
+                        onSaveOnly = { options ->
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) split(options, save = true)
+                            else { pendingSave = options; pickFolder.launch(null) }
+                        }, attachLabel = "分割して共有")
+                }
             }
         }
         if (savedInstanceState == null) pickImages.launch("image/*")

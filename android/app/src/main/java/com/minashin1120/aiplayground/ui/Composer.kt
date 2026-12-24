@@ -650,8 +650,16 @@ private fun AttachmentPreview(state: ChatState, model: ChatViewModel, loader: Fi
             }
             val shape = RoundedCornerShape(4.dp)
             Row(
-                Modifier.fillMaxWidth().clip(shape)
-                    .background(if (web.isLight) Color(15, 23, 42).copy(alpha = 0.04f) else Tw.gray700.copy(alpha = 0.5f))
+                Modifier.fillMaxWidth()
+                    .backdropGlassSurface(
+                        web = web,
+                        fallbackColor = if (web.isLight) Color(15, 23, 42).copy(alpha = 0.04f) else Tw.gray700.copy(alpha = 0.5f),
+                        glassTint = if (web.isLight) Color.White.copy(alpha = 0.56f) else Color(17, 24, 39).copy(alpha = 0.52f),
+                        shape = shape,
+                        cornerRadius = 4.dp,
+                        blurRadius = 16.dp,
+                    )
+                    .clip(shape)
                     .clickable(role = Role.Button, onClick = onEdit)
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -678,9 +686,20 @@ private fun AttachmentPreview(state: ChatState, model: ChatViewModel, loader: Fi
 /** `#mask-preview`. */
 @Composable
 private fun MaskPreview(name: String, onClear: () -> Unit) {
+    val web = LocalWebPalette.current
     val shape = RoundedCornerShape(4.dp)
     Row(
-        Modifier.fillMaxWidth().clip(shape).background(Tw.gray700.copy(alpha = 0.4f)).padding(horizontal = 12.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth()
+            .backdropGlassSurface(
+                web = web,
+                fallbackColor = Tw.gray700.copy(alpha = 0.4f),
+                glassTint = if (web.isLight) Color.White.copy(alpha = 0.56f) else Color(17, 24, 39).copy(alpha = 0.52f),
+                shape = shape,
+                cornerRadius = 4.dp,
+                blurRadius = 16.dp,
+            )
+            .clip(shape)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text("Mask: $name", fontSize = 10.sp, color = Tw.amber200, maxLines = 1, modifier = Modifier.weight(1f))
@@ -695,8 +714,16 @@ private fun SkillIndicator(name: String, onClear: () -> Unit) {
     val shape = RoundedCornerShape(8.dp)
     val color = if (web.isLight) Color(29, 78, 216) else web.theme200
     Row(
-        Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(shape)
-            .background(if (web.isLight) Color(59, 130, 246).copy(alpha = 0.12f) else Color(30, 58, 138).copy(alpha = 0.4f))
+        Modifier.fillMaxWidth().padding(bottom = 8.dp)
+            .backdropGlassSurface(
+                web = web,
+                fallbackColor = if (web.isLight) Color(59, 130, 246).copy(alpha = 0.12f) else Color(30, 58, 138).copy(alpha = 0.4f),
+                glassTint = if (web.isLight) Color(239, 246, 255).copy(alpha = 0.68f) else Color(30, 58, 138).copy(alpha = 0.48f),
+                shape = shape,
+                cornerRadius = 8.dp,
+                blurRadius = 18.dp,
+            )
+            .clip(shape)
             .border(1.dp, if (web.isLight) Color(59, 130, 246).copy(alpha = 0.25f) else Color(29, 78, 216).copy(alpha = 0.5f), shape)
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -829,9 +856,14 @@ private fun InputRow(
                         highlightAlpha = if (web.isLight) 0.18f else 0.11f,
                     ).clip(shellShape)
                 } else {
+                    val backdropBlur = LocalBackdropBlurEnabled.current
                     Modifier.clip(shellShape).then(
-                        if (web.isLight) Modifier.background(Color.White)
-                        else Modifier.background(Brush.linearGradient(listOf(Color(21, 31, 55).copy(alpha = 0.82f), Color(7, 12, 25).copy(alpha = 0.93f))))
+                        when {
+                            backdropBlur && web.isLight -> Modifier.background(Color.White.copy(alpha = 0.68f))
+                            backdropBlur -> Modifier.background(Brush.linearGradient(listOf(Color(21, 31, 55).copy(alpha = 0.52f), Color(7, 12, 25).copy(alpha = 0.64f))))
+                            web.isLight -> Modifier.background(Color.White)
+                            else -> Modifier.background(Brush.linearGradient(listOf(Color(21, 31, 55).copy(alpha = 0.82f), Color(7, 12, 25).copy(alpha = 0.93f))))
+                        }
                     )
                 }
             )
@@ -1143,7 +1175,16 @@ private fun SlashCommandIndicator(label: String, onCancel: () -> Unit) {
     val web = LocalWebPalette.current
     val shape = RoundedCornerShape(8.dp)
     Row(
-        Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(shape).background(web.twBg(Tw.purple900, 0.4f))
+        Modifier.fillMaxWidth().padding(bottom = 8.dp)
+            .backdropGlassSurface(
+                web = web,
+                fallbackColor = web.twBg(Tw.purple900, 0.4f),
+                glassTint = if (web.isLight) Color(245, 243, 255).copy(alpha = 0.68f) else Color(59, 7, 100).copy(alpha = 0.52f),
+                shape = shape,
+                cornerRadius = 8.dp,
+                blurRadius = 18.dp,
+            )
+            .clip(shape)
             .border(1.dp, web.twBorder(Tw.purple700, 0.5f), shape).padding(6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -1167,7 +1208,16 @@ private fun XLinkBanner(onResolve: (Boolean, Boolean) -> Unit) {
     val shape = RoundedCornerShape(4.dp)
     val text = web.twText(Tw.yellow200)
     Column(
-        Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(shape).background(web.twBg(Tw.yellow900, 0.3f))
+        Modifier.fillMaxWidth().padding(bottom = 8.dp)
+            .backdropGlassSurface(
+                web = web,
+                fallbackColor = web.twBg(Tw.yellow900, 0.3f),
+                glassTint = if (web.isLight) Color(254, 252, 232).copy(alpha = 0.72f) else Color(66, 32, 6).copy(alpha = 0.56f),
+                shape = shape,
+                cornerRadius = 4.dp,
+                blurRadius = 18.dp,
+            )
+            .clip(shape)
             .border(1.dp, web.twBorder(Tw.yellow600, 0.6f), shape).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -1219,6 +1269,17 @@ private fun MicRecordingIndicator(mode: String, levels: List<Float>, phone: Bool
 @Composable
 private fun TranscribingRow() {
     val web = LocalWebPalette.current
+    val shape = RoundedCornerShape(4.dp)
     Text("Transcribing...", fontSize = 12.sp, lineHeight = 16.sp, color = web.twText(Tw.blue300), maxLines = 1,
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(web.twBg(Tw.gray700, 0.5f)).padding(horizontal = 12.dp, vertical = 8.dp))
+        modifier = Modifier.fillMaxWidth()
+            .backdropGlassSurface(
+                web = web,
+                fallbackColor = web.twBg(Tw.gray700, 0.5f),
+                glassTint = if (web.isLight) Color.White.copy(alpha = 0.60f) else Color(17, 24, 39).copy(alpha = 0.54f),
+                shape = shape,
+                cornerRadius = 4.dp,
+                blurRadius = 16.dp,
+            )
+            .clip(shape)
+            .padding(horizontal = 12.dp, vertical = 8.dp))
 }

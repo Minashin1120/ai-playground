@@ -150,7 +150,7 @@ private fun BackdropBlurSetting() {
     SettingsCheck("背景のぼかし・すりガラス効果を有効にする", enabled, { on ->
         setBackdropBlurEnabled(context, on)
     })
-    SettingsDesc("Android 17 QPR2（API 37.2）以降でのみ表示されます。ヘッダー、プロンプトバー、サイドバー、「一番下へ」ボタン、オプションパネルの背後にある会話をぼかして表示します（既定はオフ）。")
+    SettingsDesc("Android 17 QPR2（API 37.2）以降でのみ表示されます。ヘッダー、トークン帯・バナー、プロンプトバーと補助バー、サイドバー、モーダル・ボトムシート、画像・SVG・ファイルビューアー、カメラ操作、通知や操作ボタンなどの背後をすりガラス調にぼかして表示します（既定はオフ）。")
 }
 
 /**

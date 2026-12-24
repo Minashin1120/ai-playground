@@ -40,7 +40,16 @@ private fun McpBox(card: StatusCard) {
     val web = LocalWebPalette.current
     val shape = RoundedCornerShape(11.2.dp)
     Column(
-        Modifier.fillMaxWidth().clip(shape).background(if (web.isLight) Color.White else Color(8, 14, 28).copy(alpha = 0.85f))
+        Modifier.fillMaxWidth()
+            .backdropGlassSurface(
+                web = web,
+                fallbackColor = if (web.isLight) Color.White else Color(8, 14, 28).copy(alpha = 0.85f),
+                glassTint = if (web.isLight) Color.White.copy(alpha = 0.64f) else Color(8, 14, 28).copy(alpha = 0.56f),
+                shape = shape,
+                cornerRadius = 11.2.dp,
+                blurRadius = 16.dp,
+            )
+            .clip(shape)
             .border(1.dp, border, shape).padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -74,9 +83,19 @@ private fun McpBox(card: StatusCard) {
  */
 @Composable
 fun CodingLiveDiff(edits: List<StatusCard>) {
+    val web = LocalWebPalette.current
     val shape = RoundedCornerShape(12.dp)
     Column(
-        Modifier.padding(vertical = 12.dp).fillMaxWidth().clip(shape).background(Color(2, 18, 17).copy(alpha = 0.82f))
+        Modifier.padding(vertical = 12.dp).fillMaxWidth()
+            .backdropGlassSurface(
+                web = web,
+                fallbackColor = Color(2, 18, 17).copy(alpha = 0.82f),
+                glassTint = Color(2, 18, 17).copy(alpha = 0.62f),
+                shape = shape,
+                cornerRadius = 12.dp,
+                blurRadius = 18.dp,
+            )
+            .clip(shape)
             .border(1.dp, Color(52, 211, 153).copy(alpha = 0.32f), shape),
     ) {
         Row(
@@ -269,8 +288,16 @@ internal fun BatchCompletionBanner(text: String, onOpen: () -> Unit, onClose: ()
     val shape = RoundedCornerShape(12.dp)
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Row(
-            Modifier.padding(12.dp).widthIn(max = 544.dp).fillMaxWidth().clip(shape)
-                .background(if (web.isLight) Color(0xFFF5F3FF) else Color(46, 16, 101).copy(alpha = 0.95f))
+            Modifier.padding(12.dp).widthIn(max = 544.dp).fillMaxWidth()
+                .backdropGlassSurface(
+                    web = web,
+                    fallbackColor = if (web.isLight) Color(0xFFF5F3FF) else Color(46, 16, 101).copy(alpha = 0.95f),
+                    glassTint = if (web.isLight) Color(0xFFF5F3FF).copy(alpha = 0.70f) else Color(46, 16, 101).copy(alpha = 0.62f),
+                    shape = shape,
+                    cornerRadius = 12.dp,
+                    blurRadius = 20.dp,
+                )
+                .clip(shape)
                 .border(1.dp, Tw.violet400.copy(alpha = 0.4f), shape)
                 .padding(horizontal = 16.dp, vertical = 12.dp)
                 .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },

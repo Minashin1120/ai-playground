@@ -546,21 +546,42 @@ internal fun ImageViewer(request: FileViewRequest, loader: FileBytesLoader, onDi
                     )
                 }
             }
+            val web = LocalWebPalette.current
             Text(
                 "${index + 1} / ${items.size} • ${fileViewerTitle(current, if (current == request.reference) request.displayName else "")}",
                 fontSize = 13.sp, color = androidx.compose.ui.graphics.Color(0xFFF8FAFC), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = 16.dp).fillMaxWidth(0.8f).wrapContentWidth()
                     .graphicsLayer { alpha = chromeAlpha }
-                    .clip(CircleShape).background(glass).border(1.dp, edge, CircleShape).padding(horizontal = 20.dp, vertical = 8.dp),
+                    .backdropGlassSurface(
+                        web = web,
+                        fallbackColor = glass,
+                        glassTint = androidx.compose.ui.graphics.Color(13, 21, 40).copy(alpha = 0.44f),
+                        shape = CircleShape,
+                        cornerRadius = 999.dp,
+                        blurRadius = 20.dp,
+                        saturation = 1.55f,
+                        highlightAlpha = 0.16f,
+                    )
+                    .clip(CircleShape).border(1.dp, edge, CircleShape).padding(horizontal = 20.dp, vertical = 8.dp),
             )
             if (items.size > 1) {
                 listOf(-1 to R.drawable.fa_solid_chevron_left, 1 to R.drawable.fa_solid_chevron_right).forEach { (step, icon) ->
                     val enabled = index + step in items.indices && !closing
                     Box(
                         Modifier.align(if (step < 0) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 16.dp).size(48.dp)
-                            .graphicsLayer { alpha = (if (index + step in items.indices) 1f else 0.3f) * chromeAlpha }.clip(CircleShape)
-                            .background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.08f))
-                            .border(1.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = 0.12f), CircleShape)
+                            .graphicsLayer { alpha = (if (index + step in items.indices) 1f else 0.3f) * chromeAlpha }
+                            .backdropGlassSurface(
+                                web = web,
+                                fallbackColor = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.08f),
+                                glassTint = androidx.compose.ui.graphics.Color(13, 21, 40).copy(alpha = 0.36f),
+                                shape = CircleShape,
+                                cornerRadius = 999.dp,
+                                blurRadius = 18.dp,
+                                saturation = 1.50f,
+                                highlightAlpha = 0.16f,
+                            )
+                            .clip(CircleShape)
+                            .border(1.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = 0.16f), CircleShape)
                             .clickable(enabled = enabled, role = Role.Button) { scope.launch { pager.animateScrollToPage(index + step) } },
                         contentAlignment = Alignment.Center,
                     ) { FaIcon(icon, if (step < 0) "前へ" else "次へ", size = 16.dp, tint = androidx.compose.ui.graphics.Color.White) }
@@ -569,7 +590,17 @@ internal fun ImageViewer(request: FileViewRequest, loader: FileBytesLoader, onDi
             Row(
                 Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp)
                     .graphicsLayer { alpha = chromeAlpha }
-                    .clip(CircleShape).background(glass).border(1.dp, edge, CircleShape)
+                    .backdropGlassSurface(
+                        web = web,
+                        fallbackColor = glass,
+                        glassTint = androidx.compose.ui.graphics.Color(13, 21, 40).copy(alpha = 0.44f),
+                        shape = CircleShape,
+                        cornerRadius = 999.dp,
+                        blurRadius = 22.dp,
+                        saturation = 1.60f,
+                        highlightAlpha = 0.16f,
+                    )
+                    .clip(CircleShape).border(1.dp, edge, CircleShape)
                     .padding(horizontal = 20.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {

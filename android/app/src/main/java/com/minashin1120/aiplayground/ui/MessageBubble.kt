@@ -551,9 +551,16 @@ private fun ControlButton(@androidx.annotation.DrawableRes icon: Int, label: Str
     Box(
         Modifier
             .size(26.dp)
+            .backdropGlassSurface(
+                web = web,
+                fallbackColor = if (web.isLight) Color.White.copy(alpha = 0.94f) else Color(8, 12, 22).copy(alpha = 0.88f),
+                glassTint = if (web.isLight) Color.White.copy(alpha = 0.62f) else Color(8, 12, 22).copy(alpha = 0.54f),
+                shape = shape,
+                cornerRadius = 10.dp,
+                blurRadius = 16.dp,
+            )
             .clip(shape)
-            .background(if (web.isLight) Color.White.copy(alpha = 0.94f) else Color(8, 12, 22).copy(alpha = 0.88f))
-            .border(1.dp, Color(148, 163, 184).copy(alpha = 0.14f), shape)
+            .border(1.dp, if (LocalBackdropBlurEnabled.current) Color.White.copy(alpha = if (web.isLight) 0.65f else 0.18f) else Color(148, 163, 184).copy(alpha = 0.14f), shape)
             .clickable(onClickLabel = label, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { FaIcon(icon, label, size = 10.dp, tint = if (web.isLight) web.muted else Color(0xFF9AA3B2)) }

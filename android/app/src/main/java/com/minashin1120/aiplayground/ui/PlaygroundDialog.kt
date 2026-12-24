@@ -97,17 +97,23 @@ internal fun PlaygroundDialog(
 @Composable
 internal fun WebModalPanel(modifier: Modifier, phone: Boolean, content: @Composable ColumnScope.() -> Unit) {
     val web = LocalWebPalette.current
-    val shape = RoundedCornerShape(if (phone) 18.dp else 22.dp)
+    val corner = if (phone) 18.dp else 22.dp
+    val shape = RoundedCornerShape(corner)
     val background = if (web.isLight) {
         Brush.verticalGradient(listOf(Color.White, Color(0xFFF7F9FC)))
     } else {
         Brush.verticalGradient(listOf(Color(10, 14, 28).copy(alpha = 0.98f), Color(6, 9, 18).copy(alpha = 0.99f)))
     }
+    val fallbackBorder = if (web.isLight) Color(15, 23, 42).copy(alpha = 0.10f) else Color.White.copy(alpha = 0.08f)
     Column(
-        modifier
-            .clip(shape)
-            .background(background)
-            .border(1.dp, if (web.isLight) Color(15, 23, 42).copy(alpha = 0.10f) else Color.White.copy(alpha = 0.08f), shape),
+        modifier.backdropGlassModalPanel(
+            web = web,
+            shape = shape,
+            cornerRadius = corner,
+            fallbackColor = if (web.isLight) Color.White else Color(10, 14, 28),
+            fallbackBorder = fallbackBorder,
+            fallbackBrush = background,
+        ),
         content = content,
     )
 }
@@ -116,13 +122,15 @@ internal fun WebModalPanel(modifier: Modifier, phone: Boolean, content: @Composa
 @Composable
 internal fun WebModalScrim(color: Color? = null) {
     val web = LocalWebPalette.current
+    val backdropBlur = LocalBackdropBlurEnabled.current
     val visible = LocalModalVisible.current
     val reduce = LocalReduceMotion.current
     val alpha = remember { Animatable(0f) }
     LaunchedEffect(visible) {
         alpha.animateTo(if (visible) 1f else 0f, motionTween(reduce, modalScrimDurationMs(visible), PlaygroundMotion.WebStandard))
     }
-    val tint = color ?: if (web.isLight) Color(15, 23, 42).copy(alpha = 0.35f) else Color(3, 7, 16).copy(alpha = 0.72f)
+    val baseTint = color ?: if (web.isLight) Color(15, 23, 42).copy(alpha = 0.35f) else Color(3, 7, 16).copy(alpha = 0.72f)
+    val tint = backdropGlassScrimColor(baseTint, backdropBlur, web.isLight)
     Box(Modifier.fillMaxSize().background(tint.copy(alpha = tint.alpha * alpha.value)))
 }
 
@@ -136,7 +144,8 @@ internal fun WebModalScrim(color: Color? = null) {
 internal fun WebModalWindow(blur: Dp = 10.dp) {
     NoticeWindowHost()
     val view = LocalView.current
-    val blurPx = with(LocalDensity.current) { blur.roundToPx() }
+    val effectiveBlur = backdropGlassModalBlur(blur, LocalBackdropBlurEnabled.current)
+    val blurPx = with(LocalDensity.current) { effectiveBlur.roundToPx() }
     val visible = LocalModalVisible.current
     val reduce = LocalReduceMotion.current
     DisposableEffect(view) {

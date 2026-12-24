@@ -38,8 +38,15 @@ internal fun MathStepContextBar(label: String, onClear: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
+            .backdropGlassSurface(
+                web = web,
+                fallbackColor = if (web.isLight) Color(0xF5F8FAFC) else Color(0xC70F172A),
+                glassTint = if (web.isLight) Color(0x99F8FAFC) else Color(0x880F172A),
+                shape = shape,
+                cornerRadius = 12.dp,
+                blurRadius = 18.dp,
+            )
             .clip(shape)
-            .background(if (web.isLight) Color(0xF5F8FAFC) else Color(0xC70F172A))
             .border(1.dp, web.lineSoft, shape)
             .padding(horizontal = 11.dp, vertical = 6.5.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -140,9 +147,20 @@ internal fun EditBar(onCancel: () -> Unit) {
 
 @Composable
 private fun ComposerBar(background: Color, border: Color, content: @Composable RowScope.() -> Unit) {
+    val web = LocalWebPalette.current
     val shape = RoundedCornerShape(12.dp)
     Row(
-        Modifier.fillMaxWidth().clip(shape).background(background).border(1.dp, border, shape)
+        Modifier.fillMaxWidth()
+            .backdropGlassSurface(
+                web = web,
+                fallbackColor = background,
+                glassTint = background.copy(alpha = if (web.isLight) 0.62f else 0.58f),
+                shape = shape,
+                cornerRadius = 12.dp,
+                blurRadius = 18.dp,
+            )
+            .clip(shape)
+            .border(1.dp, border, shape)
             .padding(horizontal = 11.2.dp, vertical = 6.4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),

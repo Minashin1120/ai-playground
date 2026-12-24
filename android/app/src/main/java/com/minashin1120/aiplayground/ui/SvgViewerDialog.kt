@@ -233,6 +233,7 @@ internal fun SvgViewerDialog(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                val web = LocalWebPalette.current
                 repairError?.let { err ->
                     Text(
                         err,
@@ -240,15 +241,31 @@ internal fun SvgViewerDialog(
                         color = Color(0xFFFCA5A5),
                         textAlign = TextAlign.Center,
                         modifier = Modifier
+                            .backdropGlassSurface(
+                                web = web,
+                                fallbackColor = Color(15, 23, 42).copy(alpha = 0.85f),
+                                glassTint = Color(15, 23, 42).copy(alpha = 0.56f),
+                                shape = RoundedCornerShape(10.dp),
+                                cornerRadius = 10.dp,
+                                blurRadius = 18.dp,
+                            )
                             .clip(RoundedCornerShape(10.dp))
-                            .background(Color(15, 23, 42).copy(alpha = 0.85f))
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                     )
                 }
                 Row(
                     Modifier
+                        .backdropGlassSurface(
+                            web = web,
+                            fallbackColor = Color(13, 21, 40).copy(alpha = 0.72f),
+                            glassTint = Color(13, 21, 40).copy(alpha = 0.48f),
+                            shape = RoundedCornerShape(999.dp),
+                            cornerRadius = 999.dp,
+                            blurRadius = 20.dp,
+                            saturation = 1.55f,
+                            highlightAlpha = 0.16f,
+                        )
                         .clip(RoundedCornerShape(999.dp))
-                        .background(Color(13, 21, 40).copy(alpha = 0.72f))
                         .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(999.dp))
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,

@@ -73,13 +73,28 @@ internal fun CanvasPanel(
     val select: (Int, String) -> Unit = { index, next -> selection = CanvasSelection(index, manual = true); view = next }
 
     Column(
-        modifier.background(if (web.isLight) Color(248, 250, 252).copy(alpha = 0.96f) else Color(3, 10, 28).copy(alpha = if (fullScreen) 0.97f else 0.85f))
+        modifier
+            .backdropGlassSurface(
+                web = web,
+                fallbackColor = if (web.isLight) Color(248, 250, 252).copy(alpha = 0.96f) else Color(3, 10, 28).copy(alpha = if (fullScreen) 0.97f else 0.85f),
+                glassTint = if (web.isLight) Color(248, 250, 252).copy(alpha = 0.70f) else Color(3, 10, 28).copy(alpha = 0.64f),
+                blurRadius = 24.dp,
+                saturation = if (web.isLight) 1.25f else 1.50f,
+                useClipFallback = false,
+            )
             .then(if (fullScreen) Modifier else Modifier.drawBehind {
                 drawRect(Color(148, 163, 184).copy(alpha = 0.15f), Offset.Zero, Size(1.dp.toPx(), size.height))
             }),
     ) {
         Column(
-            Modifier.fillMaxWidth().background(if (web.isLight) Color.White else Color(4, 8, 24).copy(alpha = 0.72f))
+            Modifier.fillMaxWidth()
+                .backdropGlassSurface(
+                    web = web,
+                    fallbackColor = if (web.isLight) Color.White else Color(4, 8, 24).copy(alpha = 0.72f),
+                    glassTint = if (web.isLight) Color.White.copy(alpha = 0.60f) else Color(4, 8, 24).copy(alpha = 0.50f),
+                    blurRadius = 20.dp,
+                    useClipFallback = false,
+                )
                 .drawBehind { drawRect(web.twBorder(Tw.gray700, 0.7f), Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx())) }
                 .padding(12.dp),
         ) {

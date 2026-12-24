@@ -661,11 +661,11 @@ fun PlaygroundScreen(
                         state.account == null -> PlaygroundScreenKind.Auth
                         else -> PlaygroundScreenKind.Chat
                     }
-                    // Let the conversation scroll behind translucent frosted-glass chrome when SDK 37.2+
-                    // backdrop blur is enabled, and behind the edge-to-edge minimal composer.
-                    val floatTopBar = backdropBlurEnabled && screen == PlaygroundScreenKind.Chat && state.viewingProject == null
+                    // Let the conversation (and project view) scroll behind translucent frosted-glass chrome
+                    // when SDK 37.2+ backdrop blur is enabled, and behind the edge-to-edge minimal composer.
+                    val floatTopBar = backdropBlurEnabled && screen == PlaygroundScreenKind.Chat
                     val floatBottomBar = (edgeToEdgeMinimal || backdropBlurEnabled) && screen == PlaygroundScreenKind.Chat && state.viewingProject == null
-                    val showTopModelBar = screen == PlaygroundScreenKind.Chat && state.preferences?.effectivePromptBarMode == "minimal"
+                    val showTopModelBar = screen == PlaygroundScreenKind.Chat && state.viewingProject == null && state.preferences?.effectivePromptBarMode == "minimal"
                     val topOverlayDp = if (floatTopBar) {
                         padding.calculateTopPadding() + if (showTopModelBar) with(LocalDensity.current) { topModelBarHeight.toDp() } else 0.dp
                     } else 0.dp
@@ -753,49 +753,79 @@ fun PlaygroundScreen(
                                                     onRenameThread = { overlays.renaming = it },
                                                     onMoveThread = { overlays.movingThreadProject = it },
                                                     onDeleteThread = { overlays.deleting = it },
+                                                    topOverlay = topOverlayDp,
                                                 )
                                             } else {
-                                                val hasProjectBanner = !state.activeProjectId.isNullOrBlank()
-                                                Column(Modifier.fillMaxSize()) {
-                                                    state.activeProjectId?.takeIf { it.isNotBlank() }?.let { activeUuid ->
-                                                        Box(Modifier.padding(top = topOverlayDp)) {
-                                                            ProjectChatBanner(
-                                                                projectName = state.activeProjectName,
-                                                                onOpenProject = { model.openProjectView(activeUuid) },
-                                                                onExitProject = { model.newChat() },
+                                                val activeProjectUuid = state.activeProjectId?.takeIf { it.isNotBlank() }
+                                                val hasProjectBanner = activeProjectUuid != null
+                                                var projectBannerHeightPx by remember { mutableIntStateOf(0) }
+                                                val projectBannerHeightDp = if (hasProjectBanner && backdropBlurEnabled) {
+                                                    with(LocalDensity.current) { projectBannerHeightPx.toDp() }
+                                                } else 0.dp
+                                                val conversationContent: @Composable (androidx.compose.ui.unit.Dp) -> Unit = { convTopOverlay ->
+                                                    ProvideMarkdownCodeActions(codeActions) {
+                                                        CompositionLocalProvider(
+                                                            LocalCanvasMode provides state.canvasMode,
+                                                            LocalOpenFileRequest provides { req ->
+                                                                if (isImageReference(req.reference)) openInApp(req.reference)
+                                                                else overlays.viewingFile = req
+                                                            },
+                                                        ) {
+                                                            Conversation(
+                                                                state, model, openInApp, loader,
+                                                                animationsEnabled = animationsEnabled,
+                                                                topOverlay = convTopOverlay,
+                                                                bottomOverlay = bottomOverlayDp,
+                                                                onSettingJump = { key ->
+                                                                    val target = AI_SETTING_JUMP_TARGETS[key]
+                                                                    if (target?.richPaste == true) overlays.richPasteOpen = true
+                                                                    else {
+                                                                        overlays.settingsTab = SettingsTab.entries.firstOrNull { it.id == target?.tab }?.label ?: "一般"
+                                                                        overlays.settingsCard = null
+                                                                        overlays.settingsFeedbackOnly = false
+                                                                        overlays.settingsOpen = true
+                                                                    }
+                                                                },
                                                             )
                                                         }
                                                     }
-                                                    Box(Modifier.weight(1f).fillMaxWidth()) {
-                                                        ProvideMarkdownCodeActions(codeActions) {
-                                                            CompositionLocalProvider(
-                                                                LocalCanvasMode provides state.canvasMode,
-                                                                LocalOpenFileRequest provides { req ->
-                                                                    if (isImageReference(req.reference)) openInApp(req.reference)
-                                                                    else overlays.viewingFile = req
-                                                                },
+                                                }
+                                                if (backdropBlurEnabled) {
+                                                    Box(Modifier.fillMaxSize()) {
+                                                        conversationContent(topOverlayDp + projectBannerHeightDp)
+                                                        if (activeProjectUuid != null) {
+                                                            Box(
+                                                                Modifier
+                                                                    .align(Alignment.TopCenter)
+                                                                    .fillMaxWidth()
+                                                                    .padding(top = topOverlayDp)
+                                                                    .onSizeChanged { projectBannerHeightPx = it.height },
                                                             ) {
-                                                            Conversation(
-                                                            state, model, openInApp, loader,
-                                                            animationsEnabled = animationsEnabled,
-                                                            topOverlay = if (hasProjectBanner) 0.dp else topOverlayDp,
-                                                            bottomOverlay = bottomOverlayDp,
-                                                            onSettingJump = { key ->
-                                                                val target = AI_SETTING_JUMP_TARGETS[key]
-                                                                if (target?.richPaste == true) overlays.richPasteOpen = true
-                                                                else {
-                                                                    overlays.settingsTab = SettingsTab.entries.firstOrNull { it.id == target?.tab }?.label ?: "一般"
-                                                                    overlays.settingsCard = null
-                                                                    overlays.settingsFeedbackOnly = false
-                                                                    overlays.settingsOpen = true
-                                                                }
-                                                            },
-                                                        )
+                                                                ProjectChatBanner(
+                                                                    projectName = state.activeProjectName,
+                                                                    onOpenProject = { model.openProjectView(activeProjectUuid) },
+                                                                    onExitProject = { model.newChat() },
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                } else {
+                                                    Column(Modifier.fillMaxSize()) {
+                                                        if (activeProjectUuid != null) {
+                                                            Box(Modifier.padding(top = topOverlayDp)) {
+                                                                ProjectChatBanner(
+                                                                    projectName = state.activeProjectName,
+                                                                    onOpenProject = { model.openProjectView(activeProjectUuid) },
+                                                                    onExitProject = { model.newChat() },
+                                                                )
+                                                            }
+                                                        }
+                                                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                                                            conversationContent(if (hasProjectBanner) 0.dp else topOverlayDp)
                                                         }
                                                     }
                                                 }
                                             }
-                                        }
                                         }
                                     }
                                 }

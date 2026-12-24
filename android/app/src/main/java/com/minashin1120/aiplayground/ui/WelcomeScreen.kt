@@ -118,15 +118,25 @@ internal fun WelcomeScreen(
 private fun WelcomeModelButton(label: String, onClick: () -> Unit) {
     val web = LocalWebPalette.current
     val shape = RoundedCornerShape(16.dp)
+    val fallbackBrush = if (web.isLight) {
+        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.86f), Color.White.copy(alpha = 0.86f)))
+    } else {
+        Brush.verticalGradient(listOf(Color(16, 22, 40).copy(alpha = 0.78f), Color(10, 14, 26).copy(alpha = 0.8f)))
+    }
     Box(
         Modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(
-                if (web.isLight) Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.86f), Color.White.copy(alpha = 0.86f)))
-                else Brush.verticalGradient(listOf(Color(16, 22, 40).copy(alpha = 0.78f), Color(10, 14, 26).copy(alpha = 0.8f))),
+            .backdropGlassSurface(
+                web = web,
+                fallbackColor = if (web.isLight) Color.White else Color(16, 22, 40),
+                fallbackBrush = fallbackBrush,
+                glassTint = if (web.isLight) Color.White.copy(alpha = 0.56f) else Color(16, 22, 40).copy(alpha = 0.52f),
+                shape = shape,
+                cornerRadius = 16.dp,
+                blurRadius = 18.dp,
             )
-            .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
+            .clip(shape)
+            .border(1.dp, if (LocalBackdropBlurEnabled.current) Color.White.copy(alpha = if (web.isLight) 0.65f else 0.14f) else Color.White.copy(alpha = 0.08f), shape)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.4.dp, vertical = 11.2.dp),
     ) {

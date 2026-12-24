@@ -86,12 +86,13 @@ internal fun ExpandedPromptDialog(
     val interaction = remember { MutableInteractionSource() }
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(visible) { if (visible) runCatching { focusRequester.requestFocus() } }
-    val panelShape = RoundedCornerShape(if (phone) 16.dp else 20.dp)
+    val panelCorner = if (phone) 16.dp else 20.dp
+    val panelShape = RoundedCornerShape(panelCorner)
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
-        WebModalWindow(blur = 4.dp)
+        WebModalWindow(blur = 10.dp)
         Box(Modifier.fillMaxSize().modalBackdropDismiss(true, onDismiss)) {
             WebModalScrim(
                 color = if (web.isLight) Color(15, 23, 42).copy(alpha = 0.36f)
@@ -105,12 +106,12 @@ internal fun ExpandedPromptDialog(
                 Column(
                     Modifier.fillMaxSize().safeDrawingPadding().imePadding()
                         .padding(if (phone) 7.2.dp else 12.dp)
-                        .clip(panelShape)
-                        .background(if (web.isLight) Color(248, 250, 252).copy(alpha = 0.98f) else Color(10, 15, 28).copy(alpha = 0.96f))
-                        .border(
-                            1.dp,
-                            if (web.isLight) Color(15, 23, 42).copy(alpha = 0.16f) else Color(148, 163, 184).copy(alpha = 0.24f),
-                            panelShape,
+                        .backdropGlassModalPanel(
+                            web = web,
+                            shape = panelShape,
+                            cornerRadius = panelCorner,
+                            fallbackColor = if (web.isLight) Color(248, 250, 252).copy(alpha = 0.98f) else Color(10, 15, 28).copy(alpha = 0.96f),
+                            fallbackBorder = if (web.isLight) Color(15, 23, 42).copy(alpha = 0.16f) else Color(148, 163, 184).copy(alpha = 0.24f),
                         )
                         .modalPanelTaps()
                         .padding(if (phone) 8.dp else 12.dp),

@@ -11,8 +11,11 @@ import android.graphics.RenderNode
 import android.graphics.Shader
 import android.os.Build
 import android.util.Log
+import android.view.Window
+import android.view.WindowManager
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -110,16 +113,17 @@ private class BackdropGlassNodeHolder {
                     255,
                     255,
                 )
+                val sheenHeight = (key.height * 0.55f).coerceAtLeast(1f)
                 sheenPaint.shader = LinearGradient(
                     0f,
                     0f,
                     0f,
-                    key.height.toFloat(),
+                    sheenHeight,
                     topColor,
                     android.graphics.Color.TRANSPARENT,
                     Shader.TileMode.CLAMP,
                 )
-                recording.drawRect(0f, 0f, key.width.toFloat(), key.height.toFloat(), sheenPaint)
+                recording.drawRect(0f, 0f, key.width.toFloat(), sheenHeight, sheenPaint)
             }
         } finally {
             renderNode.endRecording()
@@ -214,4 +218,109 @@ internal fun Modifier.backdropGlass(
             }
         }
     }
+}
+
+/**
+ * Stronger cross-window blur radius for modal windows when frosted-glass backdrop blur is enabled,
+ * leaving [baseBlur] untouched when disabled or when a modal requests no blur (`0.dp`).
+ */
+internal fun backdropGlassModalBlur(baseBlur: Dp, enabled: Boolean): Dp {
+    if (!enabled || baseBlur <= 0.dp) return baseBlur
+    return maxOf(baseBlur, 22.dp)
+}
+
+/**
+ * Lightens modal scrims slightly when frosted-glass backdrop blur is enabled so the blurred app
+ * content remains clearly visible behind frosted modal panels.
+ */
+internal fun backdropGlassScrimColor(baseColor: Color, enabled: Boolean, isLight: Boolean): Color {
+    if (!enabled) return baseColor
+    val scale = if (isLight) 0.60f else 0.62f
+    val targetAlpha = (baseColor.alpha * scale).coerceIn(0.14f, 0.56f)
+    return baseColor.copy(alpha = targetAlpha)
+}
+
+/** Applies Android 12+ cross-window blur-behind to a dialog or bottom-sheet window safely. */
+internal fun applyWindowBackdropBlur(window: Window?, blurPx: Int) {
+    if (window == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+    val clamped = blurPx.coerceAtLeast(0)
+    runCatching {
+        if (clamped > 0) window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+        window.attributes = window.attributes.apply { blurBehindRadius = clamped }
+    }
+}
+
+/**
+ * Standard frosted-glass chrome surface (bars, banners, popovers, controls, floating pills).
+ * Falls back verbatim to [fallbackColor] / [fallbackBrush] when backdrop blur is disabled.
+ */
+internal fun Modifier.backdropGlassSurface(
+    web: WebPalette,
+    fallbackColor: Color,
+    glassTint: Color? = null,
+    shape: Shape = RectangleShape,
+    cornerRadius: Dp = 0.dp,
+    blurRadius: Dp = 20.dp,
+    saturation: Float = if (web.isLight) 1.25f else 1.45f,
+    highlightAlpha: Float = if (web.isLight) 0.16f else 0.10f,
+    fallbackBrush: Brush? = null,
+    useClipFallback: Boolean = true,
+): Modifier {
+    val resolvedTint = glassTint ?: if (web.isLight) {
+        Color.White.copy(alpha = 0.60f)
+    } else {
+        Color(10, 16, 32).copy(alpha = 0.56f)
+    }
+    return backdropGlass(
+        fallbackColor = fallbackColor,
+        glassTint = resolvedTint,
+        shape = shape,
+        cornerRadius = cornerRadius,
+        blurRadius = blurRadius,
+        saturation = saturation,
+        highlightAlpha = highlightAlpha,
+        fallbackBrush = fallbackBrush,
+        useClipFallback = useClipFallback,
+    )
+}
+
+/**
+ * Frosted-glass modal/sheet panel surface. When backdrop blur is enabled, renders a translucent
+ * tinted glass surface with a subtle luminous border so cross-window blur and underlying layers
+ * show through; otherwise renders [fallbackBrush] / [fallbackColor] and [fallbackBorder] unchanged.
+ */
+internal fun Modifier.backdropGlassModalPanel(
+    web: WebPalette,
+    shape: Shape,
+    cornerRadius: Dp,
+    fallbackColor: Color,
+    fallbackBorder: Color,
+    fallbackBrush: Brush? = null,
+    glassTint: Color? = null,
+    blurRadius: Dp = 26.dp,
+): Modifier = composed {
+    val enabled = LocalBackdropBlurEnabled.current
+    val tint = glassTint ?: if (web.isLight) {
+        Color.White.copy(alpha = 0.76f)
+    } else {
+        Color(10, 15, 30).copy(alpha = 0.72f)
+    }
+    val borderColor = if (enabled) {
+        if (web.isLight) Color.White.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.16f)
+    } else {
+        fallbackBorder
+    }
+    this
+        .backdropGlass(
+            fallbackColor = fallbackColor,
+            glassTint = tint,
+            shape = shape,
+            cornerRadius = cornerRadius,
+            blurRadius = blurRadius,
+            saturation = if (web.isLight) 1.25f else 1.45f,
+            highlightAlpha = if (web.isLight) 0.20f else 0.11f,
+            fallbackBrush = fallbackBrush,
+        )
+        .clip(shape)
+        .border(1.dp, borderColor, shape)
 }

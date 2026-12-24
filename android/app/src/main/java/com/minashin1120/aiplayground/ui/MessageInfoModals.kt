@@ -143,7 +143,16 @@ internal fun TotalTokenBar(path: TokenTotals, showEstimate: Boolean = false, est
     val web = LocalWebPalette.current
     if (path.total <= 0 && !showEstimate) return
     val text = if (web.isLight) web.text else Tw.slate200
-    Column(Modifier.fillMaxWidth().background(if (web.isLight) Color.White.copy(alpha = 0.9f) else Color(8, 14, 28).copy(alpha = 0.55f))) {
+    Column(
+        Modifier.fillMaxWidth().backdropGlassSurface(
+            web = web,
+            fallbackColor = if (web.isLight) Color.White.copy(alpha = 0.9f) else Color(8, 14, 28).copy(alpha = 0.55f),
+            glassTint = if (web.isLight) Color.White.copy(alpha = 0.56f) else Color(8, 14, 28).copy(alpha = 0.44f),
+            blurRadius = 18.dp,
+            highlightAlpha = if (web.isLight) 0.14f else 0.06f,
+            useClipFallback = false,
+        ),
+    ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             FaIcon(R.drawable.fa_solid_coins, null, size = 12.dp, tint = web.twText(Tw.amber300))
             Spacer(Modifier.width(8.dp))

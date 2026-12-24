@@ -224,10 +224,19 @@ internal fun AudioComposerBar(
             }
         }
         if ((mode == AudioUiMode.LIVE_HYBRID || mode == AudioUiMode.VOICE_ONLY) && realtime.active) {
+            val statusShape = RoundedCornerShape(12.dp)
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                    .background(web.twBg(Tw.gray900, 0.92f))
-                    .border(1.dp, if (realtime.fullDuplex) Tw.cyan300.copy(alpha = 0.35f) else web.lineStrong, RoundedCornerShape(12.dp))
+                Modifier.fillMaxWidth()
+                    .backdropGlassSurface(
+                        web = web,
+                        fallbackColor = web.twBg(Tw.gray900, 0.92f),
+                        glassTint = if (web.isLight) Color.White.copy(alpha = 0.66f) else Color(10, 16, 32).copy(alpha = 0.62f),
+                        shape = statusShape,
+                        cornerRadius = 12.dp,
+                        blurRadius = 18.dp,
+                    )
+                    .clip(statusShape)
+                    .border(1.dp, if (realtime.fullDuplex) Tw.cyan300.copy(alpha = 0.35f) else web.lineStrong, statusShape)
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -329,8 +338,15 @@ internal fun AudioSettingsPopover(
                 alpha = progress
                 transformOrigin = TransformOrigin(0.06f, 1f)
             }
+            .backdropGlassSurface(
+                web = web,
+                fallbackColor = web.twBg(Tw.gray900, 0.96f),
+                glassTint = if (web.isLight) Color.White.copy(alpha = 0.72f) else Color(10, 16, 32).copy(alpha = 0.66f),
+                shape = shape,
+                cornerRadius = corner,
+                blurRadius = 22.dp,
+            )
             .clip(shape)
-            .background(web.twBg(Tw.gray900, 0.96f))
             .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
             .padding(12.dp),
     ) {
@@ -400,8 +416,16 @@ internal fun VoiceOnlyInputBar(
     val recording = realtime.active
     val shape = RoundedCornerShape(18.dp)
     Row(
-        Modifier.fillMaxWidth().clip(shape)
-            .background(if (web.isLight) Color.White.copy(alpha = 0.94f) else Color(15, 23, 42).copy(alpha = 0.72f))
+        Modifier.fillMaxWidth()
+            .backdropGlassSurface(
+                web = web,
+                fallbackColor = if (web.isLight) Color.White.copy(alpha = 0.94f) else Color(15, 23, 42).copy(alpha = 0.72f),
+                glassTint = if (web.isLight) Color.White.copy(alpha = 0.62f) else Color(15, 23, 42).copy(alpha = 0.56f),
+                shape = shape,
+                cornerRadius = 18.dp,
+                blurRadius = 22.dp,
+            )
+            .clip(shape)
             .border(1.dp, if (recording) Tw.red600.copy(alpha = 0.6f) else web.lineStrong, shape)
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,

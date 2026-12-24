@@ -25,6 +25,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -95,29 +97,47 @@ internal fun ModelPicker(
         padBody = false,
         showFooter = false,
         text = {
-            Column(Modifier.fillMaxSize()) {
-                ModelSearchBox(query) { query = it }
-                val lineColor = if (web.isLight) Color(15, 23, 42).copy(alpha = 0.10f) else web.line
-                FlowRow(
-                    Modifier.fillMaxWidth().heightIn(max = 132.dp)
-                        .background(if (web.isLight) Color(15, 23, 42).copy(alpha = 0.035f) else Color(8, 12, 22).copy(alpha = 0.45f))
-                        .drawBehind { drawLine(lineColor, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) }
-                        .verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+            val backdropBlur = LocalBackdropBlurEnabled.current
+            var headerChromeHeightPx by remember { mutableIntStateOf(0) }
+            val headerOverlayDp = if (backdropBlur) with(LocalDensity.current) { headerChromeHeightPx.toDp() } else 0.dp
+            val lineColor = if (web.isLight) Color(15, 23, 42).copy(alpha = 0.10f) else web.line
+            val topFilters: @Composable () -> Unit = {
+                Column(
+                    Modifier.fillMaxWidth().backdropGlassSurface(
+                        web = web,
+                        fallbackColor = Color.Transparent,
+                        glassTint = if (web.isLight) Color.White.copy(alpha = 0.60f) else Color(10, 15, 30).copy(alpha = 0.56f),
+                        blurRadius = 20.dp,
+                        useClipFallback = false,
+                    ),
                 ) {
-                    MODEL_TAGS.forEach { label ->
-                        val value = label.lowercase()
-                        ModelTagButton(label, tag == value) { tag = value }
+                    ModelSearchBox(query) { query = it }
+                    FlowRow(
+                        Modifier.fillMaxWidth().heightIn(max = 132.dp)
+                            .background(if (backdropBlur) Color.Transparent else if (web.isLight) Color(15, 23, 42).copy(alpha = 0.035f) else Color(8, 12, 22).copy(alpha = 0.45f))
+                            .drawBehind {
+                                drawLine(lineColor, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx())
+                                if (backdropBlur) drawLine(lineColor, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
+                            }
+                            .verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        MODEL_TAGS.forEach { label ->
+                            val value = label.lowercase()
+                            ModelTagButton(label, tag == value) { tag = value }
+                        }
                     }
                 }
+            }
+            val modelList: @Composable (Modifier) -> Unit = { listModifier ->
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.weight(1f).fillMaxWidth().drawBehind {
+                    modifier = listModifier.fillMaxWidth().drawBehind {
                         drawRect(Brush.radialGradient(listOf(web.theme.rgb(0.06f), Color.Transparent),
                             center = Offset(size.width, 0f), radius = 364.dp.toPx()))
                     },
-                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 14.dp),
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp + headerOverlayDp, bottom = 14.dp),
                 ) {
                     if (lockedProvider != null) item(key = "banner") {
                         val shape = RoundedCornerShape(12.dp)
@@ -162,6 +182,19 @@ internal fun ModelPicker(
                             }
                         }
                     }
+                }
+            }
+            if (backdropBlur) {
+                Box(Modifier.fillMaxSize()) {
+                    modelList(Modifier.fillMaxSize())
+                    Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().onSizeChanged { headerChromeHeightPx = it.height }) {
+                        topFilters()
+                    }
+                }
+            } else {
+                Column(Modifier.fillMaxSize()) {
+                    topFilters()
+                    modelList(Modifier.weight(1f))
                 }
             }
         },

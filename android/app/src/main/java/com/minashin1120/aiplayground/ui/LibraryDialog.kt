@@ -38,8 +38,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -134,75 +136,116 @@ internal fun LibraryDialog(
     // Web's `#lib-modal` panel fills the overlay, so there is no backdrop to tap.
     WebOverlayModal(onDismiss, if (web.isLight) Color(15, 23, 42).copy(alpha = 0.35f) else Color(3, 7, 16).copy(alpha = 0.72f), 10.dp,
         dismissOnOutsideTap = false) { phone ->
-        val shape = RoundedCornerShape(if (phone) 0.dp else 22.dp)
+        val backdropBlur = LocalBackdropBlurEnabled.current
+        val corner = if (phone) 0.dp else 22.dp
+        val shape = RoundedCornerShape(corner)
+        val fallbackBrush = Brush.verticalGradient(
+            if (web.isLight) listOf(Color.White, Color(0xFFF7F9FC))
+            else listOf(Color(8, 12, 24).copy(alpha = 0.99f), Color(5, 7, 15).copy(alpha = 0.99f)),
+        )
+        val fallbackBorder = if (web.isLight) Color(15, 23, 42).copy(alpha = 0.10f) else Color.White.copy(alpha = 0.08f)
         Column(
-            Modifier.fillMaxSize().padding(if (phone) 0.dp else 16.dp).modalPanelTaps().clip(shape)
-                .background(Brush.verticalGradient(
-                    if (web.isLight) listOf(Color.White, Color(0xFFF7F9FC))
-                    else listOf(Color(8, 12, 24).copy(alpha = 0.99f), Color(5, 7, 15).copy(alpha = 0.99f)),
-                ))
-                .border(1.dp, if (web.isLight) Color(15, 23, 42).copy(alpha = 0.10f) else Color.White.copy(alpha = 0.08f), shape),
+            Modifier.fillMaxSize().padding(if (phone) 0.dp else 16.dp).modalPanelTaps()
+                .backdropGlassModalPanel(
+                    web = web,
+                    shape = shape,
+                    cornerRadius = corner,
+                    fallbackColor = if (web.isLight) Color.White else Color(8, 12, 24),
+                    fallbackBorder = fallbackBorder,
+                    fallbackBrush = fallbackBrush,
+                ),
         ) {
             LibraryHeader(phone, onDismiss)
-            LibraryToolbar(
-                state, phone, selectedCount = selected.size,
-                onAttach = {
-                    if (onCustomAttach != null) onCustomAttach(chosen)
-                    else model.attachLibraryFiles(chosen)
-                    selected.clear()
-                    onDismiss()
-                },
-                onDownload = { download(chosen) },
-                onRename = { renameTarget = chosen.singleOrNull() },
-                onUsage = { usageTarget = chosen.singleOrNull() },
-                onDelete = { deleteSelected = true },
-                model = model,
-            )
-            val gridPadding = if (phone) PaddingValues(horizontal = 16.dp, vertical = 14.dp) else PaddingValues(horizontal = 22.dp, vertical = 20.dp)
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                val usable = maxWidth - (if (phone) 32.dp else 44.dp)
-                val columns = ((usable + 16.dp) / (180.dp + 16.dp)).toInt().coerceAtLeast(1)
-                val query = state.libraryQuery.trim().lowercase()
-                val visible = files.filter { (!state.libraryFavoritesOnly || it.isFavorite) && (query.isEmpty() || it.displayName.lowercase().contains(query)) }
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(columns),
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = gridPadding,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(20.dp),
+            var toolbarHeightPx by remember { mutableIntStateOf(0) }
+            val toolbarOverlayDp = if (backdropBlur) with(LocalDensity.current) { toolbarHeightPx.toDp() } else 0.dp
+            val toolbarBlock: @Composable () -> Unit = {
+                Box(
+                    Modifier.fillMaxWidth().backdropGlassSurface(
+                        web = web,
+                        fallbackColor = Color.Transparent,
+                        glassTint = if (web.isLight) Color.White.copy(alpha = 0.58f) else Color(10, 15, 30).copy(alpha = 0.54f),
+                        blurRadius = 20.dp,
+                        useClipFallback = false,
+                    ),
                 ) {
-                    when {
-                        state.libraryBusy && state.library.isEmpty() -> items(12) { LibrarySkeletonCard() }
-                        state.libraryFailed && state.library.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) {
-                            LibraryEmpty(R.drawable.fa_solid_exclamation_triangle, "ライブラリの読み込みに失敗しました", "通信状況を確認して時間をおいて再度お試しください。")
-                        }
-                        state.library.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) {
-                            LibraryEmpty(R.drawable.fa_solid_folder, "ファイルがまだありません", "アップロードしたファイルがここに表示されます。")
-                        }
-                        visible.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) {
-                            if (state.libraryFavoritesOnly && query.isEmpty()) {
-                                LibraryEmpty(R.drawable.fa_solid_star, "お気に入りがありません", "ファイルの星ボタンからお気に入りに追加できます。")
-                            } else {
-                                LibraryEmpty(R.drawable.fa_solid_search, "一致するファイルがありません", "検索条件や並び順を変更してください。")
+                    LibraryToolbar(
+                        state, phone, selectedCount = selected.size,
+                        onAttach = {
+                            if (onCustomAttach != null) onCustomAttach(chosen)
+                            else model.attachLibraryFiles(chosen)
+                            selected.clear()
+                            onDismiss()
+                        },
+                        onDownload = { download(chosen) },
+                        onRename = { renameTarget = chosen.singleOrNull() },
+                        onUsage = { usageTarget = chosen.singleOrNull() },
+                        onDelete = { deleteSelected = true },
+                        model = model,
+                    )
+                }
+            }
+            val gridPadding = if (phone) {
+                PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp + toolbarOverlayDp, bottom = 14.dp)
+            } else {
+                PaddingValues(start = 22.dp, end = 22.dp, top = 20.dp + toolbarOverlayDp, bottom = 20.dp)
+            }
+            val gridArea: @Composable (Modifier) -> Unit = { areaModifier ->
+                BoxWithConstraints(areaModifier.fillMaxWidth()) {
+                    val usable = maxWidth - (if (phone) 32.dp else 44.dp)
+                    val columns = ((usable + 16.dp) / (180.dp + 16.dp)).toInt().coerceAtLeast(1)
+                    val query = state.libraryQuery.trim().lowercase()
+                    val visible = files.filter { (!state.libraryFavoritesOnly || it.isFavorite) && (query.isEmpty() || it.displayName.lowercase().contains(query)) }
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(columns),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = gridPadding,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(20.dp),
+                    ) {
+                        when {
+                            state.libraryBusy && state.library.isEmpty() -> items(12) { LibrarySkeletonCard() }
+                            state.libraryFailed && state.library.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) {
+                                LibraryEmpty(R.drawable.fa_solid_exclamation_triangle, "ライブラリの読み込みに失敗しました", "通信状況を確認して時間をおいて再度お試しください。")
+                            }
+                            state.library.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) {
+                                LibraryEmpty(R.drawable.fa_solid_folder, "ファイルがまだありません", "アップロードしたファイルがここに表示されます。")
+                            }
+                            visible.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) {
+                                if (state.libraryFavoritesOnly && query.isEmpty()) {
+                                    LibraryEmpty(R.drawable.fa_solid_star, "お気に入りがありません", "ファイルの星ボタンからお気に入りに追加できます。")
+                                } else {
+                                    LibraryEmpty(R.drawable.fa_solid_search, "一致するファイルがありません", "検索条件や並び順を変更してください。")
+                                }
+                            }
+                            else -> items(visible, key = { it.filepath }) { file ->
+                                LibraryCard(
+                                    file, selected = file.filepath in selected, showActions = !(phone && selected.isNotEmpty()),
+                                    loader = loader, offline = state.offline,
+                                    onToggle = { if (file.filepath in selected) selected.remove(file.filepath) else selected.add(file.filepath) },
+                                    onFavorite = { model.toggleLibraryFavorite(file) },
+                                    onOpen = { open(file) },
+                                    onDelete = { deleteTarget = file },
+                                )
                             }
                         }
-                        else -> items(visible, key = { it.filepath }) { file ->
-                            LibraryCard(
-                                file, selected = file.filepath in selected, showActions = !(phone && selected.isNotEmpty()),
-                                loader = loader, offline = state.offline,
-                                onToggle = { if (file.filepath in selected) selected.remove(file.filepath) else selected.add(file.filepath) },
-                                onFavorite = { model.toggleLibraryFavorite(file) },
-                                onOpen = { open(file) },
-                                onDelete = { deleteTarget = file },
-                            )
-                        }
-                    }
-                    if (state.libraryHasMore && !state.libraryBusy) item(span = { GridItemSpan(maxLineSpan) }) {
-                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            LibActionButton(R.drawable.fa_solid_chevron_down, "さらに読み込む", phone, onClick = model::moreLibrary)
+                        if (state.libraryHasMore && !state.libraryBusy) item(span = { GridItemSpan(maxLineSpan) }) {
+                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                LibActionButton(R.drawable.fa_solid_chevron_down, "さらに読み込む", phone, onClick = model::moreLibrary)
+                            }
                         }
                     }
                 }
+            }
+            if (backdropBlur) {
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    gridArea(Modifier.fillMaxSize())
+                    Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().onSizeChanged { toolbarHeightPx = it.height }) {
+                        toolbarBlock()
+                    }
+                }
+            } else {
+                toolbarBlock()
+                gridArea(Modifier.weight(1f))
             }
         }
     }

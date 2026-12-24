@@ -99,7 +99,16 @@ internal fun AudioPopoverGenerationOptions(
 private fun panelModifier(border: Color? = null): Modifier {
     val web = LocalWebPalette.current
     val shape = RoundedCornerShape(8.dp)
-    return Modifier.padding(top = 8.dp).fillMaxWidth().clip(shape).background(web.twBg(Tw.gray800, 0.7f))
+    return Modifier.padding(top = 8.dp).fillMaxWidth()
+        .backdropGlassSurface(
+            web = web,
+            fallbackColor = web.twBg(Tw.gray800, 0.7f),
+            glassTint = if (web.isLight) Color.White.copy(alpha = 0.62f) else Color(15, 23, 42).copy(alpha = 0.58f),
+            shape = shape,
+            cornerRadius = 8.dp,
+            blurRadius = 18.dp,
+        )
+        .clip(shape)
         .border(1.dp, border ?: web.twBorder(Tw.gray700), shape).padding(horizontal = 12.dp, vertical = 8.dp)
 }
 

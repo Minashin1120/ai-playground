@@ -1150,8 +1150,15 @@ internal fun MathStepsContent(
                 .onGloballyPositioned { coords ->
                     headerBottomRootYRef[0] = coords.positionInRoot().y + coords.size.height.toFloat()
                 }
+                .backdropGlassSurface(
+                    web = web,
+                    fallbackColor = stickySurfaceBg,
+                    glassTint = if (web.isLight) Color(0x99F8FAFC) else Color(0x8A0F172A),
+                    shape = RoundedCornerShape(8.dp),
+                    cornerRadius = 8.dp,
+                    blurRadius = 18.dp,
+                )
                 .clip(RoundedCornerShape(8.dp))
-                .background(stickySurfaceBg)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,

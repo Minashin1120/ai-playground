@@ -639,14 +639,19 @@ internal fun WebModalFooter(
     content: @Composable RowScope.() -> Unit,
 ) {
     val web = LocalWebPalette.current
+    val backdropBlur = LocalBackdropBlurEnabled.current
     Column(modifier.fillMaxWidth()) {
         Spacer(Modifier.fillMaxWidth().height(1.dp).background(web.line))
         Row(
             Modifier
                 .fillMaxWidth()
                 .background(
-                    if (web.isLight) Brush.verticalGradient(listOf(Color(248, 250, 252).copy(alpha = 0.72f), Tw.white))
-                    else Brush.verticalGradient(listOf(Color(8, 12, 22).copy(alpha = 0.55f), Color(8, 12, 22).copy(alpha = 0.98f))),
+                    when {
+                        backdropBlur && web.isLight -> Brush.verticalGradient(listOf(Color(248, 250, 252).copy(alpha = 0.32f), Tw.white.copy(alpha = 0.48f)))
+                        backdropBlur -> Brush.verticalGradient(listOf(Color(8, 12, 22).copy(alpha = 0.28f), Color(8, 12, 22).copy(alpha = 0.46f)))
+                        web.isLight -> Brush.verticalGradient(listOf(Color(248, 250, 252).copy(alpha = 0.72f), Tw.white))
+                        else -> Brush.verticalGradient(listOf(Color(8, 12, 22).copy(alpha = 0.55f), Color(8, 12, 22).copy(alpha = 0.98f)))
+                    },
                 )
                 .padding(start = if (phone) 12.dp else 18.dp, end = if (phone) 12.dp else 18.dp, top = if (phone) 10.dp else 12.dp, bottom = if (phone) 14.dp else 16.dp),
             horizontalArrangement = horizontalArrangement,

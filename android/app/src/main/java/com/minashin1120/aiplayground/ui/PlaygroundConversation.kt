@@ -44,6 +44,7 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
@@ -447,10 +448,24 @@ private fun ConversationContent(
         onEncryption = { encryptionState = it },
         onPython = { runs -> if (runs.isEmpty()) model.notify("Python実行結果がありません") else pythonRuns = runs },
     )
-    Column(Modifier.fillMaxSize()) {
+    val backdropBlur = LocalBackdropBlurEnabled.current
+    val floatTopChrome = backdropBlur || topOverlay > 0.dp
+    var topChromeHeightPx by remember { mutableIntStateOf(0) }
+    val effectiveTopOverlay = if (floatTopChrome) {
+        topOverlay + with(LocalDensity.current) { topChromeHeightPx.toDp() }
+    } else topOverlay
+    val topChrome: @Composable () -> Unit = {
         state.branchOrigin?.let { origin ->
             val palette = LocalWebPalette.current
-            Column(Modifier.fillMaxWidth()) {
+            Column(
+                Modifier.fillMaxWidth().backdropGlassSurface(
+                    web = palette,
+                    fallbackColor = Color.Transparent,
+                    glassTint = if (palette.isLight) Color.White.copy(alpha = 0.56f) else Color(8, 14, 28).copy(alpha = 0.48f),
+                    blurRadius = 18.dp,
+                    useClipFallback = false,
+                ),
+            ) {
                 Text(if (origin.optBoolean("available")) "分岐元のチャットを開く" else "分岐元のチャットは利用できません",
                     fontSize = 12.sp, lineHeight = 16.sp,
                     color = if (origin.optBoolean("available")) palette.twText(Tw.blue400) else palette.twText(Tw.gray400),
@@ -469,12 +484,14 @@ private fun ConversationContent(
         state.batchBanner?.let { (text, _) ->
             BatchCompletionBanner(text, onOpen = { model.dismissBatchBanner(open = true) }, onClose = { model.dismissBatchBanner(open = false) })
         }
-        val screenWidth = LocalConfiguration.current.screenWidthDp.dp
-        val sideCanvas = state.canvasMode && screenWidth >= CANVAS_SIDE_PANEL_MIN_WIDTH
-        Row(Modifier.weight(1f).fillMaxWidth()) {
+    }
+    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+    val sideCanvas = state.canvasMode && screenWidth >= CANVAS_SIDE_PANEL_MIN_WIDTH
+    val conversationBody: @Composable (Modifier) -> Unit = { bodyModifier ->
+        Row(bodyModifier.fillMaxWidth()) {
         val focusManager = LocalFocusManager.current
         var viewportBounds by remember { mutableStateOf<ConversationViewportBounds?>(null) }
-        val topOverlayPx = with(LocalDensity.current) { topOverlay.toPx() }
+        val topOverlayPx = with(LocalDensity.current) { effectiveTopOverlay.toPx() }
         val bottomOverlayPx = with(LocalDensity.current) { bottomOverlay.toPx() }
         Box(Modifier.weight(1f).fillMaxHeight().onBackgroundTap(onTap = { focusManager.clearFocus() }, onUnhandledTap = { activeMessageId = null },
             listPosition = { scroll.firstVisibleItemIndex to scroll.firstVisibleItemScrollOffset })) {
@@ -495,7 +512,7 @@ private fun ConversationContent(
                         if (viewportBounds != updatedBounds) viewportBounds = updatedBounds
                     },
                 // `#chat-container`: 12px padding on phones, 20px between message groups.
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp + topOverlay, bottom = 12.dp + bottomOverlay),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp + effectiveTopOverlay, bottom = 12.dp + bottomOverlay),
             ) {
             var hasPreviousItem = false
             if (loadingThread) {
@@ -824,11 +841,11 @@ private fun ConversationContent(
                     }
                 }
             }
-            if (loadFailed) ChatLoadError(onRetry = model::retryOpenThread, modifier = Modifier.align(Alignment.TopCenter).padding(top = topOverlay))
+            if (loadFailed) ChatLoadError(onRetry = model::retryOpenThread, modifier = Modifier.align(Alignment.TopCenter).padding(top = effectiveTopOverlay))
             val showWelcome = state.messages.isEmpty() && !state.busy && !loadingThread && !loadFailed && !live && !state.realtime.active && !welcomeDismissed
             androidx.compose.animation.AnimatedVisibility(
                 visible = showWelcome,
-                modifier = Modifier.padding(top = topOverlay, bottom = bottomOverlay),
+                modifier = Modifier.padding(top = effectiveTopOverlay, bottom = bottomOverlay),
                 enter = fadeIn(motionTween(reduce)),
                 exit = fadeOut(motionTween(reduce, PlaygroundMotion.SHORT)),
                 label = "welcome",
@@ -873,7 +890,26 @@ private fun ConversationContent(
             }
         }
         if (sideCanvas) CanvasPanel(canvasSourceText(state), fullScreen = false, notify = model::notify, onClose = model::toggleCanvas,
-            modifier = Modifier.width(canvasSidePanelWidth(screenWidth)).fillMaxHeight().padding(top = topOverlay, bottom = bottomOverlay))
+            modifier = Modifier.width(canvasSidePanelWidth(screenWidth)).fillMaxHeight().padding(top = effectiveTopOverlay, bottom = bottomOverlay))
+        }
+    }
+    if (floatTopChrome) {
+        Box(Modifier.fillMaxSize()) {
+            conversationBody(Modifier.fillMaxSize())
+            Column(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .padding(top = topOverlay)
+                    .onSizeChanged { topChromeHeightPx = it.height },
+            ) {
+                topChrome()
+            }
+        }
+    } else {
+        Column(Modifier.fillMaxSize()) {
+            topChrome()
+            conversationBody(Modifier.weight(1f))
         }
     }
     branchingMessage?.let { message ->

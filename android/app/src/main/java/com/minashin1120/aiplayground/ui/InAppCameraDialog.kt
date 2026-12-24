@@ -133,16 +133,41 @@ internal fun InAppCameraDialog(
                         drawCircle(color, radius = 30.dp.toPx(), center = Offset(focus.x, focus.y), style = Stroke(2.dp.toPx()))
                     }
                 }
+                val web = LocalWebPalette.current
+                val pillShape = RoundedCornerShape(50)
+                val badgeShape = RoundedCornerShape(8.dp)
                 Text(
-                    "閉じる", color = Color.White, modifier = Modifier.align(Alignment.TopStart)
-                        .statusBarsPadding().padding(20.dp).clickable(onClick = close),
+                    "閉じる", color = Color.White,
+                    modifier = Modifier.align(Alignment.TopStart)
+                        .statusBarsPadding().padding(12.dp)
+                        .backdropGlassSurface(
+                            web = web,
+                            fallbackColor = Color.Transparent,
+                            glassTint = Color.Black.copy(alpha = 0.36f),
+                            shape = pillShape,
+                            cornerRadius = 999.dp,
+                            blurRadius = 18.dp,
+                            highlightAlpha = 0.14f,
+                        )
+                        .clip(pillShape)
+                        .clickable(onClick = close)
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
                 )
                 Text(
                     (if (splitAfterCapture) "✓ " else "") + "画像を分割",
                     color = if (splitAfterCapture) Color(0xFFFFD54F) else Color.White,
                     fontSize = 14.sp,
                     modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp)
-                        .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(50))
+                        .backdropGlassSurface(
+                            web = web,
+                            fallbackColor = Color.Black.copy(alpha = 0.45f),
+                            glassTint = Color.Black.copy(alpha = 0.36f),
+                            shape = pillShape,
+                            cornerRadius = 999.dp,
+                            blurRadius = 18.dp,
+                            highlightAlpha = 0.14f,
+                        )
+                        .clip(pillShape)
                         .clickable { splitAfterCapture = !splitAfterCapture }
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                 )
@@ -159,7 +184,16 @@ internal fun InAppCameraDialog(
                         } ?: "映像をタップしてピントを合わせる",
                         color = Color.White, fontSize = 12.sp,
                         modifier = Modifier.padding(horizontal = 16.dp)
-                            .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                            .backdropGlassSurface(
+                                web = web,
+                                fallbackColor = Color.Black.copy(alpha = 0.45f),
+                                glassTint = Color.Black.copy(alpha = 0.36f),
+                                shape = badgeShape,
+                                cornerRadius = 8.dp,
+                                blurRadius = 16.dp,
+                                highlightAlpha = 0.12f,
+                            )
+                            .clip(badgeShape)
                             .padding(horizontal = 10.dp, vertical = 4.dp),
                     )
                     if (shots.isNotEmpty()) {
@@ -167,7 +201,16 @@ internal fun InAppCameraDialog(
                             "${shots.size}枚撮影済み。続けて撮影するか「添付」を押してください。",
                             color = Color.White, fontSize = 12.sp,
                             modifier = Modifier.padding(horizontal = 16.dp)
-                                .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                                .backdropGlassSurface(
+                                    web = web,
+                                    fallbackColor = Color.Black.copy(alpha = 0.45f),
+                                    glassTint = Color.Black.copy(alpha = 0.36f),
+                                    shape = badgeShape,
+                                    cornerRadius = 8.dp,
+                                    blurRadius = 16.dp,
+                                    highlightAlpha = 0.12f,
+                                )
+                                .clip(badgeShape)
                                 .padding(horizontal = 10.dp, vertical = 4.dp),
                         )
                         val shotsList = rememberLazyListState()
@@ -187,7 +230,18 @@ internal fun InAppCameraDialog(
                         if (presets.size > 1) {
                             val active = activeCameraZoomPreset(presets, state.zoomRatio)
                             Row(
-                                Modifier.background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(50)).padding(4.dp),
+                                Modifier
+                                    .backdropGlassSurface(
+                                        web = web,
+                                        fallbackColor = Color.Black.copy(alpha = 0.45f),
+                                        glassTint = Color.Black.copy(alpha = 0.36f),
+                                        shape = pillShape,
+                                        cornerRadius = 999.dp,
+                                        blurRadius = 18.dp,
+                                        highlightAlpha = 0.14f,
+                                    )
+                                    .clip(pillShape)
+                                    .padding(4.dp),
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -275,9 +329,22 @@ internal fun InAppCameraDialog(
 
 @Composable
 private fun CameraPillButton(label: String, enabled: Boolean, color: Color = Color.Black.copy(alpha = 0.45f), onClick: () -> Unit) {
+    val web = LocalWebPalette.current
+    val shape = RoundedCornerShape(50)
+    val effectiveColor = color.copy(alpha = if (enabled) color.alpha else color.alpha * 0.5f)
     Text(
         label, color = Color.White.copy(alpha = if (enabled) 1f else 0.5f), fontSize = 14.sp,
-        modifier = Modifier.background(color.copy(alpha = if (enabled) color.alpha else color.alpha * 0.5f), RoundedCornerShape(50))
+        modifier = Modifier
+            .backdropGlassSurface(
+                web = web,
+                fallbackColor = effectiveColor,
+                glassTint = effectiveColor.copy(alpha = (effectiveColor.alpha * 0.78f).coerceAtMost(0.75f)),
+                shape = shape,
+                cornerRadius = 999.dp,
+                blurRadius = 18.dp,
+                highlightAlpha = 0.14f,
+            )
+            .clip(shape)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
     )

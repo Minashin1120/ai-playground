@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.minashin1120.aiplayground.ChatState
@@ -61,6 +62,7 @@ internal fun ProjectView(
     onMoveThread: (ThreadItem) -> Unit,
     onDeleteThread: (ThreadItem) -> Unit,
     modifier: Modifier = Modifier,
+    topOverlay: Dp = 0.dp,
 ) {
     val web = LocalWebPalette.current
     val cardShape = RoundedCornerShape(14.dp)
@@ -73,7 +75,7 @@ internal fun ProjectView(
         modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 14.dp + topOverlay, bottom = 14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         // Header
@@ -449,7 +451,15 @@ internal fun ProjectChatBanner(
     Row(
         Modifier
             .fillMaxWidth()
-            .background(web.theme.rgb(0.12f))
+            .backdropGlassSurface(
+                web = web,
+                fallbackColor = web.theme.rgb(0.12f),
+                glassTint = if (web.isLight) Color.White.copy(alpha = 0.62f) else Color(10, 18, 36).copy(alpha = 0.54f),
+                blurRadius = 18.dp,
+                highlightAlpha = if (web.isLight) 0.14f else 0.08f,
+                useClipFallback = false,
+            )
+            .background(web.theme.rgb(if (LocalBackdropBlurEnabled.current) 0.14f else 0f))
             .border(width = 0.5.dp, color = web.theme.rgb(0.3f))
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,

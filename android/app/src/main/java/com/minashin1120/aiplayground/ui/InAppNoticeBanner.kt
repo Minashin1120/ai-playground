@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -98,15 +99,25 @@ internal fun InAppNoticeStack(state: InAppNoticeState, width: Dp, windowPadding:
 /** Web `showTopProgress`: the slim top bar and its current step, above every notice and dialog. */
 @Composable
 private fun InAppProgressBar(progress: Float, text: String) {
+    val web = LocalWebPalette.current
+    val backdropBlur = LocalBackdropBlurEnabled.current
+    val fallbackBg = MaterialTheme.colorScheme.surfaceContainerHigh
     Surface(
         modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp).testTag("in_app_progress")
+            .backdropGlassSurface(
+                web = web,
+                fallbackColor = fallbackBg,
+                glassTint = if (web.isLight) Color.White.copy(alpha = 0.68f) else Color(14, 20, 40).copy(alpha = 0.66f),
+                blurRadius = 20.dp,
+                useClipFallback = false,
+            )
             .semantics(mergeDescendants = true) {
                 contentDescription = "${text} ${(progress * 100).toInt()}%".trim()
             },
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = if (backdropBlur) Color.Transparent else fallbackBg,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        shadowElevation = 4.dp,
+        border = BorderStroke(1.dp, if (backdropBlur) Color.White.copy(alpha = if (web.isLight) 0.60f else 0.16f) else MaterialTheme.colorScheme.outlineVariant),
+        shadowElevation = if (backdropBlur) 0.dp else 4.dp,
     ) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             LinearProgressIndicator(
@@ -154,6 +165,9 @@ private fun InAppNoticeBanner(notice: InAppNotice, state: InAppNoticeState, modi
         dragOffset = 0f
         state.expire()
     }
+    val web = LocalWebPalette.current
+    val backdropBlur = LocalBackdropBlurEnabled.current
+    val fallbackBg = MaterialTheme.colorScheme.surfaceContainerHigh
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -164,6 +178,13 @@ private fun InAppNoticeBanner(notice: InAppNotice, state: InAppNoticeState, modi
                 translationY = offset.value + if (dragging) dragOffset else returnOffset
                 this.alpha = alpha.value * (1f - (abs(dragOffset) / height).coerceIn(0f, 0.6f))
             }
+            .backdropGlassSurface(
+                web = web,
+                fallbackColor = fallbackBg,
+                glassTint = if (web.isLight) Color.White.copy(alpha = 0.68f) else Color(14, 20, 40).copy(alpha = 0.66f),
+                blurRadius = 20.dp,
+                useClipFallback = false,
+            )
             .semantics(mergeDescendants = true) {
                 liveRegion = LiveRegionMode.Polite
                 dismiss { state.dismiss(notice.id); true }
@@ -199,10 +220,10 @@ private fun InAppNoticeBanner(notice: InAppNotice, state: InAppNoticeState, modi
                     onDragCancel = endDrag,
                 )
             },
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = if (backdropBlur) Color.Transparent else fallbackBg,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        shadowElevation = 4.dp,
+        border = BorderStroke(1.dp, if (backdropBlur) Color.White.copy(alpha = if (web.isLight) 0.60f else 0.16f) else MaterialTheme.colorScheme.outlineVariant),
+        shadowElevation = if (backdropBlur) 0.dp else 4.dp,
     ) {
         Text(notice.message, Modifier.padding(horizontal = 16.dp, vertical = 14.dp), style = MaterialTheme.typography.bodyMedium)
     }

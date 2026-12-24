@@ -247,9 +247,16 @@ internal fun BoxScope.MathStepsTapEffectOverlay(
                     scaleX = badgeScale
                     scaleY = badgeScale
                 }
+                .backdropGlassSurface(
+                    web = web,
+                    fallbackColor = badgeBg,
+                    glassTint = if (web.isLight) Color(0xA6FFFFFF) else Color(0x8C0F172A),
+                    shape = RoundedCornerShape(999.dp),
+                    cornerRadius = 999.dp,
+                    blurRadius = 16.dp,
+                )
                 .clip(RoundedCornerShape(999.dp))
                 .border(1.dp, primaryColor.copy(alpha = 0.65f), RoundedCornerShape(999.dp))
-                .background(badgeBg)
                 .padding(horizontal = 11.dp, vertical = 5.5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp),

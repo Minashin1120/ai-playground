@@ -398,10 +398,21 @@ internal fun ThinkingSlideBar(state: ChatState, model: ChatViewModel, rules: Com
             var dragY by remember { mutableFloatStateOf(0f) }
             val shape = RoundedCornerShape(16.dp)
             val screen = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
+            val web = LocalWebPalette.current
             Column(
                 Modifier.width(minOf(352.dp, screen - 32.dp))
                     .graphicsLayer { translationY = dragY }
-                    .clip(shape).background(Color(24, 16, 44).copy(alpha = 0.94f))
+                    .backdropGlassSurface(
+                        web = web,
+                        fallbackColor = Color(24, 16, 44).copy(alpha = 0.94f),
+                        glassTint = Color(24, 16, 44).copy(alpha = 0.68f),
+                        shape = shape,
+                        cornerRadius = 16.dp,
+                        blurRadius = 22.dp,
+                        saturation = 1.50f,
+                        highlightAlpha = 0.14f,
+                    )
+                    .clip(shape)
                     .border(1.dp, Color(167, 139, 250).copy(alpha = 0.32f), shape)
                     .pointerInput(Unit) {
                         detectVerticalDragGestures(

@@ -164,9 +164,22 @@ internal fun ConnectionBanner(status: ConnectionStatus, message: String, onRetry
         pulse.animateTo(1f, tween(PlaygroundMotion.MEDIUM, easing = PlaygroundMotion.Standard))
     }
     val screen = LocalConfiguration.current.screenWidthDp.dp
+    val web = LocalWebPalette.current
+    val backdropBlur = LocalBackdropBlurEnabled.current
     Row(
-        Modifier.widthIn(max = minOf(screen - 32.dp, 420.dp)).shadow(20.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.35f))
-            .clip(CircleShape).background(background).border(1.dp, border, CircleShape).padding(horizontal = 12.dp, vertical = 9.dp),
+        Modifier.widthIn(max = minOf(screen - 32.dp, 420.dp))
+            .then(if (backdropBlur) Modifier else Modifier.shadow(20.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.35f)))
+            .backdropGlassSurface(
+                web = web,
+                fallbackColor = background,
+                glassTint = background.copy(alpha = 0.64f),
+                shape = CircleShape,
+                cornerRadius = 999.dp,
+                blurRadius = 20.dp,
+                highlightAlpha = 0.14f,
+            )
+            .clip(CircleShape)
+            .border(1.dp, border, CircleShape).padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {

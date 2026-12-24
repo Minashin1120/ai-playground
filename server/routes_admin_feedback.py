@@ -129,6 +129,88 @@ def _feedback_display_path(path):
     return os.path.relpath(path, app.root_path) if os.path.isfile(path) else None
 
 
+_FEEDBACK_IMAGE_NAME_RE = re.compile(r'\d{2}\.(?:png|jpg|webp|gif)')
+
+
+def _feedback_dir_snapshot(public_id, is_admin):
+    """Scans a feedback directory once for list responses, avoiding per-reply stat storms."""
+    root = _feedback_dir(public_id)
+    has_images_dir = False
+    root_files = set()
+    log_files = set()
+    fb_images = []
+    reply_images = {}
+    try:
+        with os.scandir(root) as it:
+            for entry in it:
+                name = entry.name
+                if name == _FEEDBACK_IMAGES_DIR:
+                    if entry.is_dir():
+                        has_images_dir = True
+                elif name == 'logs':
+                    if is_admin and entry.is_dir():
+                        try:
+                            with os.scandir(entry.path) as lit:
+                                log_files = {le.name for le in lit if le.is_file()}
+                        except OSError:
+                            pass
+                elif is_admin and name.endswith('.jsonl') and entry.is_file():
+                    root_files.add(name)
+    except OSError:
+        return None
+    if has_images_dir:
+        images_dir = os.path.join(root, _FEEDBACK_IMAGES_DIR)
+        try:
+            with os.scandir(images_dir) as it:
+                for entry in it:
+                    name = entry.name
+                    if _FEEDBACK_IMAGE_NAME_RE.fullmatch(name):
+                        fb_images.append(name)
+                    elif name.startswith('reply-') and entry.is_dir():
+                        suffix = name[6:]
+                        if suffix.isdigit():
+                            try:
+                                names = sorted(n for n in os.listdir(entry.path) if _FEEDBACK_IMAGE_NAME_RE.fullmatch(n))
+                                if names:
+                                    reply_images[int(suffix)] = names
+                            except OSError:
+                                pass
+        except OSError:
+            pass
+        fb_images.sort()
+    return {
+        'root': root,
+        'has_images_dir': has_images_dir,
+        'root_files': root_files,
+        'log_files': log_files,
+        'fb_images': fb_images,
+        'reply_images': reply_images,
+    }
+
+
+def _feedback_reply_json_from_snapshot(reply, public_id, is_admin, snap):
+    if snap is None:
+        return _feedback_reply_json(reply, public_id, is_admin)
+    rid = int(reply.id) if reply.id else 0
+    images = snap['reply_images'].get(rid, []) if rid else []
+    log_name = f'reply-{rid}.jsonl' if is_admin and rid else None
+    chat_name = f'reply-{rid}-chat.jsonl' if is_admin and rid else None
+    log_file = os.path.relpath(os.path.join(snap['root'], 'logs', log_name), app.root_path) if log_name and log_name in snap['log_files'] else None
+    chat_file = os.path.relpath(os.path.join(snap['root'], chat_name), app.root_path) if chat_name and chat_name in snap['root_files'] else None
+    image_dir = os.path.relpath(os.path.join(snap['root'], _FEEDBACK_IMAGES_DIR, f'reply-{rid}'), app.root_path) if is_admin and images else None
+    return {
+        'id': reply.id, 'role': reply.role, 'message': reply.message,
+        # The administrator's name is shown to administrators only, like ``log_file``.
+        'author': (reply.author or '') if is_admin else '',
+        'created_at': reply.created_at.isoformat() if reply.created_at else None,
+        'log_file': log_file,
+        'chat_file': chat_file,
+        'image_count': len(images),
+        'images': images,
+        'image_dir': image_dir,
+    }
+
+
 def _reset_feedback_dir(feedback_id):
     """Starts an empty directory for a new feedback (a reused id never inherits older files)."""
     path = _feedback_dir(feedback_id)
@@ -326,6 +408,7 @@ def feedback():
         return jsonify(result)
 
     # GET
+    t_req = time.monotonic()
     is_admin = bool(getattr(current_user, "is_admin", False))
     if is_admin and request.args.get('all') == '1':
         items = Feedback.query.order_by(Feedback.created_at.desc()).all()
@@ -337,15 +420,23 @@ def feedback():
     replies = _feedback_replies(items)
     if db.session.new or db.session.dirty:
         safe_db_commit()
+    t_db = time.monotonic()
     res = []
+    total_replies = 0
     for f in items:
-        fb_images = _feedback_image_names(f.public_id)
+        snap = _feedback_dir_snapshot(f.public_id, is_admin)
+        fb_images = snap['fb_images'] if snap is not None else []
+        fb_replies = replies[f.id]
+        total_replies += len(fb_replies)
+        log_file = os.path.relpath(os.path.join(snap['root'], _FEEDBACK_ACTIVITY_LOG), app.root_path) if (is_admin and snap is not None and 'activity.jsonl' in snap['log_files']) else None
+        chat_file = os.path.relpath(os.path.join(snap['root'], 'chat.jsonl'), app.root_path) if (is_admin and snap is not None and 'chat.jsonl' in snap['root_files']) else None
+        image_dir = os.path.relpath(os.path.join(snap['root'], _FEEDBACK_IMAGES_DIR), app.root_path) if (is_admin and snap is not None and snap['has_images_dir']) else None
         res.append({
-            'log_file': _feedback_display_path(_feedback_activity_log_path(f.public_id)) if is_admin else None,
-            'chat_file': _feedback_display_path(_feedback_chat_copy_path(f.public_id)) if is_admin else None,
+            'log_file': log_file,
+            'chat_file': chat_file,
             'image_count': len(fb_images),
             'images': fb_images,
-            'image_dir': os.path.relpath(_feedback_images_path(f.public_id), app.root_path) if is_admin and os.path.isdir(_feedback_images_path(f.public_id)) else None,
+            'image_dir': image_dir,
             'id': f.id,
             'public_id': f.public_id,
             'user_id': f.user_id,
@@ -353,12 +444,18 @@ def feedback():
             'message': f.message,
             'status': f.status,
             'admin_reply': f.admin_reply or "",
-            'replies': [_feedback_reply_json(r, f.public_id, is_admin) for r in replies[f.id]],
+            'replies': [_feedback_reply_json_from_snapshot(r, f.public_id, is_admin, snap) for r in fb_replies],
             'handled_by': f.handled_by or "",
             'agent_name': f.agent_name or "",
             'created_at': f.created_at.isoformat(),
             'updated_at': f.updated_at.isoformat() if f.updated_at else None
         })
+    t_end = time.monotonic()
+    total_ms = int((t_end - t_req) * 1000)
+    if total_ms >= 1000:
+        db_ms = int((t_db - t_req) * 1000)
+        fs_ms = int((t_end - t_db) * 1000)
+        log_force(f"FEEDBACK-SLOW: action=list user={current_user.id} admin={is_admin} count={len(items)} replies={total_replies} db_ms={db_ms} fs_ms={fs_ms} total_ms={total_ms}")
     return jsonify({'items': res, 'is_admin': is_admin})
 
 @app.route('/api/easy_login', methods=['POST'])

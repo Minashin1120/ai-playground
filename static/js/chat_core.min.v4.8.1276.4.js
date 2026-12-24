@@ -497,127 +497,48 @@ const k=new Map;m.querySelectorAll(".mathsvg-render[data-svg-key]").forEach(S=>{
 S=>{const C=k.get(S.getAttribute("data-svg-key"));C&&S.replaceWith(C)}),x.replaceWith(m)}else if(x)try{
 queueMessageDecorations(x,u)}catch{}return!n.streaming&&typeof window.setActiveMathStepFromRoot=="fu\
 nction"&&window.setActiveMathStepFromRoot(w),!0}l(renderMathStepsInto,"renderMathStepsInto"),window.
-renderMathStepsInto=renderMathStepsInto;function mathStepsRootTargets(e){if(!e)return null;const t=e.
-getAttribute("data-message-id"),n=e.getAttribute("data-job-id");return t&&/^\d+$/.test(String(t))?{message_id:Number(
-t)}:n?{job_id:String(n)}:null}l(mathStepsRootTargets,"mathStepsRootTargets");function postMathStepsProgress(e,t=0){
-const n=getMathStepsRootState(e),i=mathStepsRootTargets(e);if(!n||!i)return;if(mathStepsProgressInFlight.
-has(e)){mathStepsProgressPending.add(e);return}mathStepsProgressPending.delete(e);const a=Object.assign(
-{},i,{current:n.current,max_reached:n.maxReached});return mathStepsProgressInFlight.add(e),apiFetch(
-MATH_STEPS_PROGRESS_ROUTE,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(
-a)}).then(o=>{if(!(o&&o.ok))throw new Error(`progress ${o?o.status:"failed"}`)}).catch(()=>{t<4&&window.
-setTimeout(()=>postMathStepsProgress(e,t+1),1200*(t+1))}).finally(()=>{mathStepsProgressInFlight.delete(
-e),mathStepsProgressPending.has(e)&&(mathStepsProgressPending.delete(e),postMathStepsProgress(e,0))})}
-l(postMathStepsProgress,"postMathStepsProgress");function bindMathStepsMessageId(e,t){if(!(!e||t===void 0||
-t===null))return e.setAttribute("data-message-id",String(t)),postMathStepsProgress(e)}l(bindMathStepsMessageId,
-"bindMathStepsMessageId"),window.bindMathStepsMessageId=bindMathStepsMessageId;function scheduleMathStepsProgress(e){
-if(!e)return;const t=mathStepsProgressTimers.get(e);t&&window.clearTimeout(t),mathStepsProgressTimers.
-set(e,window.setTimeout(()=>{mathStepsProgressTimers.delete(e),postMathStepsProgress(e)},450))}l(scheduleMathStepsProgress,
-"scheduleMathStepsProgress");function forgetMathStepsVariants(e,t){const n=mathStepsRootTargets(e),i=getMathStepsRootState(
-e);!n||!i||apiFetch(MATH_STEPS_PROGRESS_ROUTE,{method:"POST",headers:{"Content-Type":"application/js\
-on"},body:JSON.stringify(Object.assign({},n,{current:i.current,max_reached:i.maxReached,remove_simplified:[
-t],remove_expanded:[t]}))}).catch(()=>{})}l(forgetMathStepsVariants,"forgetMathStepsVariants");function mathStepsSimplifyErrorMessage(e,t){
-const n=t&&typeof t.error=="string"?t.error:"";return n==="too_many_steps"?"\u3053\u308C\u4EE5\u4E0A\u30B9\u30C6\u30C3\u30D7\u3092\u5897\u3084\u305B\u307E\u305B\u3093":
-n==="simplified_limit_reached"?"\u3084\u3055\u3057\u3044\u8AAC\u660E\u306E\u6587\u5B57\u6570\u4E0A\u9650\u306B\u9054\u3057\u307E\u3057\u305F":
-n==="message_has_no_content"?"\u56DE\u7B54\u304C\u4FDD\u5B58\u3055\u308C\u305F\u5F8C\u306B\u300C\u3082\u3063\u3068\u3084\u3055\u3057\u304F\u300D\u3092\u4F7F\u3048\u307E\u3059":
-e===409?"\u3053\u308C\u4EE5\u4E0A\u30B9\u30C6\u30C3\u30D7\u3092\u5897\u3084\u305B\u307E\u305B\u3093":
-n||"\u3084\u3055\u3057\u3044\u8AAC\u660E\u3092\u4F5C\u308C\u307E\u305B\u3093\u3067\u3057\u305F"}l(mathStepsSimplifyErrorMessage,
-"mathStepsSimplifyErrorMessage");function requestMathStepsSimplify(e,t,n={}){const i=getMathStepsRootState(
-e),a=mathStepsRootTargets(e);if(!i||!a)return;if(!a.message_id){showToast("\u56DE\u7B54\u304C\u4FDD\u5B58\u3055\u308C\u305F\u5F8C\u306B\u300C\u3082\u3063\u3068\u3084\u3055\u3057\u304F\u300D\u3092\u4F7F\u3048\u307E\u3059",
-"info",!1);return}if(i.streaming){showToast("\u56DE\u7B54\u306E\u751F\u6210\u304C\u7D42\u308F\u3063\u3066\u304B\u3089\u4F7F\u3048\u307E\u3059",
-"info",!1);return}const o=!!(n&&n.allSteps),r=i.steps[i.current];if(!o&&!r)return;const c=r?r.sourceIndex:
-0,d=r&&r.partIndex!==null&&r.partIndex!==void 0?r.partIndex:null,u=o?{message_id:a.message_id,all_steps:!0}:
-{message_id:a.message_id,step_index:r.sourceIndex};!o&&r.partIndex!==null&&r.partIndex!==void 0&&(u.
-part_index=r.partIndex),t&&(t.dataset.busy="1",t.disabled=!0,t.innerHTML=`<i class="fas fa-circle-no\
-tch fa-spin" aria-hidden="true"></i>${o?"\u5168\u30B9\u30C6\u30C3\u30D7\u3092\u3084\u3055\u3057\u304F\u3057\u3066\u3044\u307E\u3059\u2026":
-"\u3084\u3055\u3057\u304F\u3057\u3066\u3044\u307E\u3059\u2026"}`,n&&n.fromTap&&(t.classList.remove("\
-math-steps-simplify-pulse"),t.offsetWidth,t.classList.add("math-steps-simplify-pulse"))),e&&(e.dataset.
-simplifying=o?"all":"single"),n&&n.fromTap&&playMathStepsSimplifyTapEffect(e,n),mathStepsStatus(e,o?
-"\u5168\u30B9\u30C6\u30C3\u30D7\u3092\u3001\u3084\u3055\u3057\u3044\u8AAC\u660E\u306B\u5206\u3051\u3066\u3044\u307E\u3059\u2026":
-"\u3053\u306E\u30B9\u30C6\u30C3\u30D7\u3092\u3001\u3084\u3055\u3057\u3044\u8907\u6570\u306E\u30B9\u30C6\u30C3\u30D7\u306B\u5206\u3051\u3066\u3044\u307E\u3059\u2026"),
-apiFetch(MATH_STEPS_SIMPLIFY_ROUTE,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.
-stringify(u)}).then(async m=>{const g=await m.json().catch(()=>({}));if(o){const A=g?normalizeMathStepsMessageState(
-g.math_steps_state||{}):null,N=A&&A.expanded&&Object.keys(A.expanded).length>0;if(!m.ok||!g||g.status!==
-"ok"||!N)throw new Error(mathStepsSimplifyErrorMessage(m.status,g));i.simplified={},i.expanded=Object.
-assign({},A.expanded),i.steps=buildMathStepsDisplaySteps(i.originalSteps,i.expanded);let R=-1;d!==null&&
-(R=i.steps.findIndex(j=>j.sourceIndex===c&&j.partIndex===d)),R<0&&(R=i.steps.findIndex(j=>j.sourceIndex===
-c));const U=clampMathStepsIndex(R>=0?R:i.current,i.steps.length-1),I=U!==i.current;i.current=U,i.maxReached=
-clampMathStepsIndex(Math.max(i.maxReached,i.current),i.steps.length-1),i.showOriginal.clear(),e&&delete e.
-dataset.simplifying,t&&(delete t.dataset.busy,t.classList.remove("math-steps-simplify-pulse"),t.disabled=
-!1,t.innerHTML='<i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>\u3082\u3063\u3068\u3084\u3055\u3057\u304F'),
-mathStepsStatus(e,g.already_expanded?`\u3059\u3067\u306B\u5168\u30B9\u30C6\u30C3\u30D7\u304C\u3084\u3055\u3057\u3044\u8AAC\u660E\u306B\u306A\u3063\u3066\u3044\u307E\u3059\uFF08\u8A08${i.
-steps.length}\u30B9\u30C6\u30C3\u30D7\uFF09`:`\u5168\u30B9\u30C6\u30C3\u30D7\u3092\u3084\u3055\u3057\u3044\u8AAC\u660E\u306B\u5206\u3051\u307E\u3057\u305F\uFF08\u8A08${i.
-steps.length}\u30B9\u30C6\u30C3\u30D7\uFF09`),I&&scheduleMathStepsProgress(e),paintMathStepsRoot(e,{
-direction:"fade"});return}let b=g&&Array.isArray(g.steps)?g.steps:[];if(!b.length&&g&&typeof g.text==
-"string"&&g.text.trim()&&(b=[{title:r.title,body:g.text}]),!m.ok||!g||g.status!=="ok"||!b.length)throw new Error(
-mathStepsSimplifyErrorMessage(m.status,g));const w=normalizeMathStepsExpanded({[String(r.sourceIndex)]:b})[String(
-r.sourceIndex)];if(!w||!w.length)throw new Error("\u3084\u3055\u3057\u3044\u8AAC\u660E\u3092\u4F5C\u308C\u307E\u305B\u3093\u3067\u3057\u305F");
-const x=normalizeMathStepsMessageState(g.math_steps_state||{});i.simplified=Object.assign({},x.simplified),
-i.expanded=Object.assign({},i.expanded,x.expanded,{[String(r.sourceIndex)]:w}),i.steps=buildMathStepsDisplaySteps(
-i.originalSteps,i.expanded),i.current=clampMathStepsIndex(i.current,i.steps.length-1),i.showOriginal.
-delete(i.current),e&&delete e.dataset.simplifying,t&&(delete t.dataset.busy,t.classList.remove("math\
--steps-simplify-pulse"),t.disabled=!1,t.innerHTML='<i class="fas fa-wand-magic-sparkles" aria-hidden\
-="true"></i>\u3082\u3063\u3068\u3084\u3055\u3057\u304F');const k=w[d!==null?d:0]||w[0],S=clampMathStepsDepth(
-g&&g.depth||k&&k.depth,d!==null?2:1),C=d!==null?S>=3?`\u3055\u3089\u306B\u3084\u3055\u3057\u304F\u66F8\u304D\u76F4\u3057\u307E\u3057\u305F\uFF08Lv.${S}\
-\u30FB${w.length}\u30B9\u30C6\u30C3\u30D7\uFF09\u3002\u6C17\u306B\u306A\u308B\u7B87\u6240\u3092\u9078\u3093\u3067\u300C\u308F\u304B\u3089\u306A\u3044\u300D\u3067\u3082\u805E\u3051\u307E\u3059`:
-`\u3055\u3089\u306B\u3084\u3055\u3057\u304F\u66F8\u304D\u76F4\u3057\u307E\u3057\u305F\uFF08Lv.${S}\u30FB${w.
-length}\u30B9\u30C6\u30C3\u30D7\uFF09`:`\u3084\u3055\u3057\u3044\u8AAC\u660E\u306B\u5206\u3051\u307E\u3057\u305F\uFF08${w.
-length}\u30B9\u30C6\u30C3\u30D7\uFF09`;mathStepsStatus(e,C),paintMathStepsRoot(e,{direction:"fade"})}).
-catch(m=>{e&&delete e.dataset.simplifying,mathStepsStatus(e,""),showToast(m&&m.message?m.message:"\u3084\u3055\
-\u3057\u3044\u8AAC\u660E\u3092\u4F5C\u308C\u307E\u305B\u3093\u3067\u3057\u305F","error",!0),t&&(delete t.
-dataset.busy,t.classList.remove("math-steps-simplify-pulse"),t.disabled=!1,t.innerHTML='<i class="fa\
-s fa-wand-magic-sparkles" aria-hidden="true"></i>\u3082\u3063\u3068\u3084\u3055\u3057\u304F')})}l(requestMathStepsSimplify,
-"requestMathStepsSimplify");function playMathStepsSimplifyTapEffect(e,t={}){try{if(!e)return;const n=e.
-querySelector(".math-steps-body");if(!n)return;const i=n.getBoundingClientRect(),a=!!(t&&t.allSteps),
-o=typeof t.clientX=="number"&&i.width>0?Math.max(16,Math.min(i.width-16,t.clientX-i.left)):i.width*.5,
-r=typeof t.clientY=="number"&&i.height>0?Math.max(16,Math.min(i.height-16,t.clientY-i.top)):Math.min(
-64,i.height*.35),c=document.createElement("span");c.className="math-steps-tap-ripple"+(a?" is-all":""),
-c.style.left=`${o}px`,c.style.top=`${r}px`,n.appendChild(c),setTimeout(()=>{try{c.remove()}catch{}},
-600);const d=document.createElement("span");d.className="math-steps-tap-badge"+(a?" is-all":""),d.style.
-left=`${o}px`,d.style.top=`${Math.max(24,r-12)}px`,d.innerHTML=`<i class="fas fa-wand-magic-sparkles\
-" aria-hidden="true"></i>${a?"\u5168\u30B9\u30C6\u30C3\u30D7\u3092\u3084\u3055\u3057\u304F\u2026":"\u3082\
-\u3063\u3068\u3084\u3055\u3057\u304F\u2026"}`,n.appendChild(d),setTimeout(()=>{try{d.remove()}catch{}},
-1e3)}catch{}}l(playMathStepsSimplifyTapEffect,"playMathStepsSimplifyTapEffect");function navigateMathStepsStep(e,t,n={}){
-const i=getMathStepsRootState(e);if(!i||!i.steps.length)return!1;const a=i.current,o=n&&n.relative?a+
-Number(t||0):Number(t||0);if(o<0||o>i.steps.length-1)return!1;const r=clampMathStepsIndex(o,i.steps.
-length-1);if(r===a&&!n.force)return!1;i.current=r,i.maxReached=Math.max(i.maxReached,r),i.showAll=!1,
-n&&n.clearOriginal?i.showOriginal.clear():i.showOriginal.delete(r);const c=n&&n.direction||(r>a?"nex\
-t":r<a?"prev":"fade"),d=n&&n.statusMessage||(r<a?`\u30B9\u30C6\u30C3\u30D7 ${r+1} \u306B\u623B\u308A\u307E\u3057\u305F`:
-`\u30B9\u30C6\u30C3\u30D7 ${r+1} \u3092\u8868\u793A\u3057\u3066\u3044\u307E\u3059`);return mathStepsStatus(
-e,d),scheduleMathStepsProgress(e),paintMathStepsRoot(e,{direction:c,releaseDx:n&&n.releaseDx}),n&&n.
-scrollToBubbleTop&&typeof window.scrollMathStepsBubbleTop=="function"&&window.requestAnimationFrame(
-()=>{try{window.scrollMathStepsBubbleTop(e)}catch{}}),!0}l(navigateMathStepsStep,"navigateMathStepsS\
-tep"),window.navigateMathStepsStep=navigateMathStepsStep;function handleMathStepsAction(e){const t=e&&
-e.target;if(!t||!t.closest)return;const n=t.closest("[data-math-steps-action]");if(!n){const r=t.closest(
-".math-steps-all-item[data-step-index]");if(!r||t.closest("button, a, summary, input, textarea, sele\
-ct, .mathsvg-render, .mathsvg-repair-bar"))return;try{const m=window.getSelection?window.getSelection():
-null;if(m&&String(m.toString()||"").trim())return}catch{}const c=r.closest(".math-steps");if(!c)return;
-const d=getMathStepsRootState(c);if(!d||!d.showAll)return;const u=clampMathStepsIndex(r.getAttribute(
-"data-step-index"),d.steps.length-1);e.preventDefault(),navigateMathStepsStep(c,u,{relative:!1,force:!0,
-direction:"fade",scrollToBubbleTop:!0,statusMessage:`\u30B9\u30C6\u30C3\u30D7 ${u+1} \u3092\u8868\u793A\u3057\u3066\u3044\u307E\u3059`,
-source:"card_jump"});return}const i=n.closest(".math-steps");if(!i)return;const a=getMathStepsRootState(
-i);if(!a)return;const o=n.getAttribute("data-math-steps-action");if(o==="simplify"){if(e.preventDefault(),
-n.dataset.longPressHandled==="1"){delete n.dataset.longPressHandled;return}requestMathStepsSimplify(
-i,n);return}if(e.preventDefault(),o==="restore"){const r=a.steps[a.current];if(!r)return;if(r.expanded){
-const c=a.steps.findIndex(d=>d.sourceIndex===r.sourceIndex);delete a.expanded[String(r.sourceIndex)],
-delete a.simplified[String(r.sourceIndex)],a.steps=buildMathStepsDisplaySteps(a.originalSteps,a.expanded),
-a.current=clampMathStepsIndex(c>=0?c:0,a.steps.length-1),a.maxReached=clampMathStepsIndex(a.maxReached,
-a.steps.length-1),a.showOriginal.delete(a.current)}else a.showOriginal.add(a.current),delete a.simplified[String(
-r.sourceIndex)];forgetMathStepsVariants(i,r.sourceIndex),mathStepsStatus(i,"\u5143\u306E\u8AAC\u660E\u306B\u623B\u3057\u307E\u3057\u305F"),
-scheduleMathStepsProgress(i),paintMathStepsRoot(i,{direction:"fade"});return}if(o==="next"){navigateMathStepsStep(
-i,1,{relative:!0,scrollToBubbleTop:!0,source:"next"});return}if(o==="prev"){navigateMathStepsStep(i,
--1,{relative:!0,scrollToBubbleTop:!0,source:"prev"});return}if(o==="repair-diagram"){if(e.preventDefault(),
-e.stopPropagation(),n.dataset.busy==="1")return;const r=n.closest(".mathsvg-render");if(!r)return;typeof window.
-requestMathStepsRepairDiagram=="function"&&window.requestMathStepsRepairDiagram(i,r,n);return}if(o===
-"toggle-all"){if(a.steps.length<=1)return;const r=!!a.showAll;a.showAll=!a.showAll;const c=a.current;
-mathStepsStatus(i,a.showAll?"\u5168\u30B9\u30C6\u30C3\u30D7\u3092\u8868\u793A\u3057\u3066\u3044\u307E\u3059":
-`\u30B9\u30C6\u30C3\u30D7 ${a.current+1} \u3092\u8868\u793A\u3057\u3066\u3044\u307E\u3059`),paintMathStepsRoot(
-i,{direction:"fade"}),!r&&a.showAll&&typeof window.scrollMathStepsAllItem=="function"?window.requestAnimationFrame(
-()=>{window.requestAnimationFrame(()=>{try{window.scrollMathStepsAllItem(i,c)}catch{}})}):r&&!a.showAll&&
-typeof window.scrollMathStepsBubbleTop=="function"&&window.requestAnimationFrame(()=>{window.requestAnimationFrame(
-()=>{try{window.scrollMathStepsBubbleTop(i)}catch{}})});return}if(o==="jump"){const r=clampMathStepsIndex(
-n.getAttribute("data-step-index"),a.steps.length-1);navigateMathStepsStep(i,r,{relative:!1,force:!0,
-direction:"fade",scrollToBubbleTop:!0,statusMessage:`\u30B9\u30C6\u30C3\u30D7 ${r+1} \u3092\u8868\u793A\u3057\u3066\u3044\u307E\u3059`,
-source:"jump"});return}o==="restart"&&navigateMathStepsStep(i,0,{relative:!1,clearOriginal:!0,scrollToBubbleTop:!0,
+renderMathStepsInto=renderMathStepsInto;function navigateMathStepsStep(e,t,n={}){const i=getMathStepsRootState(
+e);if(!i||!i.steps.length)return!1;const a=i.current,o=n&&n.relative?a+Number(t||0):Number(t||0);if(o<
+0||o>i.steps.length-1)return!1;const r=clampMathStepsIndex(o,i.steps.length-1);if(r===a&&!n.force)return!1;
+i.current=r,i.maxReached=Math.max(i.maxReached,r),i.showAll=!1,n&&n.clearOriginal?i.showOriginal.clear():
+i.showOriginal.delete(r);const c=n&&n.direction||(r>a?"next":r<a?"prev":"fade"),d=n&&n.statusMessage||
+(r<a?`\u30B9\u30C6\u30C3\u30D7 ${r+1} \u306B\u623B\u308A\u307E\u3057\u305F`:`\u30B9\u30C6\u30C3\u30D7 ${r+
+1} \u3092\u8868\u793A\u3057\u3066\u3044\u307E\u3059`);return mathStepsStatus(e,d),scheduleMathStepsProgress(
+e),paintMathStepsRoot(e,{direction:c,releaseDx:n&&n.releaseDx}),n&&n.scrollToBubbleTop&&typeof window.
+scrollMathStepsBubbleTop=="function"&&window.requestAnimationFrame(()=>{try{window.scrollMathStepsBubbleTop(
+e)}catch{}}),!0}l(navigateMathStepsStep,"navigateMathStepsStep"),window.navigateMathStepsStep=navigateMathStepsStep;
+function handleMathStepsAction(e){const t=e&&e.target;if(!t||!t.closest)return;const n=t.closest("[d\
+ata-math-steps-action]");if(!n){const r=t.closest(".math-steps-all-item[data-step-index]");if(!r||t.
+closest("button, a, summary, input, textarea, select, .mathsvg-render, .mathsvg-repair-bar"))return;
+try{const m=window.getSelection?window.getSelection():null;if(m&&String(m.toString()||"").trim())return}catch{}
+const c=r.closest(".math-steps");if(!c)return;const d=getMathStepsRootState(c);if(!d||!d.showAll)return;
+const u=clampMathStepsIndex(r.getAttribute("data-step-index"),d.steps.length-1);e.preventDefault(),navigateMathStepsStep(
+c,u,{relative:!1,force:!0,direction:"fade",scrollToBubbleTop:!0,statusMessage:`\u30B9\u30C6\u30C3\u30D7 ${u+
+1} \u3092\u8868\u793A\u3057\u3066\u3044\u307E\u3059`,source:"card_jump"});return}const i=n.closest("\
+.math-steps");if(!i)return;const a=getMathStepsRootState(i);if(!a)return;const o=n.getAttribute("dat\
+a-math-steps-action");if(o==="simplify"){if(e.preventDefault(),n.dataset.longPressHandled==="1"){delete n.
+dataset.longPressHandled;return}requestMathStepsSimplify(i,n);return}if(e.preventDefault(),o==="rest\
+ore"){const r=a.steps[a.current];if(!r)return;if(r.expanded){const c=a.steps.findIndex(d=>d.sourceIndex===
+r.sourceIndex);delete a.expanded[String(r.sourceIndex)],delete a.simplified[String(r.sourceIndex)],a.
+steps=buildMathStepsDisplaySteps(a.originalSteps,a.expanded),a.current=clampMathStepsIndex(c>=0?c:0,
+a.steps.length-1),a.maxReached=clampMathStepsIndex(a.maxReached,a.steps.length-1),a.showOriginal.delete(
+a.current)}else a.showOriginal.add(a.current),delete a.simplified[String(r.sourceIndex)];forgetMathStepsVariants(
+i,r.sourceIndex),mathStepsStatus(i,"\u5143\u306E\u8AAC\u660E\u306B\u623B\u3057\u307E\u3057\u305F"),scheduleMathStepsProgress(
+i),paintMathStepsRoot(i,{direction:"fade"});return}if(o==="next"){navigateMathStepsStep(i,1,{relative:!0,
+scrollToBubbleTop:!0,source:"next"});return}if(o==="prev"){navigateMathStepsStep(i,-1,{relative:!0,scrollToBubbleTop:!0,
+source:"prev"});return}if(o==="repair-diagram"){if(e.preventDefault(),e.stopPropagation(),n.dataset.
+busy==="1")return;const r=n.closest(".mathsvg-render");if(!r)return;typeof window.requestMathStepsRepairDiagram==
+"function"&&window.requestMathStepsRepairDiagram(i,r,n);return}if(o==="toggle-all"){if(a.steps.length<=
+1)return;const r=!!a.showAll;a.showAll=!a.showAll;const c=a.current;mathStepsStatus(i,a.showAll?"\u5168\u30B9\u30C6\
+\u30C3\u30D7\u3092\u8868\u793A\u3057\u3066\u3044\u307E\u3059":`\u30B9\u30C6\u30C3\u30D7 ${a.current+
+1} \u3092\u8868\u793A\u3057\u3066\u3044\u307E\u3059`),paintMathStepsRoot(i,{direction:"fade"}),!r&&a.
+showAll&&typeof window.scrollMathStepsAllItem=="function"?window.requestAnimationFrame(()=>{window.requestAnimationFrame(
+()=>{try{window.scrollMathStepsAllItem(i,c)}catch{}})}):r&&!a.showAll&&typeof window.scrollMathStepsBubbleTop==
+"function"&&window.requestAnimationFrame(()=>{window.requestAnimationFrame(()=>{try{window.scrollMathStepsBubbleTop(
+i)}catch{}})});return}if(o==="jump"){const r=clampMathStepsIndex(n.getAttribute("data-step-index"),a.
+steps.length-1);navigateMathStepsStep(i,r,{relative:!1,force:!0,direction:"fade",scrollToBubbleTop:!0,
+statusMessage:`\u30B9\u30C6\u30C3\u30D7 ${r+1} \u3092\u8868\u793A\u3057\u3066\u3044\u307E\u3059`,source:"\
+jump"});return}o==="restart"&&navigateMathStepsStep(i,0,{relative:!1,clearOriginal:!0,scrollToBubbleTop:!0,
 statusMessage:"\u6700\u521D\u306E\u30B9\u30C6\u30C3\u30D7\u306B\u623B\u308A\u307E\u3057\u305F",source:"\
 restart"})}l(handleMathStepsAction,"handleMathStepsAction");function mathStepsChip(){return get("ena\
 ble-math-steps")}l(mathStepsChip,"mathStepsChip");function setMathStepsEnabled(e,t={}){const n=!!e&&
@@ -1941,4 +1862,84 @@ createElement("a");i.href=String(e),i.download="",i.className="px-3 py-1 bg-gray
 ded text-xs border border-gray-700",i.textContent="\u30C0\u30A6\u30F3\u30ED\u30FC\u30C9";const a=document.
 createElement("a");return a.href=String(e),a.target="_blank",a.rel="noopener noreferrer",a.className=
 i.className,a.textContent="\u65B0\u3057\u3044\u30BF\u30D6\u3067\u958B\u304F",n.append(i,a),t.appendChild(
-n),t}l(buildFileViewerFallback,"buildFileViewerFallback");
+n),t}l(buildFileViewerFallback,"buildFileViewerFallback");function mathStepsRootTargets(e){if(!e)return null;
+const t=e.getAttribute("data-message-id"),n=e.getAttribute("data-job-id");return t&&/^\d+$/.test(String(
+t))?{message_id:Number(t)}:n?{job_id:String(n)}:null}l(mathStepsRootTargets,"mathStepsRootTargets");
+function postMathStepsProgress(e,t=0){const n=getMathStepsRootState(e),i=mathStepsRootTargets(e);if(!n||
+!i)return;if(mathStepsProgressInFlight.has(e)){mathStepsProgressPending.add(e);return}mathStepsProgressPending.
+delete(e);const a=Object.assign({},i,{current:n.current,max_reached:n.maxReached});return mathStepsProgressInFlight.
+add(e),apiFetch(MATH_STEPS_PROGRESS_ROUTE,{method:"POST",headers:{"Content-Type":"application/json"},
+body:JSON.stringify(a)}).then(o=>{if(!(o&&o.ok))throw new Error(`progress ${o?o.status:"failed"}`)}).
+catch(()=>{t<4&&window.setTimeout(()=>postMathStepsProgress(e,t+1),1200*(t+1))}).finally(()=>{mathStepsProgressInFlight.
+delete(e),mathStepsProgressPending.has(e)&&(mathStepsProgressPending.delete(e),postMathStepsProgress(
+e,0))})}l(postMathStepsProgress,"postMathStepsProgress");function bindMathStepsMessageId(e,t){if(!(!e||
+t===void 0||t===null))return e.setAttribute("data-message-id",String(t)),postMathStepsProgress(e)}l(
+bindMathStepsMessageId,"bindMathStepsMessageId"),window.bindMathStepsMessageId=bindMathStepsMessageId;
+function scheduleMathStepsProgress(e){if(!e)return;const t=mathStepsProgressTimers.get(e);t&&window.
+clearTimeout(t),mathStepsProgressTimers.set(e,window.setTimeout(()=>{mathStepsProgressTimers.delete(
+e),postMathStepsProgress(e)},450))}l(scheduleMathStepsProgress,"scheduleMathStepsProgress");function forgetMathStepsVariants(e,t){
+const n=mathStepsRootTargets(e),i=getMathStepsRootState(e);!n||!i||apiFetch(MATH_STEPS_PROGRESS_ROUTE,
+{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign({},n,{current:i.
+current,max_reached:i.maxReached,remove_simplified:[t],remove_expanded:[t]}))}).catch(()=>{})}l(forgetMathStepsVariants,
+"forgetMathStepsVariants");function mathStepsSimplifyErrorMessage(e,t){const n=t&&typeof t.error=="s\
+tring"?t.error:"";return n==="too_many_steps"?"\u3053\u308C\u4EE5\u4E0A\u30B9\u30C6\u30C3\u30D7\u3092\u5897\u3084\u305B\u307E\u305B\u3093":
+n==="simplified_limit_reached"?"\u3084\u3055\u3057\u3044\u8AAC\u660E\u306E\u6587\u5B57\u6570\u4E0A\u9650\u306B\u9054\u3057\u307E\u3057\u305F":
+n==="message_has_no_content"?"\u56DE\u7B54\u304C\u4FDD\u5B58\u3055\u308C\u305F\u5F8C\u306B\u300C\u3082\u3063\u3068\u3084\u3055\u3057\u304F\u300D\u3092\u4F7F\u3048\u307E\u3059":
+e===409?"\u3053\u308C\u4EE5\u4E0A\u30B9\u30C6\u30C3\u30D7\u3092\u5897\u3084\u305B\u307E\u305B\u3093":
+n||"\u3084\u3055\u3057\u3044\u8AAC\u660E\u3092\u4F5C\u308C\u307E\u305B\u3093\u3067\u3057\u305F"}l(mathStepsSimplifyErrorMessage,
+"mathStepsSimplifyErrorMessage");function requestMathStepsSimplify(e,t,n={}){const i=getMathStepsRootState(
+e),a=mathStepsRootTargets(e);if(!i||!a)return;if(!a.message_id){showToast("\u56DE\u7B54\u304C\u4FDD\u5B58\u3055\u308C\u305F\u5F8C\u306B\u300C\u3082\u3063\u3068\u3084\u3055\u3057\u304F\u300D\u3092\u4F7F\u3048\u307E\u3059",
+"info",!1);return}if(i.streaming){showToast("\u56DE\u7B54\u306E\u751F\u6210\u304C\u7D42\u308F\u3063\u3066\u304B\u3089\u4F7F\u3048\u307E\u3059",
+"info",!1);return}const o=!!(n&&n.allSteps),r=i.steps[i.current];if(!o&&!r)return;const c=r?r.sourceIndex:
+0,d=r&&r.partIndex!==null&&r.partIndex!==void 0?r.partIndex:null,u=o?{message_id:a.message_id,all_steps:!0}:
+{message_id:a.message_id,step_index:r.sourceIndex};!o&&r.partIndex!==null&&r.partIndex!==void 0&&(u.
+part_index=r.partIndex),t&&(t.dataset.busy="1",t.disabled=!0,t.innerHTML=`<i class="fas fa-circle-no\
+tch fa-spin" aria-hidden="true"></i>${o?"\u5168\u30B9\u30C6\u30C3\u30D7\u3092\u3084\u3055\u3057\u304F\u3057\u3066\u3044\u307E\u3059\u2026":
+"\u3084\u3055\u3057\u304F\u3057\u3066\u3044\u307E\u3059\u2026"}`,n&&n.fromTap&&(t.classList.remove("\
+math-steps-simplify-pulse"),t.offsetWidth,t.classList.add("math-steps-simplify-pulse"))),e&&(e.dataset.
+simplifying=o?"all":"single"),n&&n.fromTap&&playMathStepsSimplifyTapEffect(e,n),mathStepsStatus(e,o?
+"\u5168\u30B9\u30C6\u30C3\u30D7\u3092\u3001\u3084\u3055\u3057\u3044\u8AAC\u660E\u306B\u5206\u3051\u3066\u3044\u307E\u3059\u2026":
+"\u3053\u306E\u30B9\u30C6\u30C3\u30D7\u3092\u3001\u3084\u3055\u3057\u3044\u8907\u6570\u306E\u30B9\u30C6\u30C3\u30D7\u306B\u5206\u3051\u3066\u3044\u307E\u3059\u2026"),
+apiFetch(MATH_STEPS_SIMPLIFY_ROUTE,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.
+stringify(u)}).then(async m=>{const g=await m.json().catch(()=>({}));if(o){const A=g?normalizeMathStepsMessageState(
+g.math_steps_state||{}):null,N=A&&A.expanded&&Object.keys(A.expanded).length>0;if(!m.ok||!g||g.status!==
+"ok"||!N)throw new Error(mathStepsSimplifyErrorMessage(m.status,g));i.simplified={},i.expanded=Object.
+assign({},A.expanded),i.steps=buildMathStepsDisplaySteps(i.originalSteps,i.expanded);let R=-1;d!==null&&
+(R=i.steps.findIndex(j=>j.sourceIndex===c&&j.partIndex===d)),R<0&&(R=i.steps.findIndex(j=>j.sourceIndex===
+c));const U=clampMathStepsIndex(R>=0?R:i.current,i.steps.length-1),I=U!==i.current;i.current=U,i.maxReached=
+clampMathStepsIndex(Math.max(i.maxReached,i.current),i.steps.length-1),i.showOriginal.clear(),e&&delete e.
+dataset.simplifying,t&&(delete t.dataset.busy,t.classList.remove("math-steps-simplify-pulse"),t.disabled=
+!1,t.innerHTML='<i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>\u3082\u3063\u3068\u3084\u3055\u3057\u304F'),
+mathStepsStatus(e,g.already_expanded?`\u3059\u3067\u306B\u5168\u30B9\u30C6\u30C3\u30D7\u304C\u3084\u3055\u3057\u3044\u8AAC\u660E\u306B\u306A\u3063\u3066\u3044\u307E\u3059\uFF08\u8A08${i.
+steps.length}\u30B9\u30C6\u30C3\u30D7\uFF09`:`\u5168\u30B9\u30C6\u30C3\u30D7\u3092\u3084\u3055\u3057\u3044\u8AAC\u660E\u306B\u5206\u3051\u307E\u3057\u305F\uFF08\u8A08${i.
+steps.length}\u30B9\u30C6\u30C3\u30D7\uFF09`),I&&scheduleMathStepsProgress(e),paintMathStepsRoot(e,{
+direction:"fade"});return}let b=g&&Array.isArray(g.steps)?g.steps:[];if(!b.length&&g&&typeof g.text==
+"string"&&g.text.trim()&&(b=[{title:r.title,body:g.text}]),!m.ok||!g||g.status!=="ok"||!b.length)throw new Error(
+mathStepsSimplifyErrorMessage(m.status,g));const w=normalizeMathStepsExpanded({[String(r.sourceIndex)]:b})[String(
+r.sourceIndex)];if(!w||!w.length)throw new Error("\u3084\u3055\u3057\u3044\u8AAC\u660E\u3092\u4F5C\u308C\u307E\u305B\u3093\u3067\u3057\u305F");
+const x=normalizeMathStepsMessageState(g.math_steps_state||{});i.simplified=Object.assign({},x.simplified),
+i.expanded=Object.assign({},i.expanded,x.expanded,{[String(r.sourceIndex)]:w}),i.steps=buildMathStepsDisplaySteps(
+i.originalSteps,i.expanded),i.current=clampMathStepsIndex(i.current,i.steps.length-1),i.showOriginal.
+delete(i.current),e&&delete e.dataset.simplifying,t&&(delete t.dataset.busy,t.classList.remove("math\
+-steps-simplify-pulse"),t.disabled=!1,t.innerHTML='<i class="fas fa-wand-magic-sparkles" aria-hidden\
+="true"></i>\u3082\u3063\u3068\u3084\u3055\u3057\u304F');const k=w[d!==null?d:0]||w[0],S=clampMathStepsDepth(
+g&&g.depth||k&&k.depth,d!==null?2:1),C=d!==null?S>=3?`\u3055\u3089\u306B\u3084\u3055\u3057\u304F\u66F8\u304D\u76F4\u3057\u307E\u3057\u305F\uFF08Lv.${S}\
+\u30FB${w.length}\u30B9\u30C6\u30C3\u30D7\uFF09\u3002\u6C17\u306B\u306A\u308B\u7B87\u6240\u3092\u9078\u3093\u3067\u300C\u308F\u304B\u3089\u306A\u3044\u300D\u3067\u3082\u805E\u3051\u307E\u3059`:
+`\u3055\u3089\u306B\u3084\u3055\u3057\u304F\u66F8\u304D\u76F4\u3057\u307E\u3057\u305F\uFF08Lv.${S}\u30FB${w.
+length}\u30B9\u30C6\u30C3\u30D7\uFF09`:`\u3084\u3055\u3057\u3044\u8AAC\u660E\u306B\u5206\u3051\u307E\u3057\u305F\uFF08${w.
+length}\u30B9\u30C6\u30C3\u30D7\uFF09`;mathStepsStatus(e,C),paintMathStepsRoot(e,{direction:"fade"})}).
+catch(m=>{e&&delete e.dataset.simplifying,mathStepsStatus(e,""),showToast(m&&m.message?m.message:"\u3084\u3055\
+\u3057\u3044\u8AAC\u660E\u3092\u4F5C\u308C\u307E\u305B\u3093\u3067\u3057\u305F","error",!0),t&&(delete t.
+dataset.busy,t.classList.remove("math-steps-simplify-pulse"),t.disabled=!1,t.innerHTML='<i class="fa\
+s fa-wand-magic-sparkles" aria-hidden="true"></i>\u3082\u3063\u3068\u3084\u3055\u3057\u304F')})}l(requestMathStepsSimplify,
+"requestMathStepsSimplify");function playMathStepsSimplifyTapEffect(e,t={}){try{if(!e)return;const n=e.
+querySelector(".math-steps-body");if(!n)return;const i=n.getBoundingClientRect(),a=!!(t&&t.allSteps),
+o=typeof t.clientX=="number"&&i.width>0?Math.max(16,Math.min(i.width-16,t.clientX-i.left)):i.width*.5,
+r=typeof t.clientY=="number"&&i.height>0?Math.max(16,Math.min(i.height-16,t.clientY-i.top)):Math.min(
+64,i.height*.35),c=document.createElement("span");c.className="math-steps-tap-ripple"+(a?" is-all":""),
+c.style.left=`${o}px`,c.style.top=`${r}px`,n.appendChild(c),setTimeout(()=>{try{c.remove()}catch{}},
+600);const d=document.createElement("span");d.className="math-steps-tap-badge"+(a?" is-all":""),d.style.
+left=`${o}px`,d.style.top=`${Math.max(24,r-12)}px`,d.innerHTML=`<i class="fas fa-wand-magic-sparkles\
+" aria-hidden="true"></i>${a?"\u5168\u30B9\u30C6\u30C3\u30D7\u3092\u3084\u3055\u3057\u304F\u2026":"\u3082\
+\u3063\u3068\u3084\u3055\u3057\u304F\u2026"}`,n.appendChild(d),setTimeout(()=>{try{d.remove()}catch{}},
+1e3)}catch{}}l(playMathStepsSimplifyTapEffect,"playMathStepsSimplifyTapEffect");

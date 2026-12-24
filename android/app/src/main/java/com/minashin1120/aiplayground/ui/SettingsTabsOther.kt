@@ -2,48 +2,25 @@
 
 package com.minashin1120.aiplayground.ui
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.Manifest
-import android.content.Context
-import android.graphics.BitmapFactory
-import android.net.Uri
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.style.TextDecoration
 import com.minashin1120.aiplayground.AppUpdatePhase
 import com.minashin1120.aiplayground.AppUpdateUiState
 import com.minashin1120.aiplayground.BuildConfig
@@ -52,7 +29,6 @@ import com.minashin1120.aiplayground.ChatViewModel
 import com.minashin1120.aiplayground.R
 import com.minashin1120.aiplayground.data.ActivityLog
 import com.minashin1120.aiplayground.data.CacheCategory
-import com.minashin1120.aiplayground.data.FeedbackItem
 import com.minashin1120.aiplayground.data.HistoryCacheMode
 import com.minashin1120.aiplayground.data.formatByteSize
 import com.minashin1120.aiplayground.isToolbarNotificationEnabled
@@ -80,7 +56,6 @@ import com.minashin1120.aiplayground.data.THINKING_LEVELS
 import com.minashin1120.aiplayground.data.EFFORT_LEVELS
 import com.minashin1120.aiplayground.data.composerRules
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import com.minashin1120.aiplayground.setToolbarNotificationEnabled
 
@@ -490,19 +465,13 @@ internal fun dataCards(state: ChatState, model: ChatViewModel, form: SettingsFor
     },
 )
 
-private const val FEEDBACK_IMAGE_MAX_COUNT = 4
-private const val FEEDBACK_IMAGE_MAX_BYTES = 5L * 1024 * 1024
-private const val FEEDBACK_IMAGES_NOTE = "PNG・JPEG・WebP・GIF、4枚まで、1枚5MBまで"
-private val FEEDBACK_IMAGE_TYPES = setOf("image/png", "image/jpeg", "image/webp", "image/gif")
-private const val FEEDBACK_CHAT_COPY_LABEL = "現在開いているチャットのコピーを送信する"
-private const val FEEDBACK_CHAT_COPY_DESCRIPTION = "開いているチャットのメッセージ、回答、思考過程、添付ファイル、チャットの設定と、そのチャットに関するエラーログなどの記録を復号して、不具合の調査用に送信します。送信したコピーは、チャットを削除しても残ります。"
-private const val ACTIVITY_LOG_DESCRIPTION = "この端末での操作（画面の操作、通信の結果、エラーなど）を記録し、フィードバック・返信でログの添付を選択した場合に、保存期間内のログを送信します。設定した保存時間を過ぎたログは自動削除します（アプリ・ブラウザーの停止中は次回起動時）。チャットの本文・回答・タイトル、ファイル名・中身、入力欄の文字、認証情報は記録しません。送信済みのログは調査用に保持します。"
+internal const val ACTIVITY_LOG_DESCRIPTION = "この端末での操作（画面の操作、通信の結果、エラーなど）を記録し、フィードバック・返信でログの添付を選択した場合に、保存期間内のログを送信します。設定した保存時間を過ぎたログは自動削除します（アプリ・ブラウザーの停止中は次回起動時）。チャットの本文・回答・タイトル、ファイル名・中身、入力欄の文字、認証情報は記録しません。送信済みのログは調査用に保持します。"
 
 /** Web `refreshActivityLogUi`: the switch state and `操作ログ: N件 (x.xMB)`, read again after each change. */
-private class ActivityLogInfo(val enabled: Boolean, val usage: String, val setEnabled: (Boolean) -> Unit, val clear: () -> Unit)
+internal class ActivityLogInfo(val enabled: Boolean, val usage: String, val setEnabled: (Boolean) -> Unit, val clear: () -> Unit)
 
 @Composable
-private fun rememberActivityLogInfo(): ActivityLogInfo {
+internal fun rememberActivityLogInfo(): ActivityLogInfo {
     var enabled by remember { mutableStateOf(ActivityLog.enabled) }
     var revision by remember { mutableIntStateOf(0) }
     var usage by remember { mutableStateOf("操作ログ: 0件 (0.0MB)") }
@@ -549,404 +518,6 @@ private fun UsageBar(fraction: Float) {
     val shape = RoundedCornerShape(4.dp)
     Box(Modifier.fillMaxWidth().height(8.dp).clip(shape).background(web.twBg(Tw.gray800)).border(1.dp, web.twBorder(Tw.gray700), shape)) {
         Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(Tw.blue500.copy(alpha = 0.8f)))
-    }
-}
-
-/** Web `#fb-images-list`: a 64dp thumbnail of an image about to be attached, with a button that removes it. */
-@Composable
-private fun FeedbackImageThumb(uri: Uri, onRemove: () -> Unit) {
-    val context = LocalContext.current
-    val web = LocalWebPalette.current
-    val shape = RoundedCornerShape(4.dp)
-    val bitmap by produceState<ImageBitmap?>(null, uri) {
-        value = withContext(Dispatchers.IO) { runCatching { decodeFeedbackThumb(context, uri) }.getOrNull() }
-    }
-    Box(Modifier.size(64.dp).clip(shape).border(1.dp, web.twBorder(Tw.gray600), shape)) {
-        bitmap?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-        Text("×", Modifier.align(Alignment.TopEnd).background(Color.Black.copy(alpha = 0.7f)).clickable(onClick = onRemove)
-            .padding(horizontal = 4.dp, vertical = 2.dp), fontSize = 10.sp, color = Color.White)
-    }
-}
-
-private fun decodeFeedbackThumb(context: Context, uri: Uri): ImageBitmap? {
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-    var sample = 1
-    while (bounds.outWidth / sample > 256 || bounds.outHeight / sample > 256) sample *= 2
-    val options = BitmapFactory.Options().apply { inSampleSize = sample }
-    return context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }?.asImageBitmap()
-}
-
-/** Web `.fb-status` in `#fb-admin-list`. */
-private val FEEDBACK_STATUS_OPTIONS = webOptions(
-    "new" to "new", "in_review" to "in_review", "replied" to "replied", "rejected" to "rejected", "resolved" to "resolved",
-    "resolved_unreleased" to "resolved（non-released）",
-)
-private const val FEEDBACK_DELETE_CONFIRM = "このフィードバックを削除しますか？\n一緒に送信した操作ログとチャットのコピーも削除されます。"
-private const val FEEDBACK_LOGS_LABEL = "ログを一緒に送信する"
-private const val FEEDBACK_LOGS_DESCRIPTION = "保存期間内の操作ログと、記録が有効なサーバー調査ログを添付します。ログは「ログの収集を強化」で記録できます。チェックしない場合は添付しません。"
-private const val FEEDBACK_REPLY_LOGS_LABEL = "保存期間内の操作ログを一緒に送信する"
-private const val FEEDBACK_REPLY_LOGS_ON = "チェックしたときだけ、「ログの収集を強化」で記録した保存期間内のログを返信と一緒に送信します。"
-private const val FEEDBACK_REPLY_LOGS_OFF = "「ログの収集を強化」がオフのため、ログは送信できません。"
-private const val FEEDBACK_SEARCH_PLACEHOLDER = "タイトル・本文・返信・IDで検索"
-private const val FEEDBACK_SUMMARY_DESCRIPTION = "表示中のフィードバックのタイトル・本文・返信・画像（ログ除く）をファイルとしてチャットに添付し、要約用プロンプトを入力します。送信前に内容やモデルを編集できます。"
-
-private fun feedbackMatchesQuery(item: FeedbackItem, query: String, isAdmin: Boolean): Boolean {
-    val tokens = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
-    if (tokens.isEmpty()) return true
-    val parts = mutableListOf(
-        item.publicId,
-        item.title,
-        item.message,
-        item.status,
-        if (item.status == "resolved_unreleased") "resolved（non-released）" else "",
-        item.createdAt,
-    )
-    if (isAdmin) {
-        if (item.agentName.isNotBlank()) parts += "agent:${item.agentName}"
-        if (item.handledBy.isNotBlank()) parts += item.handledBy
-        if (item.userId != null) parts += "user:${item.userId}"
-    }
-    item.replies.forEach { r ->
-        parts += r.message
-        if (isAdmin && r.author.isNotBlank()) parts += r.author
-    }
-    val haystack = parts.joinToString("\n").lowercase()
-    return tokens.all { haystack.contains(it) }
-}
-
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-internal fun feedbackCards(state: ChatState, model: ChatViewModel, notify: (String) -> Unit, form: SettingsForm, onDismiss: () -> Unit = {}): List<SettingsCardSpec> {
-    val isAdmin = state.feedbackAdmin || state.preferences?.isAdmin == true
-    val showSkeleton = state.feedbackItems.isEmpty() && (
-        state.feedbackLoading || (!state.feedbackLoaded && !state.feedbackLoadFailed && !state.offline && state.account != null)
-    )
-    return listOfNotNull(
-    SettingsCardSpec(SettingsTab.Feedback, "send", "フィードバック送信",
-        "フィードバック送信 タイトル (任意) バグ報告・要望などを入力してください $FEEDBACK_LOGS_LABEL $FEEDBACK_LOGS_DESCRIPTION $FEEDBACK_CHAT_COPY_LABEL $FEEDBACK_CHAT_COPY_DESCRIPTION 画像を添付 $FEEDBACK_IMAGES_NOTE 送信",
-        titleIcon = R.drawable.fa_solid_bug) {
-        val web = LocalWebPalette.current
-        var title by remember { mutableStateOf("") }
-        var message by remember { mutableStateOf("") }
-        var attachChat by remember { mutableStateOf(false) }
-        var attachLogs by remember { mutableStateOf(true) }
-        var images by remember { mutableStateOf<List<Uri>>(emptyList()) }
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SettingsTextField(title, { title = it.take(200) }, Modifier.fillMaxWidth(), placeholder = "タイトル (任意)")
-            SettingsTextField(message, { message = it.take(100_000) }, Modifier.fillMaxWidth(), placeholder = "バグ報告・要望などを入力してください",
-                minHeight = 112.dp, singleLine = false)
-            Column {
-                SettingsCheck(FEEDBACK_LOGS_LABEL, attachLogs, { attachLogs = it }, boxSize = 14.dp, labelColor = web.text)
-                SettingsDesc(FEEDBACK_LOGS_DESCRIPTION, Modifier.padding(start = 22.dp, top = 4.dp))
-            }
-            Column {
-                SettingsCheck(FEEDBACK_CHAT_COPY_LABEL, attachChat, { attachChat = it }, boxSize = 14.dp, labelColor = web.text)
-                SettingsDesc(FEEDBACK_CHAT_COPY_DESCRIPTION, Modifier.padding(start = 22.dp, top = 4.dp))
-            }
-            FeedbackImagesField(images, notify) { images = it }
-            SettingsSmallButton("送信", {
-                val chatId = state.selected?.id
-                when {
-                    message.isBlank() -> notify("フィードバック内容を入力してください")
-                    attachChat && chatId == null -> notify("コピーを送信するチャットが開かれていません")
-                    else -> {
-                        model.submitFeedback(title.trim(), message.trim(), if (attachChat) chatId else null, images, attachLogs) {
-                            title = ""; message = ""; attachChat = false; attachLogs = true; images = emptyList()
-                        }
-                    }
-                }
-            }, tone = SettingsButtonTone.Blue, enabled = !state.feedbackBusy, fill = true)
-        }
-    },
-    SettingsCardSpec(SettingsTab.Feedback, "activity-log", "ログの収集を強化",
-        "ログの収集を強化 操作ログを記録する $ACTIVITY_LOG_DESCRIPTION", titleIcon = R.drawable.fa_solid_file_lines) {
-        val log = rememberActivityLogInfo()
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SettingsSwitchRow("操作ログを記録する", ACTIVITY_LOG_DESCRIPTION, log.enabled, { log.setEnabled(it) }, accent = Tw.amber600)
-            if (!state.localProfile) SettingsSwitchRow("サーバー調査ログを記録する", "このアカウントのサーバー処理の段階・結果を記録します。同じアカウントのWeb版・Android版で共通です。保存期間は設定した時間で、ログを添付したフィードバック・返信には調査用のコピーを残します。変更は「保存」で反映します。", form.serverDiagnosticLog, { form.serverDiagnosticLog = it }, accent = Tw.amber600)
-            var localHours by remember { mutableStateOf(ActivityLog.retentionHours.toString()) }
-            var localHoursFocused by remember { mutableStateOf(false) }
-            SettingsFieldLabel("操作ログの保存時間（時間）")
-            SettingsTextField(localHours, { localHours = it }, Modifier.fillMaxWidth().onFocusChanged { focus ->
-                if (localHoursFocused && !focus.isFocused) {
-                    localHours.toIntOrNull()?.takeIf { it in 1..8760 }?.let { ActivityLog.setRetentionHours(it) }
-                }
-                localHoursFocused = focus.isFocused
-            }, number = true)
-            if (localHours.toIntOrNull()?.let { it in 1..8760 } != true) SettingsDesc("1〜8760時間の整数で指定してください。")
-            if (!state.localProfile) {
-                SettingsFieldLabel("サーバー調査ログの保存時間（時間）")
-                SettingsTextField(form.serverDiagnosticLogRetentionHours, { form.serverDiagnosticLogRetentionHours = it }, Modifier.fillMaxWidth(), number = true)
-                if (form.serverDiagnosticLogRetentionHours.toIntOrNull()?.let { it in 1..8760 } != true) SettingsDesc("1〜8760時間の整数で指定してください。")
-            }
-            SettingsDesc("1〜8760時間の整数で指定できます。操作ログはこの端末に即時反映し、サーバー調査ログは「保存」で反映します。時間を延ばしても削除済みのログは復元されません。")
-            SettingsDesc(if (log.enabled) "記録中です。フィードバック・返信でログの添付を選択した場合に送信します。（${log.usage}）" else "記録していません。")
-        }
-    },
-    SettingsCardSpec(SettingsTab.Feedback, "mine", "あなたのフィードバック", "あなたのフィードバック 検索 チャットで要約 返信内容 画像を添付 $FEEDBACK_REPLY_LOGS_LABEL 返信 削除") {
-        val web = LocalWebPalette.current
-        var deleting by remember { mutableStateOf<FeedbackItem?>(null) }
-        var searchQuery by remember { mutableStateOf("") }
-        val focusId = state.feedbackFocusId
-        val requesters = remember { mutableMapOf<Int, BringIntoViewRequester>() }
-        LaunchedEffect(focusId, state.feedbackItems) {
-            val targetId = focusId ?: return@LaunchedEffect
-            val target = state.feedbackItems.firstOrNull { it.publicId == targetId || it.id.toString() == targetId }
-            if (target != null) {
-                searchQuery = ""
-                delay(420)
-                requesters[target.id]?.bringIntoView()
-                delay(1600)
-                model.clearFeedbackFocus()
-            }
-        }
-        val filteredItems = if (isAdmin) emptyList() else state.feedbackItems.filter { feedbackMatchesQuery(it, searchQuery, isAdmin = false) }
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            // Web `loadFeedback`: an administrator's feedback is listed in the administrator card only.
-            if (!isAdmin) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SettingsTextField(searchQuery, { searchQuery = it }, Modifier.weight(1f), placeholder = FEEDBACK_SEARCH_PLACEHOLDER, fontSize = 12.sp)
-                        SettingsSmallButton(
-                            "チャットで要約",
-                            { model.prepareFeedbackSummaryInChat(filteredItems, isAdmin = false, onPrepared = onDismiss) },
-                            tone = SettingsButtonTone.Blue,
-                            enabled = !state.feedbackBusy && !showSkeleton && filteredItems.isNotEmpty(),
-                            icon = R.drawable.fa_solid_comments,
-                        )
-                    }
-                    SettingsDesc(FEEDBACK_SUMMARY_DESCRIPTION)
-                }
-                when {
-                    showSkeleton -> FeedbackSkeletonList(admin = false)
-                    state.feedbackLoadFailed && state.feedbackItems.isEmpty() -> FeedbackLoadErrorBox(onRetry = model::loadFeedback)
-                    filteredItems.isEmpty() -> SettingsDesc("該当するフィードバックはありません。")
-                }
-                filteredItems.forEach { item ->
-                val shape = RoundedCornerShape(4.dp)
-                val focused = focusId != null && (item.publicId == focusId || item.id.toString() == focusId)
-                val requester = remember(item.id) { BringIntoViewRequester() }
-                DisposableEffect(item.id) {
-                    requesters[item.id] = requester
-                    onDispose { requesters.remove(item.id) }
-                }
-                Column(
-                    Modifier.fillMaxWidth().bringIntoViewRequester(requester).clip(shape).background(web.twBg(Tw.gray800).copy(alpha = 0.5f))
-                        .border(if (focused) 2.dp else 1.dp, if (focused) Tw.amber400 else web.twBorder(Tw.gray700), shape).padding(8.dp),
-                ) {
-                    if (item.publicId.isBlank()) Text(item.createdAt, fontSize = 11.sp, color = Tw.gray400)
-                    else FeedbackIdLine(item.publicId, " / ${item.createdAt}", notify)
-                    Text(item.title.ifBlank { "No Title" }, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = web.text)
-                    Text(item.message, fontSize = 14.sp, color = web.text)
-                    Text("Status: ${if (item.status == "resolved_unreleased") "resolved（non-released）" else item.status}", fontSize = 11.sp, color = Tw.gray400, modifier = Modifier.padding(top = 4.dp))
-                    if (item.imageCount > 0) Text("添付画像: ${item.imageCount}枚", fontSize = 11.sp, color = Tw.gray400, modifier = Modifier.padding(top = 4.dp))
-                    FeedbackReplies(item, admin = false)
-                    key(item.id) {
-                        FeedbackReplyForm(!state.feedbackBusy, notify, chatAvailable = state.selected != null, serverLogs = state.preferences?.enableServerDiagnosticLog == true) { message, withLogs, images, withChat -> model.replyFeedback(item, message, withLogs, images, withChat) }
-                    }
-                    SettingsSmallButton("削除", { deleting = item }, modifier = Modifier.padding(top = 8.dp),
-                        tone = SettingsButtonTone.Red, fontSize = 10.sp, enabled = !state.feedbackBusy)
-                }
-            }
-            }
-        }
-        deleting?.let { item ->
-            BrowserConfirmDialog(FEEDBACK_DELETE_CONFIRM) { ok ->
-                deleting = null
-                if (ok) model.deleteFeedback(item)
-            }
-        }
-    },
-    if (!isAdmin) null else SettingsCardSpec(SettingsTab.Feedback, "admin", "管理者: すべてのフィードバック",
-        "管理者: すべてのフィードバック 検索 チャットで要約 状態を保存 返信内容 画像を添付 $FEEDBACK_REPLY_LOGS_LABEL 返信 削除") {
-        var deleting by remember { mutableStateOf<FeedbackItem?>(null) }
-        var statusFilter by remember { mutableStateOf("all") }
-        var searchQuery by remember { mutableStateOf("") }
-        val focusId = state.feedbackFocusId
-        val requesters = remember { mutableMapOf<Int, BringIntoViewRequester>() }
-        LaunchedEffect(focusId, state.feedbackItems) {
-            val targetId = focusId ?: return@LaunchedEffect
-            val target = state.feedbackItems.firstOrNull { it.publicId == targetId || it.id.toString() == targetId }
-            if (target != null) {
-                statusFilter = "all"
-                searchQuery = ""
-                delay(420)
-                requesters[target.id]?.bringIntoView()
-                delay(1600)
-                model.clearFeedbackFocus()
-            }
-        }
-        val filteredItems = state.feedbackItems.filter { item ->
-            val statusOk = statusFilter == "all" || if (statusFilter == "unresolved")
-                item.status in listOf("new", "in_review", "replied") else item.status == statusFilter
-            statusOk && feedbackMatchesQuery(item, searchQuery, isAdmin = true)
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("状態で絞り込み", fontSize = 12.sp, color = LocalWebPalette.current.text)
-            SettingsSelect(statusFilter, webOptions("all" to "すべて", "unresolved" to "未解決") + FEEDBACK_STATUS_OPTIONS, { statusFilter = it })
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SettingsTextField(searchQuery, { searchQuery = it }, Modifier.weight(1f), placeholder = FEEDBACK_SEARCH_PLACEHOLDER, fontSize = 12.sp)
-                    SettingsSmallButton(
-                        "チャットで要約",
-                        { model.prepareFeedbackSummaryInChat(filteredItems, isAdmin = true, onPrepared = onDismiss) },
-                        tone = SettingsButtonTone.Blue,
-                        enabled = !state.feedbackBusy && !showSkeleton && filteredItems.isNotEmpty(),
-                        icon = R.drawable.fa_solid_comments,
-                    )
-                }
-                SettingsDesc(FEEDBACK_SUMMARY_DESCRIPTION)
-            }
-            when {
-                showSkeleton -> FeedbackSkeletonList(admin = true)
-                state.feedbackLoadFailed && state.feedbackItems.isEmpty() -> FeedbackLoadErrorBox(onRetry = model::loadFeedback)
-                filteredItems.isEmpty() -> SettingsDesc("該当するフィードバックはありません。")
-            }
-            filteredItems.forEach { item ->
-                key(item.id) {
-                    val requester = remember(item.id) { BringIntoViewRequester() }
-                    DisposableEffect(item.id) {
-                        requesters[item.id] = requester
-                        onDispose { requesters.remove(item.id) }
-                    }
-                    AdminFeedbackRow(item, !state.feedbackBusy, notify, { status -> model.updateFeedback(item, status) },
-                        { message, withLogs, images, withChat -> model.replyFeedback(item, message, withLogs, images, withChat) },
-                        chatAvailable = state.selected != null, serverLogs = state.preferences?.enableServerDiagnosticLog == true,
-                        onDelete = { deleting = item },
-                        focused = focusId != null && (item.publicId == focusId || item.id.toString() == focusId),
-                        modifier = Modifier.bringIntoViewRequester(requester))
-                }
-            }
-        }
-        deleting?.let { item ->
-            BrowserConfirmDialog(FEEDBACK_DELETE_CONFIRM) { ok ->
-                deleting = null
-                if (ok) model.deleteFeedback(item)
-            }
-        }
-    },
-    )
-}
-
-/** Web `feedbackRepliesHtml`: the replies of a feedback, oldest first; [admin] shows who answered and the logs. */
-@Composable
-private fun FeedbackReplies(item: FeedbackItem, admin: Boolean) {
-    if (item.replies.isEmpty()) return
-    val web = LocalWebPalette.current
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp).height(IntrinsicSize.Min)) {
-        Box(Modifier.width(2.dp).fillMaxHeight().background(web.twBorder(Tw.gray700)))
-        Column(Modifier.padding(start = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            item.replies.forEach { reply ->
-                val who = when {
-                    reply.role == "admin" -> if (admin && reply.author.isNotBlank()) "管理者 (${reply.author})" else "管理者"
-                    admin -> "送信者"
-                    else -> "あなた"
-                }
-                Column {
-                    Text("$who / ${reply.createdAt}", fontSize = 11.sp, color = Tw.gray400)
-                    Text(reply.message, fontSize = 14.sp, color = if (reply.role == "admin") Tw.green300 else web.twText(Tw.gray200))
-                    if (admin) {
-                        if (reply.logFile.isNotBlank()) Text("操作ログ: ${reply.logFile}", fontSize = 11.sp, color = Tw.amber300)
-                        if (reply.chatFile.isNotBlank()) Text("チャットのコピー: ${reply.chatFile}", fontSize = 11.sp, color = Tw.amber300)
-                        if (reply.imageDir.isNotBlank()) Text("添付画像（${reply.imageCount}枚）: ${reply.imageDir}", fontSize = 11.sp, color = Tw.amber300)
-                    } else if (reply.imageCount > 0) Text("添付画像: ${reply.imageCount}枚", fontSize = 11.sp, color = Tw.gray400)
-                }
-            }
-        }
-    }
-}
-
-/** Web `createFbImagePicker`: 画像を添付, the note and the thumbnails; the type, size and count are checked as on Web (the server checks them again). */
-@Composable
-private fun FeedbackImagesField(images: List<Uri>, notify: (String) -> Unit, onChange: (List<Uri>) -> Unit) {
-    val context = LocalContext.current
-    val current by rememberUpdatedState(images)
-    val change by rememberUpdatedState(onChange)
-    val pickImages = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { picked ->
-        var next = current
-        for (uri in picked) {
-            val type = context.contentResolver.getType(uri)
-            val size = runCatching { context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } }.getOrNull() ?: -1L
-            if (type == null || type !in FEEDBACK_IMAGE_TYPES) { notify("PNG・JPEG・WebP・GIF の画像を選択してください"); continue }
-            if (size > FEEDBACK_IMAGE_MAX_BYTES) { notify("画像は1枚5MBまでです"); continue }
-            if (next.size >= FEEDBACK_IMAGE_MAX_COUNT) { notify("添付できる画像は4枚までです"); break }
-            next = next + uri
-        }
-        change(next)
-    }
-    Column {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SettingsSmallButton("画像を添付", { pickImages.launch("image/*") }, icon = R.drawable.fa_solid_image)
-            SettingsDesc(FEEDBACK_IMAGES_NOTE, Modifier.weight(1f))
-        }
-        if (images.isNotEmpty()) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            images.forEach { uri -> FeedbackImageThumb(uri) { change(current - uri) } }
-        }
-    }
-}
-
-/** Web `feedbackReplyFormHtml`: the reply box under the history; each 返信 adds to it. The log box needs ログの収集を強化. */
-@Composable
-private fun FeedbackReplyForm(enabled: Boolean, notify: (String) -> Unit, serverLogs: Boolean = false, chatAvailable: Boolean = true, onSend: (String, Boolean, List<Uri>, Boolean) -> Unit) {
-    val web = LocalWebPalette.current
-    var message by remember { mutableStateOf("") }
-    var withLogs by remember { mutableStateOf(false) }
-    var withChat by remember { mutableStateOf(false) }
-    var images by remember { mutableStateOf<List<Uri>>(emptyList()) }
-    val logsOn = ActivityLog.enabled || serverLogs
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SettingsTextField(message, { message = it.take(100_000) }, Modifier.fillMaxWidth(), placeholder = "返信内容",
-            minHeight = 48.dp, singleLine = false, fontSize = 12.sp)
-        FeedbackImagesField(images, notify) { images = it }
-        Column {
-            SettingsCheck(FEEDBACK_REPLY_LOGS_LABEL, withLogs && logsOn, { withLogs = it }, enabled = logsOn, boxSize = 14.dp, labelColor = web.text)
-            SettingsDesc(if (logsOn) FEEDBACK_REPLY_LOGS_ON else FEEDBACK_REPLY_LOGS_OFF, Modifier.padding(start = 22.dp, top = 4.dp))
-        }
-        Column {
-            SettingsCheck(FEEDBACK_CHAT_COPY_LABEL, withChat, { withChat = it }, boxSize = 14.dp, labelColor = web.text)
-            SettingsDesc(FEEDBACK_CHAT_COPY_DESCRIPTION, Modifier.padding(start = 22.dp, top = 4.dp))
-        }
-        SettingsSmallButton("返信", {
-            if (message.isBlank()) notify("返信内容を入力してください")
-            else if (withChat && !chatAvailable) notify("コピーを送信するチャットが開かれていません")
-            else { onSend(message.trim(), withLogs && logsOn, images, withChat); message = ""; withLogs = false; withChat = false; images = emptyList() }
-        }, tone = SettingsButtonTone.Blue, enabled = enabled)
-    }
-}
-
-/** Web `#fb-admin-list` item: who sent it, the saved files, the status, 状態を保存, 削除, the replies and the reply box. */
-@Composable
-private fun AdminFeedbackRow(
-    item: FeedbackItem, enabled: Boolean, notify: (String) -> Unit, onSave: (String) -> Unit,
-    onReply: (String, Boolean, List<Uri>, Boolean) -> Unit, serverLogs: Boolean = false, chatAvailable: Boolean = true, onDelete: () -> Unit,
-    focused: Boolean = false, modifier: Modifier = Modifier,
-) {
-    val web = LocalWebPalette.current
-    val shape = RoundedCornerShape(4.dp)
-    var status by remember(item.status) { mutableStateOf(item.status.ifBlank { "new" }) }
-    val sender = if (item.agentName.isNotBlank()) "agent:${item.agentName}" else "user:${item.userId ?: ""}"
-    val handled = if (item.handledBy.isNotBlank()) " / 対応: ${item.handledBy}" else ""
-    val files = listOfNotNull(
-        item.logFile.takeIf { it.isNotBlank() }?.let { "操作ログ: $it" },
-        item.chatFile.takeIf { it.isNotBlank() }?.let { "チャットのコピー: $it" },
-        item.imageDir.takeIf { it.isNotBlank() }?.let { "添付画像（${item.imageCount}枚）: $it" },
-    )
-    Column(
-        modifier.fillMaxWidth().clip(shape).background(web.twBg(Tw.gray800).copy(alpha = 0.5f))
-            .border(if (focused) 2.dp else 1.dp, if (focused) Tw.amber400 else web.twBorder(Tw.gray700), shape).padding(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        FeedbackIdLine(item.publicId, " / $sender / ${item.createdAt}$handled", notify)
-        Text(item.title.ifBlank { "No Title" }, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = web.text)
-        Text(item.message, fontSize = 14.sp, color = web.text)
-        files.forEach { Text(it, fontSize = 11.sp, color = Tw.amber300) }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SettingsSelect(status, FEEDBACK_STATUS_OPTIONS, { status = it }, fillWidth = false, fontSize = 12.sp)
-            SettingsSmallButton("状態を保存", { onSave(status) }, tone = SettingsButtonTone.Blue, enabled = enabled)
-            SettingsSmallButton("削除", onDelete, tone = SettingsButtonTone.Red, enabled = enabled)
-        }
-        FeedbackReplies(item, admin = true)
-        FeedbackReplyForm(enabled, notify, serverLogs, chatAvailable, onReply)
     }
 }
 
@@ -1166,114 +737,5 @@ private fun McpCustomForm(model: ChatViewModel, ops: AccountOps) {
             }
         }
         SettingsDesc("URLはサーバー側で安全性（SSRF対策）を検査します。内部ネットワーク・ループバック等への接続はできません。", color = Tw.gray400)
-    }
-}
-
-/** Web `loadFeedback`: tapping the ID copies it to the clipboard and shows a toast. */
-@Composable
-private fun FeedbackIdLine(id: String, rest: String, notify: (String) -> Unit) {
-    val clipboard = LocalClipboardManager.current
-    val copyable = id.isNotBlank()
-    SelectionContainer {
-        FlowRow(
-            horizontalArrangement = Arrangement.Start,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Text("ID: ", fontSize = 11.sp, color = Tw.gray400)
-            if (copyable) {
-                val copyText = "ID: $id"
-                Text(
-                    id,
-                    fontSize = 11.sp,
-                    color = Tw.gray400,
-                    fontFamily = FontFamily.Monospace,
-                    textDecoration = TextDecoration.Underline,
-                    modifier = Modifier.clickable {
-                        clipboard.setText(AnnotatedString(copyText))
-                        notify("コピーしました: $copyText")
-                    },
-                )
-            }
-            Text(rest, fontSize = 11.sp, color = Tw.gray400)
-        }
-    }
-}
-
-/** Web `.fb-skeleton-item`: shimmer skeleton cards shown while the feedback list loads. */
-@Composable
-private fun FeedbackSkeletonList(admin: Boolean, count: Int = 3) {
-    val web = LocalWebPalette.current
-    val reduce = LocalReduceMotion.current
-    val shift = if (reduce) -1f else rememberInfiniteTransition(label = "feedback skeleton shimmer").animateFloat(
-        initialValue = -1f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1500, easing = LinearEasing), RepeatMode.Restart),
-        label = "feedback skeleton shimmer x",
-    ).value
-    val shine = web.theme.rgb(if (web.isLight) 0.20f else 0.28f)
-    val baseFill = if (web.isLight) Color(15, 23, 42).copy(alpha = 0.08f) else Color(148, 163, 184).copy(alpha = 0.14f)
-    val cardBg = if (web.isLight) Color(15, 23, 42).copy(alpha = 0.03f) else web.twBg(Tw.gray800).copy(alpha = 0.5f)
-    val cardBorder = if (web.isLight) Color(15, 23, 42).copy(alpha = 0.12f) else web.twBorder(Tw.gray700)
-    val shimmer = Modifier.drawBehind {
-        if (!reduce) {
-            val w = size.width
-            drawRect(Brush.horizontalGradient(listOf(Color.Transparent, shine, Color.Transparent), startX = shift * w, endX = shift * w + w))
-        }
-    }
-    val shape = RoundedCornerShape(4.dp)
-    val metaWidths = listOf(0.52f, 0.46f, 0.58f)
-    val titleWidths = listOf(0.68f, 0.60f, 0.74f)
-    val body1Widths = listOf(0.96f, 0.92f, 0.98f)
-    val body2Widths = listOf(0.74f, 0.64f, 0.80f)
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        repeat(count) { idx ->
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(shape)
-                    .background(cardBg)
-                    .border(1.dp, cardBorder, shape)
-                    .padding(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Box(Modifier.fillMaxWidth(metaWidths[idx % metaWidths.size]).height(10.dp).clip(CircleShape).background(baseFill).then(shimmer))
-                Box(Modifier.fillMaxWidth(titleWidths[idx % titleWidths.size]).height(14.dp).clip(CircleShape).background(baseFill).then(shimmer))
-                Box(Modifier.fillMaxWidth(body1Widths[idx % body1Widths.size]).height(12.dp).clip(CircleShape).background(baseFill).then(shimmer))
-                Box(Modifier.fillMaxWidth(body2Widths[idx % body2Widths.size]).height(12.dp).clip(CircleShape).background(baseFill).then(shimmer))
-                if (admin) {
-                    Row(
-                        Modifier.padding(top = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Box(Modifier.width(96.dp).height(24.dp).clip(shape).background(baseFill).then(shimmer))
-                        Box(Modifier.width(72.dp).height(24.dp).clip(shape).background(baseFill).then(shimmer))
-                        Box(Modifier.width(48.dp).height(24.dp).clip(shape).background(baseFill).then(shimmer))
-                    }
-                } else {
-                    Box(Modifier.fillMaxWidth(0.28f).height(10.dp).clip(CircleShape).background(baseFill).then(shimmer))
-                }
-            }
-        }
-    }
-}
-
-/** Web `renderFeedbackLoadError`: error row with a retry button when the initial feedback load fails. */
-@Composable
-private fun FeedbackLoadErrorBox(onRetry: () -> Unit) {
-    val web = LocalWebPalette.current
-    val shape = RoundedCornerShape(4.dp)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(web.twBg(Tw.gray800).copy(alpha = 0.5f))
-            .border(1.dp, web.twBorder(Tw.gray700), shape)
-            .padding(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text("フィードバック一覧の読み込みに失敗しました。", fontSize = 12.sp, color = web.text, modifier = Modifier.weight(1f))
-        SettingsSmallButton("再読み込み", onRetry, tone = SettingsButtonTone.Gray, fontSize = 11.sp)
     }
 }

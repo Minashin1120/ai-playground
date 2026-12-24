@@ -182,6 +182,7 @@ fun SettingsDialog(
                         cards = cards, tab = if (activeFeedbackOnly) SettingsTab.Feedback else tab, query = if (activeFeedbackOnly) "" else query.trim(), phone = phone, modifier = modifier,
                         jumpTarget = jumpTarget, jumpStyle = jumpStyle, onJumpDone = { jumpTarget = null },
                         onJump = { spec -> query = ""; tab = spec.tab; jumpTarget = spec.key; jumpStyle = JumpStyle.Flash },
+                        feedbackContent = { FeedbackTabContent(state, model, notify, form, onDismiss) },
                     )
                 }
                 if (activeFeedbackOnly) {
@@ -428,6 +429,7 @@ private fun SettingsContent(
     jumpStyle: JumpStyle,
     onJumpDone: () -> Unit,
     onJump: (SettingsCardSpec) -> Unit,
+    feedbackContent: (@Composable () -> Unit)? = null,
 ) {
     val web = LocalWebPalette.current
     val reduce = LocalReduceMotion.current
@@ -454,12 +456,16 @@ private fun SettingsContent(
             },
             label = "settings tab",
         ) { target ->
-            Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                    .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                cards.filter { it.tab == target }.forEach { spec -> SettingsCardView(spec, jumpTarget == spec.key, jumpStyle, onJumpDone) }
+            if (target == SettingsTab.Feedback && feedbackContent != null) {
+                feedbackContent()
+            } else {
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                        .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    cards.filter { it.tab == target }.forEach { spec -> SettingsCardView(spec, jumpTarget == spec.key, jumpStyle, onJumpDone) }
+                }
             }
         }
     }

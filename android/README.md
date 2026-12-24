@@ -149,7 +149,8 @@
 | `app/src/main/res/mipmap-anydpi-v26/ic_launcher*.xml`, `app/src/main/res/drawable/ic_launcher_{background,foreground,monochrome}.xml` | ランチャーアイコン（ベクターのアダプティブアイコン。テーマアイコン用の単色版を含む）。通知の小アイコンは `ic_playground.xml` | ランチャーアイコンを編集するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/SettingsDialog.kt` | Web設定モーダルの枠（見出し、検索と結果一覧、10タブ、キャンセル／保存） | 設定画面の枠や検索を変えるとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/SettingsTabs.kt` | 設定のタブ定義と一般・APIキー・プロンプト・表示タブのカード | これらのタブの項目を変えるとき |
-| `app/src/main/java/com/minashin1120/aiplayground/ui/SettingsTabsOther.kt` | データ・アカウント・セキュリティ・2要素認証・フィードバック・MCPタブのカードとAndroidカード | これらのタブの項目を変えるとき |
+| `app/src/main/java/com/minashin1120/aiplayground/ui/SettingsTabsOther.kt` | 費用・データ・MCPタブのカードとAndroidカード（操作ログ状態を含む） | これらのタブの項目を変えるとき |
+| `app/src/main/java/com/minashin1120/aiplayground/ui/SettingsFeedbackTab.kt` | フィードバックタブのカード・仮想化一覧（`FeedbackTabContent`）・送信用と返信用のフォーム・スケルトン・画像ピッカー共有 | フィードバックタブの表示や操作を変えるとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/SettingsForm.kt` | 設定の編集中の値と保存時の送信内容 | 設定項目を追加するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/SettingsFields.kt` | 設定カード内の入力部品（チェックボックス、ラジオ、select、入力欄、小ボタン、スイッチ行） | 設定の部品の見た目を変えるとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/ColorPickerDialog.kt` | テーマ色の選択（Webの `input[type=color]` 相当） | 色選択を変えるとき |
@@ -226,6 +227,8 @@
 | `app/src/main/java/com/minashin1120/aiplayground/ui/MathCalcRenderer.kt` | 筆算・縦書き計算図（`mathcalc`：整式の割り算の筆算・数の割り算の筆算・共通パーサー）を宣言記法からSVG描画する専用レンダラー | 筆算・縦書き計算図の解析や割り算描画を変更するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/MathCalcLayouts.kt` | `MathCalcRenderer` の四則筆算（足し算・引き算・掛け算）・組立除法・すだれ算・たすき掛けSVG描画 | 四則筆算・組立除法・すだれ算・たすき掛けの描画を変更するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/MathSteps.kt` | 「数学ステップ解説」の1ステップ表示（見出し・本文・次へ／前へ／最初から／完了・もっとやさしく） | ステップの表示・操作を編集するとき |
+| `app/src/main/java/com/minashin1120/aiplayground/ui/MathStepsSections.kt` | 「数学ステップ解説」のステップ本文セクションカード（`MathStepsSectionBody`：説明／ノートに書く式／答え）とバッジ表示 | ステップ本文カードやバッジの見た目を編集するとき |
+| `app/src/main/java/com/minashin1120/aiplayground/ui/MathStepsTapEffect.kt` | 「数学ステップ解説」の本文ダブル／トリプルタップで「もっとやさしく」を起動した際の波紋・フローティングバッジ演出 | タップ時の「もっとやさしく」視覚演出を編集するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/MathStepsSettings.kt` | 「数学ステップ解説」の設定5項目（`MathStepsConfigFields`）・プロンプトバーの歯車ダイアログ（`MathStepsSettingsDialog`）・歯車ボタン（`MathStepsGear`） | 数学ステップの設定画面を編集するとき |
 | `app/src/main/assets/mathjax/` | MathJax 3.2.2（`tex-svg.js`、TeX拡張、`LICENSE`）と実行用の `host.html` | MathJaxの版や設定を変えるとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/LatexText.kt` | LaTeXの読みやすい近似（MathJaxの読み込み中・組版できない式・コピー時の文字） | 近似表示を編集するとき |

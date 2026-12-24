@@ -43,7 +43,7 @@
 | `chat_core.part29_renderlibraryskeleton.js` | ファイルライブラリの骨組み・一覧操作、ブランチ管理UI、Batch処理一覧モーダル（取得・停止・履歴削除・チャットを開く） | ライブラリ一覧・ブランチ・Batch一覧を変更するとき |
 | `chat_core.part30_renderaccounts.js` | メッセージコピー、規約・Alpha案内モーダル、Thinking表示切替、クライアントデバッグログ、管理者のBot検出ログ画面、別チャットへの全分岐コピー、画像分割、送信アニメーション | コピー・デバッグ・Botログ・分岐・画像分割・送信アニメーションを変更するとき |
 | `chat_core.part31_estimateconversationcost.js` | API呼び出しごとの費用予想・長文料金、トークン詳細のリクエスト別内訳、Ideogram全モデルの画像単価と削除料金、会話・全分岐の合算、設定「費用」タブの全チャット期間集計（1日・7日・2週間・1か月・3か月・1年）とモデル別内訳、トークン詳細向けキャッシュ読込・TTL別書込の集計、公式料金データの読込、日本円換算（無料の公開為替レート・端末内キャッシュ） | 費用予想・全チャット集計・リクエスト内訳・キャッシュ内訳・円換算を変更するとき |
-| `chat_core.part32_mathsteps.js` | 数学ステップ解説（`parseMathSteps` / `buildMathStepsHtml` / `renderMathStepsInto` / `buildMathStepsDisplaySteps` / ステップ操作・進捗保存・「もっとやさしく」のステップ分割と復元）、`mathsvg` の画像描画、設定（マスター・チャット既定値・歯車モーダル）、PDF・コピー用の変換 | 数学ステップ・mathsvg・その設定を変更するとき |
+| `chat_core.part32_mathsteps.js` | 数学ステップ解説（`parseMathSteps` / `buildMathStepsHtml` / `renderMathStepsInto` / `buildMathStepsDisplaySteps` / ステップ操作）、`mathsvg` の画像描画、設定（マスター・チャット既定値・歯車モーダル）、PDF・コピー用の変換 | 数学ステップ・mathsvg・その設定を変更するとき |
 | `chat_core.part33_projects.js` | プロジェクト管理（サイドバーのProjects一覧、専用ビュー、作成/編集モーダル、共有ファイル追加・メモ・削除、画像ファイル用VisionモデルON/OFF＆モデル選択、所属チャット一覧、チャットのプロジェクト移動・解除、`Chat Instructions` 連動） | プロジェクトUI・共有ファイル・Vision設定を変更するとき |
 | `chat_core.part34_projects_add_chat.js` | プロジェクトへの既存チャット追加（追加モーダル、検索、1択ラジオ選択、日付毎グループ表示、所属更新） | プロジェクトのチャット追加モーダルを変更するとき |
 | `chat_core.part35_imageviewer.js` | 画像ビューア（共有原点開閉、前後切替、ピンチズーム・パン、上下スワイプ解除、ダウンロード・URLコピー・再利用・編集導線） | 画像ビューアの操作・表示・アニメーションを変更するとき |
@@ -53,6 +53,8 @@
 | `chat_core.part39_mathsteps_fractions.js` | 数学ステップ解説のLaTeX数式内スラッシュ分数正規化（`normalizeMathStepSlashFractions`：`$...$`・`\(...\)` 等の `/` 分数を `\frac{...}{...}` へ変換） | 数学ステップの分数表記の正規化を変更するとき |
 | `chat_core.part40_mathsteps_motion.js` | 数学ステップ解説のステップ切替アニメーション、横スワイプ切替、回答バブル上端へのスムーズスクロール | 数学ステップのアニメーション・スワイプ操作・スクロール挙動を変更するとき |
 | `chat_core.part41_mathsteps_context_repair.js` | 数学ステップ解説の表示中ステップ自動コンテキストバー（`syncMathStepContextBar` 等）、`mathsvg` タップによる図の個別修正（`requestMathStepsRepairDiagram`）、本文のダブル／トリプルタップ操作 | 数学ステップの表示中ステップ付与・図の個別修正・タップ操作を変更するとき |
+| `chat_core.part42_mhtml_preview.js` | MHTML（`.mhtml` / `.mht`）の解析・サニタイズ・プレビューHTML生成・ファイル表示フォールバック | MHTML のプレビュー表示を変更するとき |
+| `chat_core.part43_mathsteps_progress_simplify.js` | 数学ステップ解説の進捗保存（`postMathStepsProgress` / `bindMathStepsMessageId` / `forgetMathStepsVariants`）、「もっとやさしく」分割リクエスト（`requestMathStepsSimplify`）、タップ演出（`playMathStepsSimplifyTapEffect`） | 数学ステップの進捗同期・簡易化リクエスト・タップ演出を変更するとき |
 | `../../../scripts/build_frontend.sh` | 部品を番号順に連結し、トップレベルの `//! @chat-core-bundle-split` で配信用JSを分割・圧縮する | JS部品の編集後にビルドするとき。結合ソース・圧縮ファイルは手で編集しない |
 
 ## 再分割が必要になったら

@@ -202,9 +202,9 @@ def test_feedback_skeleton_parity_across_web_and_android():
     assert 'val feedbackLoaded: Boolean = false' in chat_state
     assert 'val feedbackLoadFailed: Boolean = false' in chat_state
 
-    tabs_other = (root / 'android/app/src/main/java/com/minashin1120/aiplayground/ui/SettingsTabsOther.kt').read_text(encoding='utf-8')
-    assert 'private fun FeedbackSkeletonList(' in tabs_other
-    assert 'showSkeleton -> FeedbackSkeletonList(admin = false)' in tabs_other
-    assert 'showSkeleton -> FeedbackSkeletonList(admin = true)' in tabs_other
-    assert 'private fun FeedbackLoadErrorBox(' in tabs_other
+    feedback_tab = (root / 'android/app/src/main/java/com/minashin1120/aiplayground/ui/SettingsFeedbackTab.kt').read_text(encoding='utf-8')
+    assert 'private fun FeedbackSkeletonList(' in feedback_tab
+    assert 'showSkeleton -> FeedbackSkeletonList(admin = isAdmin)' in feedback_tab
+    assert 'if (admin) {' in feedback_tab
+    assert 'private fun FeedbackLoadErrorBox(' in feedback_tab
 

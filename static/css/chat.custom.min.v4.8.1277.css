@@ -7808,11 +7808,141 @@ body:not(.liquid-glass-mode) #send-btn.pulse-ready {
     position: relative;
 }
 .math-steps[data-simplifying] .math-steps-sec,
-.math-steps[data-simplifying] .math-steps-body > :not(.math-steps-tap-ripple):not(.math-steps-tap-badge) {
+.math-steps[data-simplifying] .math-steps-body > :not(.math-steps-tap-fx):not(.math-steps-tap-ripple):not(.math-steps-tap-badge) {
     animation: mathStepsSimplifyGlow 1.3s ease-in-out infinite;
 }
 .math-steps-body {
     position: relative;
+}
+.math-steps-body.is-tap-burst {
+    animation: mathStepsBodyBurst 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.math-steps-body.is-tap-burst.is-all-burst {
+    animation: mathStepsBodyBurstAll 640ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.math-steps-tap-fx {
+    --tap-fx-rgb: var(--theme-rgb, 56, 189, 248);
+    --tap-fx-rgb-2: 45, 212, 191;
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: 0.75rem;
+    pointer-events: none;
+    z-index: 6;
+}
+.math-steps-tap-fx.is-all {
+    --tap-fx-rgb: 168, 85, 247;
+    --tap-fx-rgb-2: 236, 72, 153;
+}
+.math-steps-tap-flood,
+.math-steps-tap-bloom,
+.math-steps-tap-wave {
+    position: absolute;
+    left: var(--tap-x, 50%);
+    top: var(--tap-y, 40%);
+    border-radius: 999px;
+    pointer-events: none;
+    transform-origin: center center;
+    will-change: transform, opacity;
+}
+.math-steps-tap-flood {
+    width: var(--tap-size, 420px);
+    height: var(--tap-size, 420px);
+    margin-left: calc(var(--tap-size, 420px) * -0.5);
+    margin-top: calc(var(--tap-size, 420px) * -0.5);
+    border-radius: 46% 54% 52% 48% / 50% 45% 55% 50%;
+    background:
+        radial-gradient(circle at 46% 48%,
+            rgba(var(--tap-fx-rgb), 0.34) 0%,
+            rgba(var(--tap-fx-rgb-2), 0.22) 32%,
+            rgba(var(--tap-fx-rgb), 0.08) 62%,
+            rgba(var(--tap-fx-rgb), 0) 78%);
+    filter: blur(8px);
+    animation: mathStepsTapFlood 880ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.math-steps-tap-fx.is-all .math-steps-tap-flood {
+    background:
+        radial-gradient(circle at 46% 48%,
+            rgba(168, 85, 247, 0.40) 0%,
+            rgba(236, 72, 153, 0.24) 30%,
+            rgba(56, 189, 248, 0.14) 56%,
+            rgba(168, 85, 247, 0) 78%);
+    animation: mathStepsTapFloodAll 1060ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.math-steps-tap-bloom {
+    width: 110px;
+    height: 110px;
+    margin-left: -55px;
+    margin-top: -55px;
+    background: radial-gradient(circle,
+        rgba(255, 255, 255, 0.52) 0%,
+        rgba(var(--tap-fx-rgb), 0.42) 36%,
+        rgba(var(--tap-fx-rgb-2), 0) 72%);
+    filter: blur(4px);
+    animation: mathStepsTapBloom 520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.math-steps-tap-wave {
+    width: var(--tap-size, 420px);
+    height: var(--tap-size, 420px);
+    margin-left: calc(var(--tap-size, 420px) * -0.5);
+    margin-top: calc(var(--tap-size, 420px) * -0.5);
+    border: 2px solid rgba(var(--tap-fx-rgb), 0.72);
+    box-shadow:
+        0 0 18px rgba(var(--tap-fx-rgb), 0.38),
+        inset 0 0 18px rgba(var(--tap-fx-rgb-2), 0.22);
+    opacity: 0;
+}
+.math-steps-tap-wave.is-wave-1 {
+    border-radius: 48% 52% 46% 54% / 53% 47% 53% 47%;
+    animation: mathStepsTapWave 760ms cubic-bezier(0.14, 0.92, 0.24, 1) 0ms forwards;
+}
+.math-steps-tap-wave.is-wave-2 {
+    border-color: rgba(var(--tap-fx-rgb-2), 0.62);
+    border-width: 1.5px;
+    border-radius: 54% 46% 52% 48% / 47% 53% 46% 54%;
+    animation: mathStepsTapWaveAlt 880ms cubic-bezier(0.16, 0.94, 0.26, 1) 90ms forwards;
+}
+.math-steps-tap-wave.is-wave-3 {
+    border-color: rgba(56, 189, 248, 0.56);
+    border-width: 1.5px;
+    border-radius: 50% 50% 45% 55% / 54% 46% 52% 48%;
+    animation: mathStepsTapWave 980ms cubic-bezier(0.16, 0.94, 0.26, 1) 180ms forwards;
+}
+.math-steps-tap-spark {
+    position: absolute;
+    left: var(--tap-x, 50%);
+    top: var(--tap-y, 40%);
+    width: 6px;
+    height: 6px;
+    margin-left: -3px;
+    margin-top: -3px;
+    border-radius: 999px;
+    background: radial-gradient(circle, #ffffff 0%, rgba(var(--tap-fx-rgb), 0.95) 55%, rgba(var(--tap-fx-rgb-2), 0) 100%);
+    box-shadow: 0 0 10px rgba(var(--tap-fx-rgb), 0.72);
+    opacity: 0;
+    pointer-events: none;
+    will-change: transform, opacity;
+    animation: mathStepsTapSpark 720ms cubic-bezier(0.16, 1, 0.3, 1) var(--sdelay, 0ms) forwards;
+}
+.math-steps-tap-spark.is-lg {
+    width: 9px;
+    height: 9px;
+    margin-left: -4.5px;
+    margin-top: -4.5px;
+}
+html[data-theme="light"] .math-steps-tap-flood {
+    background:
+        radial-gradient(circle at 46% 48%,
+            rgba(var(--tap-fx-rgb), 0.22) 0%,
+            rgba(var(--tap-fx-rgb-2), 0.14) 34%,
+            rgba(var(--tap-fx-rgb), 0.05) 64%,
+            rgba(var(--tap-fx-rgb), 0) 80%);
+}
+html[data-theme="light"] .math-steps-tap-bloom {
+    background: radial-gradient(circle,
+        rgba(255, 255, 255, 0.85) 0%,
+        rgba(var(--tap-fx-rgb), 0.28) 38%,
+        rgba(var(--tap-fx-rgb-2), 0) 72%);
 }
 .math-steps-tap-ripple {
     position: absolute;
@@ -7836,41 +7966,103 @@ body:not(.liquid-glass-mode) #send-btn.pulse-ready {
     transform: translate(-50%, -100%);
     display: inline-flex;
     align-items: center;
-    gap: 0.3rem;
-    padding: 0.28rem 0.65rem;
+    gap: 0.34rem;
+    padding: 0.32rem 0.72rem;
     border-radius: 999px;
-    font-size: 0.72rem;
+    font-size: 0.73rem;
     font-weight: 700;
     white-space: nowrap;
+    overflow: hidden;
     pointer-events: none;
     z-index: 7;
     color: var(--theme-200, #bae6fd);
-    background: rgba(15, 23, 42, 0.9);
-    border: 1px solid rgba(var(--theme-rgb, 56, 189, 248), 0.55);
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
-    animation: mathStepsTapBadgeFloat 900ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    background: rgba(15, 23, 42, 0.92);
+    border: 1px solid rgba(var(--theme-rgb, 56, 189, 248), 0.6);
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.30), 0 0 14px rgba(var(--theme-rgb, 56, 189, 248), 0.25);
+    backdrop-filter: blur(8px);
+    animation: mathStepsTapBadgeFloat 1120ms cubic-bezier(0.2, 1, 0.32, 1) forwards;
+}
+.math-steps-tap-badge::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(110deg, transparent 20%, rgba(255, 255, 255, 0.26) 50%, transparent 80%);
+    transform: translateX(-120%);
+    animation: mathStepsTapBadgeShimmer 780ms cubic-bezier(0.22, 1, 0.36, 1) 120ms forwards;
 }
 .math-steps-tap-badge.is-all {
-    color: #e9d5ff;
-    border-color: rgba(168, 85, 247, 0.65);
+    color: #f3e8ff;
+    border-color: rgba(168, 85, 247, 0.72);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32), 0 0 16px rgba(168, 85, 247, 0.32);
 }
 html[data-theme="light"] .math-steps-tap-badge {
     color: var(--theme-700, #0369a1);
     background: rgba(255, 255, 255, 0.96);
-    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.14);
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.14), 0 0 12px rgba(var(--theme-rgb, 56, 189, 248), 0.18);
 }
 html[data-theme="light"] .math-steps-tap-badge.is-all {
     color: #6b21a8;
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.14), 0 0 12px rgba(168, 85, 247, 0.20);
+}
+@keyframes mathStepsTapFlood {
+    0% { transform: scale(0.06) rotate(-8deg); opacity: 0; }
+    18% { opacity: 1; }
+    62% { opacity: 0.72; }
+    100% { transform: scale(1.12) rotate(14deg); opacity: 0; }
+}
+@keyframes mathStepsTapFloodAll {
+    0% { transform: scale(0.06) rotate(-10deg); opacity: 0; }
+    16% { opacity: 1; }
+    58% { opacity: 0.78; }
+    100% { transform: scale(1.2) rotate(18deg); opacity: 0; }
+}
+@keyframes mathStepsTapBloom {
+    0% { transform: scale(0.2); opacity: 0.95; }
+    45% { opacity: 0.75; }
+    100% { transform: scale(2.4); opacity: 0; }
+}
+@keyframes mathStepsTapWave {
+    0% { transform: scale(0.04) rotate(0deg); opacity: 0.92; }
+    68% { opacity: 0.42; }
+    100% { transform: scale(1.06) rotate(26deg); opacity: 0; }
+}
+@keyframes mathStepsTapWaveAlt {
+    0% { transform: scale(0.03) rotate(12deg); opacity: 0.85; }
+    68% { opacity: 0.34; }
+    100% { transform: scale(1.0) rotate(-18deg); opacity: 0; }
+}
+@keyframes mathStepsTapSpark {
+    0% { transform: translate(0, 0) scale(0.35); opacity: 0; }
+    18% { opacity: 1; }
+    72% { opacity: 0.85; }
+    100% { transform: translate(var(--sx, 40px), var(--sy, -30px)) scale(0.15); opacity: 0; }
+}
+@keyframes mathStepsBodyBurst {
+    0% { transform: scale(1); }
+    24% { transform: scale(0.992); }
+    62% { transform: scale(1.004); }
+    100% { transform: scale(1); }
+}
+@keyframes mathStepsBodyBurstAll {
+    0% { transform: scale(1); }
+    22% { transform: scale(0.988); }
+    58% { transform: scale(1.007); }
+    100% { transform: scale(1); }
 }
 @keyframes mathStepsTapRipple {
     0% { transform: scale(0.5); opacity: 0.95; }
     100% { transform: scale(7.5); opacity: 0; }
 }
 @keyframes mathStepsTapBadgeFloat {
-    0% { opacity: 0; transform: translate(-50%, -65%) scale(0.92); }
-    18% { opacity: 1; transform: translate(-50%, -105%) scale(1); }
-    78% { opacity: 1; transform: translate(-50%, -120%) scale(1); }
-    100% { opacity: 0; transform: translate(-50%, -145%) scale(0.96); }
+    0% { opacity: 0; transform: translate(-50%, -55%) scale(0.84); }
+    14% { opacity: 1; transform: translate(-50%, -112%) scale(1.04); }
+    26% { opacity: 1; transform: translate(-50%, -106%) scale(1); }
+    78% { opacity: 1; transform: translate(-50%, -124%) scale(1); }
+    100% { opacity: 0; transform: translate(-50%, -152%) scale(0.95); }
+}
+@keyframes mathStepsTapBadgeShimmer {
+    0% { transform: translateX(-120%); }
+    100% { transform: translateX(120%); }
 }
 @keyframes mathStepsSimplifyBtnPop {
     0% { transform: scale(1); }
@@ -7883,11 +8075,15 @@ html[data-theme="light"] .math-steps-tap-badge.is-all {
     50% { box-shadow: 0 0 0 2px rgba(var(--theme-rgb, 56, 189, 248), 0.32); }
 }
 @media (prefers-reduced-motion: reduce) {
+    .math-steps-tap-fx { display: none; }
+    .math-steps-body.is-tap-burst,
+    .math-steps-body.is-tap-burst.is-all-burst { animation: none; }
     .math-steps-tap-ripple { animation: none; opacity: 0; }
     .math-steps-tap-badge { animation: none; opacity: 0.96; }
+    .math-steps-tap-badge::after { animation: none; opacity: 0; }
     .math-steps-simplify.math-steps-simplify-pulse { animation: none; }
     .math-steps[data-simplifying] .math-steps-sec,
-    .math-steps[data-simplifying] .math-steps-body > :not(.math-steps-tap-ripple):not(.math-steps-tap-badge) { animation: none; }
+    .math-steps[data-simplifying] .math-steps-body > :not(.math-steps-tap-fx):not(.math-steps-tap-ripple):not(.math-steps-tap-badge) { animation: none; }
 }
 .math-steps-restore {
     margin-top: 0.5rem;

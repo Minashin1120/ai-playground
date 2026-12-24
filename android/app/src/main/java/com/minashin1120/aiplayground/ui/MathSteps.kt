@@ -651,12 +651,13 @@ internal fun MathStepsContent(
                 tapRippleProgress.snapTo(1f)
             } else {
                 tapRippleProgress.snapTo(0f)
-                tapRippleProgress.animateTo(1f, tween(520, easing = PlaygroundMotion.WebEaseOut))
+                val duration = if (tapEffectAll) 1080 else 900
+                tapRippleProgress.animateTo(1f, tween(duration, easing = LinearEasing))
             }
         }
         launch {
             tapBadgeProgress.snapTo(0f)
-            tapBadgeProgress.animateTo(1f, tween(if (reduce) 700 else 920, easing = LinearEasing))
+            tapBadgeProgress.animateTo(1f, tween(if (reduce) 750 else 1120, easing = LinearEasing))
         }
         launch {
             if (!reduce) {

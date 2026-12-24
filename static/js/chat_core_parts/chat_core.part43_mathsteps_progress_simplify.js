@@ -246,26 +246,80 @@
                 if (!body) return;
                 const rect = body.getBoundingClientRect();
                 const allSteps = !!(options && options.allSteps);
+                const w = Math.max(120, rect.width || 0);
+                const h = Math.max(80, rect.height || 0);
                 const relX = (typeof options.clientX === 'number' && rect.width > 0)
-                    ? Math.max(16, Math.min(rect.width - 16, options.clientX - rect.left))
-                    : rect.width * 0.5;
+                    ? Math.max(12, Math.min(rect.width - 12, options.clientX - rect.left))
+                    : w * 0.5;
                 const relY = (typeof options.clientY === 'number' && rect.height > 0)
-                    ? Math.max(16, Math.min(rect.height - 16, options.clientY - rect.top))
-                    : Math.min(64, rect.height * 0.35);
+                    ? Math.max(12, Math.min(rect.height - 12, options.clientY - rect.top))
+                    : Math.min(72, h * 0.38);
 
-                const ripple = document.createElement('span');
-                ripple.className = 'math-steps-tap-ripple' + (allSteps ? ' is-all' : '');
-                ripple.style.left = `${relX}px`;
-                ripple.style.top = `${relY}px`;
-                body.appendChild(ripple);
-                setTimeout(() => { try { ripple.remove(); } catch (e) {} }, 600);
+                // Farthest corner distance so the fluid bloom sweeps across the entire card.
+                const maxRadius = Math.hypot(Math.max(relX, w - relX), Math.max(relY, h - relY));
+                const floodSize = Math.ceil(maxRadius * 2.25);
 
+                const prevFx = body.querySelectorAll('.math-steps-tap-fx');
+                prevFx.forEach((node) => { try { node.remove(); } catch (e) {} });
+
+                const fx = document.createElement('div');
+                fx.className = 'math-steps-tap-fx' + (allSteps ? ' is-all' : '');
+                fx.setAttribute('aria-hidden', 'true');
+                fx.style.setProperty('--tap-x', `${relX}px`);
+                fx.style.setProperty('--tap-y', `${relY}px`);
+                fx.style.setProperty('--tap-size', `${floodSize}px`);
+
+                const flood = document.createElement('span');
+                flood.className = 'math-steps-tap-flood';
+                fx.appendChild(flood);
+
+                const bloom = document.createElement('span');
+                bloom.className = 'math-steps-tap-bloom';
+                fx.appendChild(bloom);
+
+                const waveCount = allSteps ? 3 : 2;
+                for (let i = 0; i < waveCount; i += 1) {
+                    const wave = document.createElement('span');
+                    wave.className = `math-steps-tap-wave is-wave-${i + 1}`;
+                    fx.appendChild(wave);
+                }
+
+                const sparkCount = allSteps ? 12 : 8;
+                const baseAngle = allSteps ? -0.35 : 0.15;
+                for (let i = 0; i < sparkCount; i += 1) {
+                    const spark = document.createElement('span');
+                    spark.className = 'math-steps-tap-spark' + (i % 3 === 0 ? ' is-lg' : '');
+                    const angle = baseAngle + (Math.PI * 2 * i) / sparkCount + (Math.sin(i * 2.1) * 0.22);
+                    const distBase = allSteps ? Math.min(maxRadius * 0.56, 155) : Math.min(maxRadius * 0.44, 118);
+                    const dist = distBase * (0.58 + 0.42 * Math.abs(Math.cos(i * 1.7 + 0.4)));
+                    const dx = Math.cos(angle) * dist;
+                    const dy = Math.sin(angle) * dist - (allSteps ? 8 : 4);
+                    spark.style.setProperty('--sx', `${dx.toFixed(1)}px`);
+                    spark.style.setProperty('--sy', `${dy.toFixed(1)}px`);
+                    spark.style.setProperty('--sdelay', `${(i % 4) * 32}ms`);
+                    fx.appendChild(spark);
+                }
+
+                body.appendChild(fx);
+                body.classList.remove('is-tap-burst', 'is-all-burst');
+                void body.offsetWidth;
+                body.classList.add('is-tap-burst');
+                if (allSteps) body.classList.add('is-all-burst');
+
+                const badgeX = Math.max(76, Math.min(w - 76, relX));
+                const badgeY = Math.max(38, relY - 14);
                 const badge = document.createElement('span');
                 badge.className = 'math-steps-tap-badge' + (allSteps ? ' is-all' : '');
-                badge.style.left = `${relX}px`;
-                badge.style.top = `${Math.max(24, relY - 12)}px`;
+                badge.style.left = `${badgeX}px`;
+                badge.style.top = `${badgeY}px`;
                 badge.innerHTML = `<i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>${allSteps ? '全ステップをやさしく…' : 'もっとやさしく…'}`;
                 body.appendChild(badge);
-                setTimeout(() => { try { badge.remove(); } catch (e) {} }, 1000);
+
+                const fxDuration = allSteps ? 1200 : 1000;
+                setTimeout(() => { try { fx.remove(); } catch (e) {} }, fxDuration);
+                setTimeout(() => { try { badge.remove(); } catch (e) {} }, 1180);
+                setTimeout(() => {
+                    try { body.classList.remove('is-tap-burst', 'is-all-burst'); } catch (e) {}
+                }, allSteps ? 650 : 520);
             } catch (e) {}
         }

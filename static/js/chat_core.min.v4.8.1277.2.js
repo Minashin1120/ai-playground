@@ -470,7 +470,7 @@ join(""));v?(f.innerHTML=y,f.classList.remove("hidden")):(f.classList.add("hidde
 l(R,"updateImageInputLimits");function U(){const f=get("enable-sys-prompt"),h=!!(f&&f.disabled),y=!!(f&&
 f.checked);j(),f&&(f.disabled?!h&&y?f.dataset.restoreChecked="1":h||delete f.dataset.restoreChecked:
 (h&&f.dataset.restoreChecked==="1"&&(f.checked=!0),delete f.dataset.restoreChecked))}l(U,"toggleOpti\
-ons"),window.toggleOptions=U;function I(f){const h=get("thinking-options"),y=get("thinking-level"),v=get(
+ons"),window.toggleOptions=U;function P(f){const h=get("thinking-options"),y=get("thinking-level"),v=get(
 "reasoning-effort"),_=get("enable-thinking"),L=get("thinking-budget-label"),E=get("thinking-budget"),
 M=f==="effort";if(h&&(h.dataset.thinkingMode=M?"effort":"thinking"),y&&y.classList.toggle("hidden",M),
 v&&v.classList.toggle("hidden",!M),L&&L.classList.toggle("hidden",M),E&&E.classList.toggle("hidden",
@@ -478,7 +478,7 @@ M),!!_)if(M){_.dataset.thinkingChecked===void 0&&(_.dataset.thinkingChecked=_.ch
 Array.from(v.options).find(D=>D.value==="none"):null,F=!!($&&!$.disabled&&!$.classList.contains("hid\
 den"));_.checked=F?!!(v&&String(v.value||"").toLowerCase()!=="none"):!0,_.disabled=!F}else _.dataset.
 thinkingChecked!==void 0&&(_.checked=_.dataset.thinkingChecked==="1",delete _.dataset.thinkingChecked)}
-l(I,"setComposerThinkingMode");function j(){const f=get("model-select");if(!f)return;const h=f.value,
+l(P,"setComposerThinkingMode");function j(){const f=get("model-select");if(!f)return;const h=f.value,
 y=String(h||"").toLowerCase(),v=y.includes("deepseek"),_=y.startsWith("glm-"),L=get("thinking-option\
 s"),E=get("reasoning-effort-container"),M=get("enable-thinking"),$=get("thinking-level"),F=get("thin\
 king-budget"),D=get("enable-search"),V=get("search-container"),te=get("url-context-container"),X=get(
@@ -490,7 +490,7 @@ le-prompt-cache"),Pe=h==="gpt-5-search-api",Je=h.includes("tts"),et=isMistralOcr
 !v&&!Je&&!y.includes("realtime")&&!y.includes("native-audio")&&!y.includes("live");ge&&(we?(ge.classList.
 remove("hidden","opacity-50","pointer-events-none"),be&&(be.disabled=!1)):(be&&(be.checked=!1,be.disabled=
 !0),ge.classList.add("opacity-50","pointer-events-none"))),updatePromptCacheUi(),L&&L.classList.add(
-"hidden"),E&&E.classList.add("hidden"),I("thinking");const We=get("vision-model-info");if(We&&We.classList.
+"hidden"),E&&E.classList.add("hidden"),P("thinking");const We=get("vision-model-info");if(We&&We.classList.
 add("hidden"),E){const Te=get("reasoning-effort");if(Te){Array.from(Te.options).forEach(rt=>{const Gt=y===
 "gpt-5.6"||y.startsWith("gpt-5.6-"),an=y.startsWith("gpt-6"),ht=y==="gpt-6-sol"||y==="gpt-6-luna"||y===
 "gpt-6.1-terra",ae=y==="deepseek-v4.1-flash"||y==="deepseek-v4-flash-0731"||y==="deepseek-v4-flash"||
@@ -541,8 +541,8 @@ $.value)?$.value="minimal":!Se&&["minimal","medium"].includes($.value)&&($.value
 "opacity-50")),F&&!h.includes("gemini-2.5")&&(F.disabled=!0,F.classList.add("opacity-50"))}if(isLlmModel()&&
 (y.includes("gpt-5")||y.includes("o1")||y.includes("o3")||y.includes("grok-4.3")||y.includes("grok-4\
 .5")||y.includes("grok-4.6")||y.includes("grok-4.20-0309-reasoning")||y.includes("grok-build")||y.includes(
-"multi-agent")||y.includes("gpt")&&!y.includes("tts")))L&&L.classList.remove("hidden"),I("effort"),V&&
-V.classList.remove("opacity-50","pointer-events-none");else if(v){L&&L.classList.remove("hidden"),I(
+"multi-agent")||y.includes("gpt")&&!y.includes("tts")))L&&L.classList.remove("hidden"),P("effort"),V&&
+V.classList.remove("opacity-50","pointer-events-none");else if(v){L&&L.classList.remove("hidden"),P(
 "effort");const Te=get("vision-model-info");if(Te&&Te.classList.toggle("hidden",y==="deepseek-v4.1-f\
 lash"||y==="deepseek-v4-flash-vision-exp"),D&&(D.disabled=!1),V&&V.classList.remove("opacity-50","po\
 inter-events-none"),te){const Se=get("enable-url-context");Se&&(Se.checked=!1),te.classList.add("opa\
@@ -564,7 +564,7 @@ classList.add("opacity-50","pointer-events-none")})}_&&(We&&We.classList.toggle(
 lash","glm-5.3-flashx","glm-4.6v","glm-4.6v-flashx","glm-4.6v-flash","glm-4.5v"].includes(y)),[D,fe].
 forEach(Te=>{Te&&(Te.checked=!1,Te.disabled=!0)}),[V,le].forEach(Te=>{Te&&Te.classList.add("opacity-\
 50","pointer-events-none")})),applySarashinaToggleOptions(h,y,{searchChk:D,pyChk:fe,searchCont:V,pyCont:le,
-thinkOpts:L,thinkChk:M,reasonOpts:E,sysChk:ie,sysLbl:Q,vmi:We,setMode:I}),updateSarashinaTaskUi(h);const Ut=get(
+thinkOpts:L,thinkChk:M,reasonOpts:E,sysChk:ie,sysLbl:Q,vmi:We,setMode:P}),updateSarashinaTaskUi(h);const Ut=get(
 "mask-btn");Ut&&(isGptImageModel()||isIdeogramObjectRemoval()||isNanoBanana3MaskEnabled()?Ut.classList.
 remove("hidden"):(Ut.classList.add("hidden"),currentMaskImage=null,updateMaskPreview())),updateTtsUi(),
 updateStsUi(),updateStsOptions(),d(),u(),m(),x(),b(),w(),k(),S(),C(),updateBatchUi(h);const sn=get("\
@@ -575,8 +575,8 @@ l(j,"toggleOptionsForModel"),get("model-select")&&(get("model-select").addEventL
 get("model-select").addEventListener("change",()=>schedulePromptTokenEstimate(!0))),bindPromptCacheControls(),
 U(),minimalPromptMode?setMinimalPromptMode(!0):setCompactPromptMode(compactPromptMode,!0),renderWelcomeQuickStart();
 const T=get("enable-canvas-mode");T&&(T.checked=canvasModeEnabled,T.addEventListener("change",()=>syncCanvasModeUi(
-T.checked))),syncCanvasModeUi(canvasModeEnabled,{persist:!1,skipReset:!1});const P=get("enable-codin\
-g-mode");P&&(P.checked=codingModeEnabled,P.addEventListener("change",()=>syncCodingModeUi(P.checked))),
+T.checked))),syncCanvasModeUi(canvasModeEnabled,{persist:!1,skipReset:!1});const I=get("enable-codin\
+g-mode");I&&(I.checked=codingModeEnabled,I.addEventListener("change",()=>syncCodingModeUi(I.checked))),
 get("clear-coding-target-btn")&&get("clear-coding-target-btn").addEventListener("click",()=>{codingTargetSelection=
 null,syncCodingModeUi(codingModeEnabled,{persist:!1}),showToast("\u6700\u65B0\u306E\u30B3\u30FC\u30C9\u30D6\u30ED\u30C3\u30AF\u3092\u81EA\u52D5\u9078\u629E\u3057\u307E\u3059",
 "info",!1)}),syncCodingModeUi(codingModeEnabled,{persist:!1}),get("canvas-panel-close-btn")&&get("ca\
@@ -2789,10 +2789,10 @@ const e=get("file-preview"),t=get("file-name"),n=get("upload-total-progress"),i=
 ogress-bar"),a=get("file-preview-thumbs"),o=get("upload-modal-status-text"),r=get("upload-modal-tota\
 l-progress"),c=get("upload-modal-total-progress-bar");if(!e||!t)return;if(a){const C=document.querySelectorAll(
 "#upload-list .upload-row");a.innerHTML="",C.forEach((A,N)=>{const R=A.getAttribute("data-local-url"),
-U=A.getAttribute("data-filename"),I=A.querySelector("img.upload-preview")!==null;let j;if(I){let T=R;
-if(!T&&U){const P=U.replace(/^\d+\//,"");T=buildAttachmentPreviewUrl(P)}T&&(j=document.createElement(
+U=A.getAttribute("data-filename"),P=A.querySelector("img.upload-preview")!==null;let j;if(P){let T=R;
+if(!T&&U){const I=U.replace(/^\d+\//,"");T=buildAttachmentPreviewUrl(I)}T&&(j=document.createElement(
 "img"),j.src=T,j.className="thumb-item shadow-sm",j.dataset.viewerSrc=T,j.dataset.viewerFilename=U||
-T.split("/").pop(),j.uploadRow=A,j.onclick=function(P){P.preventDefault(),openImageViewer(this.dataset.
+T.split("/").pop(),j.uploadRow=A,j.onclick=function(I){I.preventDefault(),openImageViewer(this.dataset.
 viewerSrc,".thumb-item",this)},j.onerror=function(){this.parentElement.replaceChild(d("ERR"),this)})}
 j||(j=d("FILE")),j.style.animationDelay=`${N*32}ms`,a.appendChild(j)}),C.length>0?a.classList.remove(
 "hidden"):a.classList.add("hidden")}function d(C){const A=document.createElement("div");return A.className=
@@ -2803,7 +2803,7 @@ classList.add("hidden"),r&&r.classList.add("hidden"),a&&a.classList.add("hidden"
 -btn"),x=get("mic-btn"),k=get("mask-btn"),S=isStopMode;if(b>0?(w&&(w.disabled=!0),x&&(x.disabled=!0),
 k&&(k.disabled=!0)):S||(w&&(w.disabled=!1),x&&(x.disabled=!1),k&&(k.disabled=!1)),b>0){const C=`Prep\
 aring... (${g}/${m})`;e.classList.remove("hidden"),t.innerText=C,o&&(o.innerText=`(${g}/${m})`);let A=g*
-100,N=0;for(let I in uploadProgressState.perFilePct)A+=uploadProgressState.perFilePct[I],N++;const R=m>
+100,N=0;for(let P in uploadProgressState.perFilePct)A+=uploadProgressState.perFilePct[P],N++;const R=m>
 0?A/(m*100)*100:0,U=`${Math.min(100,R)}%`;n&&i&&(n.classList.remove("hidden"),i.style.width=U),r&&c&&
 (r.classList.remove("hidden"),c.style.width=U)}else o&&(o.innerText=""),r&&r.classList.add("hidden"),
 u.length>0?(e.classList.remove("hidden"),t.innerText=`${u.length} files ready`,n&&n.classList.add("h\
@@ -3141,7 +3141,7 @@ rder border-gray-700 rounded px-2 py-1">\u524A\u9664</button>
 g)||o));const C=g.querySelector(".upload-send-name");C&&(C.onclick=()=>promptRowAttachmentName(g));const A=g.
 querySelector(".upload-remove");A&&(A.onclick=()=>{uploadCancelTokens.add(m),browserFastLocalFiles.delete(
 m),waifu2xLocalFiles.delete(m),decrementUploadTotal(m);const U=g.getAttribute("data-filename");U&&(currentImageUrls=
-currentImageUrls.filter(I=>I!==U)),setRowMarkerState(g,!1),g.remove(),updateFilePreview(),i.children.
+currentImageUrls.filter(P=>P!==U)),setRowMarkerState(g,!1),g.remove(),updateFilePreview(),i.children.
 length===0&&(i.innerHTML='<div class="text-xs text-gray-500">\u307E\u3060\u30A2\u30C3\u30D7\u30ED\u30FC\u30C9\u304C\u3042\u308A\u307E\u305B\u3093\u3002</div>')});
 const N=g.querySelector(".upload-marker");N&&(N.onclick=()=>openMarkerModalForRow(g));const R=g.querySelector(
 ".upload-denoise");return R&&(R.onclick=()=>openAnimeDenoiseForRow(g)),setAttachmentSourceForPath(e,
@@ -3291,18 +3291,18 @@ saveMarkerHistory()}l(clearMarkerCanvas,"clearMarkerCanvas");function initMarker
 r=markerView.scale,c={x:0,y:0},d={x:0,y:0},u=[],m=16,g="",b=null,w=null,x=null,k=null,S=null,C=!1,A=null;
 const N=l(Z=>{const se=e.getBoundingClientRect(),de=(Z.clientX-se.left)*(e.width/se.width),ye=(Z.clientY-
 se.top)*(e.height/se.height);return{x:de,y:ye}},"getPoint"),R=l((Z,se)=>({x:(Z.x+se.x)/2,y:(Z.y+se.y)/
-2}),"getMid"),U=l((Z,se)=>Math.hypot(Z.x-se.x,Z.y-se.y),"getDist");let I=!1;const j=l(()=>{w||(w=document.
+2}),"getMid"),U=l((Z,se)=>Math.hypot(Z.x-se.x,Z.y-se.y),"getDist");let P=!1;const j=l(()=>{w||(w=document.
 createElement("canvas"),x=w.getContext("2d")),k||(k=document.createElement("canvas"),S=k.getContext(
 "2d")),(w.width!==e.width||w.height!==e.height)&&(w.width=e.width,w.height=e.height),(k.width!==e.width||
 k.height!==e.height)&&(k.width=e.width,k.height=e.height)},"ensureDrawBuffers"),T=l(()=>{if(!t||!w||
 !k)return;const Z=markerState.maskMode?1:Math.max(MARKER_OPACITY_MIN_ALPHA,Math.min(1,Number(markerState.
 opacity)||.6));t.clearRect(0,0,e.width,e.height),t.drawImage(w,0,0),t.save(),t.globalAlpha=Z,t.drawImage(
-k,0,0),t.restore()},"renderDrawPreview"),P=l(()=>{S&&(S.strokeStyle=g,S.fillStyle=g,S.lineWidth=m,S.
+k,0,0),t.restore()},"renderDrawPreview"),I=l(()=>{S&&(S.strokeStyle=g,S.fillStyle=g,S.lineWidth=m,S.
 lineCap="round",S.lineJoin="round")},"applyMarkerBrush"),B=l(Z=>{if(!Z)return!1;if(u.length===0)return u.
 push(Z),!0;const se=u[u.length-1],de=Z.x-se.x,ye=Z.y-se.y,ee=Math.hypot(de,ye),ue=Math.max(.35,m*.04);
 if(ee<ue)return!1;const re=Math.max(1,m*.25),$e=Math.max(1,Math.ceil(ee/re));for(let _e=1;_e<=$e;_e++){
 const he=_e/$e;u.push({x:se.x+de*he,y:se.y+ye*he})}return!0},"appendStrokePoint"),H=l(()=>{if(S&&(S.
-clearRect(0,0,k.width,k.height),u.length!==0)){if(P(),u.length===1){const Z=u[0];S.beginPath(),S.arc(
+clearRect(0,0,k.width,k.height),u.length!==0)){if(I(),u.length===1){const Z=u[0];S.beginPath(),S.arc(
 Z.x,Z.y,m/2,0,Math.PI*2),S.fill();return}if(S.beginPath(),S.moveTo(u[0].x,u[0].y),u.length===2)S.lineTo(
 u[1].x,u[1].y);else{for(let de=1;de<u.length-2;de++){const ye=u[de],ee=u[de+1],ue=R(ye,ee);S.quadraticCurveTo(
 ye.x,ye.y,ue.x,ue.y)}const Z=u[u.length-2],se=u[u.length-1];S.quadraticCurveTo(Z.x,Z.y,se.x,se.y)}S.
@@ -3320,10 +3320,10 @@ const De=Math.min(ye,re-he),Oe=Math.min(ye,$e-_e),He=Math.min(e.width-1,Math.max
 2))),me=(Math.min(e.height-1,Math.max(0,_e+Math.floor(Oe/2)))*e.width+He)*4,ve=se.data[me],Ie=se.data[me+
 1],Ue=se.data[me+2];t.fillStyle=`rgb(${ve},${Ie},${Ue})`,t.fillRect(he,_e,De,Oe)}return!0},"applyMos\
 aicRect"),G=l(Z=>{if(!t)return;if(i.set(Z.pointerId,{x:Z.clientX,y:Z.clientY}),i.size>=2){const de=Array.
-from(i.values()),ye=de[0],ee=de[1];a=!0,I=!1,u=[],C=!1,A=null,b=null,markerState.mosaicPreviewRect=null,
+from(i.values()),ye=de[0],ee=de[1];a=!0,P=!1,u=[],C=!1,A=null,b=null,markerState.mosaicPreviewRect=null,
 o=U(ye,ee)||1,r=markerView.scale,c={x:markerView.offsetX,y:markerView.offsetY},d=R(ye,ee),renderCropOverlay(),
 e.setPointerCapture&&e.setPointerCapture(Z.pointerId),Z.preventDefault();return}if(a||markerState.mode===
-"crop")return;I=!0;const se=N(Z);if(markerState.mode==="auto"&&markerState.maskMode)b=se;else if(markerState.
+"crop")return;P=!0;const se=N(Z);if(markerState.mode==="auto"&&markerState.maskMode)b=se;else if(markerState.
 mode==="mosaic")C=!0,A=se,markerState.mosaicPreviewRect=O(se),renderCropOverlay();else{if(j(),!x||!S)
 return;x.clearRect(0,0,w.width,w.height),x.drawImage(e,0,0),S.clearRect(0,0,k.width,k.height),m=n?Number(
 n.value||16):16,g=markerState.maskMode?"#ffffff":normalizeMarkerHexColor(markerState.colorHex),u=[],
@@ -3331,63 +3331,63 @@ B(se),H(),markerState.hasStroke=!0,T()}e.setPointerCapture&&e.setPointerCapture(
 "start"),J=l(Z=>{if(i.has(Z.pointerId)&&i.set(Z.pointerId,{x:Z.clientX,y:Z.clientY}),a&&i.size>=2){const de=Array.
 from(i.values()),ye=de[0],ee=de[1],ue=R(ye,ee),re=U(ye,ee)||1,$e=r*(re/o);markerView.scale=Math.min(
 markerView.maxScale,Math.max(markerView.minScale,$e)),markerView.offsetX=c.x+(ue.x-d.x),markerView.offsetY=
-c.y+(ue.y-d.y),applyMarkerTransform(),Z.preventDefault();return}if(!I||!t)return;if(markerState.mode===
+c.y+(ue.y-d.y),applyMarkerTransform(),Z.preventDefault();return}if(!P||!t)return;if(markerState.mode===
 "auto"&&markerState.maskMode){Z.preventDefault();return}const se=N(Z);if(markerState.mode==="mosaic"){
 if(!C||!A)return;markerState.mosaicPreviewRect=q(A,se)||O(se),renderCropOverlay()}else B(se)&&(H(),T());
-Z.preventDefault()},"move"),oe=l(Z=>{const se=I;if(i.delete(Z.pointerId),i.size<2&&(a=!1),i.size===0){
-I=!1;const de=se&&Z.type!=="pointercancel"&&markerState.mode==="auto"&&markerState.maskMode&&b?fillMaskSimilarRegion(
+Z.preventDefault()},"move"),oe=l(Z=>{const se=P;if(i.delete(Z.pointerId),i.size<2&&(a=!1),i.size===0){
+P=!1;const de=se&&Z.type!=="pointercancel"&&markerState.mode==="auto"&&markerState.maskMode&&b?fillMaskSimilarRegion(
 b):!1;if(b=null,se&&t&&markerState.mode==="draw"&&u.length>0&&(H(),T()),se&&markerState.mode==="mosa\
 ic"&&A){const ye=N(Z);let ee=q(A,ye);(!ee||ee.w<2||ee.h<2)&&(ee=O(A)),Y(ee)&&(markerState.hasStroke=
 !0,markerState.mosaicRects.push(ee))}u=[],C=!1,A=null,markerState.mosaicPreviewRect=null,renderCropOverlay(),
 se&&(markerState.mode!=="auto"||de)&&saveMarkerHistory()}e.releasePointerCapture&&e.releasePointerCapture(
 Z.pointerId),Z.preventDefault()},"end");e.addEventListener("pointerdown",G),e.addEventListener("poin\
 termove",J),e.addEventListener("pointerup",oe),e.addEventListener("pointercancel",oe)}l(initMarkerCanvas,
-"initMarkerCanvas");function fillMaskSimilarRegion(e){var I;const t=get("marker-canvas"),n=markerState.
+"initMarkerCanvas");function fillMaskSimilarRegion(e){var P;const t=get("marker-canvas"),n=markerState.
 baseImageData;if(!t||!n)return showToast("\u753B\u50CF\u306E\u8272\u3092\u8AAD\u307F\u53D6\u308C\u307E\u305B\u3093\u3067\u3057\u305F",
 "error",!0),!1;const i=n.width,a=n.height,o=Math.floor(e.x),r=Math.floor(e.y);if(o<0||r<0||o>=i||r>=
 a)return!1;const c=n.data,d=r*i+o,u=d*4;if(c[u+3]<16)return!1;const m=c[u],g=c[u+1],b=c[u+2],w=Number(
-((I=get("marker-auto-tolerance"))==null?void 0:I.value)||32),x=new Uint8Array(i*a),k=[d],S=[],C=25e4,
+((P=get("marker-auto-tolerance"))==null?void 0:P.value)||32),x=new Uint8Array(i*a),k=[d],S=[],C=25e4,
 A=l(j=>{const T=j*4;return c[T+3]>=16&&Math.max(Math.abs(c[T]-m),Math.abs(c[T+1]-g),Math.abs(c[T+2]-
 b))<=w},"matches");for(x[d]=1;k.length;){const j=k.pop();if(x[j]===2||!A(j))continue;const T=Math.floor(
-j/i);let P=j%i,B=P;for(;P>0&&x[T*i+P-1]!==2&&A(T*i+P-1);)P--;for(;B+1<i&&x[T*i+B+1]!==2&&A(T*i+B+1);)
-B++;for(let H=P;H<=B;H++)x[T*i+H]=2;if(S.push(T,P,B+1),S.length/3>C)return showToast("\u7BC4\u56F2\u304C\u8907\u96D1\u3067\u3059\u3002\u8A31\u5BB9\u5DEE\u3092\u4E0B\u3052\
-\u3066\u304F\u3060\u3055\u3044","error",!0),!1;for(const H of[T-1,T+1]){if(H<0||H>=a)continue;let q=P;
+j/i);let I=j%i,B=I;for(;I>0&&x[T*i+I-1]!==2&&A(T*i+I-1);)I--;for(;B+1<i&&x[T*i+B+1]!==2&&A(T*i+B+1);)
+B++;for(let H=I;H<=B;H++)x[T*i+H]=2;if(S.push(T,I,B+1),S.length/3>C)return showToast("\u7BC4\u56F2\u304C\u8907\u96D1\u3067\u3059\u3002\u8A31\u5BB9\u5DEE\u3092\u4E0B\u3052\
+\u3066\u304F\u3060\u3055\u3044","error",!0),!1;for(const H of[T-1,T+1]){if(H<0||H>=a)continue;let q=I;
 for(;q<=B;){const O=H*i+q;if(x[O]===0&&A(O))for(x[O]=1,k.push(O);q+1<=B&&x[H*i+q+1]===0&&A(H*i+q+1);)
 q++,x[H*i+q]=1;q++}}}if(!S.length)return!1;const N=t.getContext("2d");if(!N)return!1;const R=N.getImageData(
-0,0,i,a),U=R.data;for(let j=0;j<S.length;j+=3){const T=S[j]*i+S[j+1],P=S[j]*i+S[j+2];for(let B=T;B<P;B++){
+0,0,i,a),U=R.data;for(let j=0;j<S.length;j+=3){const T=S[j]*i+S[j+1],I=S[j]*i+S[j+2];for(let B=T;B<I;B++){
 const H=B*4;U[H]=U[H+1]=U[H+2]=U[H+3]=255}}return N.putImageData(R,0,0),markerState.hasStroke=!0,!0}
 l(fillMaskSimilarRegion,"fillMaskSimilarRegion");function initCropCanvas(){const e=get("marker-crop-\
 canvas");if(!e)return;const t=e.getContext("2d"),n=new Map;let i=!1,a=null,o=null,r=null,c=!1,d=0,u=markerView.
-scale,m={x:0,y:0},g={x:0,y:0};const b=8,w=14,x=l((j,T,P)=>Math.min(P,Math.max(T,j)),"clamp"),k=l(j=>{
-const T=e.getBoundingClientRect(),P=(j.clientX-T.left)*(e.width/T.width),B=(j.clientY-T.top)*(e.height/
-T.height);return{x:P,y:B}},"getPoint"),S=l((j,T)=>({x:(j.x+T.x)/2,y:(j.y+T.y)/2}),"getMid"),C=l((j,T)=>Math.
+scale,m={x:0,y:0},g={x:0,y:0};const b=8,w=14,x=l((j,T,I)=>Math.min(I,Math.max(T,j)),"clamp"),k=l(j=>{
+const T=e.getBoundingClientRect(),I=(j.clientX-T.left)*(e.width/T.width),B=(j.clientY-T.top)*(e.height/
+T.height);return{x:I,y:B}},"getPoint"),S=l((j,T)=>({x:(j.x+T.x)/2,y:(j.y+T.y)/2}),"getMid"),C=l((j,T)=>Math.
 hypot(j.x-T.x,j.y-T.y),"getDist"),A=l(()=>(markerState.cropRect||resetCropRectToFull(),markerState.cropRect),
-"ensureCropRect"),N=l((j,T)=>{if(!T)return"move";const P=T.x,B=T.y,H=T.x+T.w,q=T.y+T.h,O=Math.abs(j.
-x-P)<=w,W=Math.abs(j.x-H)<=w,Y=Math.abs(j.y-B)<=w,G=Math.abs(j.y-q)<=w;if(O&&Y)return"nw";if(W&&Y)return"\
+"ensureCropRect"),N=l((j,T)=>{if(!T)return"move";const I=T.x,B=T.y,H=T.x+T.w,q=T.y+T.h,O=Math.abs(j.
+x-I)<=w,W=Math.abs(j.x-H)<=w,Y=Math.abs(j.y-B)<=w,G=Math.abs(j.y-q)<=w;if(O&&Y)return"nw";if(W&&Y)return"\
 ne";if(O&&G)return"sw";if(W&&G)return"se";if(Y)return"n";if(G)return"s";if(O)return"w";if(W)return"e";
-if(j.x>P+w&&j.x<H-w&&j.y>B+w&&j.y<q-w)return"move";const oe=j.x<P?"left":j.x>H?"right":null,Z=j.y<B?
+if(j.x>I+w&&j.x<H-w&&j.y>B+w&&j.y<q-w)return"move";const oe=j.x<I?"left":j.x>H?"right":null,Z=j.y<B?
 "top":j.y>q?"bottom":null;if(oe&&Z){if(oe==="left"&&Z==="top")return"nw";if(oe==="right"&&Z==="top")
 return"ne";if(oe==="left"&&Z==="bottom")return"sw";if(oe==="right"&&Z==="bottom")return"se"}return oe?
 oe==="left"?"w":"e":Z?Z==="top"?"n":"s":"move"},"hitTest"),R=l(j=>{if(markerState.mode!=="crop")return;
 if(n.set(j.pointerId,{x:j.clientX,y:j.clientY}),n.size>=2){const B=Array.from(n.values()),H=B[0],q=B[1];
 c=!0,i=!1,d=C(H,q)||1,u=markerView.scale,m={x:markerView.offsetX,y:markerView.offsetY},g=S(H,q),e.setPointerCapture&&
-e.setPointerCapture(j.pointerId),j.preventDefault();return}if(c)return;i=!0;const T=k(j),P=A();o=N(T,
-P),a=T,r=P?{x:P.x,y:P.y,w:P.w,h:P.h}:null,renderCropOverlay(),e.setPointerCapture&&e.setPointerCapture(
+e.setPointerCapture(j.pointerId),j.preventDefault();return}if(c)return;i=!0;const T=k(j),I=A();o=N(T,
+I),a=T,r=I?{x:I.x,y:I.y,w:I.w,h:I.h}:null,renderCropOverlay(),e.setPointerCapture&&e.setPointerCapture(
 j.pointerId),j.preventDefault()},"start"),U=l(j=>{if(markerState.mode!=="crop")return;if(n.has(j.pointerId)&&
 n.set(j.pointerId,{x:j.clientX,y:j.clientY}),c&&n.size>=2){const oe=Array.from(n.values()),Z=oe[0],se=oe[1],
 de=S(Z,se),ye=C(Z,se)||1,ee=u*(ye/d);markerView.scale=Math.min(markerView.maxScale,Math.max(markerView.
 minScale,ee)),markerView.offsetX=m.x+(de.x-g.x),markerView.offsetY=m.y+(de.y-g.y),applyMarkerTransform(),
-renderCropOverlay(),j.preventDefault();return}if(!i||!a||!r)return;const T=k(j),P=e.width,B=e.height,
+renderCropOverlay(),j.preventDefault();return}if(!i||!a||!r)return;const T=k(j),I=e.width,B=e.height,
 H={x:r.x,y:r.y,w:r.w,h:r.h},q=r.x+r.w,O=r.y+r.h,W=l(()=>{const oe=x(T.x,0,q-b);H.x=oe,H.w=q-oe},"app\
-lyW"),Y=l(()=>{H.w=x(T.x-r.x,b,P-r.x)},"applyE"),G=l(()=>{const oe=x(T.y,0,O-b);H.y=oe,H.h=O-oe},"ap\
+lyW"),Y=l(()=>{H.w=x(T.x-r.x,b,I-r.x)},"applyE"),G=l(()=>{const oe=x(T.y,0,O-b);H.y=oe,H.h=O-oe},"ap\
 plyN"),J=l(()=>{H.h=x(T.y-r.y,b,B-r.y)},"applyS");switch(o){case"move":{const oe=T.x-a.x,Z=T.y-a.y;H.
-x=x(r.x+oe,0,P-r.w),H.y=x(r.y+Z,0,B-r.h);break}case"w":W();break;case"e":Y();break;case"n":G();break;case"\
+x=x(r.x+oe,0,I-r.w),H.y=x(r.y+Z,0,B-r.h);break}case"w":W();break;case"e":Y();break;case"n":G();break;case"\
 s":J();break;case"nw":G(),W();break;case"ne":G(),Y();break;case"sw":J(),W();break;case"se":J(),Y();break;default:
-break}H.x=x(H.x,0,P-H.w),H.y=x(H.y,0,B-H.h),markerState.cropRect=H,renderCropOverlay(),j.preventDefault()},
-"move"),I=l(j=>{n.delete(j.pointerId),n.size<2&&(c=!1),n.size===0&&(renderCropOverlay(),i=!1,a=null,
+break}H.x=x(H.x,0,I-H.w),H.y=x(H.y,0,B-H.h),markerState.cropRect=H,renderCropOverlay(),j.preventDefault()},
+"move"),P=l(j=>{n.delete(j.pointerId),n.size<2&&(c=!1),n.size===0&&(renderCropOverlay(),i=!1,a=null,
 o=null,r=null),e.releasePointerCapture&&e.releasePointerCapture(j.pointerId),j.preventDefault()},"en\
 d");e.addEventListener("pointerdown",R),e.addEventListener("pointermove",U),e.addEventListener("poin\
-terup",I),e.addEventListener("pointercancel",I),e.addEventListener("pointerleave",I)}l(initCropCanvas,
+terup",P),e.addEventListener("pointercancel",P),e.addEventListener("pointerleave",P)}l(initCropCanvas,
 "initCropCanvas");async function saveMarkerToRow(){const e=markerState.row,t=get("marker-image"),n=get(
 "marker-canvas");if(!e||!t||!n)return;const i=get("marker-attach-original");i&&(e.dataset.attachOriginal=
 i.checked?"1":"");let a=document.createElement("canvas");const o=markerState.naturalWidth||t.naturalWidth||
@@ -3402,8 +3402,8 @@ maskMode=!1);return}a.width=o,a.height=r;const c=a.getContext("2d");if(!c)return
 0,o,r),c.drawImage(n,0,0,o,r),markerState.cropRect){const S=o/n.width,C=r/n.height,A=Math.max(0,Math.
 floor(markerState.cropRect.x*S)),N=Math.max(0,Math.floor(markerState.cropRect.y*C)),R=Math.min(o,Math.
 max(1,Math.floor(markerState.cropRect.w*S))),U=Math.min(r,Math.max(1,Math.floor(markerState.cropRect.
-h*C))),I=document.createElement("canvas");I.width=R,I.height=U;const j=I.getContext("2d");j&&(j.drawImage(
-a,A,N,R,U,0,0,R,U),a=I)}const d=await new Promise(S=>a.toBlob(S,"image/png",.92));if(!d){showToast("\
+h*C))),P=document.createElement("canvas");P.width=R,P.height=U;const j=P.getContext("2d");j&&(j.drawImage(
+a,A,N,R,U,0,0,R,U),a=P)}const d=await new Promise(S=>a.toBlob(S,"image/png",.92));if(!d){showToast("\
 \u7DE8\u96C6\u753B\u50CF\u306E\u751F\u6210\u306B\u5931\u6557\u3057\u307E\u3057\u305F","error",!0);return}
 const m=(markerState.filename||"marked.png").replace(/\.[^/.]+$/,""),g=new File([d],`${m}_marked.png`,
 {type:"image/png"}),b={row:e,uploadId:e.dataset.uploadId,status:e.querySelector(".upload-status"),bar:e.

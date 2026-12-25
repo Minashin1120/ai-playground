@@ -4,6 +4,7 @@ import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -23,6 +24,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -206,9 +208,14 @@ private fun AnnotatedString.Builder.appendInline(
         }
         if (c == '$' && i + 1 < source.length && source[i + 1] != ' ' && source[i + 1] != '$') {
             val end = source.indexOf('$', i + 1)
-            if (end > i + 1 && source[end - 1] != ' ' && !source.substring(i + 1, end).contains('\n')) {
-                math(source.substring(i + 1, end), false)
-                i = end + 1; continue
+            if (end > i + 1 && source[end - 1] != ' ') {
+                val body = source.substring(i + 1, end)
+                val singleLine = !body.contains('\n')
+                val multilineTex = !body.contains("\n\n") && body.contains('\\')
+                if (singleLine || multilineTex) {
+                    math(if (singleLine) body else body.replace('\n', ' '), false)
+                    i = end + 1; continue
+                }
             }
         }
         // Code spans (one or more backticks)
@@ -440,7 +447,9 @@ internal fun InlineRichText(
     onQuoteLocated: ((Float) -> Unit)? = null,
 ) {
     var textLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    var textCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val density = LocalDensity.current
+    val baseLocalStyle = LocalTextStyle.current
     val hasMath = source.math.isNotEmpty()
     var shrinkWidth by remember { mutableIntStateOf(Constraints.Infinity) }
     val mathStates = source.math.map { item -> key(item.id, item.tex) { rememberMathState(item.tex, item.display) } }
@@ -467,8 +476,10 @@ internal fun InlineRichText(
         val scale = fittedMathScale(svg.widthEm, shrinkWidth, fontPx)
         maxOf(tallest, inlineMathHeightEm(svg, scale, item.display) * fontPx)
     }
-    val lineHeightPx = if (style.lineHeight.isSpecified && style.lineHeight.isSp) with(density) { style.lineHeight.toPx() } else 0f
-    val bodyStyle = if (lineHeightPx > 0f && tallestMathPx > lineHeightPx) {
+    val effectiveLineHeight = if (style.lineHeight.isSpecified) style.lineHeight else baseLocalStyle.lineHeight
+    val lineHeightPx = if (effectiveLineHeight.isSpecified && effectiveLineHeight.isSp) with(density) { effectiveLineHeight.toPx() } else 0f
+    val dropLineHeight = lineHeightPx > 0f && tallestMathPx > lineHeightPx
+    val bodyStyle = if (dropLineHeight) {
         style.copy(lineHeight = TextUnit.Unspecified)
     } else style
     val inline = remember(shownMath, mathStates, mathColor, shrinkWidth, fontPx) {
@@ -476,7 +487,7 @@ internal fun InlineRichText(
         map[CODE_PAD] = InlineTextContent(Placeholder(6.4.sp, 1.sp, PlaceholderVerticalAlign.TextCenter)) {}
         shownMath.forEachIndexed { index, item ->
             val svg = (mathStates[index] as? MathState.Ready)?.svg ?: return@forEachIndexed
-            map[item.id] = inlineMathContent(item, svg, mathColor, shrinkWidth, fontPx) { textLayout }
+            map[item.id] = inlineMathContent(item, svg, mathColor, shrinkWidth, fontPx, { textCoords }) { textLayout }
         }
         map
     }
@@ -494,7 +505,7 @@ internal fun InlineRichText(
             report(windowTop + layout.getBoundingBox(range.first).top)
         }
     }
-    val body: @Composable () -> Unit = {
+    val textNode: @Composable () -> Unit = {
         Text(
             shown,
             style = bodyStyle,
@@ -503,7 +514,12 @@ internal fun InlineRichText(
             maxLines = maxLines,
             overflow = overflow,
             modifier = modifier
-                .then(if (needsQuoteLocate) Modifier.onGloballyPositioned { windowTop = it.positionInWindow().y } else Modifier)
+                .then(
+                    if (needsQuoteLocate || hasMath) Modifier.onGloballyPositioned { coords ->
+                        textCoords = coords
+                        if (needsQuoteLocate) windowTop = coords.positionInWindow().y
+                    } else Modifier
+                )
                 // Screen readers get the approximations, not the formula tokens.
                 .then(if (parsed === source) Modifier else Modifier.semantics { contentDescription = source.text.text })
                 .then(
@@ -553,6 +569,17 @@ internal fun InlineRichText(
                     }
                 },
         )
+    }
+    val body: @Composable () -> Unit = {
+        if (dropLineHeight) {
+            // Text() merges LocalTextStyle with style, so leaving lineHeight Unspecified on bodyStyle alone
+            // still inherits WebTypography.bodyLarge.lineHeight and clips tall inline formulas.
+            CompositionLocalProvider(LocalTextStyle provides baseLocalStyle.copy(lineHeight = TextUnit.Unspecified)) {
+                textNode()
+            }
+        } else {
+            textNode()
+        }
     }
     if (selectable) MessageSelection { body() } else body()
 }

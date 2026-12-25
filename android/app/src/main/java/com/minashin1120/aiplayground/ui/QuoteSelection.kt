@@ -94,7 +94,7 @@ private class SelectionHaptics(private val base: HapticFeedback, private val tra
     }
 }
 
-private enum class QuoteCaptureMode { None, Quote, MathExplain }
+private enum class QuoteCaptureMode { None, Quote, MathExplain, MathWhy }
 
 private class QuoteCapture {
     var mode = QuoteCaptureMode.None
@@ -105,6 +105,7 @@ private class QuoteClipboardManager(
     private val capture: QuoteCapture,
     private val onQuote: (String) -> Unit,
     private val onMathExplain: ((String) -> Unit)? = null,
+    private val onMathWhy: ((String) -> Unit)? = null,
 ) : ClipboardManager by base {
     override fun setText(annotatedString: AnnotatedString) {
         when (capture.mode) {
@@ -116,6 +117,10 @@ private class QuoteClipboardManager(
                 capture.mode = QuoteCaptureMode.None
                 onMathExplain?.invoke(annotatedString.text)
             }
+            QuoteCaptureMode.MathWhy -> {
+                capture.mode = QuoteCaptureMode.None
+                onMathWhy?.invoke(annotatedString.text)
+            }
             QuoteCaptureMode.None -> base.setText(annotatedString)
         }
     }
@@ -126,6 +131,7 @@ private class QuoteClipboard(
     private val capture: QuoteCapture,
     private val onQuote: (String) -> Unit,
     private val onMathExplain: ((String) -> Unit)? = null,
+    private val onMathWhy: ((String) -> Unit)? = null,
 ) : Clipboard by base {
     override suspend fun setClipEntry(clipEntry: ClipEntry?) {
         val currentMode = capture.mode
@@ -135,18 +141,20 @@ private class QuoteClipboard(
             when (currentMode) {
                 QuoteCaptureMode.Quote -> onQuote(text)
                 QuoteCaptureMode.MathExplain -> onMathExplain?.invoke(text)
+                QuoteCaptureMode.MathWhy -> onMathWhy?.invoke(text)
                 QuoteCaptureMode.None -> Unit
             }
         } else base.setClipEntry(clipEntry)
     }
 }
 
-/** Floating selection toolbar with the platform Copy / Select all plus "Quote" (and "わからない" in math steps). */
+/** Floating selection toolbar with the platform Copy / Select all plus "Quote" (and "わからない" / "なぜ" in math steps). */
 private class QuoteTextToolbar(
     private val view: View,
     private val capture: QuoteCapture,
     private val trace: InteractionTrace,
     private val hasMathExplain: () -> Boolean = { false },
+    private val hasMathWhy: () -> Boolean = { false },
 ) : TextToolbar {
     private var actionMode: ActionMode? = null
     private var lastRequestLogMs: Long? = null
@@ -175,6 +183,7 @@ private class QuoteTextToolbar(
             val action = when (item.itemId) {
                 ID_QUOTE -> "quote"
                 ID_MATH_EXPLAIN -> "math_explain"
+                ID_MATH_WHY -> "math_why"
                 ID_COPY -> "copy"
                 ID_SELECT_ALL -> "select_all"
                 else -> null
@@ -184,6 +193,7 @@ private class QuoteTextToolbar(
                 // The copy may reach the clipboard asynchronously; the wrappers disarm when they take it.
                 ID_QUOTE -> { capture.mode = QuoteCaptureMode.Quote; onCopy?.invoke() }
                 ID_MATH_EXPLAIN -> { capture.mode = QuoteCaptureMode.MathExplain; onCopy?.invoke() }
+                ID_MATH_WHY -> { capture.mode = QuoteCaptureMode.MathWhy; onCopy?.invoke() }
                 ID_COPY -> onCopy?.invoke()
                 ID_SELECT_ALL -> onSelectAll?.invoke()
                 else -> return false
@@ -212,9 +222,12 @@ private class QuoteTextToolbar(
             if (hasMathExplain()) {
                 menu.add(0, ID_MATH_EXPLAIN, 1, "わからない").setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
             }
-            menu.add(0, ID_COPY, 2, android.R.string.copy).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+            if (hasMathWhy()) {
+                menu.add(0, ID_MATH_WHY, 2, "なぜ").setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+            }
+            menu.add(0, ID_COPY, 3, android.R.string.copy).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
         }
-        if (onSelectAll != null) menu.add(0, ID_SELECT_ALL, 3, android.R.string.selectAll).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
+        if (onSelectAll != null) menu.add(0, ID_SELECT_ALL, 4, android.R.string.selectAll).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
     }
 
     override fun showMenu(
@@ -266,23 +279,28 @@ private class QuoteTextToolbar(
         const val ID_COPY = 2
         const val ID_SELECT_ALL = 3
         const val ID_MATH_EXPLAIN = 4
+        const val ID_MATH_WHY = 5
     }
 }
 
-/** Gives every text selection inside [content] the Web "Quote" action (and "わからない" for math steps bubbles). */
+/** Gives every text selection inside [content] the Web "Quote" action (and "わからない" / "なぜ" for math steps bubbles). */
 @Suppress("DEPRECATION")
 @Composable
 internal fun ProvideQuoteSelection(
     onQuote: (String) -> Unit,
     onMathExplain: ((String) -> Unit)? = null,
+    onMathWhy: ((String) -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val view = LocalView.current
     val latest = rememberUpdatedState(onQuote)
     val latestMathExplain = rememberUpdatedState(onMathExplain)
+    val latestMathWhy = rememberUpdatedState(onMathWhy)
     val capture = remember { QuoteCapture() }
     val trace = rememberInteractionTrace("message")
-    val toolbar = remember(view, trace) { QuoteTextToolbar(view, capture, trace) { latestMathExplain.value != null } }
+    val toolbar = remember(view, trace) {
+        QuoteTextToolbar(view, capture, trace, { latestMathExplain.value != null }, { latestMathWhy.value != null })
+    }
     val baseManager = LocalClipboardManager.current
     val baseClipboard = LocalClipboard.current
     val baseHaptics = LocalHapticFeedback.current
@@ -293,6 +311,7 @@ internal fun ProvideQuoteSelection(
             capture,
             onQuote = { text -> latest.value(text.trim()) },
             onMathExplain = { text -> latestMathExplain.value?.invoke(text.trim()) },
+            onMathWhy = { text -> latestMathWhy.value?.invoke(text.trim()) },
         )
     }
     val clipboard = remember(baseClipboard) {
@@ -301,6 +320,7 @@ internal fun ProvideQuoteSelection(
             capture,
             onQuote = { text -> latest.value(text.trim()) },
             onMathExplain = { text -> latestMathExplain.value?.invoke(text.trim()) },
+            onMathWhy = { text -> latestMathWhy.value?.invoke(text.trim()) },
         )
     }
     CompositionLocalProvider(

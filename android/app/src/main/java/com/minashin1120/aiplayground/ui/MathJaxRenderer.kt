@@ -25,13 +25,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
@@ -479,6 +482,7 @@ internal fun inlineMathContent(
     color: Color,
     availableWidth: Int,
     fontPx: Float,
+    textCoords: () -> LayoutCoordinates? = { null },
     textLayout: () -> TextLayoutResult?,
 ): InlineTextContent {
     val scale = fittedMathScale(svg.widthEm, availableWidth, fontPx)
@@ -490,22 +494,56 @@ internal fun inlineMathContent(
     return InlineTextContent(placeholder) {
         val trace = rememberInteractionTrace("inline_math")
         TraceMathRendering(trace, MathState.Ready(svg), null, (svg.widthEm * WEB_MATH_SCALE * fontPx).toInt(), scale)
-        InlineMathDrawing(svg, color, scale, item.start, textLayout, Modifier.observeInteraction(trace))
+        InlineMathDrawing(svg, color, scale, item.start, textCoords, textLayout, Modifier.observeInteraction(trace))
     }
 }
 
 @Composable
-private fun InlineMathDrawing(svg: MathSvg, color: Color, scale: Float, start: Int, textLayout: () -> TextLayoutResult?, modifier: Modifier) {
+private fun InlineMathDrawing(
+    svg: MathSvg,
+    color: Color,
+    scale: Float,
+    start: Int,
+    textCoords: () -> LayoutCoordinates?,
+    textLayout: () -> TextLayoutResult?,
+    modifier: Modifier,
+) {
     val drawing = rememberMathDrawing(svg, color) ?: return
     val picture = rememberMathPicture(svg, color, drawing)
     var top by remember { mutableFloatStateOf(Float.NaN) }
-    Canvas(modifier.fillMaxSize().onPlaced { top = it.positionInParent().y }) {
+    var selfCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    Canvas(
+        modifier.fillMaxSize()
+            .onGloballyPositioned { coords ->
+                selfCoords = coords
+                val root = textCoords()
+                top = if (root != null && root.isAttached && coords.isAttached) {
+                    root.localPositionOf(coords, Offset.Zero).y
+                } else {
+                    Float.NaN
+                }
+            }
+            .onPlaced { coords ->
+                selfCoords = coords
+                val root = textCoords()
+                top = if (root != null && root.isAttached && coords.isAttached) {
+                    root.localPositionOf(coords, Offset.Zero).y
+                } else {
+                    Float.NaN
+                }
+            },
+    ) {
         val mathEm = size.width / svg.widthEm
         // Where TextCenter puts the baseline for Noto Sans JP; the laid-out line's baseline when known.
         val estimated = size.height / 2f + TEXT_CENTER_EM * mathEm / scale
         val result = textLayout()
-        val baseline = if (result != null && !top.isNaN() && start < result.layoutInput.text.length) {
-            (result.getLineBaseline(result.getLineForOffset(start)) - top).takeIf { abs(it - estimated) < size.height / 2f }
+        val root = textCoords()
+        val self = selfCoords
+        val localTop = if (root != null && self != null && root.isAttached && self.isAttached) {
+            root.localPositionOf(self, Offset.Zero).y
+        } else top
+        val baseline = if (result != null && localTop.isFinite() && start < result.layoutInput.text.length) {
+            (result.getLineBaseline(result.getLineForOffset(start)) - localTop).takeIf { abs(it - estimated) < size.height / 2f }
         } else null
         drawMath(drawing, svg, mathEm, 0f, (baseline ?: estimated) - svg.ascentEm * mathEm, color.alpha, picture)
     }

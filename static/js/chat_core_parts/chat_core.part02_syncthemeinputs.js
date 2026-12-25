@@ -320,6 +320,11 @@
                 quoteMathExplainPopover.style.display = 'none';
                 quoteMathExplainPopover.classList.remove('show');
             }
+            const quoteMathWhyPopover = get('quote-math-why-popover');
+            if (quoteMathWhyPopover) {
+                quoteMathWhyPopover.style.display = 'none';
+                quoteMathWhyPopover.classList.remove('show');
+            }
             cancelModalTransitions(el);
             el.classList.remove('hidden');
             el.style.display = 'flex';

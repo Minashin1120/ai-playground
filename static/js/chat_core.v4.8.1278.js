@@ -1471,6 +1471,11 @@
                 quoteMathExplainPopover.style.display = 'none';
                 quoteMathExplainPopover.classList.remove('show');
             }
+            const quoteMathWhyPopover = get('quote-math-why-popover');
+            if (quoteMathWhyPopover) {
+                quoteMathWhyPopover.style.display = 'none';
+                quoteMathWhyPopover.classList.remove('show');
+            }
             cancelModalTransitions(el);
             el.classList.remove('hidden');
             el.style.display = 'flex';
@@ -7555,6 +7560,7 @@
         // Quote Reply Logic
         const isQuoteMobileLayout = () => window.matchMedia('(max-width: 768px)').matches;
         const MATH_STEPS_EXPLAIN_SELECTION_PROMPT = 'この部分がわかりません。わかりやすく説明してください。';
+        const MATH_STEPS_WHY_SELECTION_PROMPT = 'なぜそうなるのか、なぜそれが出てくるのか、理由を中心にわかりやすく説明してください。';
         let quotePreviewText = "";
         let quotePreviewMessageId = null;
         let quotePreviewIsMathSteps = false;
@@ -7609,6 +7615,11 @@
                 explainBtn.style.display = 'none';
                 explainBtn.classList.remove('show');
             }
+            const whyBtn = get('quote-math-why-popover');
+            if (whyBtn) {
+                whyBtn.style.display = 'none';
+                whyBtn.classList.remove('show');
+            }
         }
 
         // Render the quote bar as the formatting the selected text had: emphasis,
@@ -7657,6 +7668,7 @@
             const sel = window.getSelection();
             const btn = get('quote-popover');
             const explainBtn = get('quote-math-explain-popover');
+            const whyBtn = get('quote-math-why-popover');
             if (!btn) return;
             const mobile = isQuoteMobileLayout();
             if (!sel || sel.rangeCount === 0 || document.querySelector('.modal-open, .modal-prep')) {
@@ -7703,9 +7715,28 @@
                             void explainBtn.offsetWidth;
                             explainBtn.classList.add('show');
                         }
+                        if (whyBtn) {
+                            const whyWasHidden = whyBtn.style.display === 'none' || !whyBtn.style.display || getComputedStyle(whyBtn).display === 'none';
+                            whyBtn.style.display = 'inline-flex';
+                            whyBtn.style.top = topPos + 'px';
+                            const explainRect = explainBtn.getBoundingClientRect();
+                            const whyDesiredLeft = (explainRect.width > 0 ? explainRect.right : desiredLeft + explainWidth) + 6;
+                            const whyWidth = whyBtn.offsetWidth || 72;
+                            const whyMaxLeft = Math.max(8, window.innerWidth - whyWidth - 8);
+                            whyBtn.style.left = Math.min(whyDesiredLeft, whyMaxLeft) + 'px';
+                            if (whyWasHidden) {
+                                whyBtn.classList.remove('show');
+                                void whyBtn.offsetWidth;
+                                whyBtn.classList.add('show');
+                            }
+                        }
                     } else {
                         explainBtn.style.display = 'none';
                         explainBtn.classList.remove('show');
+                        if (whyBtn) {
+                            whyBtn.style.display = 'none';
+                            whyBtn.classList.remove('show');
+                        }
                     }
                 }
             } else {
@@ -7721,7 +7752,7 @@
             }
         });
 
-        function triggerMathStepsSelectionExplain(text, messageId) {
+        function sendMathStepsSelectionPrompt(text, messageId, promptText) {
             const selected = String(text || '').trim();
             if (!selected) return;
             if (abortController) {
@@ -7759,7 +7790,7 @@
             if (typeof window.setMathStepsEnabled === 'function') {
                 window.setMathStepsEnabled(true);
             }
-            promptInput.value = MATH_STEPS_EXPLAIN_SELECTION_PROMPT;
+            promptInput.value = promptText;
             schedulePromptTokenEstimate();
             if (typeof sendMessage === 'function') {
                 Promise.resolve(sendMessage()).finally(() => {
@@ -7769,6 +7800,14 @@
                     }
                 });
             }
+        }
+
+        function triggerMathStepsSelectionExplain(text, messageId) {
+            sendMathStepsSelectionPrompt(text, messageId, MATH_STEPS_EXPLAIN_SELECTION_PROMPT);
+        }
+
+        function triggerMathStepsSelectionWhy(text, messageId) {
+            sendMathStepsSelectionPrompt(text, messageId, MATH_STEPS_WHY_SELECTION_PROMPT);
         }
 
         const quotePopoverEl = get('quote-popover');
@@ -7804,6 +7843,16 @@
                 triggerMathStepsSelectionExplain(text, msgId);
             };
         }
+        const quoteMathWhyPopoverEl = get('quote-math-why-popover');
+        if (quoteMathWhyPopoverEl) {
+            quoteMathWhyPopoverEl.addEventListener('mousedown', (e) => e.preventDefault());
+            quoteMathWhyPopoverEl.onclick = () => {
+                const liveSel = window.getSelection ? window.getSelection().toString().trim() : '';
+                const text = liveSel || lastPopoverSelectionText;
+                const msgId = liveSel ? getSelectionMessageId() : lastPopoverSelectionMessageId;
+                triggerMathStepsSelectionWhy(text, msgId);
+            };
+        }
 
         // Mobile: confirm the pending quote shown in the composer bar.
         get('quote-confirm-btn').onclick = () => {
@@ -7828,6 +7877,13 @@
             quoteMathExplainBarBtn.onclick = () => {
                 if (!quotePreviewText || !quotePreviewIsMathSteps) return;
                 triggerMathStepsSelectionExplain(quotePreviewText, quotePreviewMessageId);
+            };
+        }
+        const quoteMathWhyBarBtn = get('quote-math-why-bar-btn');
+        if (quoteMathWhyBarBtn) {
+            quoteMathWhyBarBtn.onclick = () => {
+                if (!quotePreviewText || !quotePreviewIsMathSteps) return;
+                triggerMathStepsSelectionWhy(quotePreviewText, quotePreviewMessageId);
             };
         }
 

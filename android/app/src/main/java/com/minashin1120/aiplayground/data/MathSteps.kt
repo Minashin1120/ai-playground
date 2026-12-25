@@ -5,6 +5,9 @@ import org.json.JSONObject
 /** Prompt sent when the reader taps 「わからない」 on selected text in a Math Steps answer bubble. */
 const val MATH_STEPS_EXPLAIN_SELECTION_PROMPT = "この部分がわかりません。わかりやすく説明してください。"
 
+/** Prompt sent when the reader taps 「なぜ」 on selected text in a Math Steps answer bubble. */
+const val MATH_STEPS_WHY_SELECTION_PROMPT = "なぜそうなるのか、なぜそれが出てくるのか、理由を中心にわかりやすく説明してください。"
+
 /** Active displayed math step sent automatically with prompts while Math Steps mode is ON. */
 data class MathStepContext(
     val messageId: Int?,

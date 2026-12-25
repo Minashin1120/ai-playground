@@ -353,12 +353,37 @@ private fun ConversationContent(
         }
         return idx
     }
-    /** Shared by the composer quote bar and a sent message's quote strip. */
-    suspend fun scrollToQuoteRow(row: Int, quote: String? = null) {
+    /** Shared by the composer quote bar and a sent message's quote strip. Moves in one pass to the quoted line. */
+    suspend fun scrollToQuoteRow(row: Int, quote: String? = null, token: Long = 0L) {
         quoteFocusManager.clearFocus()
         follow.pause()
         val index = messageStartItemIndex(row, quote)
-        if (reduce) scroll.scrollToItem(index) else scroll.animateScrollToItem(index)
+        if (quote.isNullOrBlank() || token == 0L) {
+            if (reduce) scroll.scrollToItem(index) else scroll.animateScrollToItem(index)
+            return
+        }
+        val alreadyVisible = scroll.layoutInfo.visibleItemsInfo.any { it.index == index }
+        if (!alreadyVisible) {
+            // Mount the target row immediately so its quoted text range can be measured before moving once.
+            scroll.scrollToItem(index)
+        }
+        // Wait briefly for InlineRichText to report the quoted range position.
+        repeat(4) {
+            if (quotePendingToken == token && quotePendingWindowY.isFinite()) return@repeat
+            withFrameNanos { }
+        }
+        if (quoteFlashToken != token) return
+        val reportedY = quotePendingWindowY
+        if (quotePendingToken == token && reportedY.isFinite()) {
+            quoteAlignedToken = token
+            val delta = quoteScrollDelta(reportedY, listTopWindow, quoteTopMarginPx)
+            if (abs(delta) >= 2f) {
+                if (reduce || !alreadyVisible) scroll.scrollBy(delta)
+                else scroll.animateScrollBy(delta, tween(220, easing = PlaygroundMotion.WebEaseOut))
+            }
+        } else if (alreadyVisible) {
+            if (reduce) scroll.scrollToItem(index) else scroll.animateScrollToItem(index)
+        }
     }
     fun requestQuoteRow(row: Int, quote: String? = null) {
         val op = UUID.randomUUID().toString()
@@ -368,7 +393,7 @@ private fun ConversationContent(
         val token = markQuoteFlash(row, quote)
         scope.launch {
             try {
-                scrollToQuoteRow(row, quote)
+                scrollToQuoteRow(row, quote, token)
                 trace("done")
                 if (token != 0L) quoteScrollSettledToken = token
             }
@@ -402,7 +427,7 @@ private fun ConversationContent(
         }
         val token = markQuoteFlash(row, state.quote)
         try {
-            scrollToQuoteRow(row, state.quote)
+            scrollToQuoteRow(row, state.quote, token)
             trace("done")
             if (token != 0L) quoteScrollSettledToken = token
         } catch (e: CancellationException) { trace("cancelled"); throw e }
@@ -632,6 +657,11 @@ private fun ConversationContent(
                                     },
                                     onMathExplain = if (hasMathStepsBubble) {
                                         { quoted -> model.askMathStepsExplain(quoted, numericId(message), rowKey) }
+                                    } else {
+                                        null
+                                    },
+                                    onMathWhy = if (hasMathStepsBubble) {
+                                        { quoted -> model.askMathStepsWhy(quoted, numericId(message), rowKey) }
                                     } else {
                                         null
                                     },

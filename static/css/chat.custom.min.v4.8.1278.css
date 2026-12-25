@@ -564,16 +564,21 @@
         #quote-popover[style*="display:block"] {
             animation: popoverIn 0.22s var(--ease-out) both;
         }
-        #quote-math-explain-popover {
+        #quote-math-explain-popover,
+        #quote-math-why-popover {
             background: rgba(12, 34, 56, 0.95); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
             color: #bae6fd; border: 1px solid rgba(56, 189, 248, 0.45); padding: 4px 9px; border-radius: 8px; font-size: 12px;
             font-weight: 600; cursor: pointer; display: none; align-items: center; z-index: 100; box-shadow: var(--shadow);
             position: fixed; white-space: nowrap;
         }
-        #quote-math-explain-popover:hover { background: rgba(14, 116, 144, 0.42); color: #f0f9ff; }
+        #quote-math-explain-popover:hover,
+        #quote-math-why-popover:hover { background: rgba(14, 116, 144, 0.42); color: #f0f9ff; }
         #quote-math-explain-popover.show,
         #quote-math-explain-popover[style*="display: inline-flex"],
-        #quote-math-explain-popover[style*="display:inline-flex"] {
+        #quote-math-explain-popover[style*="display:inline-flex"],
+        #quote-math-why-popover.show,
+        #quote-math-why-popover[style*="display: inline-flex"],
+        #quote-math-why-popover[style*="display:inline-flex"] {
             animation: popoverIn 0.22s var(--ease-out) both;
         }
         #quote-bar {
@@ -593,19 +598,22 @@
             transition: background 0.2s, color 0.2s;
         }
         #quote-confirm-btn:hover { background: rgba(var(--theme-rgb), 0.3); color: #fff; }
-        #quote-math-explain-bar-btn {
+        #quote-math-explain-bar-btn,
+        #quote-math-why-bar-btn {
             display: none; align-items: center; flex-shrink: 0; white-space: nowrap; margin-right: 6px;
             background: rgba(56, 189, 248, 0.18); color: #bae6fd;
             border: 1px solid rgba(56, 189, 248, 0.42); border-radius: 8px;
             padding: 4px 10px; font-size: 11px; font-weight: 600; cursor: pointer;
             transition: background 0.2s, color 0.2s;
         }
-        #quote-math-explain-bar-btn:hover { background: rgba(56, 189, 248, 0.32); color: #fff; }
+        #quote-math-explain-bar-btn:hover,
+        #quote-math-why-bar-btn:hover { background: rgba(56, 189, 248, 0.32); color: #fff; }
         /* Mobile only: show the confirm button while the quote is pending (the
            floating popover is hidden behind the native selection UI on touch). */
         @media (max-width: 768px) {
             #quote-bar.preview #quote-confirm-btn { display: inline-flex; }
-            #quote-bar.preview.math-steps-quote #quote-math-explain-bar-btn { display: inline-flex; }
+            #quote-bar.preview.math-steps-quote #quote-math-explain-bar-btn,
+            #quote-bar.preview.math-steps-quote #quote-math-why-bar-btn { display: inline-flex; }
         }
         #coding-target-bar {
             display: none; background: rgba(2, 44, 34, 0.88); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
@@ -4515,6 +4523,7 @@ input[type="checkbox"]::after {
     #coding-target-bar.visible,
     #quote-popover.show,
     #quote-math-explain-popover.show,
+    #quote-math-why-popover.show,
     #slash-command-suggestions:not(.hidden),
     #skill-suggestions:not(.hidden),
     #slash-command-list > div,

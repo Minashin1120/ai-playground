@@ -262,7 +262,16 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     fun insertSharedText(text: String) = composer.insertSharedText(text)
     fun quoteMessage(text: String, sourceMessageId: Int? = null, sourceKey: String? = sourceMessageId?.toString()) =
         composer.quoteMessage(text, sourceMessageId, sourceKey)
-    fun askMathStepsExplain(text: String, sourceMessageId: Int? = null, sourceKey: String? = sourceMessageId?.toString()) {
+    fun askMathStepsExplain(text: String, sourceMessageId: Int? = null, sourceKey: String? = sourceMessageId?.toString()) =
+        askMathStepsWithPrompt(text, MATH_STEPS_EXPLAIN_SELECTION_PROMPT, sourceMessageId, sourceKey)
+    fun askMathStepsWhy(text: String, sourceMessageId: Int? = null, sourceKey: String? = sourceMessageId?.toString()) =
+        askMathStepsWithPrompt(text, MATH_STEPS_WHY_SELECTION_PROMPT, sourceMessageId, sourceKey)
+    private fun askMathStepsWithPrompt(
+        text: String,
+        promptText: String,
+        sourceMessageId: Int? = null,
+        sourceKey: String? = sourceMessageId?.toString(),
+    ) {
         val quoted = text.trim()
         if (quoted.isBlank()) return
         val current = state.value
@@ -286,7 +295,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 quote = quoted,
                 quoteMessageId = sourceMessageId,
                 quoteSourceId = sourceKey,
-                draft = MATH_STEPS_EXPLAIN_SELECTION_PROMPT,
+                draft = promptText,
                 mathStepsMode = if (enableMathSteps) true else it.mathStepsMode,
             )
         }
@@ -294,7 +303,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val after = state.value
         if (after.draft.isEmpty() && prevDraft.isNotBlank()) {
             mutable.update { it.copy(draft = prevDraft) }
-        } else if (after.draft == MATH_STEPS_EXPLAIN_SELECTION_PROMPT && !after.busy && after.quote == quoted && after.notice != null) {
+        } else if (after.draft == promptText && !after.busy && after.quote == quoted && after.notice != null) {
             if (prevDraft.isNotBlank()) {
                 mutable.update {
                     it.copy(

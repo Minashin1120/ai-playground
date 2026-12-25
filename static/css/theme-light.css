@@ -443,13 +443,17 @@
         color: var(--text) !important;
     }
     #quote-math-explain-popover,
-    #quote-math-explain-bar-btn {
+    #quote-math-why-popover,
+    #quote-math-explain-bar-btn,
+    #quote-math-why-bar-btn {
         background: rgba(224, 242, 254, 0.96) !important;
         border-color: rgba(2, 132, 199, 0.35) !important;
         color: #0369a1 !important;
     }
     #quote-math-explain-popover:hover,
-    #quote-math-explain-bar-btn:hover {
+    #quote-math-why-popover:hover,
+    #quote-math-explain-bar-btn:hover,
+    #quote-math-why-bar-btn:hover {
         background: rgba(186, 230, 253, 0.98) !important;
         color: #0c4a6e !important;
     }

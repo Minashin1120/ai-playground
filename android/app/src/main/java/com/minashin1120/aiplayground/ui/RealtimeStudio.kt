@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.minashin1120.aiplayground.ChatState
 import com.minashin1120.aiplayground.ChatViewModel
+import com.minashin1120.aiplayground.data.GenPanel
 import com.minashin1120.aiplayground.data.ModelInfo
 import com.minashin1120.aiplayground.data.RealtimeState
 import com.minashin1120.aiplayground.data.RealtimeTurn
@@ -125,6 +126,7 @@ internal fun AudioComposerBar(
     options: RealtimeOptions,
     popoverOpen: Boolean,
     onTogglePopover: () -> Unit,
+    modelPanels: List<GenPanel> = emptyList(),
 ) {
     val web = LocalWebPalette.current
     val realtime = state.realtime
@@ -137,7 +139,7 @@ internal fun AudioComposerBar(
         AudioUiMode.ASR -> "ASR"
         AudioUiMode.LYRIA -> "MUSIC"
         AudioUiMode.LYRIA_REALTIME -> "LYRIA LIVE"
-        AudioUiMode.NONE -> ""
+        AudioUiMode.NONE -> modelSettingsBadge(modelPanels)
     }
     val summary = when (mode) {
         AudioUiMode.LIVE_HYBRID, AudioUiMode.VOICE_ONLY -> {
@@ -155,7 +157,7 @@ internal fun AudioComposerBar(
         AudioUiMode.ASR -> state.generationValues["sarashina_asr_format"].orEmpty().ifBlank { "verbose_json" }
         AudioUiMode.LYRIA -> if (state.generationValues["music_instrumental"] == "true") "インストゥルメンタル" else "ボーカルあり"
         AudioUiMode.LYRIA_REALTIME -> "音楽設定"
-        AudioUiMode.NONE -> ""
+        AudioUiMode.NONE -> modelSettingsSummary(modelPanels, state.generationValues)
     }
     val triggerRotation by androidx.compose.animation.core.animateFloatAsState(
         targetValue = if (popoverOpen) 35f else 0f,
@@ -176,7 +178,7 @@ internal fun AudioComposerBar(
                     .background(if (popoverOpen) web.theme.rgb(0.24f) else Color.White.copy(alpha = 0.06f))
                     .border(1.dp, if (popoverOpen) web.theme.rgb(0.7f) else web.lineStrong, CircleShape)
                     .clickable(role = Role.Button, onClick = onTogglePopover)
-                    .semantics { contentDescription = "音声・音楽設定を開く" },
+                    .semantics { contentDescription = if (mode == AudioUiMode.NONE) "モデル設定を開く" else "音声・音楽設定を開く" },
                 contentAlignment = Alignment.Center,
             ) {
                 FaIcon(R.drawable.fa_solid_sliders_h, null, size = 13.dp, tint = web.text, modifier = Modifier.rotate(triggerRotation))
@@ -300,6 +302,7 @@ internal fun AudioSettingsPopover(
     options: RealtimeOptions,
     onOptions: (RealtimeOptions) -> Unit,
     onDismiss: () -> Unit,
+    modelPanels: List<GenPanel> = emptyList(),
 ) {
     val web = LocalWebPalette.current
     val reduce = LocalReduceMotion.current
@@ -323,7 +326,7 @@ internal fun AudioSettingsPopover(
         AudioUiMode.ASR -> "音声文字起こし (ASR) 設定"
         AudioUiMode.LYRIA -> "音楽生成設定"
         AudioUiMode.LYRIA_REALTIME -> "Lyria RealTime 音楽設定"
-        AudioUiMode.NONE -> "音声設定"
+        AudioUiMode.NONE -> modelSettingsTitle(modelPanels)
     }
     var lyriaBpm by remember { mutableFloatStateOf(120f) }
     var lyriaDensity by remember { mutableFloatStateOf(0.5f) }
@@ -399,6 +402,14 @@ internal fun AudioSettingsPopover(
                     }
                 }
                 AudioUiMode.NONE -> Unit
+            }
+            if (modelPanels.isNotEmpty()) {
+                ModelPopoverGenerationOptions(
+                    panels = modelPanels,
+                    values = state.generationValues,
+                    enabled = !state.streaming,
+                    onChange = model::generationOption,
+                )
             }
         }
     }

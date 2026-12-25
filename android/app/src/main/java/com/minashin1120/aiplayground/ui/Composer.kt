@@ -181,10 +181,14 @@ fun Composer(
     var promptExpanded by rememberSaveable { mutableStateOf(false) }
     var dockHeight by remember { mutableIntStateOf(0) }
     val audioMode = audioUiMode(selectedModel, state.model)
+    val popoverPanels = remember(state.model, state.generationValues) {
+        popoverModelPanels(state.model, state.generationValues)
+    }
+    val hasSettingsBar = audioMode != AudioUiMode.NONE || popoverPanels.isNotEmpty()
     val voiceOnly = audioMode == AudioUiMode.VOICE_ONLY
     LaunchedEffect(minimal) { if (!minimal) { minimalOptionsOpen = false; thinkingSliderOpen = false } }
-    LaunchedEffect(audioMode) {
-        if (audioMode == AudioUiMode.NONE) audioSettingsOpen = false
+    LaunchedEffect(hasSettingsBar, voiceOnly) {
+        if (!hasSettingsBar) audioSettingsOpen = false
         if (voiceOnly) promptExpanded = false
     }
     val runLocal: (String) -> Unit = { id ->
@@ -299,7 +303,42 @@ fun Composer(
     }
     val codingSelection = state.codingTarget?.takeIf { selected -> history.any { it.messageId == selected.messageId } }
 
-    Box(Modifier.fillMaxWidth().animateContentSize(motionTween(reduce, if (state.draft.isEmpty() && state.promptSendMotionId != null) 350 else 0)).composerDock(web, minimal, phone).onSizeChanged { dockHeight = it.height; onDockHeight(it.height) }) {
+    Column(Modifier.fillMaxWidth().onSizeChanged { onDockHeight(it.height) }) {
+        if (hasSettingsBar) {
+            Column(
+                Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .widthIn(max = 832.dp)
+                    .fillMaxWidth()
+                    .padding(start = 8.8.dp, end = 8.8.dp, top = 4.dp, bottom = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                AudioSettingsPopover(
+                    visible = audioSettingsOpen,
+                    state = state,
+                    model = model,
+                    mode = audioMode,
+                    modelPanels = popoverPanels,
+                    options = realtimeOptions,
+                    onOptions = onRealtimeOptions,
+                    onDismiss = { audioSettingsOpen = false },
+                )
+                AudioComposerBar(
+                    state = state,
+                    model = model,
+                    mode = audioMode,
+                    modelPanels = popoverPanels,
+                    options = realtimeOptions,
+                    popoverOpen = audioSettingsOpen,
+                    onTogglePopover = {
+                        minimalOptionsOpen = false
+                        thinkingSliderOpen = false
+                        audioSettingsOpen = !audioSettingsOpen
+                    },
+                )
+            }
+        }
+        Box(Modifier.fillMaxWidth().animateContentSize(motionTween(reduce, if (state.draft.isEmpty() && state.promptSendMotionId != null) 350 else 0)).composerDock(web, minimal, phone).onSizeChanged { dockHeight = it.height }) {
         if (minimalOptionsOpen) MinimalOptionsPopup(
             state, model, rules,
             bottomInset = with(LocalDensity.current) { dockHeight.toDp() },
@@ -389,31 +428,6 @@ fun Composer(
             AnimatedVisibility(state.imageMask != null, enter = expandFadeIn(reduce), exit = shrinkFadeOut(reduce)) {
                 MaskPreview(state.imageMask.orEmpty().substringAfterLast('/'), onClear = { model.setImageMask(null) })
             }
-            GenerationOptionsPanel(state.model, state.generationValues, !state.streaming, model::generationOption,
-                onOpenLyriaStudio = onLyria, minimal = minimal)
-            if (audioMode != AudioUiMode.NONE) {
-                AudioSettingsPopover(
-                    visible = audioSettingsOpen,
-                    state = state,
-                    model = model,
-                    mode = audioMode,
-                    options = realtimeOptions,
-                    onOptions = onRealtimeOptions,
-                    onDismiss = { audioSettingsOpen = false },
-                )
-                AudioComposerBar(
-                    state = state,
-                    model = model,
-                    mode = audioMode,
-                    options = realtimeOptions,
-                    popoverOpen = audioSettingsOpen,
-                    onTogglePopover = {
-                        minimalOptionsOpen = false
-                        thinkingSliderOpen = false
-                        audioSettingsOpen = !audioSettingsOpen
-                    },
-                )
-            }
             if (voiceOnly) VoiceOnlyInputBar(state, model, onStart = onRealtimeStart)
             else Column {
                 val skill = state.selectedSkill
@@ -497,6 +511,7 @@ fun Composer(
                 if (state.micMode == "preparing" || state.micMode == "recording") MicRecordingIndicator(state.micMode, state.micLevels, phone)
             }
         }
+    }
     }
 }
 

@@ -53,9 +53,10 @@ fun GenerationOptionsPanel(
     /** The ＋ popup's "モデル設定" section: only the panels moved there. */
     popup: Boolean = false,
 ) {
+    // Non-popup panels are now presented in the settings icon popover above the prompt bar.
+    if (!popup) return
     val panels = generationPanels(modelId, values).filter { panel ->
-        if (panel.id in AUDIO_POPOVER_PANEL_IDS) return@filter false
-        if (popup) panel.id in MINIMAL_MODEL_PANEL_IDS else !minimal || panel.id !in MINIMAL_MODEL_PANEL_IDS
+        panel.id !in AUDIO_POPOVER_PANEL_IDS && panel.id in MINIMAL_MODEL_PANEL_IDS
     }
     if (panels.isEmpty()) return
     Column {
@@ -74,8 +75,91 @@ fun GenerationOptionsPanel(
 internal val AUDIO_POPOVER_PANEL_IDS = setOf("audio-gen", "gemini-music", "lyria-realtime", "sarashina-asr")
 
 internal val MINIMAL_MODEL_PANEL_IDS = setOf(
-    "gpt-image", "gemini-image", "grok-image", "xai-chat", "grok-video", "mistral-ocr", "image-input-limits",
+    "gpt-image", "gemini-image", "grok-image", "ideogram-image", "waifu2x", "realesrgan",
+    "xai-chat", "grok-video", "gemini-video", "mistral-ocr",
+    "sarashina-embedding", "sarashina-rerank", "sarashina-translate", "image-input-limits",
 )
+
+internal fun popoverModelPanels(modelId: String, values: Map<String, String>): List<GenPanel> =
+    generationPanels(modelId, values).filter { it.id !in AUDIO_POPOVER_PANEL_IDS && !it.studioBar }
+
+internal fun modelSettingsBadge(panels: List<GenPanel>): String {
+    val first = panels.firstOrNull { it.limits.isEmpty() } ?: panels.firstOrNull() ?: return "設定"
+    return when (first.id) {
+        "gpt-image", "gemini-image", "grok-image", "ideogram-image" -> "IMAGE"
+        "waifu2x" -> "WAIFU2X"
+        "realesrgan" -> "ESRGAN"
+        "grok-video", "gemini-video" -> "VIDEO"
+        "mistral-ocr" -> "OCR"
+        "xai-chat", "sarashina-embedding", "sarashina-rerank", "sarashina-translate" -> "MODEL"
+        "image-input-limits" -> "INFO"
+        else -> "設定"
+    }
+}
+
+internal fun modelSettingsSummary(panels: List<GenPanel>, values: Map<String, String>): String {
+    val first = panels.firstOrNull { it.limits.isEmpty() } ?: return "入力制限"
+    fun fieldVal(key: String): String {
+        val field = first.fields.firstOrNull { it.key == key } ?: return values[key].orEmpty()
+        val raw = genFieldValue(field, values)
+        return field.options.firstOrNull { it.first == raw }?.second ?: raw
+    }
+    val parts = when (first.id) {
+        "ideogram-image" -> {
+            val op = values["ideogram_operation"].orEmpty().ifBlank { "generate" }
+            if (op == "remove_background") listOf("背景を削除")
+            else if (op == "remove_object") listOf("Object Remover")
+            else listOfNotNull(
+                fieldVal("ideogram_operation").takeIf { it.isNotBlank() },
+                fieldVal("ideogram_resolution").takeIf { it.isNotBlank() },
+            )
+        }
+        "gpt-image" -> listOfNotNull(
+            fieldVal("image_size").takeIf { it.isNotBlank() },
+            fieldVal("image_quality").takeIf { it.isNotBlank() },
+        )
+        "gemini-image" -> listOfNotNull(
+            fieldVal("gemini_image_aspect").takeIf { it.isNotBlank() },
+            fieldVal("gemini_image_size").takeIf { it.isNotBlank() },
+        )
+        "grok-image" -> listOfNotNull(
+            fieldVal("grok_image_aspect").takeIf { it.isNotBlank() },
+            fieldVal("grok_image_resolution").takeIf { it.isNotBlank() },
+        )
+        "waifu2x" -> listOfNotNull(
+            fieldVal("waifu2x_arch").substringBefore(" ").takeIf { it.isNotBlank() },
+            fieldVal("waifu2x_scale").takeIf { it.isNotBlank() },
+        )
+        "realesrgan" -> listOfNotNull(
+            fieldVal("realesrgan_model").substringBefore(" ").takeIf { it.isNotBlank() },
+            fieldVal("realesrgan_outscale").takeIf { it.isNotBlank() },
+        )
+        "grok-video" -> listOfNotNull(
+            fieldVal("grok_video_duration").takeIf { it.isNotBlank() },
+            fieldVal("grok_video_aspect").takeIf { it.isNotBlank() },
+        )
+        "gemini-video" -> listOfNotNull(
+            fieldVal("gemini_video_aspect").takeIf { it.isNotBlank() },
+            fieldVal("gemini_video_resolution").takeIf { it.isNotBlank() },
+        )
+        else -> emptyList()
+    }
+    return parts.joinToString(" · ").ifBlank { "設定" }
+}
+
+internal fun modelSettingsTitle(panels: List<GenPanel>): String {
+    val first = panels.firstOrNull { it.limits.isEmpty() } ?: panels.firstOrNull() ?: return "モデル設定"
+    return when (first.id) {
+        "gpt-image", "gemini-image", "grok-image", "ideogram-image" -> "画像生成設定"
+        "waifu2x" -> "Waifu2x 設定"
+        "realesrgan" -> "Real-ESRGAN 設定"
+        "grok-video", "gemini-video" -> "動画生成設定"
+        "mistral-ocr" -> "OCR 設定"
+        "xai-chat", "sarashina-embedding", "sarashina-rerank", "sarashina-translate" -> "モデル設定"
+        "image-input-limits" -> "入力制限"
+        else -> "モデル設定"
+    }
+}
 
 @Composable
 internal fun AudioPopoverGenerationOptions(
@@ -89,7 +173,27 @@ internal fun AudioPopoverGenerationOptions(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         panels.forEach { panel ->
             key(panel.id) {
-                OptionsPanel(panel, values, enabled, onChange)
+                OptionsPanel(panel, values, enabled, onChange, inPopover = true)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ModelPopoverGenerationOptions(
+    panels: List<GenPanel>,
+    values: Map<String, String>,
+    enabled: Boolean,
+    onChange: (String, String) -> Unit,
+) {
+    if (panels.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        panels.forEach { panel ->
+            key(panel.id) {
+                when {
+                    panel.limits.isNotEmpty() -> LimitsNote(panel, inPopover = true)
+                    else -> OptionsPanel(panel, values, enabled, onChange, inPopover = true)
+                }
             }
         }
     }
@@ -113,20 +217,26 @@ private fun panelModifier(border: Color? = null): Modifier {
 }
 
 @Composable
-private fun OptionsPanel(panel: GenPanel, values: Map<String, String>, enabled: Boolean, onChange: (String, String) -> Unit) {
+private fun OptionsPanel(
+    panel: GenPanel,
+    values: Map<String, String>,
+    enabled: Boolean,
+    onChange: (String, String) -> Unit,
+    inPopover: Boolean = false,
+) {
     val web = LocalWebPalette.current
-    val size = if (panel.large) 12.sp else 10.sp
+    val size = if (panel.large || inPopover) 12.sp else 10.sp
     FlowRow(
-        panelModifier(),
+        if (inPopover) Modifier.fillMaxWidth() else panelModifier(),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         panel.fields.filter { !it.hidden }.forEach { field ->
             key(field.key) { PanelField(field, genFieldValue(field, values), size, enabled, panel.note, onChange) }
         }
         if (panel.note.isNotEmpty() && panel.id != "audio-gen") {
-            Text(panel.note, fontSize = size, lineHeight = size * 1.5f, color = web.twText(Tw.gray500))
+            Text(panel.note, fontSize = if (inPopover) 11.sp else size, lineHeight = (if (inPopover) 11.sp else size) * 1.5f, color = web.twText(Tw.gray400))
         }
     }
 }
@@ -206,16 +316,19 @@ private fun SpeedRange(field: GenField, value: String, enabled: Boolean, note: S
 }
 
 @Composable
-private fun LimitsNote(panel: GenPanel) {
+private fun LimitsNote(panel: GenPanel, inPopover: Boolean = false) {
     val web = LocalWebPalette.current
     val shape = RoundedCornerShape(8.dp)
+    val fontSize = if (inPopover) 11.sp else 10.sp
     Column(
-        Modifier.padding(top = 8.dp).fillMaxWidth().clip(shape).background(web.twBg(Tw.gray900, 0.4f)).border(1.dp, web.twBorder(Tw.gray700), shape)
+        Modifier.then(if (inPopover) Modifier else Modifier.padding(top = 8.dp)).fillMaxWidth().clip(shape)
+            .background(web.twBg(Tw.gray900, if (inPopover) 0.55f else 0.4f))
+            .border(1.dp, web.twBorder(Tw.gray700), shape)
             .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
-        Text(panel.limitsTitle, fontSize = 10.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, color = web.twText(Tw.gray300),
+        Text(panel.limitsTitle, fontSize = fontSize, lineHeight = fontSize * 1.5f, fontWeight = FontWeight.Bold, color = web.twText(Tw.gray300),
             modifier = Modifier.padding(bottom = 4.dp))
-        panel.limits.forEach { Text(it, fontSize = 10.sp, lineHeight = 15.sp, color = web.twText(Tw.gray400)) }
+        panel.limits.forEach { Text(it, fontSize = fontSize, lineHeight = fontSize * 1.5f, color = web.twText(Tw.gray400)) }
     }
 }
 

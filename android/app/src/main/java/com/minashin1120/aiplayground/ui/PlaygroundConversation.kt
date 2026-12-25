@@ -450,7 +450,7 @@ private fun ConversationContent(
         state.messages.isEmpty() && !live
     // Web shows the hover controls of the bubble the user last tapped.
     var activeMessageId by remember { mutableStateOf<String?>(null) }
-    var deletingMessage by remember { mutableStateOf<ChatMessage?>(null) }
+    var deletingMessage by remember { mutableStateOf<Pair<ChatMessage, Boolean>?>(null) }
     var tokenDetail by remember { mutableStateOf<TokenDetail?>(null) }
     var processingDetail by remember { mutableStateOf<com.minashin1120.aiplayground.data.ProcessingTime?>(null) }
     var pythonRuns by remember { mutableStateOf<List<com.minashin1120.aiplayground.data.PythonExecution>?>(null) }
@@ -466,7 +466,8 @@ private fun ConversationContent(
     val actions = MessageActions(
         onEdit = { model.beginEdit(it) },
         onRegenerate = { model.regenerate(it) },
-        onDelete = { deletingMessage = it },
+        onDelete = { deletingMessage = it to true },
+        onDeleteFollowing = { deletingMessage = it to false },
         onBranch = { if (state.selected?.isTemporary == true) branchingMessage = it else model.branchChat(it) },
         onTokenDetail = { tokenDetail = it },
         onProcessingTime = { processingDetail = it },
@@ -628,7 +629,7 @@ private fun ConversationContent(
                     }
                 }
                 val rowActions = MessageActions(
-                    onEdit = actions.onEdit, onRegenerate = actions.onRegenerate, onDelete = actions.onDelete, onBranch = actions.onBranch,
+                    onEdit = actions.onEdit, onRegenerate = actions.onRegenerate, onDelete = actions.onDelete, onDeleteFollowing = actions.onDeleteFollowing, onBranch = actions.onBranch,
                     canBranch = !state.busy && !state.streaming && !state.branchBusy,
                     onSwitchBranch = { target -> model.switchBranchByIndex(siblings, target) },
                     onTokenDetail = actions.onTokenDetail, onProcessingTime = actions.onProcessingTime,
@@ -828,7 +829,7 @@ private fun ConversationContent(
                 val activeRowKey = activeEntry.first
                 val activeSiblings = activeEntry.third.first
                 val activeActions = MessageActions(
-                    onEdit = actions.onEdit, onRegenerate = actions.onRegenerate, onDelete = actions.onDelete, onBranch = actions.onBranch,
+                    onEdit = actions.onEdit, onRegenerate = actions.onRegenerate, onDelete = actions.onDelete, onDeleteFollowing = actions.onDeleteFollowing, onBranch = actions.onBranch,
                     canBranch = !state.busy && !state.streaming && !state.branchBusy,
                     onSwitchBranch = { target -> model.switchBranchByIndex(activeSiblings, target) },
                     onTokenDetail = actions.onTokenDetail, onProcessingTime = actions.onProcessingTime,
@@ -948,9 +949,10 @@ private fun ConversationContent(
             confirmButton = { TextButton(onClick = { branchingMessage = null; model.branchChat(message, confirmed = true) }) { Text("保存して分岐") } },
             dismissButton = { TextButton(onClick = { branchingMessage = null }) { Text("キャンセル") } })
     }
-    deletingMessage?.let { message ->
-        BrowserConfirmDialog("このメッセージを削除しますか？") { ok ->
-            if (ok) model.deleteMessage(message, singleOnly = true)
+    deletingMessage?.let { (message, singleOnly) ->
+        val prompt = if (singleOnly) "このメッセージを削除しますか？" else "このメッセージとそれ以降のすべてのメッセージを削除しますか？"
+        BrowserConfirmDialog(prompt) { ok ->
+            if (ok) model.deleteMessage(message, singleOnly = singleOnly)
             deletingMessage = null
         }
     }

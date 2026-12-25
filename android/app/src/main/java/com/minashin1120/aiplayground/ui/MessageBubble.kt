@@ -9,9 +9,11 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -101,6 +103,7 @@ internal class MessageActions(
     val onEdit: (ChatMessage) -> Unit = {},
     val onRegenerate: (ChatMessage) -> Unit = {},
     val onDelete: (ChatMessage) -> Unit = {},
+    val onDeleteFollowing: (ChatMessage) -> Unit = {},
     val onBranch: (ChatMessage) -> Unit = {},
     val canBranch: Boolean = true,
     val onSwitchBranch: (Int) -> Unit = {},
@@ -526,7 +529,12 @@ internal fun MessageControlsOverlay(
             if (user && persisted) ControlButton(R.drawable.fa_solid_pen, "編集") { actions.onEdit(message) }
             if (!user) ControlButton(R.drawable.fa_solid_rotate_right, "再生成") { actions.onRegenerate(message) }
             if (persisted && !streaming && actions.canBranch) ControlButton(R.drawable.fa_solid_code_branch, "新しいチャットに分岐") { actions.onBranch(message) }
-            if (persisted) ControlButton(R.drawable.fa_solid_trash, "削除") { actions.onDelete(message) }
+            if (persisted) ControlButton(
+                R.drawable.fa_solid_trash,
+                "削除",
+                onLongClick = { actions.onDeleteFollowing(message) },
+                onLongClickLabel = "このメッセージ以降をすべて削除",
+            ) { actions.onDelete(message) }
         }
     }
 }
@@ -544,8 +552,15 @@ internal fun MaskAttachmentPreview(file: String, loader: FileBytesLoader?, onFil
 }
 
 /** `.ctrl-btn`: 26px (24 + border), 10px corners, dark glass, 10px glyph. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ControlButton(@androidx.annotation.DrawableRes icon: Int, label: String, onClick: () -> Unit) {
+private fun ControlButton(
+    @androidx.annotation.DrawableRes icon: Int,
+    label: String,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
+    onClick: () -> Unit,
+) {
     val web = LocalWebPalette.current
     val shape = RoundedCornerShape(10.dp)
     Box(
@@ -561,7 +576,10 @@ private fun ControlButton(@androidx.annotation.DrawableRes icon: Int, label: Str
             )
             .clip(shape)
             .border(1.dp, if (LocalBackdropBlurEnabled.current) Color.White.copy(alpha = if (web.isLight) 0.65f else 0.18f) else Color(148, 163, 184).copy(alpha = 0.14f), shape)
-            .clickable(onClickLabel = label, role = Role.Button, onClick = onClick),
+            .then(
+                if (onLongClick != null) Modifier.combinedClickable(onClickLabel = label, onLongClickLabel = onLongClickLabel, role = Role.Button, onLongClick = onLongClick, onClick = onClick)
+                else Modifier.clickable(onClickLabel = label, role = Role.Button, onClick = onClick)
+            ),
         contentAlignment = Alignment.Center,
     ) { FaIcon(icon, label, size = 10.dp, tint = if (web.isLight) web.muted else Color(0xFF9AA3B2)) }
 }

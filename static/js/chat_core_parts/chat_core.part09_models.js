@@ -788,9 +788,72 @@
             const modelEl = get('model-select');
             return getModelApiProvider(modelEl ? modelEl.value : '');
         };
+        const getPromptCacheTtlSpec = (model, freeTier = false) => {
+            const m = String(model || '').trim().toLowerCase();
+            if (!m) return null;
+            if (m === 'gpt-5.6' || m.startsWith('gpt-5.6-') || m === 'gpt-6' || m.startsWith('gpt-6.') || m.startsWith('gpt-6-')) {
+                return {
+                    defaultValue: '30m',
+                    options: [
+                        { value: '30m', label: '30m (1.25×)' },
+                        { value: '12h', label: '12h (2.5×)' }
+                    ]
+                };
+            }
+            const oaiExtBases = ['gpt-5.4', 'gpt-5.2', 'gpt-5.1', 'gpt-5.1-codex', 'gpt-5.1-codex-max', 'gpt-5.1-codex-mini', 'gpt-5.1-chat-latest', 'gpt-5', 'gpt-5-codex', 'gpt-4.1'];
+            if (oaiExtBases.some(b => m === b || new RegExp(`^${b.replace(/\./g, '\\.')}-\\d{4}-\\d{2}-\\d{2}$`).test(m))) {
+                return {
+                    defaultValue: '24h',
+                    options: [
+                        { value: '24h', label: '24h' },
+                        { value: 'in_memory', label: 'In-Mem' }
+                    ]
+                };
+            }
+            if (m.startsWith('claude-')) {
+                return {
+                    defaultValue: '5m',
+                    options: [
+                        { value: '5m', label: '5m (1.25×)' },
+                        { value: '1h', label: '1h (2×)' }
+                    ]
+                };
+            }
+            if (m.startsWith('kimi-')) {
+                return {
+                    defaultValue: '5m',
+                    options: [
+                        { value: '5m', label: '5m (1×)' },
+                        { value: '1h', label: '1h (2×)' }
+                    ]
+                };
+            }
+            const isGeminiExplicit = (m.startsWith('gemini-3') || m.startsWith('gemini-2.5'))
+                && !m.startsWith('gemini-4')
+                && !['image', 'tts', 'transcribe', 'live', 'audio', 'embedding', 'nano-banana'].some(tok => m.includes(tok));
+            if (isGeminiExplicit && !freeTier) {
+                return {
+                    defaultValue: 'implicit',
+                    options: [
+                        { value: 'implicit', label: 'Auto (無料)' },
+                        { value: '5m', label: '5m (保管課金)' },
+                        { value: '15m', label: '15m (保管課金)' },
+                        { value: '1h', label: '1h (保管課金)' }
+                    ]
+                };
+            }
+            return null;
+        };
+        const getSelectedPromptCacheTtl = () => {
+            const cacheChk = get('enable-prompt-cache');
+            const ttlSel = get('prompt-cache-ttl');
+            if (!cacheChk || !cacheChk.checked || !ttlSel || ttlSel.classList.contains('hidden')) return '';
+            return String(ttlSel.value || '').trim();
+        };
         const updatePromptCacheUi = () => {
             const cacheCont = get('prompt-cache-container');
             const cacheChk = get('enable-prompt-cache');
+            const ttlSel = get('prompt-cache-ttl');
             const modelBtn = get('model-selector-btn');
             if (!cacheChk) return;
             const enabled = !!cacheChk.checked;
@@ -799,6 +862,29 @@
                 cacheCont.classList.toggle('ring-teal-500/50', enabled);
                 cacheCont.classList.toggle('rounded', enabled);
                 cacheCont.classList.toggle('px-1', enabled);
+            }
+            if (ttlSel) {
+                const modelVal = get('model-select') ? get('model-select').value : '';
+                const freeTier = !!(get('enable-gemini-free-tier') && get('enable-gemini-free-tier').checked);
+                const spec = enabled ? getPromptCacheTtlSpec(modelVal, freeTier) : null;
+                if (spec && spec.options.length) {
+                    const prev = String(ttlSel.value || '');
+                    const sig = spec.options.map(o => o.value).join(',');
+                    if (ttlSel.dataset.optionsSig !== sig) {
+                        ttlSel.innerHTML = '';
+                        spec.options.forEach(opt => {
+                            const o = document.createElement('option');
+                            o.value = opt.value;
+                            o.textContent = opt.label;
+                            ttlSel.appendChild(o);
+                        });
+                        ttlSel.dataset.optionsSig = sig;
+                    }
+                    ttlSel.value = spec.options.some(o => o.value === prev) ? prev : spec.defaultValue;
+                    ttlSel.classList.remove('hidden');
+                } else {
+                    ttlSel.classList.add('hidden');
+                }
             }
             if (modelBtn) {
                 if (enabled) {

@@ -522,11 +522,14 @@ def inject_project_files_into_system_prompt(
             user_id=user_id,
         )
         if notice:
-            curr_p = options.get("system_prompt") or ""
-            if "Project shared files:" not in str(curr_p):
-                options["system_prompt"] = (
-                    f"{notice}\n\n{curr_p}".strip() if str(curr_p).strip() else notice
-                )
+            if '_append_dynamic_system_notice' in globals():
+                _append_dynamic_system_notice(options, notice, dedup_substring="Project shared files:")
+            else:
+                curr_p = options.get("system_prompt") or ""
+                if "Project shared files:" not in str(curr_p):
+                    options["system_prompt"] = (
+                        f"{curr_p}\n\n{notice}".strip() if str(curr_p).strip() else notice
+                    )
         log_fn(f"Project file catalog injected: count={len(files)} tool={tool_enabled}")
         return files, tool_enabled
     except Exception as exc:

@@ -603,6 +603,7 @@
             enable_thinking: 'enable-thinking', thinking_level: 'thinking-level',
             thinking_budget: 'thinking-budget', reasoning_effort: 'reasoning-effort',
             safety_setting: 'safety-setting', enable_prompt_caching: 'enable-prompt-cache',
+            prompt_cache_ttl: 'prompt-cache-ttl',
             image_vision_model: 'image-vision-model',
             tts_voice: 'tts-voice', tts_voice_custom: 'tts-voice-custom',
             tts_language: 'tts-language', tts_speed: 'tts-speed',

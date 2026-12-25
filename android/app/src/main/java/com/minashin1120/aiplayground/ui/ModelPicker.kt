@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -41,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.minashin1120.aiplayground.ChatState
 import com.minashin1120.aiplayground.R
+import com.minashin1120.aiplayground.data.ModelCostEstimator
 import com.minashin1120.aiplayground.data.ModelInfo
 import com.minashin1120.aiplayground.data.PROVIDER_LABELS
 import com.minashin1120.aiplayground.data.modelApiProvider
@@ -72,6 +74,12 @@ internal fun ModelPicker(
     allowedModelIds: Set<String>? = null,
 ) {
     val web = LocalWebPalette.current
+    val context = LocalContext.current
+    val pricingEstimator = remember(context) {
+        runCatching {
+            ModelCostEstimator(context.assets.open("model-pricing.json").bufferedReader().use { it.readText() })
+        }.getOrNull()
+    }
     var query by remember { mutableStateOf("") }
     var tag by remember { mutableStateOf("all") }
     val lockedProvider = if (lockToPromptCache && state.enablePromptCache) modelApiProvider(state.model) else null
@@ -174,7 +182,8 @@ internal fun ModelPicker(
                                 items.chunked(2).forEach { row ->
                                     Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         row.forEach { info ->
-                                            ModelCard(info, info.id == selectedId, Modifier.weight(1f).fillMaxHeight()) { onSelect(info.id) }
+                                            val cachePriceText = pricingEstimator?.formatCachePricingLine(info.apiId.ifBlank { info.id }, info.id).orEmpty()
+                                            ModelCard(info, info.id == selectedId, cachePriceText, Modifier.weight(1f).fillMaxHeight()) { onSelect(info.id) }
                                         }
                                         if (row.size == 1) Spacer(Modifier.weight(1f))
                                     }
@@ -255,7 +264,7 @@ private fun ModelTagButton(label: String, active: Boolean, onClick: () -> Unit) 
 
 /** `.model-card`: name, Agentic View badge, description, API model and price; the selected card is tinted. */
 @Composable
-private fun ModelCard(info: ModelInfo, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun ModelCard(info: ModelInfo, selected: Boolean, cachePriceText: String, modifier: Modifier, onClick: () -> Unit) {
     val web = LocalWebPalette.current
     val shape = RoundedCornerShape(16.dp)
     val background = when {
@@ -295,6 +304,11 @@ private fun ModelCard(info: ModelInfo, selected: Boolean, modifier: Modifier, on
         if (info.price.isNotBlank()) Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             FaIcon(R.drawable.fa_solid_tag, null, size = 9.dp, tint = Tw.amber400.copy(alpha = 0.63f), modifier = Modifier.padding(top = 4.dp))
             Text(info.price, fontSize = 10.sp, lineHeight = 20.sp, fontFamily = FontFamily.Monospace, color = Tw.amber400.copy(alpha = 0.9f))
+        }
+        if (cachePriceText.isNotBlank()) Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            val cacheTint = if (web.isLight) Tw.teal700 else Tw.teal200
+            FaIcon(R.drawable.fa_solid_database, null, size = 9.dp, tint = cacheTint.copy(alpha = 0.63f), modifier = Modifier.padding(top = 4.dp))
+            Text(cachePriceText, fontSize = 10.sp, lineHeight = 16.sp, fontFamily = FontFamily.Monospace, color = cacheTint.copy(alpha = 0.9f))
         }
     }
 }

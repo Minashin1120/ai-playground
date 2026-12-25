@@ -101,15 +101,25 @@ def background_stream_claude(local):
         }
         sys_prompt_claude = options.get('system_prompt')
         if options.get('enable_prompt_caching'):
-            # Automatic prompt caching (Claude): top-level cache_control
-            claude_kwargs["cache_control"] = {"type": "ephemeral"}
-            if sys_prompt_claude:
-                claude_kwargs["system"] = [{
+            # Automatic prompt caching (Claude): top-level cache_control + stable system breakpoint
+            _claude_cc = _claude_prompt_cache_control(options)
+            claude_kwargs["cache_control"] = dict(_claude_cc)
+            _c_stable, _c_dynamic = _split_system_prompt_layers(options)
+            sys_blocks = []
+            if _c_stable:
+                sys_blocks.append({
                     "type": "text",
-                    "text": sys_prompt_claude,
-                    "cache_control": {"type": "ephemeral"},
-                }]
-            log_force("Claude Prompt Caching enabled")
+                    "text": _c_stable,
+                    "cache_control": dict(_claude_cc),
+                })
+            if _c_dynamic:
+                sys_blocks.append({
+                    "type": "text",
+                    "text": _c_dynamic,
+                })
+            if sys_blocks:
+                claude_kwargs["system"] = sys_blocks
+            log_force(f"Claude Prompt Caching enabled ttl={_claude_cc.get('ttl', '5m')}")
         elif sys_prompt_claude:
             claude_kwargs["system"] = sys_prompt_claude
 

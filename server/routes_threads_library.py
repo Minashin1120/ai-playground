@@ -226,6 +226,7 @@ def update_thread_settings(thread_id):
         if bool(d.get('enable_prompt_caching')):
             t.enable_prompt_caching = True
         else:
+            _delete_thread_gemini_explicit_cache(t, current_user)
             _forget_prompt_cache(t)
 
     t.updated_at = datetime.utcnow()

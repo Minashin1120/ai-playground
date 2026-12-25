@@ -484,7 +484,15 @@
       "cached_input": 0.15,
       "tool_rates": {
         "grounding_query": 0.014
-      }
+      },
+      "changes": [
+        {
+          "from": "2027-01-12",
+          "cache_write_multipliers": {
+            "5m": 1.25
+          }
+        }
+      ]
     },
     "gemini-4-helium": {
       "provider": "google",
@@ -494,7 +502,16 @@
       "cached_input": 0.075,
       "tool_rates": {
         "grounding_query": 0.014
-      }
+      },
+      "changes": [
+        {
+          "from": "2027-01-12",
+          "cache_write_multipliers": {
+            "5m": 1.25
+          }
+        }
+      ],
+      "free_tier_supported": true
     },
     "gemini-4-hydrogen": {
       "provider": "google",
@@ -504,7 +521,16 @@
       "cached_input": 0.075,
       "tool_rates": {
         "grounding_query": 0.014
-      }
+      },
+      "changes": [
+        {
+          "from": "2027-01-12",
+          "cache_write_multipliers": {
+            "5m": 1.25
+          }
+        }
+      ],
+      "free_tier_supported": true
     },
     "gemini-4-carbon": {
       "provider": "google",
@@ -516,6 +542,12 @@
           "input": 4,
           "output": 20,
           "cached_input": 0.2
+        },
+        {
+          "from": "2027-01-12",
+          "cache_write_multipliers": {
+            "5m": 1.25
+          }
         }
       ],
       "batch_multiplier": 0.5,
@@ -534,6 +566,12 @@
           "input": 4,
           "output": 20,
           "cached_input": 0.2
+        },
+        {
+          "from": "2027-01-12",
+          "cache_write_multipliers": {
+            "5m": 1.25
+          }
         }
       ],
       "batch_multiplier": 0.5,
@@ -558,7 +596,9 @@
       "cached_input": 0.07500000000000001,
       "tool_rates": {
         "grounding_query": 0.014
-      }
+      },
+      "cache_storage_per_hour": 0.5,
+      "free_tier_supported": true
     },
     "gemini-3.6-flash": {
       "provider": "google",
@@ -576,7 +616,9 @@
       "cached_input": 0.07500000000000001,
       "tool_rates": {
         "grounding_query": 0.014
-      }
+      },
+      "cache_storage_per_hour": 0.5,
+      "free_tier_supported": true
     },
     "gemini-3.5-flash": {
       "provider": "google",
@@ -586,7 +628,9 @@
       "cached_input": 0.15000000000000002,
       "tool_rates": {
         "grounding_query": 0.014
-      }
+      },
+      "cache_storage_per_hour": 1.0,
+      "free_tier_supported": true
     },
     "gemini-3.5-flash-lite": {
       "provider": "google",
@@ -596,7 +640,9 @@
       "cached_input": 0.03,
       "tool_rates": {
         "grounding_query": 0.014
-      }
+      },
+      "cache_storage_per_hour": 1.0,
+      "free_tier_supported": true
     },
     "gemini-3.1-flash-lite": {
       "provider": "google",
@@ -608,7 +654,9 @@
       "max_cached_input": 0.05,
       "tool_rates": {
         "grounding_query": 0.014
-      }
+      },
+      "cache_storage_per_hour": 1.0,
+      "free_tier_supported": true
     },
     "gemini-3.1-flash-lite-preview": {
       "provider": "google",
@@ -620,7 +668,9 @@
       "max_cached_input": 0.05,
       "tool_rates": {
         "grounding_query": 0.014
-      }
+      },
+      "cache_storage_per_hour": 1.0,
+      "free_tier_supported": true
     },
     "gemini-3-flash-preview": {
       "provider": "google",
@@ -633,7 +683,9 @@
       "max_cached_input": 0.1,
       "tool_rates": {
         "grounding_query": 0.014
-      }
+      },
+      "cache_storage_per_hour": 1.0,
+      "free_tier_supported": true
     },
     "gemini-3.1-pro-preview": {
       "provider": "google",
@@ -648,7 +700,9 @@
       "long_cached_input": 0.4,
       "tool_rates": {
         "grounding_query": 0.014
-      }
+      },
+      "cache_storage_per_hour": 4.5,
+      "flex_cached_multiplier": 1
     },
     "gemini-3-pro-preview": {
       "provider": "google",
@@ -663,7 +717,8 @@
       "long_cached_input": 0.4,
       "tool_rates": {
         "grounding_query": 0.014
-      }
+      },
+      "cache_storage_per_hour": 4.5
     },
     "gemini-2.5-pro": {
       "provider": "google",
@@ -695,7 +750,8 @@
       "long_cached_input": 0.25,
       "tool_rates": {
         "grounding_prompt": 0.035
-      }
+      },
+      "cache_storage_per_hour": 4.5
     },
     "gemini-2.5-flash": {
       "provider": "google",
@@ -708,7 +764,9 @@
       "max_cached_input": 0.1,
       "tool_rates": {
         "grounding_prompt": 0.035
-      }
+      },
+      "cache_storage_per_hour": 1.0,
+      "free_tier_supported": true
     },
     "gemini-2.5-flash-lite": {
       "provider": "google",
@@ -721,7 +779,9 @@
       "max_cached_input": 0.03,
       "tool_rates": {
         "grounding_prompt": 0.035
-      }
+      },
+      "cache_storage_per_hour": 1.0,
+      "free_tier_supported": true
     },
     "grok-4.7": {
       "provider": "xai",
@@ -1125,7 +1185,17 @@
       "max_cached_input": 0.006,
       "tool_rates": {
         "web_search": 0.00075
-      }
+      },
+      "peak_utc_windows": [
+        [
+          1,
+          4
+        ],
+        [
+          6,
+          10
+        ]
+      ]
     },
     "deepseek-flash": {
       "provider": "deepseek",
@@ -1137,7 +1207,17 @@
       "max_cached_input": 0.006,
       "tool_rates": {
         "web_search": 0.00075
-      }
+      },
+      "peak_utc_windows": [
+        [
+          1,
+          4
+        ],
+        [
+          6,
+          10
+        ]
+      ]
     },
     "deepseek-v4-flash": {
       "provider": "deepseek",
@@ -1149,7 +1229,17 @@
       "max_cached_input": 0.006,
       "tool_rates": {
         "web_search": 0.00075
-      }
+      },
+      "peak_utc_windows": [
+        [
+          1,
+          4
+        ],
+        [
+          6,
+          10
+        ]
+      ]
     },
     "deepseek-v4-flash-vision-exp": {
       "provider": "deepseek",
@@ -1161,7 +1251,17 @@
       "max_cached_input": 0.006,
       "tool_rates": {
         "web_search": 0.00075
-      }
+      },
+      "peak_utc_windows": [
+        [
+          1,
+          4
+        ],
+        [
+          6,
+          10
+        ]
+      ]
     },
     "deepseek-v4-pro": {
       "provider": "deepseek",
@@ -1173,7 +1273,17 @@
       "max_cached_input": 0.044,
       "tool_rates": {
         "web_search": 0.00075
-      }
+      },
+      "peak_utc_windows": [
+        [
+          1,
+          4
+        ],
+        [
+          6,
+          10
+        ]
+      ]
     },
     "kimi-k3": {
       "provider": "kimi",
@@ -1337,7 +1447,8 @@
       "output": 7.5,
       "cached_input": 0.15,
       "batch_multiplier": 0.5,
-      "flex_multiplier": 0.5
+      "flex_multiplier": 0.5,
+      "cache_storage_per_hour": 0.5
     },
     "gemini-3.7-flash": {
       "provider": "google",
@@ -1355,7 +1466,9 @@
           "output": 7.5,
           "cached_input": 0.15
         }
-      ]
+      ],
+      "cache_storage_per_hour": 0.5,
+      "free_tier_supported": true
     },
     "gemini-robotics-er-2-preview": {
       "provider": "google",
@@ -1373,7 +1486,9 @@
           "output": 10.0,
           "cached_input": 0.2
         }
-      ]
+      ],
+      "cache_storage_per_hour": 0.5,
+      "free_tier_supported": true
     },
     "gemini-2.5-computer-use-preview-10-2025": {
       "provider": "google",
@@ -1489,7 +1604,8 @@
       "image_per_image": {
         "default": 0.0336,
         "1k": 0.0336
-      }
+      },
+      "free_tier_supported": true
     },
     "gemini-3-pro-image": {
       "provider": "google",
@@ -1628,21 +1744,24 @@
       "batch_multiplier": 0.5,
       "image_input": 0.45,
       "audio_input": 6.5,
-      "video_input": 12.0
+      "video_input": 12.0,
+      "free_tier_supported": true
     },
     "gemini-3.5-transcribe": {
       "provider": "google",
       "input": 2.0,
       "audio_input": 2.0,
       "output": 12.0,
-      "audio_tokens_per_second": 25
+      "audio_tokens_per_second": 25,
+      "free_tier_supported": true
     },
     "gemini-3.5-transcribe-live": {
       "provider": "google",
       "input": 3.5,
       "audio_input": 3.5,
       "output": 21.0,
-      "audio_tokens_per_second": 25
+      "audio_tokens_per_second": 25,
+      "free_tier_supported": true
     },
     "gemini-3.8-flash-tts": {
       "provider": "google",
@@ -1658,7 +1777,8 @@
           "output": 18.0,
           "audio_output": 18.0
         }
-      ]
+      ],
+      "free_tier_supported": true
     },
     "gemini-3.8-flash-lite-tts": {
       "provider": "google",
@@ -1674,7 +1794,8 @@
           "output": 12.0,
           "audio_output": 12.0
         }
-      ]
+      ],
+      "free_tier_supported": true
     },
     "gemini-3.1-flash-tts-preview": {
       "provider": "google",
@@ -1682,7 +1803,8 @@
       "output": 20.0,
       "audio_output": 20.0,
       "audio_tokens_per_second": 25,
-      "batch_multiplier": 0.5
+      "batch_multiplier": 0.5,
+      "free_tier_supported": true
     },
     "gemini-2.5-flash-preview-tts": {
       "provider": "google",
@@ -1690,7 +1812,8 @@
       "output": 10.0,
       "audio_output": 10.0,
       "audio_tokens_per_second": 25,
-      "batch_multiplier": 0.5
+      "batch_multiplier": 0.5,
+      "free_tier_supported": true
     },
     "gemini-2.5-pro-preview-tts": {
       "provider": "google",
@@ -1720,7 +1843,8 @@
       "audio_tokens_per_second": 25,
       "tool_rates": {
         "grounding_query": 0.014
-      }
+      },
+      "free_tier_supported": true
     },
     "gemini-3.8-live-extended-thinking": {
       "provider": "google",
@@ -1732,7 +1856,8 @@
       "audio_tokens_per_second": 25,
       "tool_rates": {
         "grounding_query": 0.014
-      }
+      },
+      "free_tier_supported": true
     },
     "gemini-3.1-flash-live-preview": {
       "provider": "google",
@@ -1744,7 +1869,8 @@
       "audio_tokens_per_second": 25,
       "tool_rates": {
         "grounding_query": 0.014
-      }
+      },
+      "free_tier_supported": true
     },
     "gemini-2.5-flash-native-audio-preview-12-2025": {
       "provider": "google",
@@ -1756,7 +1882,8 @@
       "audio_tokens_per_second": 25,
       "tool_rates": {
         "grounding_prompt": 0.035
-      }
+      },
+      "free_tier_supported": true
     },
     "gemini-3.5-live-translate-preview": {
       "provider": "google",
@@ -1764,7 +1891,8 @@
       "audio_input": 3.5,
       "output": 21.0,
       "audio_output": 21.0,
-      "audio_tokens_per_second": 25
+      "audio_tokens_per_second": 25,
+      "free_tier_supported": true
     },
     "gpt-5-search-api": {
       "provider": "openai",

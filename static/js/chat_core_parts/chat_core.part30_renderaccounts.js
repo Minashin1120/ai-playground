@@ -971,7 +971,7 @@
             return rate;
         }
 
-        function addRequestCost(result, request, pricing, date, batch = false, flex = false) {
+        function addRequestCost(result, request, pricing, date, batch = false, flex = false, freeTier = false) {
             result.requests++;
             if (String(request.model).startsWith('grok-') && Number.isSafeInteger(request.cost_in_usd_ticks) && request.cost_in_usd_ticks >= 0) {
                 result.low += request.cost_in_usd_ticks / 1e10; result.high += request.cost_in_usd_ticks / 1e10;
@@ -981,12 +981,30 @@
             }
             const rate = costRate(pricing, request.model, date);
             if (!rate) { result.unpriced++; return; }
+            if ((freeTier || request.api_key_source === 'gemini_free') && rate.provider === 'google' && rate.free_tier_supported) {
+                result.priced++;
+                if (request.complete === false) result.unpriced++;
+                return;
+            }
             if (rate.unit && rate.unit !== 'token') {
                 requestUnitCost(result, request, rate, batch, flex);
                 return;
             }
             const input = costTokenNumber(request.input_tokens);
             const output = costTokenNumber(request.output_tokens);
+            const storageTok = costTokenNumber(request.cache_storage_tokens);
+            const storageTtl = costTokenNumber(request.cache_storage_ttl_seconds);
+            if (input === null && output === null && storageTok !== null && storageTtl !== null) {
+                if (rate.cache_storage_per_hour != null) {
+                    const storageCost = storageTok * rate.cache_storage_per_hour * (storageTtl / 3600) / 1e6;
+                    result.low += storageCost; result.high += storageCost;
+                    result.priced++;
+                    if (request.complete === false) result.unpriced++;
+                } else {
+                    result.unpriced++;
+                }
+                return;
+            }
             const mediaFallback = (rate.image_per_image && request.images != null)
                 || (rate.audio_tokens_per_second && (request.audio_in_ms != null || request.audio_out_ms != null || request.duration_ms != null));
             if (input === null && output === null && !mediaFallback) { result.unpriced++; return; }

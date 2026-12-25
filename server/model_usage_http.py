@@ -75,12 +75,16 @@ def _observe_usage_request(request):
     model = _usage_model_from_request(request)
     if not model:
         return
-    host = request.url.host
+    host = (request.url.host or '').lower()
     provider = (
         'anthropic' if host.endswith('anthropic.com')
         else 'xai' if host.endswith('x.ai')
+        else 'deepseek' if host.endswith('deepseek.com')
+        else 'zai' if host.endswith(('z.ai', 'bigmodel.cn'))
+        else 'kimi' if host.endswith(('moonshot.ai', 'moonshot.cn'))
+        else 'mistral' if host.endswith('mistral.ai')
         else 'sarashina' if host.endswith('sarashina.ai')
-        else 'google' if '/models/' in request.url.path
+        else 'google' if '/models/' in request.url.path or host.endswith('googleapis.com')
         else 'openai'
     )
     call = ledger.begin(model, provider)

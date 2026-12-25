@@ -80,8 +80,21 @@ def background_stream_openai(local):
     log_force("Routing: Responses API Branch")
     client = o_client
     input_data = []
-    sys_prompt = _grok_system_prompt(options.get('system_prompt'), grok_enable_search) if is_grok else _openai_system_prompt(options.get('system_prompt'), auto_enable_search)
-    if sys_prompt: input_data.append({"role": "system", "content": sys_prompt})
+    if is_grok:
+        sys_prompt = _grok_system_prompt(options.get('system_prompt'), grok_enable_search)
+        if sys_prompt:
+            input_data.append({"role": "system", "content": sys_prompt})
+    else:
+        _oai_search_notice = ""
+        if auto_enable_search:
+            _oai_with_search = _openai_system_prompt("", True)
+            if _oai_with_search:
+                _oai_search_notice = _oai_with_search
+        _stable_sys, _dynamic_sys = _split_system_prompt_layers(options, extra_dynamic=_oai_search_notice)
+        if _stable_sys:
+            input_data.append({"role": "developer", "content": _stable_sys})
+        if _dynamic_sys:
+            input_data.append({"role": "developer", "content": _dynamic_sys})
 
     history_img_seen = set()
     history_img_bytes = 0
@@ -253,9 +266,9 @@ def background_stream_openai(local):
         "stream": True,
         "store": store_flag,
     }
-    if options.get('enable_prompt_caching') and options.get('prompt_cache_key'):
-        kwargs["prompt_cache_key"] = options.get('prompt_cache_key')
-        log_force(f"Responses API Prompt Caching key={options.get('prompt_cache_key')}")
+    _pc_desc = _apply_openai_prompt_cache_kwargs(kwargs, model_key_l, options, is_grok=is_grok)
+    if _pc_desc:
+        log_force(f"Responses API Prompt Caching: {_pc_desc}")
 
     if is_grok and grok_enable_search:
         kwargs['tools'] = [{"type": "web_search"}, {"type": "x_search"}]
@@ -836,6 +849,7 @@ def background_stream_openai(local):
                             }],
                             "stream": True,
                         }
+                        _apply_openai_prompt_cache_kwargs(followup_kwargs, model_key_l, options, is_grok=is_grok)
                         if (options.get('enable_python') and not is_grok) or _skills_tool_enabled or _project_files_tool_enabled:
                             followup_tools = []
                             for t in kwargs.get('tools', []):
@@ -1037,13 +1051,15 @@ def background_stream_openai(local):
         pending_response_mcp_calls = []
         try:
             _mark_provider_request_started()
-            followup_stream = client.responses.create(
-                model=model_key,
-                previous_response_id=response_id,
-                input=response_tool_outputs,
-                stream=True,
-                store=store_flag,
-            )
+            mcp_followup_kwargs = {
+                "model": model_key,
+                "previous_response_id": response_id,
+                "input": response_tool_outputs,
+                "stream": True,
+                "store": store_flag,
+            }
+            _apply_openai_prompt_cache_kwargs(mcp_followup_kwargs, model_key_l, options, is_grok=is_grok)
+            followup_stream = client.responses.create(**mcp_followup_kwargs)
             pending_response_mcp_calls = _consume_response_mcp_followup(followup_stream)
         except Exception as exc:
             pub("error", f"MCPツール実行後の回答生成に失敗しました: {exc}")
@@ -1121,4 +1137,16 @@ def background_stream_openai(local):
         pub("content", ci_sandbox_buf[0])
         ci_sandbox_buf[0] = ""
 
+    if final_openai_usage is not None:
+        try:
+            _u_counts = _usage_cache_counts(final_openai_usage)
+            if _u_counts.get('cache_read_tokens') is not None or _u_counts.get('cache_write_tokens') is not None:
+                log_force(
+                    f"Responses API Cache Usage: read={_u_counts.get('cache_read_tokens') or 0} "
+                    f"write={_u_counts.get('cache_write_tokens') or 0} "
+                    f"30m={_u_counts.get('cache_write_30m_tokens') or 0} "
+                    f"12h={_u_counts.get('cache_write_12h_tokens') or 0}"
+                )
+        except Exception:
+            pass
     return (full_res, m, search_used, thought_accumulated, usage, final_openai_usage)

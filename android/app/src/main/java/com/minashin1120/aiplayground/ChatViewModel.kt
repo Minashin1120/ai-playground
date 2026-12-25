@@ -370,9 +370,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     "thinking_budget" to options.optString("thinking_budget", current.chipValues["thinking_budget"] ?: "4096"),
                     "reasoning_effort" to options.optString("reasoning_effort", current.chipValues["reasoning_effort"] ?: "medium"),
                     "safety_setting" to options.optString("safety_setting", current.chipValues["safety_setting"] ?: "default"),
+                    "prompt_cache_ttl" to options.optString("prompt_cache_ttl", current.chipValues["prompt_cache_ttl"] ?: ""),
                 ),
                 generationValues = current.generationValues + options.keys().asSequence().mapNotNull { key ->
-                    if (key in setOf("enable_search", "enable_url_context", "enable_maps", "enable_python", "enable_file_creation", "enable_thinking", "enable_system_prompt", "enable_mcp", "enable_skills", "enable_prompt_caching", "gemini_free_tier", "gemini_flex", "batch_mode", "canvas_mode", "coding_mode", "math_steps", "thinking_level", "thinking_budget", "reasoning_effort", "safety_setting")) null
+                    if (key in setOf("enable_search", "enable_url_context", "enable_maps", "enable_python", "enable_file_creation", "enable_thinking", "enable_system_prompt", "enable_mcp", "enable_skills", "enable_prompt_caching", "prompt_cache_ttl", "gemini_free_tier", "gemini_flex", "batch_mode", "canvas_mode", "coding_mode", "math_steps", "thinking_level", "thinking_budget", "reasoning_effort", "safety_setting")) null
                     else key to options.optString(key)
                 }.toMap(),
             ).let(composer::applyModelRules)

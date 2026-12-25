@@ -42,6 +42,7 @@
 | `request_security.py` | リクエストフック（クライアントトークン・レスポンスキャッシュ・gzip・メンテナンス・BAN・セッション）と、Bot検知・Turnstile・連投ロック | リクエストフック、Bot対策、キャッシュヘッダー |
 | `skills.py` | Skillカタログ（名前・短い説明・指示全文の同梱）、`use_skill` の各プロバイダ向けツール定義と実行、経路ごとのツール可否 | Skillのプロンプト注入・ツール呼び出しを変更するとき |
 | `projects.py` | プロジェクトの解決・共有ファイルカタログ・`read_project_file` の各プロバイダ向けツール定義と実行（テキスト/PDF/DOCX/XLSX のチャンク読込、画像ファイルのプロジェクト単位 Vision ON/OFF 制御） | プロジェクトのプロンプト注入・共有ファイルツールを変更するとき |
+| `prompt_cache_helpers.py` | OpenAI・Claude・Gemini・Kimi・Grok 共通のプロンプトキャッシュ補助（TTL 正規化、OpenAI 保持期間／OFF 時抑止、システムプロンプト安定部・動的部整理、Gemini Explicit caching 管理・削除） | 全プロバイダの PromptCache 設定・保持期間・Gemini Explicit caching を変更するとき |
 | `token_estimation.py` | 入力欄の本文・引用・添付を公式APIで計測、短時間キャッシュ、概算への切替、詳細の増分内訳 | 入力見積の精度・計測APIを変更するとき |
 | `token_utils.py` | レート制限、アカウント単位の認証失敗制限（Web・Android共通）とTOTPコードの再利用防止、モデル別トークン計測、Thinking集計、チャットエラー整形 | トークン数、レート制限、ログイン・2FAの総当たり対策、Botスコア評価 |
 | `model_usage.py` | モデルAPI呼び出しごとの数値使用量、累積usageの統合、Thinking・同期メタデータの正規化 | 費用予想の呼び出し記録とトークン集計を変更するとき |

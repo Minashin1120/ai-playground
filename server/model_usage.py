@@ -113,6 +113,7 @@ class ModelUsageCall:
             or any(self.record.get(k) is not None for k in (
                 'images', 'pages', 'characters', 'songs', 'duration_ms',
                 'audio_in_ms', 'audio_out_ms', 'standby_ms',
+                'cache_storage_tokens',
             ))
             or (self.record['input_tokens'] is not None and self.record['output_tokens'] is not None)
         )
@@ -182,6 +183,7 @@ _SANITIZE_INT_FIELDS = (
     'input_tokens', 'output_tokens', 'thought_tokens', 'images', 'container_memory_gb',
     'pages', 'characters', 'songs', 'duration_ms', 'audio_in_ms', 'audio_out_ms',
     'standby_ms', 'text_turns', 'input_images',
+    'cache_storage_tokens', 'cache_storage_ttl_seconds',
 )
 
 

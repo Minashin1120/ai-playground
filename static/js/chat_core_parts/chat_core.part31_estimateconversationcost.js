@@ -3,9 +3,9 @@
         function estimateConversationCost(messages, pricing = costPricing, context = messages) {
             const result = { low: 0, high: 0, priced: 0, unpriced: 0, inferred: 0, long: 0, requests: 0, items: [] };
             // Snapshot the running totals so each saved API request can report its own share.
-            const capture = (request, date, inferred, batch, flex) => {
+            const capture = (request, date, inferred, batch, flex, freeTier = false) => {
                 const before = { low: result.low, high: result.high, priced: result.priced, unpriced: result.unpriced, long: result.long };
-                addRequestCost(result, request, pricing, date, batch, flex);
+                addRequestCost(result, request, pricing, date, batch, flex, freeTier);
                 result.items.push(describeRequestCost(result, before, request, date, pricing, !!batch, !!flex, !!inferred));
             };
             const rows = new Map((context || []).filter(Boolean).map(m => [String(m.id), m]));
@@ -21,6 +21,7 @@
                 const batch = m.batch_job?.state === 'JOB_STATE_SUCCEEDED' || m.batch === true;
                 const promptOptions = (rows.get(String(m.parent_id)) || m).prompt_options || m.prompt_options || {};
                 const flex = (promptOptions && promptOptions.gemini_flex === true) || m.flex === true;
+                const freeTier = (promptOptions && promptOptions.gemini_free_tier === true) || m.gemini_free_tier === true;
                 if (Array.isArray(metadata?.pricing_calls)) {
                     if (!metadata.pricing_calls.length) result.priced++; // All requests explicitly rejected before generation.
                     for (const call of metadata.pricing_calls) {
@@ -28,19 +29,20 @@
                         const callDate = /^\d{4}-\d{2}-\d{2}/.exec(call.created_at || '')?.[0] || date;
                         // Older image call records predate speed capture; recover only from their saved prompt.
                         const rate = costRate(pricing, call.model, callDate);
-                        const request = rate?.image_selector === 'speed' && !call.speed && call.model === m.model
+                        let request = rate?.image_selector === 'speed' && !call.speed && call.model === m.model
                             ? { ...call, speed: legacyImageRequest(m, rows).speed } : call;
-                        capture(request, callDate, false, batch, flex);
+                        if (!request.created_at && m.created_at) request = { ...request, created_at: m.created_at };
+                        capture(request, callDate, false, batch, flex, freeTier);
                     }
                     continue;
                 }
                 const mRate = costRate(pricing, m.model, date);
                 if (mRate?.unit === 'image') {
-                    capture(legacyImageRequest(m, rows), date, false, false, flex);
+                    capture(legacyImageRequest(m, rows), date, false, false, flex, freeTier);
                     continue;
                 }
                 if (mRate?.unit && mRate.unit !== 'token') {
-                    capture(legacyUnitRequest(m, rows, mRate), date, true, false, flex);
+                    capture(legacyUnitRequest(m, rows, mRate), date, true, false, flex, freeTier);
                     continue;
                 }
                 const out = costTokenNumber(m.tokens_out);
@@ -69,14 +71,14 @@
                         parent = ancestor.parent_id;
                     }
                 }
-                const legReq = { model: m.model, input_tokens: input, output_tokens: out, complete: !incomplete };
+                const legReq = { model: m.model, input_tokens: input, output_tokens: out, complete: !incomplete, ...(m.created_at ? { created_at: m.created_at } : {}) };
                 if (mRate?.image_per_image) {
                     let files = m.image_url;
                     try { if (typeof files === 'string') files = JSON.parse(files); } catch (_) { files = files ? [files] : []; }
                     const nImg = Array.isArray(files) && files.length ? files.length : (/!\[Image\]\(/i.test(String(m.content || '')) ? 1 : 0);
                     if (nImg) legReq.images = nImg;
                 }
-                capture(legReq, date, inferred, batch, flex);
+                capture(legReq, date, inferred, batch, flex, freeTier);
             }
             return result;
         }
@@ -339,11 +341,12 @@
         }
 
         // Static official-rate data only; no chat data is sent by this request.
-        fetch('/static/model_pricing.json?checked=2026-11-28', { credentials: 'same-origin' })
+        fetch('/static/model_pricing.json?checked=2026-12-26', { credentials: 'same-origin' })
             .then(response => { if (!response.ok) throw new Error('pricing_unavailable'); return response.json(); })
             .then(data => {
                 costPricing = data;
                 if (costBarReady) refreshCostBar();
+                if (typeof refreshModelModalCachePricing === 'function') refreshModelModalCachePricing();
                 if (usageCostPendingData) renderUsageCostSummary(usageCostPendingData);
             })
             .catch(() => {
@@ -507,6 +510,18 @@
             if (incomplete) result.unpriced++;
         }
 
+        function isDefinitelyDeepSeekOffPeak(request, rate) {
+            if (!rate || !Array.isArray(rate.peak_utc_windows) || !rate.peak_utc_windows.length) return false;
+            const rawTs = String(request?.created_at || '').trim();
+            const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(rawTs);
+            if (!m) return false;
+            const dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5])));
+            const day = dt.getUTCDay();
+            if (day === 0 || day === 6) return true;
+            const hour = dt.getUTCHours();
+            return !rate.peak_utc_windows.some(w => Array.isArray(w) && hour >= w[0] && hour < w[1]);
+        }
+
         // Cache portions replace ordinary input, while hosted tool fees are added once.
         function requestTokenCost(request, rate, long, batch, flex = false) {
             const rawIn = costTokenNumber(request.input_tokens);
@@ -541,12 +556,18 @@
             const cached = long ? rate.long_cached_input ?? rate.cached_input : rate.cached_input;
             const writeRates = rate.cache_write_multipliers || {};
             const multiplier = batch ? rate.batch_multiplier ?? 1 : 1;
-            // Some providers keep cache-read pricing at the standard rate in Batch.
-            const cachedMultiplier = batch ? rate.batch_cached_multiplier ?? multiplier : 1;
-            const cachedFactor = cached != null && multiplier > 0 ? cachedMultiplier / multiplier : 1;
+            const flexMul = flex ? 0.5 : 1;
+            const mul = multiplier * flexMul;
+            // Some providers keep cache-read pricing at the standard rate in Batch or Flex (e.g. Gemini 3.1 Pro).
+            const cachedMultiplier = batch ? (rate.batch_cached_multiplier ?? multiplier)
+                : flex ? (rate.flex_cached_multiplier ?? flexMul) : 1;
+            const cachedFactor = cached != null && mul > 0 ? cachedMultiplier / mul : 1;
             const unknownWrites = Math.max(0, written - parts.reduce((a, b) => a + b, 0));
             const possible = Object.values(writeRates);
-            let incomplete = !!request.pricing_incomplete || !!rate.pricing_unlisted || read + written > input || !!request.explicit_cache;
+            const storageTok = costTokenNumber(request.cache_storage_tokens);
+            const storageTtl = costTokenNumber(request.cache_storage_ttl_seconds);
+            const hasPricedStorage = storageTok !== null && storageTtl !== null && rate.cache_storage_per_hour != null;
+            let incomplete = !!request.pricing_incomplete || !!rate.pricing_unlisted || read + written > input || (!!request.explicit_cache && !hasPricedStorage);
             if (read && cached == null) incomplete = true;
             let lowInput = 0, highInput = 0;
             const hasModalityIn = audioInTok !== null || textInTok !== null || imgInTok !== null;
@@ -555,9 +576,16 @@
                 const cImg = costTokenNumber(request.cached_image_tokens);
                 const cAudio = costTokenNumber(request.cached_audio_tokens);
                 const hasModCache = cText !== null || cImg !== null || cAudio !== null;
-                const ordText = Math.max(0, (textInTok || 0) - (cText || 0));
-                const ordImg = Math.max(0, (imgInTok || 0) - (cImg || 0));
-                const ordAudio = Math.max(0, (audioInTok || 0) - (cAudio || 0));
+                let ordText = Math.max(0, (textInTok || 0) - (cText || 0));
+                let ordImg = Math.max(0, (imgInTok || 0) - (cImg || 0));
+                let ordAudio = Math.max(0, (audioInTok || 0) - (cAudio || 0));
+                // Prevent double-counting cache writes when modality totals include written tokens.
+                let overOrd = (ordText + ordImg + ordAudio) - ordinary;
+                if (overOrd > 0) {
+                    const cutText = Math.min(ordText, overOrd); ordText -= cutText; overOrd -= cutText;
+                    const cutImg = Math.min(ordImg, overOrd); ordImg -= cutImg; overOrd -= cutImg;
+                    const cutAudio = Math.min(ordAudio, overOrd); ordAudio -= cutAudio;
+                }
                 const remOrd = Math.max(0, ordinary - ordText - ordImg - ordAudio);
                 lowInput = ordText * inRate + ordImg * (rate.image_input ?? inRate) + ordAudio * (rate.audio_input ?? inRate) + remOrd * inRate;
                 highInput = ordText * (rate.max_input ?? inRate) + ordImg * (rate.image_input ?? inRate) + ordAudio * (rate.audio_input ?? inRate) + remOrd * (rate.max_input ?? inRate);
@@ -623,9 +651,14 @@
                 lowOut = output * outRate;
                 highOut = output * (rate.max_output ?? outRate);
             }
-            const mul = multiplier * (flex ? 0.5 : 1);
             let low = ((lowInput + lowOut) / 1e6 + perImageExtra) * mul;
-            let high = ((highInput + highOut) / 1e6 + perImageExtra) * mul;
+            let high = isDefinitelyDeepSeekOffPeak(request, rate)
+                ? low
+                : ((highInput + highOut) / 1e6 + perImageExtra) * mul;
+            if (hasPricedStorage) {
+                const storageUsd = storageTok * rate.cache_storage_per_hour * (storageTtl / 3600) / 1e6;
+                low += storageUsd; high += storageUsd;
+            }
             let lowerBound = false;
             const tools = rate.tool_rates || {};
             const add = (count, name) => {
@@ -796,8 +829,8 @@
             const messages = Array.isArray(data.messages) ? data.messages : [];
             const cost = estimateConversationCost(messages, costPricing, messages);
             if (el.total) {
-                el.textContent = costAmountText(cost) + (cost.unpriced ? '（一部未算入）' : '');
-                el.title = COST_ESTIMATE_NOTE;
+                el.total.textContent = costAmountText(cost) + (cost.unpriced ? '（一部未算入）' : '');
+                el.total.title = COST_ESTIMATE_NOTE;
             }
             if (el.jpy) fillCostEstimateJpy(el.jpy, cost);
             if (el.meta) {

@@ -122,6 +122,72 @@
             const id = String(model && model.id || '').toLowerCase();
             return !/(ocr|tts|transcri|realtime|voice-agent|native-audio|\blive\b|image|video|embedding|lyria|veo|omni-|ideogram|deep-research|antigravity|computer-use|robotics)/.test(id);
         }
+        function formatCacheUsdPerMillion(value) {
+            const n = Number(value);
+            if (!Number.isFinite(n) || n < 0) return '';
+            if (n === 0) return '$0';
+            const rounded = Math.round(n * 1e6) / 1e6;
+            if (rounded >= 1) return '$' + (Number.isInteger(rounded) ? rounded.toFixed(2) : String(rounded).replace(/(\.\d{2,}?)0+$/, '$1').replace(/^(\d+\.\d)$/, '$10'));
+            return '$' + rounded.toFixed(4).replace(/0+$/, '').replace(/\.$/, '');
+        }
+
+        function formatModelCachePricingLine(model, pricing = (typeof costPricing !== 'undefined' ? costPricing : null), refDate = null) {
+            if (!pricing || !pricing.models) return '';
+            const today = refDate || new Date().toISOString().slice(0, 10);
+            const primaryId = String(model?.apiId || model?.id || '').trim();
+            const fallbackId = String(model?.id || '').trim();
+            const rate = (typeof costRate === 'function' ? (costRate(pricing, primaryId, today) || costRate(pricing, fallbackId, today)) : null);
+            if (!rate) return 'Cache: —';
+            const baseKey = pricing.aliases?.[primaryId] || primaryId;
+            const rawBase = pricing.models[baseKey] || pricing.models[pricing.aliases?.[fallbackId] || fallbackId] || rate;
+            const parts = [];
+            const inRate = rate.text_input ?? rate.input;
+            if (rate.cached_input != null) {
+                let readStr = `Read ${formatCacheUsdPerMillion(rate.cached_input)}/1M`;
+                if (rate.long_cached_input != null && rate.threshold != null) {
+                    readStr += ` (>${Math.round(rate.threshold / 1000)}k ${formatCacheUsdPerMillion(rate.long_cached_input)})`;
+                } else if (rate.max_cached_input != null && rate.max_cached_input > rate.cached_input) {
+                    readStr += ` (Peak ${formatCacheUsdPerMillion(rate.max_cached_input)})`;
+                }
+                parts.push(readStr);
+            }
+            const writeMuls = rate.cache_write_multipliers;
+            const writeOrder = ['5m', '30m', '1h', '12h'];
+            if (writeMuls && typeof writeMuls === 'object' && inRate != null) {
+                const wParts = writeOrder
+                    .filter(k => writeMuls[k] != null)
+                    .map(k => `${k} ${formatCacheUsdPerMillion(inRate * writeMuls[k])}`);
+                if (wParts.length) parts.push(`Write ${wParts.join(' / ')}/1M`);
+            } else {
+                const futureWrite = (rawBase.changes || []).find(ch => ch && ch.from > today && ch.cache_write_multipliers);
+                if (futureWrite && inRate != null) {
+                    const fw = writeOrder
+                        .filter(k => futureWrite.cache_write_multipliers[k] != null)
+                        .map(k => `${k} ${formatCacheUsdPerMillion(inRate * futureWrite.cache_write_multipliers[k])}`);
+                    if (fw.length) parts.push(`Write 無料 (${futureWrite.from}〜 ${fw.join(' / ')}/1M)`);
+                } else if (rate.cached_input != null) {
+                    parts.push('Write 無料');
+                }
+            }
+            if (rate.cache_storage_per_hour != null) {
+                parts.push(`Storage ${formatCacheUsdPerMillion(rate.cache_storage_per_hour)}/1M·h`);
+            }
+            return parts.length ? `Cache: ${parts.join(' · ')}` : 'Cache: —';
+        }
+
+        function refreshModelModalCachePricing() {
+            if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return;
+            document.querySelectorAll('[data-cache-price-model]').forEach(el => {
+                const id = el.dataset.cachePriceModel || '';
+                const apiId = el.dataset.cachePriceApiId || id;
+                const text = formatModelCachePricingLine({ id, apiId });
+                if (text) {
+                    el.textContent = text;
+                    el.closest('.model-cache-price-row')?.classList.remove('hidden');
+                }
+            });
+        }
+
         function buildModelList() {
             const container = get('model-list-container');
             if (!container || modelListBuilt) return;
@@ -161,6 +227,8 @@
                         const agenticViewHtml = m.agenticView ? `<span class="inline-flex items-center gap-1 rounded-full border border-teal-500/40 bg-teal-900/20 px-2 py-0.5 text-[9px] font-semibold text-teal-200 whitespace-nowrap" title="Agentic View対応：画像をクロップして再観察しながら推論を継続できます"><i class="fas fa-eye" aria-hidden="true"></i>Agentic View</span>` : '';
                         const apiModelHtml = apiModelName ? `<div class="text-[10px] text-cyan-300/90 mt-1.5 font-mono break-all"><span class="font-sans text-gray-500 mr-1">API model:</span>${escapeHtml(apiModelName)}</div>` : '';
                         const priceHtml = m.price ? `<div class="text-[10px] text-amber-400/90 mt-1.5 font-mono flex items-start gap-1"><i class="fas fa-tag text-[9px] mt-0.5 opacity-70 shrink-0"></i><span>${m.price}</span></div>` : '';
+                        const cachePriceText = formatModelCachePricingLine(m);
+                        const cachePriceHtml = `<div class="model-cache-price-row text-[10px] text-teal-300/90 mt-0.5 font-mono flex items-start gap-1${cachePriceText ? '' : ' hidden'}"><i class="fas fa-database text-[9px] mt-0.5 opacity-70 shrink-0"></i><span data-cache-price-model="${escapeHtml(m.id)}" data-cache-price-api-id="${escapeHtml(apiModelName)}">${escapeHtml(cachePriceText)}</span></div>`;
                         item.type = 'button';
                         item.className = 'model-card';
                         item.dataset.selected = '0';
@@ -176,6 +244,7 @@
                             <span class="model-desc text-[10px]">${m.desc}</span>
                             ${apiModelHtml}
                             ${priceHtml}
+                            ${cachePriceHtml}
                         `;
                         grid.appendChild(item);
                         return {
@@ -748,6 +817,7 @@
                     if (typeof updateGeminiFlexUi === 'function') {
                         updateGeminiFlexUi(get('model-select') ? get('model-select').value : '');
                     }
+                    if (typeof updatePromptCacheUi === 'function') updatePromptCacheUi();
                     if (typeof schedulePromptTokenEstimate === 'function') schedulePromptTokenEstimate(true);
                 });
             }

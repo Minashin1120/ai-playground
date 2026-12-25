@@ -694,44 +694,9 @@ def background_chat_task(job_id, thread_id, model_key, message_id, options, user
             )
             options['system_prompt'] = combined_prompt
 
-            if options.get('math_steps') and options.get('math_steps_current_step') and _auto_notice_enabled("math_steps_current_step"):
-                _ms_step_notice = render_math_steps_current_step_notice(
-                    _auto_notice_text("math_steps_current_step"),
-                    options.get('math_steps_current_step'),
-                )
-                if _ms_step_notice:
-                    curr_p = options.get('system_prompt')
-                    options['system_prompt'] = f"{curr_p}\n\n{_ms_step_notice}" if (curr_p and str(curr_p).strip()) else _ms_step_notice
-
-            if _auto_notice_enabled("python") and options.get('enable_python'):
-                python_notice = _auto_notice_text("python")
-                curr_p = options.get('system_prompt')
-                if curr_p and str(curr_p).strip():
-                    if python_notice.lower() not in str(curr_p).lower():
-                        options['system_prompt'] = f"{python_notice}\n\n{curr_p}"
-                else:
-                    options['system_prompt'] = python_notice
-            if _auto_notice_enabled("marker"):
-                marker_prompt = options.get('marker_system_prompt')
-                if marker_prompt and str(marker_prompt).strip():
-                    marker_notice = _auto_notice_text("marker")
-                    curr_p = options.get('system_prompt') or ""
-                    if curr_p.strip():
-                        if str(marker_notice).strip() not in str(curr_p):
-                            options['system_prompt'] = f"{curr_p}\n\n{marker_notice}"
-                    else:
-                        options['system_prompt'] = marker_notice
-            # Media-only models retain their existing prompt contract.
-            if use_time_notice and _is_non_llm_model(model_key.lower()):
-                options['system_prompt'] = f"{build_global_system_prompt()}\n\n{options.get('system_prompt') or ''}".strip()
-            else:
-                prompt_record = _prompt_context_record(getattr(msg, 'prompt_options', None))
-                if use_time_notice and 'turn_time_notice' not in prompt_record:
-                    prompt_record['turn_time_notice'] = build_global_system_prompt()
-                    msg.prompt_options = json.dumps(prompt_record, ensure_ascii=False)
-                    safe_db_commit()
-                message_text = _append_turn_time_notice(message_text, prompt_record)
-
+            # Always-on stable notices go into the stable prefix first so toggling
+            # per-turn features (Python, search, skills, project files, etc.)
+            # never invalidates the core cached prefix across providers.
             if _auto_notice_enabled("mathjax"):
                 mathjax_notice = _auto_notice_text("mathjax")
                 curr_p = options.get('system_prompt') or ""
@@ -749,6 +714,35 @@ def background_chat_task(job_id, thread_id, model_key, message_id, options, user
                         options['system_prompt'] = f"{curr_p}\n\n{mathcalc_notice}"
                     else:
                         options['system_prompt'] = mathcalc_notice
+
+            # Snapshot the stable prefix before appending toggleable/dynamic notices.
+            options['system_prompt_stable'] = (options.get('system_prompt') or "").strip()
+            options['system_prompt_dynamic_parts'] = []
+
+            if options.get('math_steps') and options.get('math_steps_current_step') and _auto_notice_enabled("math_steps_current_step"):
+                _ms_step_notice = render_math_steps_current_step_notice(
+                    _auto_notice_text("math_steps_current_step"),
+                    options.get('math_steps_current_step'),
+                )
+                if _ms_step_notice:
+                    _append_dynamic_system_notice(options, _ms_step_notice)
+
+            if _auto_notice_enabled("python") and options.get('enable_python'):
+                _append_dynamic_system_notice(options, _auto_notice_text("python"), case_insensitive=True)
+            if _auto_notice_enabled("marker"):
+                marker_prompt = options.get('marker_system_prompt')
+                if marker_prompt and str(marker_prompt).strip():
+                    _append_dynamic_system_notice(options, _auto_notice_text("marker"))
+            # Media-only models retain their existing prompt contract.
+            if use_time_notice and _is_non_llm_model(model_key.lower()):
+                options['system_prompt'] = f"{build_global_system_prompt()}\n\n{options.get('system_prompt') or ''}".strip()
+            else:
+                prompt_record = _prompt_context_record(getattr(msg, 'prompt_options', None))
+                if use_time_notice and 'turn_time_notice' not in prompt_record:
+                    prompt_record['turn_time_notice'] = build_global_system_prompt()
+                    msg.prompt_options = json.dumps(prompt_record, ensure_ascii=False)
+                    safe_db_commit()
+                message_text = _append_turn_time_notice(message_text, prompt_record)
 
             # Nano Banana 3 prompt-driven tasks: the instruction is an
             # auto system prompt notice so users can see, edit, or disable it.
@@ -975,7 +969,7 @@ def background_chat_task(job_id, thread_id, model_key, message_id, options, user
                     return base_prompt
                 notice = _auto_notice_text("grok_search")
                 if base_prompt and str(base_prompt).strip():
-                    return f"{notice}\n\n{base_prompt}"
+                    return f"{base_prompt}\n\n{notice}"
                 return notice
 
             def _openai_system_prompt(base_prompt, enable_search):
@@ -985,7 +979,7 @@ def background_chat_task(job_id, thread_id, model_key, message_id, options, user
                     return base_prompt
                 notice = _auto_notice_text("openai_search")
                 if base_prompt and str(base_prompt).strip():
-                    return f"{notice}\n\n{base_prompt}"
+                    return f"{base_prompt}\n\n{notice}"
                 return notice
             
             def get_k(db_val, env_key):
@@ -1114,10 +1108,7 @@ def background_chat_task(job_id, thread_id, model_key, message_id, options, user
                 gemini_local_python = True
                 log_force("Gemini: local python mode for audio/video/document inputs")
                 if _auto_notice_enabled("gemini_local_python"):
-                    local_py_notice = _auto_notice_text("gemini_local_python")
-                    curr_p = options.get('system_prompt') or ""
-                    if local_py_notice not in str(curr_p):
-                        options['system_prompt'] = f"{local_py_notice}\n\n{curr_p}" if str(curr_p).strip() else local_py_notice
+                    _append_dynamic_system_notice(options, _auto_notice_text("gemini_local_python"))
             # Skill catalog: name + short description for tool-capable routes,
             # with the full instructions embedded where tools cannot run. The
             # prompt-bar Skills switch (enable_skills) gates the whole feature.
@@ -1142,12 +1133,7 @@ def background_chat_task(job_id, thread_id, model_key, message_id, options, user
                             active_uuid=_skill_active_uuid,
                         )
                         if _skill_notice:
-                            _curr_p = options.get('system_prompt') or ""
-                            if "Available skills:" not in str(_curr_p):
-                                options['system_prompt'] = (
-                                    f"{_skill_notice}\n\n{_curr_p}".strip()
-                                    if str(_curr_p).strip() else _skill_notice
-                                )
+                            _append_dynamic_system_notice(options, _skill_notice, dedup_substring="Available skills:")
                         log_force(
                             f"Skill catalog injected: count={len(_skills_for_tools)} "
                             f"tool={_skills_tool_enabled} enabled={_skills_enabled}"

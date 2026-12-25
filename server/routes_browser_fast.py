@@ -206,7 +206,7 @@ _PROMPT_OPTION_KEYS = (
     'canvas_mode', 'coding_mode', 'browser_fast_mode', 'batch_mode', 'math_steps',
     'enable_search', 'gemini_free_tier', 'gemini_flex', 'enable_url_context', 'enable_maps', 'enable_python',
     'enable_file_creation', 'enable_mcp', 'enable_skills', 'enable_thinking', 'thinking_level',
-    'thinking_budget', 'reasoning_effort', 'safety_setting', 'enable_prompt_caching',
+    'thinking_budget', 'reasoning_effort', 'safety_setting', 'enable_prompt_caching', 'prompt_cache_ttl',
     'image_vision_model', 'image_mask',
     'tts_voice', 'tts_voice_custom', 'tts_language', 'tts_speed',
     'image_size', 'image_quality', 'image_complexity', 'image_format', 'image_compression',

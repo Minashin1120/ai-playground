@@ -484,6 +484,7 @@
                 reasoning_effort: value('reasoning-effort'),
                 safety_setting: value('safety-setting'),
                 enable_prompt_caching: checked('enable-prompt-cache', false),
+                prompt_cache_ttl: (typeof getSelectedPromptCacheTtl === 'function' ? getSelectedPromptCacheTtl() : ''),
                 math_steps: (typeof window.collectMathStepsSendOption === 'function' ? window.collectMathStepsSendOption() : false),
             };
         }

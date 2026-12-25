@@ -1,7 +1,9 @@
 """Numeric cache and hosted-tool usage; transient tool IDs/queries never enter saved metadata."""
 
 _USAGE_PRICE_FIELDS = ('cache_read_tokens', 'cache_write_tokens', 'cache_write_5m_tokens', 'cache_write_1h_tokens',
-                       'cache_write_30m_tokens', 'cache_write_12h_tokens', 'web_search_calls', 'file_search_calls',
+                       'cache_write_30m_tokens', 'cache_write_12h_tokens',
+                       'cache_storage_tokens', 'cache_storage_ttl_seconds',
+                       'web_search_calls', 'file_search_calls',
                        'code_execution_calls', 'container_sessions', 'grounding_queries',
                        'image_output_tokens', 'image_input_tokens', 'text_input_tokens', 'text_output_tokens',
                        'audio_input_tokens', 'audio_output_tokens', 'video_input_tokens', 'video_output_tokens',
@@ -33,8 +35,8 @@ def _usage_cache_counts(usage):
     writes = _usage_field(details, 'cache_write_tokens_details') or {}
     counts = {
         'cache_read_tokens': _usage_value(details, 'cached_tokens') if _usage_value(details, 'cached_tokens') is not None else
-            _usage_value(usage, 'cache_read_input_tokens', 'cachedContentTokenCount', 'cached_content_token_count', 'prompt_cache_hit_tokens', 'cached_prompt_tokens', 'total_cached_tokens'),
-        'cache_write_tokens': _usage_value(details, 'cache_write_tokens') if _usage_value(details, 'cache_write_tokens') is not None else _usage_value(usage, 'cache_creation_input_tokens'),
+            _usage_value(usage, 'cache_read_input_tokens', 'cachedContentTokenCount', 'cached_content_token_count', 'prompt_cache_hit_tokens', 'cached_prompt_tokens', 'cached_prompt_text_tokens', 'total_cached_tokens'),
+        'cache_write_tokens': _usage_value(details, 'cache_write_tokens') if _usage_value(details, 'cache_write_tokens') is not None else _usage_value(usage, 'cache_creation_input_tokens', 'cacheWriteTokenCount', 'cache_write_token_count'),
         'cache_write_5m_tokens': _usage_value(creation, 'ephemeral_5m_input_tokens'),
         'cache_write_1h_tokens': _usage_value(creation, 'ephemeral_1h_input_tokens'),
         'cache_write_30m_tokens': _usage_value(writes, 'ttl_30m_tokens'),

@@ -136,7 +136,12 @@ def background_stream_kimi_zai(local):
         if is_kimi and options.get('enable_prompt_caching') and options.get('prompt_cache_key'):
             kimi_kwargs["extra_body"] = dict(kimi_kwargs.get("extra_body") or {})
             kimi_kwargs["extra_body"]["prompt_cache_key"] = options.get('prompt_cache_key')
-            log_force(f"Kimi Prompt Caching key={options.get('prompt_cache_key')}")
+            kimi_pc_opts = _kimi_prompt_cache_options(options)
+            kimi_kwargs["extra_body"]["prompt_cache_options"] = kimi_pc_opts
+            log_force(
+                f"Kimi Prompt Caching key={options.get('prompt_cache_key')} "
+                f"ttl={kimi_pc_opts.get('ttl')}"
+            )
 
         if batch_mode and is_zai:
             _mark_provider_request_started()

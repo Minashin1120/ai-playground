@@ -81,9 +81,85 @@ class ModelCostEstimator(json: String) {
         return rate
     }
 
+    private fun formatCacheUsdPerMillion(value: Double): String {
+        if (!value.isFinite() || value < 0.0) return ""
+        if (value == 0.0) return "\$0"
+        val rounded = kotlin.math.round(value * 1e6) / 1e6
+        return if (rounded >= 1.0) {
+            val s = if (rounded % 1.0 == 0.0) String.format(java.util.Locale.US, "%.2f", rounded)
+            else String.format(java.util.Locale.US, "%.4f", rounded).trimEnd('0').trimEnd('.').let {
+                if (!it.contains('.')) "$it.00" else if (it.substringAfter('.').length == 1) "${it}0" else it
+            }
+            "\$$s"
+        } else {
+            "\$" + String.format(java.util.Locale.US, "%.4f", rounded).trimEnd('0').trimEnd('.')
+        }
+    }
+
+    /** Web `formatModelCachePricingLine`: single-line cache pricing summary for every model card. */
+    fun formatCachePricingLine(apiId: String, fallbackId: String = apiId): String {
+        val primary = apiId.trim()
+        val fallback = fallbackId.trim()
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).apply {
+            timeZone = java.util.TimeZone.getTimeZone("UTC")
+        }.format(java.util.Date())
+        val resolved = rate(primary, today) ?: rate(fallback, today) ?: return "Cache: —"
+        val aliases = data.optJSONObject("aliases")
+        val models = data.optJSONObject("models")
+        val baseKey = aliases?.optString(primary).orEmpty().ifBlank { primary }
+        val fallbackKey = aliases?.optString(fallback).orEmpty().ifBlank { fallback }
+        val rawBase = models?.optJSONObject(baseKey) ?: models?.optJSONObject(fallbackKey) ?: resolved
+        val parts = mutableListOf<String>()
+        val inRate = if (!resolved.isNull("text_input")) resolved.optDouble("text_input") else if (!resolved.isNull("input")) resolved.optDouble("input") else null
+        if (!resolved.isNull("cached_input")) {
+            val cachedVal = resolved.optDouble("cached_input")
+            var readStr = "Read ${formatCacheUsdPerMillion(cachedVal)}/1M"
+            if (!resolved.isNull("long_cached_input") && !resolved.isNull("threshold")) {
+                val thrK = kotlin.math.round(resolved.optDouble("threshold") / 1000.0).toInt()
+                readStr += " (>${thrK}k ${formatCacheUsdPerMillion(resolved.optDouble("long_cached_input"))})"
+            } else if (!resolved.isNull("max_cached_input") && resolved.optDouble("max_cached_input") > cachedVal) {
+                readStr += " (Peak ${formatCacheUsdPerMillion(resolved.optDouble("max_cached_input"))})"
+            }
+            parts.add(readStr)
+        }
+        val writeOrder = listOf("5m", "30m", "1h", "12h")
+        val writeMuls = resolved.optJSONObject("cache_write_multipliers")
+        if (writeMuls != null && inRate != null) {
+            val wParts = writeOrder.mapNotNull { k ->
+                if (!writeMuls.isNull(k)) "$k ${formatCacheUsdPerMillion(inRate * writeMuls.optDouble(k))}" else null
+            }
+            if (wParts.isNotEmpty()) parts.add("Write ${wParts.joinToString(" / ")}/1M")
+        } else {
+            val changes = rawBase.optJSONArray("changes")
+            var futureWrite: JSONObject? = null
+            if (changes != null) {
+                for (i in 0 until changes.length()) {
+                    val ch = changes.optJSONObject(i) ?: continue
+                    if (ch.optString("from") > today && ch.optJSONObject("cache_write_multipliers") != null) {
+                        futureWrite = ch
+                        break
+                    }
+                }
+            }
+            if (futureWrite != null && inRate != null) {
+                val fwObj = futureWrite.optJSONObject("cache_write_multipliers")
+                val fw = writeOrder.mapNotNull { k ->
+                    if (fwObj != null && !fwObj.isNull(k)) "$k ${formatCacheUsdPerMillion(inRate * fwObj.optDouble(k))}" else null
+                }
+                if (fw.isNotEmpty()) parts.add("Write 無料 (${futureWrite.optString("from")}〜 ${fw.joinToString(" / ")}/1M)")
+            } else if (!resolved.isNull("cached_input")) {
+                parts.add("Write 無料")
+            }
+        }
+        if (!resolved.isNull("cache_storage_per_hour")) {
+            parts.add("Storage ${formatCacheUsdPerMillion(resolved.optDouble("cache_storage_per_hour"))}/1M·h")
+        }
+        return if (parts.isNotEmpty()) "Cache: ${parts.joinToString(" · ")}" else "Cache: —"
+    }
+
     private fun referenceDate(value: String, fallback: String = checkedAt) = Regex("^\\d{4}-\\d{2}-\\d{2}").find(value)?.value ?: fallback
 
-    private fun add(total: Total, call: JSONObject, date: String, batch: Boolean, flex: Boolean = false) {
+    private fun add(total: Total, call: JSONObject, date: String, batch: Boolean, flex: Boolean = false, freeTier: Boolean = false) {
         total.requests++
         val ticks = call.opt("cost_in_usd_ticks")
         if (call.optString("model").startsWith("grok-") && ticks is Number && ticks.toLong() >= 0) {
@@ -93,6 +169,12 @@ class ModelCostEstimator(json: String) {
         }
         val rate = rate(call.optString("model"), date)
         if (rate == null) { total.unpriced++; return }
+        if ((freeTier || call.optString("api_key_source") == "gemini_free") &&
+            rate.optString("provider") == "google" && rate.optBoolean("free_tier_supported")) {
+            total.priced++
+            if (call.has("complete") && !call.optBoolean("complete")) total.unpriced++
+            return
+        }
         val unit = rate.optString("unit")
         if (unit.isNotEmpty() && unit != "token") {
             addUnit(total, call, rate, unit, batch, flex)
@@ -100,6 +182,19 @@ class ModelCostEstimator(json: String) {
         }
         val input = call.nullableInt("input_tokens")?.takeIf { it >= 0 }
         val output = call.nullableInt("output_tokens")?.takeIf { it >= 0 }
+        val storageTok = call.nullableInt("cache_storage_tokens")?.takeIf { it >= 0 }
+        val storageTtl = call.nullableInt("cache_storage_ttl_seconds")?.takeIf { it >= 0 }
+        if (input == null && output == null && storageTok != null && storageTtl != null) {
+            if (!rate.isNull("cache_storage_per_hour")) {
+                val storageCost = storageTok * rate.getDouble("cache_storage_per_hour") * (storageTtl / 3600.0) / 1e6
+                total.low += storageCost; total.high += storageCost
+                total.priced++
+                if (call.has("complete") && !call.optBoolean("complete")) total.unpriced++
+            } else {
+                total.unpriced++
+            }
+            return
+        }
         val mediaFallback = (!rate.isNull("image_per_image") && call.nullableInt("images") != null) ||
             (!rate.isNull("audio_tokens_per_second") && listOf("audio_in_ms", "audio_out_ms", "duration_ms").any { call.nullableInt(it) != null })
         if (input == null && output == null && !mediaFallback) { total.unpriced++; return }
@@ -267,10 +362,10 @@ class ModelCostEstimator(json: String) {
     }
 
     /** Runs [add] and records the request's own share from the difference in the running totals. */
-    private fun addDetailed(total: Total, call: JSONObject, date: String, batch: Boolean, flex: Boolean, inferred: Boolean) {
+    private fun addDetailed(total: Total, call: JSONObject, date: String, batch: Boolean, flex: Boolean, inferred: Boolean, freeTier: Boolean = false) {
         val low = total.low; val high = total.high; val priced = total.priced
         val unpriced = total.unpriced; val long = total.long
-        add(total, call, date, batch, flex)
+        add(total, call, date, batch, flex, freeTier)
         fun count(key: String) = call.nullableInt(key)?.takeIf { it >= 0 }
         var writes = count("cache_write_tokens") ?: 0
         var ttlWrites = 0
@@ -382,6 +477,7 @@ class ModelCostEstimator(json: String) {
             val batch = m.batch?.state == "JOB_STATE_SUCCEEDED"
             val promptOptions = (rows[m.parentId?.toString()] ?: m).promptOptions ?: JSONObject()
             val flex = promptOptions.optBoolean("gemini_flex")
+            val freeTier = promptOptions.optBoolean("gemini_free_tier")
             val calls = metadata?.optJSONArray("pricing_calls")
             if (calls != null) {
                 if (calls.length() == 0) total.priced++
@@ -392,7 +488,8 @@ class ModelCostEstimator(json: String) {
                             !call.has("speed") && call.optString("model") == m.model) {
                             call.put("speed", legacyImageRequest(m, rows).opt("speed"))
                         }
-                        addDetailed(total, call, referenceDate(call.optString("created_at"), date), batch, flex, false)
+                        if (!call.has("created_at") && m.createdAt.isNotBlank()) call.put("created_at", m.createdAt)
+                        addDetailed(total, call, referenceDate(call.optString("created_at"), date), batch, flex, false, freeTier)
                     }
                 }
                 continue
@@ -400,11 +497,11 @@ class ModelCostEstimator(json: String) {
             val mRate = rate(m.model, date)
             val mUnit = mRate?.optString("unit").orEmpty()
             if (mUnit == "image") {
-                addDetailed(total, legacyImageRequest(m, rows), date, batch, flex, false)
+                addDetailed(total, legacyImageRequest(m, rows), date, batch, flex, false, freeTier)
                 continue
             }
             if (mUnit.isNotEmpty() && mUnit != "token") {
-                addDetailed(total, legacyUnitRequest(m, rows, mRate!!), date, batch, flex, true)
+                addDetailed(total, legacyUnitRequest(m, rows, mRate!!), date, batch, flex, true, freeTier)
                 continue
             }
             val out = m.tokensOut?.takeIf { it >= 0 }
@@ -429,11 +526,12 @@ class ModelCostEstimator(json: String) {
                 }
             }
             val legReq = JSONObject().put("model", m.model).put("input_tokens", input).put("output_tokens", out).put("complete", !incomplete)
+            if (m.createdAt.isNotBlank()) legReq.put("created_at", m.createdAt)
             if (mRate?.isNull("image_per_image") == false) {
                 val nImg = if (m.files.isNotEmpty()) m.files.size else if (m.content.contains("![Image](")) 1 else 0
                 if (nImg > 0) legReq.put("images", nImg)
             }
-            addDetailed(total, legReq, date, batch, flex, inferred)
+            addDetailed(total, legReq, date, batch, flex, inferred, freeTier)
         }
         return total.result()
     }

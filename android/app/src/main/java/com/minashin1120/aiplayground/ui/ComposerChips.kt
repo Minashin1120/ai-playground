@@ -38,6 +38,7 @@ import com.minashin1120.aiplayground.data.ComposerRules
 import com.minashin1120.aiplayground.data.EFFORT_LEVELS
 import com.minashin1120.aiplayground.data.OptionRule
 import com.minashin1120.aiplayground.data.THINKING_LEVELS
+import com.minashin1120.aiplayground.data.promptCacheTtlSpec
 
 /*
  * The prompt-bar option chips of the Web `#standard-chat-controls` /
@@ -162,6 +163,18 @@ internal fun DetailChips(
             dimmed = rules.promptCache.dimmed) {
             GroupCheck("PromptCache", state.enablePromptCache, rules.promptCache, model::togglePromptCache,
                 label(Color(94, 234, 212), Color(15, 118, 110)))
+            val ttlSpec = if (state.enablePromptCache) promptCacheTtlSpec(state.model, state.geminiFreeTier) else null
+            if (ttlSpec != null && ttlSpec.options.isNotEmpty()) {
+                val savedTtl = state.chipValues["prompt_cache_ttl"].orEmpty()
+                val activeTtl = if (ttlSpec.options.any { it.value == savedTtl }) savedTtl else ttlSpec.defaultValue
+                val ttlLabels = ttlSpec.options.associate { it.value to it.label }
+                ChipSelect(
+                    value = activeTtl,
+                    options = ttlSpec.options.map { WebOption(it.value, it.label) },
+                    onSelect = { model.generationOption("prompt_cache_ttl", it) },
+                    display = ttlLabels,
+                )
+            }
         }
         OptGroup(state.compression.enabled, center) {
             GroupCheck("Compress", state.compression.enabled, OptionRule(),

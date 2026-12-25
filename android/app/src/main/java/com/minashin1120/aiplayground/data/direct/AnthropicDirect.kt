@@ -128,7 +128,11 @@ class AnthropicDirect(private val http: DirectHttp, private val baseUrl: String 
         }
         val payload = JSONObject().put("model", request.model).put("messages", messages).put("max_tokens", 8192).put("stream", true)
         if (request.system.isNotBlank()) payload.put("system", request.system)
-        if (options.flag("enable_prompt_caching")) payload.put("cache_control", JSONObject().put("type", "ephemeral"))
+        if (options.flag("enable_prompt_caching")) {
+            val cc = JSONObject().put("type", "ephemeral")
+            if (options.optString("prompt_cache_ttl").trim().lowercase() == "1h") cc.put("ttl", "1h")
+            payload.put("cache_control", cc)
+        }
         if (options.flag("enable_thinking")) {
             val budget = (options.optString("thinking_budget").toIntOrNull() ?: 4096).coerceAtLeast(1024)
             payload.put("thinking", JSONObject().put("type", "enabled").put("budget_tokens", budget)).put("max_tokens", budget + 4096)

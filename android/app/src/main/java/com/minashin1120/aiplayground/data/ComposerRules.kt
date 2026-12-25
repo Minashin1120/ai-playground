@@ -355,13 +355,66 @@ fun composerRules(model: String, mcpEnabledServer: Boolean, geminiBackend: Strin
     )
 }
 
-/** Web selects shared by every model (`#thinking-level`, `#thinking-budget`, `#reasoning-effort`, `#safety-setting`). */
+/** Web selects shared by every model (`#thinking-level`, `#thinking-budget`, `#reasoning-effort`, `#safety-setting`, `#prompt-cache-ttl`). */
 val COMPOSER_SELECT_DEFAULTS = mapOf(
     "thinking_level" to "high",
     "thinking_budget" to "4096",
     "reasoning_effort" to "medium",
     "safety_setting" to "default",
+    "prompt_cache_ttl" to "",
 )
+
+data class PromptCacheTtlOption(val value: String, val label: String)
+data class PromptCacheTtlSpec(val defaultValue: String, val options: List<PromptCacheTtlOption>)
+
+/** Web `getPromptCacheTtlSpec`: per-model cache retention/TTL choices when PromptCache is ON. */
+fun promptCacheTtlSpec(model: String, freeTier: Boolean = false): PromptCacheTtlSpec? {
+    val m = model.trim().lowercase()
+    if (m.isEmpty()) return null
+    if (m == "gpt-5.6" || m.startsWith("gpt-5.6-") || m == "gpt-6" || m.startsWith("gpt-6.") || m.startsWith("gpt-6-")) {
+        return PromptCacheTtlSpec(
+            defaultValue = "30m",
+            options = listOf(PromptCacheTtlOption("30m", "30m (1.25×)"), PromptCacheTtlOption("12h", "12h (2.5×)")),
+        )
+    }
+    val oaiExtBases = listOf(
+        "gpt-5.4", "gpt-5.2", "gpt-5.1", "gpt-5.1-codex", "gpt-5.1-codex-max",
+        "gpt-5.1-codex-mini", "gpt-5.1-chat-latest", "gpt-5", "gpt-5-codex", "gpt-4.1",
+    )
+    if (oaiExtBases.any { b -> m == b || Regex("^${Regex.escape(b)}-\\d{4}-\\d{2}-\\d{2}$").matches(m) }) {
+        return PromptCacheTtlSpec(
+            defaultValue = "24h",
+            options = listOf(PromptCacheTtlOption("24h", "24h"), PromptCacheTtlOption("in_memory", "In-Mem")),
+        )
+    }
+    if (m.startsWith("claude-")) {
+        return PromptCacheTtlSpec(
+            defaultValue = "5m",
+            options = listOf(PromptCacheTtlOption("5m", "5m (1.25×)"), PromptCacheTtlOption("1h", "1h (2×)")),
+        )
+    }
+    if (m.startsWith("kimi-")) {
+        return PromptCacheTtlSpec(
+            defaultValue = "5m",
+            options = listOf(PromptCacheTtlOption("5m", "5m (1×)"), PromptCacheTtlOption("1h", "1h (2×)")),
+        )
+    }
+    val isGeminiExplicit = (m.startsWith("gemini-3") || m.startsWith("gemini-2.5")) &&
+        !m.startsWith("gemini-4") &&
+        listOf("image", "tts", "transcribe", "live", "audio", "embedding", "nano-banana").none { m.contains(it) }
+    if (isGeminiExplicit && !freeTier) {
+        return PromptCacheTtlSpec(
+            defaultValue = "implicit",
+            options = listOf(
+                PromptCacheTtlOption("implicit", "Auto (無料)"),
+                PromptCacheTtlOption("5m", "5m (保管課金)"),
+                PromptCacheTtlOption("15m", "15m (保管課金)"),
+                PromptCacheTtlOption("1h", "1h (保管課金)"),
+            ),
+        )
+    }
+    return null
+}
 
 /** Text and tone of `#prompt-token-estimate` (Web `renderPromptTokenEstimate`); null hides the line. */
 data class TokenEstimateLine(val text: String, val tone: String)

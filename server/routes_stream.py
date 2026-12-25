@@ -599,6 +599,7 @@ def chat_stream():
         'gem_uuid': skill_uuid_val,
         'enable_prompt_caching': enable_pc_request,
         'prompt_cache_key': None,
+        'prompt_cache_ttl': _normalize_prompt_cache_ttl(data.get('prompt_cache_ttl')),
         'coding_mode': coding_mode,
         'coding_target': coding_target if coding_mode else None,
         'coding_candidates': coding_candidates if coding_mode else [],
@@ -617,6 +618,7 @@ def chat_stream():
             if provider_for_pc != 'zai':
                 options['prompt_cache_key'] = _thread_prompt_cache_key(t)
         elif getattr(t, 'enable_prompt_caching', False) or getattr(t, 'prompt_cache_provider', None):
+            _delete_thread_gemini_explicit_cache(t, current_user)
             _forget_prompt_cache(t)
         else:
             t.enable_prompt_caching = False

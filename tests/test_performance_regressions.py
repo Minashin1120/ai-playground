@@ -183,7 +183,9 @@ class PerformanceRegressionTests(unittest.TestCase):
         # Live python box rendering helpers.
         self.assertIn("function browserFastPythonBoxHtml(pyId)", fast_source)
         self.assertIn("function updateBrowserFastPythonBox(box, field, value)", fast_source)
-        self.assertIn("adiv.insertAdjacentHTML('afterbegin', browserFastPythonBoxHtml(", fast_source)
+        self.assertIn("const appendFastTimelineHtml = (html) => {", fast_source)
+        self.assertIn("else adiv.insertAdjacentHTML('afterbegin', html);", fast_source)
+        self.assertIn("appendFastTimelineHtml(browserFastPythonBoxHtml(", fast_source)
         # Persistence: pyexec blocks appended to the content before saving.
         self.assertIn("const pyExecPayloads = [];", fast_source)
         self.assertIn("\\`\\`\\`pyexec\\n${JSON.stringify(payload)}", fast_source)

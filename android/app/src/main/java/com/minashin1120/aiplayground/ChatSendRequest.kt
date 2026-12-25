@@ -8,6 +8,7 @@ import com.minashin1120.aiplayground.data.MARKER_HINT_TEXT
 import com.minashin1120.aiplayground.data.OptionRule
 import com.minashin1120.aiplayground.data.historyCodingTargets
 import com.minashin1120.aiplayground.data.planCodingSend
+import com.minashin1120.aiplayground.data.promptCacheTtlSpec
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -102,6 +103,13 @@ internal object ChatSendRequest {
         }
         generation.keys().forEach { key -> body.put(key, generation.get(key)) }
         COMPOSER_SELECT_DEFAULTS.forEach { (key, fallback) -> body.put(key, current.chipValues[key] ?: fallback) }
+        val pcEnabled = effective(current.enablePromptCache, rules.promptCache)
+        val pcTtlSpec = if (pcEnabled) promptCacheTtlSpec(current.model, current.geminiFreeTier) else null
+        val pcTtlValue = if (pcTtlSpec != null) {
+            val saved = current.chipValues["prompt_cache_ttl"].orEmpty()
+            if (pcTtlSpec.options.any { it.value == saved }) saved else pcTtlSpec.defaultValue
+        } else ""
+        body.put("prompt_cache_ttl", pcTtlValue)
         // Web part15: the server never reads Skill.instruction, the client sends it as the system prompt.
         current.selectedSkill?.let { skill ->
             body.put("skill_uuid", skill.uuid)

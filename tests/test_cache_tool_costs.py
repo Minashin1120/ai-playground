@@ -147,3 +147,106 @@ def test_shared_container_within_one_generation_is_not_charged_twice():
     assert result['low'] == pytest.approx(.0102*2 + .0075)
     assert result['high'] == pytest.approx(.0102*2 + .03)
     assert 'PRIVATE_CONTAINER' not in json.dumps(records)
+
+
+def test_modality_input_with_cache_write_does_not_double_count():
+    # 10,000 input = 4,000 cached + 5,000 written (30m 1.25x) + 1,000 ordinary.
+    # Even when text_input_tokens reports the full 10,000, ordinary text must clamp to 1,000.
+    result = cost(
+        'gpt-6.1-sol',
+        input_tokens=10000,
+        output_tokens=1000,
+        text_input_tokens=10000,
+        cache_read_tokens=4000,
+        cache_write_tokens=5000,
+        cache_write_30m_tokens=5000,
+    )
+    expected = (1000 * 2 + 4000 * 0.1 + 5000 * 2 * 1.25 + 1000 * 10) / 1e6
+    assert result['low'] == pytest.approx(expected)
+    assert result['high'] == pytest.approx(expected)
+    assert result['unpriced'] == 0
+
+
+def test_gemini_free_tier_is_billed_zero_for_eligible_models():
+    row = answer(
+        'gemini-3.8-flash', None, None,
+        prompt_options={'gemini_free_tier': True},
+        thought_data=json.dumps({'pricing_calls': [{
+            'model': 'gemini-3.8-flash', 'input_tokens': 5000, 'output_tokens': 1000,
+            'api_key_source': 'gemini_free', 'complete': True,
+        }]}),
+    )
+    result = estimate([row])
+    assert result['low'] == 0.0 and result['high'] == 0.0 and result['priced'] == 1 and result['unpriced'] == 0
+
+
+def test_gemini_31_pro_flex_keeps_standard_cached_rate():
+    row = answer(
+        'gemini-3.1-pro-preview', None, None,
+        prompt_options={'gemini_flex': True},
+        thought_data=json.dumps({'pricing_calls': [{
+            'model': 'gemini-3.1-pro-preview', 'input_tokens': 10000, 'output_tokens': 1000,
+            'cache_read_tokens': 8000, 'complete': True,
+        }]}),
+    )
+    result = estimate([row])
+    # Ordinary 2000 * $2 * 0.5 + Output 1000 * $12 * 0.5 + Cached 8000 * $0.20 (NOT halved to $0.10)
+    expected = (2000 * 2 * 0.5 + 1000 * 12 * 0.5 + 8000 * 0.2) / 1e6
+    assert result['low'] == pytest.approx(expected)
+    assert result['unpriced'] == 0
+
+
+def test_gemini_4_cache_write_starts_on_2027_01_12():
+    call_row = {
+        'model': 'gemini-4-neon', 'input_tokens': 10000, 'output_tokens': 1000,
+        'cache_write_tokens': 6000, 'cache_write_5m_tokens': 6000, 'complete': True,
+    }
+    after = estimate([answer('gemini-4-neon', None, None, created_at='2027-01-15T00:00:00Z',
+                             thought_data=json.dumps({'pricing_calls': [call_row]}))])
+    expected = (4000 * 3 + 6000 * 3 * 1.25 + 1000 * 15) / 1e6
+    assert after['low'] == pytest.approx(expected)
+    assert after['unpriced'] == 0
+
+
+def test_gemini_explicit_cache_storage_call_is_priced():
+    storage_row = {
+        'model': 'gemini-3.8-flash', 'explicit_cache': True,
+        'cache_storage_tokens': 100000, 'cache_storage_ttl_seconds': 3600, 'complete': True,
+    }
+    result = estimate([answer('gemini-3.8-flash', None, None, thought_data=json.dumps({'pricing_calls': [storage_row]}))])
+    # 100,000 tokens * $0.50/1M/hour * 1 hour = $0.05
+    assert result['low'] == pytest.approx(0.05)
+    assert result['high'] == pytest.approx(0.05)
+    assert result['unpriced'] == 0
+
+
+def test_deepseek_peak_vs_off_peak_utc_windows():
+    # Wednesday 2026-12-23T02:00:00Z -> Peak window (01:00-04:00 UTC) => [Off-Peak, 2x Peak] range
+    peak_row = {'model': 'deepseek-v4.1-flash', 'input_tokens': 10000, 'output_tokens': 1000,
+                'cache_read_tokens': 5000, 'created_at': '2026-12-23T02:00:00Z', 'complete': True}
+    peak = estimate([answer('deepseek-v4.1-flash', None, None, created_at='2026-12-23T02:00:00Z',
+                            thought_data=json.dumps({'pricing_calls': [peak_row]}))])
+    base = (5000 * 0.15 + 5000 * 0.003 + 1000 * 0.6) / 1e6
+    assert peak['low'] == pytest.approx(base)
+    assert peak['high'] == pytest.approx(base * 2)
+
+    # Sunday 2026-12-27T02:00:00Z -> Weekend is always Off-Peak (1x)
+    weekend_row = dict(peak_row, created_at='2026-12-27T02:00:00Z')
+    weekend = estimate([answer('deepseek-v4.1-flash', None, None, created_at='2026-12-27T02:00:00Z',
+                               thought_data=json.dumps({'pricing_calls': [weekend_row]}))])
+    assert weekend['low'] == pytest.approx(base)
+    assert weekend['high'] == pytest.approx(base)
+
+
+def test_usage_cost_summary_updates_total_dom_element_not_wrapper():
+    from pathlib import Path
+    part31 = (Path(__file__).resolve().parents[1] / 'static/js/chat_core_parts/chat_core.part31_estimateconversationcost.js').read_text(encoding='utf-8')
+    assert 'el.total.textContent = costAmountText(cost)' in part31
+    assert 'el.total.title = COST_ESTIMATE_NOTE' in part31
+
+
+def test_xai_grpc_cached_prompt_text_tokens_extracted():
+    scope = usage_scope()
+    call = scope['ModelUsageCall']('grok-4.7', 'xai')
+    call.update_usage({'prompt_tokens': 500, 'completion_tokens': 100, 'cached_prompt_text_tokens': 320})
+    assert call.snapshot()['cache_read_tokens'] == 320

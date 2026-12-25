@@ -5691,6 +5691,7 @@
             enable_thinking: 'enable-thinking', thinking_level: 'thinking-level',
             thinking_budget: 'thinking-budget', reasoning_effort: 'reasoning-effort',
             safety_setting: 'safety-setting', enable_prompt_caching: 'enable-prompt-cache',
+            prompt_cache_ttl: 'prompt-cache-ttl',
             image_vision_model: 'image-vision-model',
             tts_voice: 'tts-voice', tts_voice_custom: 'tts-voice-custom',
             tts_language: 'tts-language', tts_speed: 'tts-speed',
@@ -8694,9 +8695,72 @@
             const modelEl = get('model-select');
             return getModelApiProvider(modelEl ? modelEl.value : '');
         };
+        const getPromptCacheTtlSpec = (model, freeTier = false) => {
+            const m = String(model || '').trim().toLowerCase();
+            if (!m) return null;
+            if (m === 'gpt-5.6' || m.startsWith('gpt-5.6-') || m === 'gpt-6' || m.startsWith('gpt-6.') || m.startsWith('gpt-6-')) {
+                return {
+                    defaultValue: '30m',
+                    options: [
+                        { value: '30m', label: '30m (1.25×)' },
+                        { value: '12h', label: '12h (2.5×)' }
+                    ]
+                };
+            }
+            const oaiExtBases = ['gpt-5.4', 'gpt-5.2', 'gpt-5.1', 'gpt-5.1-codex', 'gpt-5.1-codex-max', 'gpt-5.1-codex-mini', 'gpt-5.1-chat-latest', 'gpt-5', 'gpt-5-codex', 'gpt-4.1'];
+            if (oaiExtBases.some(b => m === b || new RegExp(`^${b.replace(/\./g, '\\.')}-\\d{4}-\\d{2}-\\d{2}$`).test(m))) {
+                return {
+                    defaultValue: '24h',
+                    options: [
+                        { value: '24h', label: '24h' },
+                        { value: 'in_memory', label: 'In-Mem' }
+                    ]
+                };
+            }
+            if (m.startsWith('claude-')) {
+                return {
+                    defaultValue: '5m',
+                    options: [
+                        { value: '5m', label: '5m (1.25×)' },
+                        { value: '1h', label: '1h (2×)' }
+                    ]
+                };
+            }
+            if (m.startsWith('kimi-')) {
+                return {
+                    defaultValue: '5m',
+                    options: [
+                        { value: '5m', label: '5m (1×)' },
+                        { value: '1h', label: '1h (2×)' }
+                    ]
+                };
+            }
+            const isGeminiExplicit = (m.startsWith('gemini-3') || m.startsWith('gemini-2.5'))
+                && !m.startsWith('gemini-4')
+                && !['image', 'tts', 'transcribe', 'live', 'audio', 'embedding', 'nano-banana'].some(tok => m.includes(tok));
+            if (isGeminiExplicit && !freeTier) {
+                return {
+                    defaultValue: 'implicit',
+                    options: [
+                        { value: 'implicit', label: 'Auto (無料)' },
+                        { value: '5m', label: '5m (保管課金)' },
+                        { value: '15m', label: '15m (保管課金)' },
+                        { value: '1h', label: '1h (保管課金)' }
+                    ]
+                };
+            }
+            return null;
+        };
+        const getSelectedPromptCacheTtl = () => {
+            const cacheChk = get('enable-prompt-cache');
+            const ttlSel = get('prompt-cache-ttl');
+            if (!cacheChk || !cacheChk.checked || !ttlSel || ttlSel.classList.contains('hidden')) return '';
+            return String(ttlSel.value || '').trim();
+        };
         const updatePromptCacheUi = () => {
             const cacheCont = get('prompt-cache-container');
             const cacheChk = get('enable-prompt-cache');
+            const ttlSel = get('prompt-cache-ttl');
             const modelBtn = get('model-selector-btn');
             if (!cacheChk) return;
             const enabled = !!cacheChk.checked;
@@ -8705,6 +8769,29 @@
                 cacheCont.classList.toggle('ring-teal-500/50', enabled);
                 cacheCont.classList.toggle('rounded', enabled);
                 cacheCont.classList.toggle('px-1', enabled);
+            }
+            if (ttlSel) {
+                const modelVal = get('model-select') ? get('model-select').value : '';
+                const freeTier = !!(get('enable-gemini-free-tier') && get('enable-gemini-free-tier').checked);
+                const spec = enabled ? getPromptCacheTtlSpec(modelVal, freeTier) : null;
+                if (spec && spec.options.length) {
+                    const prev = String(ttlSel.value || '');
+                    const sig = spec.options.map(o => o.value).join(',');
+                    if (ttlSel.dataset.optionsSig !== sig) {
+                        ttlSel.innerHTML = '';
+                        spec.options.forEach(opt => {
+                            const o = document.createElement('option');
+                            o.value = opt.value;
+                            o.textContent = opt.label;
+                            ttlSel.appendChild(o);
+                        });
+                        ttlSel.dataset.optionsSig = sig;
+                    }
+                    ttlSel.value = spec.options.some(o => o.value === prev) ? prev : spec.defaultValue;
+                    ttlSel.classList.remove('hidden');
+                } else {
+                    ttlSel.classList.add('hidden');
+                }
             }
             if (modelBtn) {
                 if (enabled) {
@@ -10319,6 +10406,72 @@
             const id = String(model && model.id || '').toLowerCase();
             return !/(ocr|tts|transcri|realtime|voice-agent|native-audio|\blive\b|image|video|embedding|lyria|veo|omni-|ideogram|deep-research|antigravity|computer-use|robotics)/.test(id);
         }
+        function formatCacheUsdPerMillion(value) {
+            const n = Number(value);
+            if (!Number.isFinite(n) || n < 0) return '';
+            if (n === 0) return '$0';
+            const rounded = Math.round(n * 1e6) / 1e6;
+            if (rounded >= 1) return '$' + (Number.isInteger(rounded) ? rounded.toFixed(2) : String(rounded).replace(/(\.\d{2,}?)0+$/, '$1').replace(/^(\d+\.\d)$/, '$10'));
+            return '$' + rounded.toFixed(4).replace(/0+$/, '').replace(/\.$/, '');
+        }
+
+        function formatModelCachePricingLine(model, pricing = (typeof costPricing !== 'undefined' ? costPricing : null), refDate = null) {
+            if (!pricing || !pricing.models) return '';
+            const today = refDate || new Date().toISOString().slice(0, 10);
+            const primaryId = String(model?.apiId || model?.id || '').trim();
+            const fallbackId = String(model?.id || '').trim();
+            const rate = (typeof costRate === 'function' ? (costRate(pricing, primaryId, today) || costRate(pricing, fallbackId, today)) : null);
+            if (!rate) return 'Cache: —';
+            const baseKey = pricing.aliases?.[primaryId] || primaryId;
+            const rawBase = pricing.models[baseKey] || pricing.models[pricing.aliases?.[fallbackId] || fallbackId] || rate;
+            const parts = [];
+            const inRate = rate.text_input ?? rate.input;
+            if (rate.cached_input != null) {
+                let readStr = `Read ${formatCacheUsdPerMillion(rate.cached_input)}/1M`;
+                if (rate.long_cached_input != null && rate.threshold != null) {
+                    readStr += ` (>${Math.round(rate.threshold / 1000)}k ${formatCacheUsdPerMillion(rate.long_cached_input)})`;
+                } else if (rate.max_cached_input != null && rate.max_cached_input > rate.cached_input) {
+                    readStr += ` (Peak ${formatCacheUsdPerMillion(rate.max_cached_input)})`;
+                }
+                parts.push(readStr);
+            }
+            const writeMuls = rate.cache_write_multipliers;
+            const writeOrder = ['5m', '30m', '1h', '12h'];
+            if (writeMuls && typeof writeMuls === 'object' && inRate != null) {
+                const wParts = writeOrder
+                    .filter(k => writeMuls[k] != null)
+                    .map(k => `${k} ${formatCacheUsdPerMillion(inRate * writeMuls[k])}`);
+                if (wParts.length) parts.push(`Write ${wParts.join(' / ')}/1M`);
+            } else {
+                const futureWrite = (rawBase.changes || []).find(ch => ch && ch.from > today && ch.cache_write_multipliers);
+                if (futureWrite && inRate != null) {
+                    const fw = writeOrder
+                        .filter(k => futureWrite.cache_write_multipliers[k] != null)
+                        .map(k => `${k} ${formatCacheUsdPerMillion(inRate * futureWrite.cache_write_multipliers[k])}`);
+                    if (fw.length) parts.push(`Write 無料 (${futureWrite.from}〜 ${fw.join(' / ')}/1M)`);
+                } else if (rate.cached_input != null) {
+                    parts.push('Write 無料');
+                }
+            }
+            if (rate.cache_storage_per_hour != null) {
+                parts.push(`Storage ${formatCacheUsdPerMillion(rate.cache_storage_per_hour)}/1M·h`);
+            }
+            return parts.length ? `Cache: ${parts.join(' · ')}` : 'Cache: —';
+        }
+
+        function refreshModelModalCachePricing() {
+            if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return;
+            document.querySelectorAll('[data-cache-price-model]').forEach(el => {
+                const id = el.dataset.cachePriceModel || '';
+                const apiId = el.dataset.cachePriceApiId || id;
+                const text = formatModelCachePricingLine({ id, apiId });
+                if (text) {
+                    el.textContent = text;
+                    el.closest('.model-cache-price-row')?.classList.remove('hidden');
+                }
+            });
+        }
+
         function buildModelList() {
             const container = get('model-list-container');
             if (!container || modelListBuilt) return;
@@ -10358,6 +10511,8 @@
                         const agenticViewHtml = m.agenticView ? `<span class="inline-flex items-center gap-1 rounded-full border border-teal-500/40 bg-teal-900/20 px-2 py-0.5 text-[9px] font-semibold text-teal-200 whitespace-nowrap" title="Agentic View対応：画像をクロップして再観察しながら推論を継続できます"><i class="fas fa-eye" aria-hidden="true"></i>Agentic View</span>` : '';
                         const apiModelHtml = apiModelName ? `<div class="text-[10px] text-cyan-300/90 mt-1.5 font-mono break-all"><span class="font-sans text-gray-500 mr-1">API model:</span>${escapeHtml(apiModelName)}</div>` : '';
                         const priceHtml = m.price ? `<div class="text-[10px] text-amber-400/90 mt-1.5 font-mono flex items-start gap-1"><i class="fas fa-tag text-[9px] mt-0.5 opacity-70 shrink-0"></i><span>${m.price}</span></div>` : '';
+                        const cachePriceText = formatModelCachePricingLine(m);
+                        const cachePriceHtml = `<div class="model-cache-price-row text-[10px] text-teal-300/90 mt-0.5 font-mono flex items-start gap-1${cachePriceText ? '' : ' hidden'}"><i class="fas fa-database text-[9px] mt-0.5 opacity-70 shrink-0"></i><span data-cache-price-model="${escapeHtml(m.id)}" data-cache-price-api-id="${escapeHtml(apiModelName)}">${escapeHtml(cachePriceText)}</span></div>`;
                         item.type = 'button';
                         item.className = 'model-card';
                         item.dataset.selected = '0';
@@ -10373,6 +10528,7 @@
                             <span class="model-desc text-[10px]">${m.desc}</span>
                             ${apiModelHtml}
                             ${priceHtml}
+                            ${cachePriceHtml}
                         `;
                         grid.appendChild(item);
                         return {
@@ -10945,6 +11101,7 @@
                     if (typeof updateGeminiFlexUi === 'function') {
                         updateGeminiFlexUi(get('model-select') ? get('model-select').value : '');
                     }
+                    if (typeof updatePromptCacheUi === 'function') updatePromptCacheUi();
                     if (typeof schedulePromptTokenEstimate === 'function') schedulePromptTokenEstimate(true);
                 });
             }
@@ -24344,6 +24501,7 @@
                 reasoning_effort: value('reasoning-effort'),
                 safety_setting: value('safety-setting'),
                 enable_prompt_caching: checked('enable-prompt-cache', false),
+                prompt_cache_ttl: (typeof getSelectedPromptCacheTtl === 'function' ? getSelectedPromptCacheTtl() : ''),
                 math_steps: (typeof window.collectMathStepsSendOption === 'function' ? window.collectMathStepsSendOption() : false),
             };
         }
@@ -25152,6 +25310,7 @@
                 reasoning_effort: get('reasoning-effort').value,
                 enable_system_prompt: get('enable-sys-prompt').checked,
                 enable_prompt_caching: get('enable-prompt-cache') ? get('enable-prompt-cache').checked : false,
+                prompt_cache_ttl: (typeof getSelectedPromptCacheTtl === 'function' ? getSelectedPromptCacheTtl() : ''),
                 marker_system_prompt: markerSysPrompt,
                 safety_setting: get('safety-setting').value,
                 tts_voice: isTtsModel() && get('tts-voice') ? get('tts-voice').value : null,
@@ -30199,7 +30358,7 @@
             return rate;
         }
 
-        function addRequestCost(result, request, pricing, date, batch = false, flex = false) {
+        function addRequestCost(result, request, pricing, date, batch = false, flex = false, freeTier = false) {
             result.requests++;
             if (String(request.model).startsWith('grok-') && Number.isSafeInteger(request.cost_in_usd_ticks) && request.cost_in_usd_ticks >= 0) {
                 result.low += request.cost_in_usd_ticks / 1e10; result.high += request.cost_in_usd_ticks / 1e10;
@@ -30209,12 +30368,30 @@
             }
             const rate = costRate(pricing, request.model, date);
             if (!rate) { result.unpriced++; return; }
+            if ((freeTier || request.api_key_source === 'gemini_free') && rate.provider === 'google' && rate.free_tier_supported) {
+                result.priced++;
+                if (request.complete === false) result.unpriced++;
+                return;
+            }
             if (rate.unit && rate.unit !== 'token') {
                 requestUnitCost(result, request, rate, batch, flex);
                 return;
             }
             const input = costTokenNumber(request.input_tokens);
             const output = costTokenNumber(request.output_tokens);
+            const storageTok = costTokenNumber(request.cache_storage_tokens);
+            const storageTtl = costTokenNumber(request.cache_storage_ttl_seconds);
+            if (input === null && output === null && storageTok !== null && storageTtl !== null) {
+                if (rate.cache_storage_per_hour != null) {
+                    const storageCost = storageTok * rate.cache_storage_per_hour * (storageTtl / 3600) / 1e6;
+                    result.low += storageCost; result.high += storageCost;
+                    result.priced++;
+                    if (request.complete === false) result.unpriced++;
+                } else {
+                    result.unpriced++;
+                }
+                return;
+            }
             const mediaFallback = (rate.image_per_image && request.images != null)
                 || (rate.audio_tokens_per_second && (request.audio_in_ms != null || request.audio_out_ms != null || request.duration_ms != null));
             if (input === null && output === null && !mediaFallback) { result.unpriced++; return; }
@@ -30275,9 +30452,9 @@
         function estimateConversationCost(messages, pricing = costPricing, context = messages) {
             const result = { low: 0, high: 0, priced: 0, unpriced: 0, inferred: 0, long: 0, requests: 0, items: [] };
             // Snapshot the running totals so each saved API request can report its own share.
-            const capture = (request, date, inferred, batch, flex) => {
+            const capture = (request, date, inferred, batch, flex, freeTier = false) => {
                 const before = { low: result.low, high: result.high, priced: result.priced, unpriced: result.unpriced, long: result.long };
-                addRequestCost(result, request, pricing, date, batch, flex);
+                addRequestCost(result, request, pricing, date, batch, flex, freeTier);
                 result.items.push(describeRequestCost(result, before, request, date, pricing, !!batch, !!flex, !!inferred));
             };
             const rows = new Map((context || []).filter(Boolean).map(m => [String(m.id), m]));
@@ -30293,6 +30470,7 @@
                 const batch = m.batch_job?.state === 'JOB_STATE_SUCCEEDED' || m.batch === true;
                 const promptOptions = (rows.get(String(m.parent_id)) || m).prompt_options || m.prompt_options || {};
                 const flex = (promptOptions && promptOptions.gemini_flex === true) || m.flex === true;
+                const freeTier = (promptOptions && promptOptions.gemini_free_tier === true) || m.gemini_free_tier === true;
                 if (Array.isArray(metadata?.pricing_calls)) {
                     if (!metadata.pricing_calls.length) result.priced++; // All requests explicitly rejected before generation.
                     for (const call of metadata.pricing_calls) {
@@ -30300,19 +30478,20 @@
                         const callDate = /^\d{4}-\d{2}-\d{2}/.exec(call.created_at || '')?.[0] || date;
                         // Older image call records predate speed capture; recover only from their saved prompt.
                         const rate = costRate(pricing, call.model, callDate);
-                        const request = rate?.image_selector === 'speed' && !call.speed && call.model === m.model
+                        let request = rate?.image_selector === 'speed' && !call.speed && call.model === m.model
                             ? { ...call, speed: legacyImageRequest(m, rows).speed } : call;
-                        capture(request, callDate, false, batch, flex);
+                        if (!request.created_at && m.created_at) request = { ...request, created_at: m.created_at };
+                        capture(request, callDate, false, batch, flex, freeTier);
                     }
                     continue;
                 }
                 const mRate = costRate(pricing, m.model, date);
                 if (mRate?.unit === 'image') {
-                    capture(legacyImageRequest(m, rows), date, false, false, flex);
+                    capture(legacyImageRequest(m, rows), date, false, false, flex, freeTier);
                     continue;
                 }
                 if (mRate?.unit && mRate.unit !== 'token') {
-                    capture(legacyUnitRequest(m, rows, mRate), date, true, false, flex);
+                    capture(legacyUnitRequest(m, rows, mRate), date, true, false, flex, freeTier);
                     continue;
                 }
                 const out = costTokenNumber(m.tokens_out);
@@ -30341,14 +30520,14 @@
                         parent = ancestor.parent_id;
                     }
                 }
-                const legReq = { model: m.model, input_tokens: input, output_tokens: out, complete: !incomplete };
+                const legReq = { model: m.model, input_tokens: input, output_tokens: out, complete: !incomplete, ...(m.created_at ? { created_at: m.created_at } : {}) };
                 if (mRate?.image_per_image) {
                     let files = m.image_url;
                     try { if (typeof files === 'string') files = JSON.parse(files); } catch (_) { files = files ? [files] : []; }
                     const nImg = Array.isArray(files) && files.length ? files.length : (/!\[Image\]\(/i.test(String(m.content || '')) ? 1 : 0);
                     if (nImg) legReq.images = nImg;
                 }
-                capture(legReq, date, inferred, batch, flex);
+                capture(legReq, date, inferred, batch, flex, freeTier);
             }
             return result;
         }
@@ -30611,11 +30790,12 @@
         }
 
         // Static official-rate data only; no chat data is sent by this request.
-        fetch('/static/model_pricing.json?checked=2026-11-28', { credentials: 'same-origin' })
+        fetch('/static/model_pricing.json?checked=2026-12-26', { credentials: 'same-origin' })
             .then(response => { if (!response.ok) throw new Error('pricing_unavailable'); return response.json(); })
             .then(data => {
                 costPricing = data;
                 if (costBarReady) refreshCostBar();
+                if (typeof refreshModelModalCachePricing === 'function') refreshModelModalCachePricing();
                 if (usageCostPendingData) renderUsageCostSummary(usageCostPendingData);
             })
             .catch(() => {
@@ -30779,6 +30959,18 @@
             if (incomplete) result.unpriced++;
         }
 
+        function isDefinitelyDeepSeekOffPeak(request, rate) {
+            if (!rate || !Array.isArray(rate.peak_utc_windows) || !rate.peak_utc_windows.length) return false;
+            const rawTs = String(request?.created_at || '').trim();
+            const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(rawTs);
+            if (!m) return false;
+            const dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5])));
+            const day = dt.getUTCDay();
+            if (day === 0 || day === 6) return true;
+            const hour = dt.getUTCHours();
+            return !rate.peak_utc_windows.some(w => Array.isArray(w) && hour >= w[0] && hour < w[1]);
+        }
+
         // Cache portions replace ordinary input, while hosted tool fees are added once.
         function requestTokenCost(request, rate, long, batch, flex = false) {
             const rawIn = costTokenNumber(request.input_tokens);
@@ -30813,12 +31005,18 @@
             const cached = long ? rate.long_cached_input ?? rate.cached_input : rate.cached_input;
             const writeRates = rate.cache_write_multipliers || {};
             const multiplier = batch ? rate.batch_multiplier ?? 1 : 1;
-            // Some providers keep cache-read pricing at the standard rate in Batch.
-            const cachedMultiplier = batch ? rate.batch_cached_multiplier ?? multiplier : 1;
-            const cachedFactor = cached != null && multiplier > 0 ? cachedMultiplier / multiplier : 1;
+            const flexMul = flex ? 0.5 : 1;
+            const mul = multiplier * flexMul;
+            // Some providers keep cache-read pricing at the standard rate in Batch or Flex (e.g. Gemini 3.1 Pro).
+            const cachedMultiplier = batch ? (rate.batch_cached_multiplier ?? multiplier)
+                : flex ? (rate.flex_cached_multiplier ?? flexMul) : 1;
+            const cachedFactor = cached != null && mul > 0 ? cachedMultiplier / mul : 1;
             const unknownWrites = Math.max(0, written - parts.reduce((a, b) => a + b, 0));
             const possible = Object.values(writeRates);
-            let incomplete = !!request.pricing_incomplete || !!rate.pricing_unlisted || read + written > input || !!request.explicit_cache;
+            const storageTok = costTokenNumber(request.cache_storage_tokens);
+            const storageTtl = costTokenNumber(request.cache_storage_ttl_seconds);
+            const hasPricedStorage = storageTok !== null && storageTtl !== null && rate.cache_storage_per_hour != null;
+            let incomplete = !!request.pricing_incomplete || !!rate.pricing_unlisted || read + written > input || (!!request.explicit_cache && !hasPricedStorage);
             if (read && cached == null) incomplete = true;
             let lowInput = 0, highInput = 0;
             const hasModalityIn = audioInTok !== null || textInTok !== null || imgInTok !== null;
@@ -30827,9 +31025,16 @@
                 const cImg = costTokenNumber(request.cached_image_tokens);
                 const cAudio = costTokenNumber(request.cached_audio_tokens);
                 const hasModCache = cText !== null || cImg !== null || cAudio !== null;
-                const ordText = Math.max(0, (textInTok || 0) - (cText || 0));
-                const ordImg = Math.max(0, (imgInTok || 0) - (cImg || 0));
-                const ordAudio = Math.max(0, (audioInTok || 0) - (cAudio || 0));
+                let ordText = Math.max(0, (textInTok || 0) - (cText || 0));
+                let ordImg = Math.max(0, (imgInTok || 0) - (cImg || 0));
+                let ordAudio = Math.max(0, (audioInTok || 0) - (cAudio || 0));
+                // Prevent double-counting cache writes when modality totals include written tokens.
+                let overOrd = (ordText + ordImg + ordAudio) - ordinary;
+                if (overOrd > 0) {
+                    const cutText = Math.min(ordText, overOrd); ordText -= cutText; overOrd -= cutText;
+                    const cutImg = Math.min(ordImg, overOrd); ordImg -= cutImg; overOrd -= cutImg;
+                    const cutAudio = Math.min(ordAudio, overOrd); ordAudio -= cutAudio;
+                }
                 const remOrd = Math.max(0, ordinary - ordText - ordImg - ordAudio);
                 lowInput = ordText * inRate + ordImg * (rate.image_input ?? inRate) + ordAudio * (rate.audio_input ?? inRate) + remOrd * inRate;
                 highInput = ordText * (rate.max_input ?? inRate) + ordImg * (rate.image_input ?? inRate) + ordAudio * (rate.audio_input ?? inRate) + remOrd * (rate.max_input ?? inRate);
@@ -30895,9 +31100,14 @@
                 lowOut = output * outRate;
                 highOut = output * (rate.max_output ?? outRate);
             }
-            const mul = multiplier * (flex ? 0.5 : 1);
             let low = ((lowInput + lowOut) / 1e6 + perImageExtra) * mul;
-            let high = ((highInput + highOut) / 1e6 + perImageExtra) * mul;
+            let high = isDefinitelyDeepSeekOffPeak(request, rate)
+                ? low
+                : ((highInput + highOut) / 1e6 + perImageExtra) * mul;
+            if (hasPricedStorage) {
+                const storageUsd = storageTok * rate.cache_storage_per_hour * (storageTtl / 3600) / 1e6;
+                low += storageUsd; high += storageUsd;
+            }
             let lowerBound = false;
             const tools = rate.tool_rates || {};
             const add = (count, name) => {
@@ -31068,8 +31278,8 @@
             const messages = Array.isArray(data.messages) ? data.messages : [];
             const cost = estimateConversationCost(messages, costPricing, messages);
             if (el.total) {
-                el.textContent = costAmountText(cost) + (cost.unpriced ? '（一部未算入）' : '');
-                el.title = COST_ESTIMATE_NOTE;
+                el.total.textContent = costAmountText(cost) + (cost.unpriced ? '（一部未算入）' : '');
+                el.total.title = COST_ESTIMATE_NOTE;
             }
             if (el.jpy) fillCostEstimateJpy(el.jpy, cost);
             if (el.meta) {

@@ -499,6 +499,7 @@ def background_stream_gemini_chat(local):
         conf['tool_config'] = types.ToolConfig(include_server_side_tool_invocations=True)
     if options.get('system_prompt') and 'system_instruction' not in conf:
         conf['system_instruction'] = options.get('system_prompt')
+    _apply_gemini4_cache_opt_out(conf, str(model_key or '').lower(), options, log_fn=log_force)
 
     contents = []
     history_img_seen = set()
@@ -928,6 +929,18 @@ def background_stream_gemini_chat(local):
             pub("error", pending_file_error)
         return BACKGROUND_STREAM_EARLY_RETURN
 
+    if not batch_mode:
+        _gem_explicit_applied, _ = _maybe_apply_gemini_explicit_cache(
+            g_client,
+            rm,
+            conf,
+            contents,
+            options,
+            log_fn=log_force,
+            usage_ledger=local.get('usage_ledger'),
+        )
+        if _gem_explicit_applied:
+            contents = []
     contents.append(types.Content(role='user', parts=curr_parts))
 
     if batch_mode:

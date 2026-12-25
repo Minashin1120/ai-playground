@@ -190,6 +190,7 @@
                 reasoning_effort: get('reasoning-effort').value,
                 enable_system_prompt: get('enable-sys-prompt').checked,
                 enable_prompt_caching: get('enable-prompt-cache') ? get('enable-prompt-cache').checked : false,
+                prompt_cache_ttl: (typeof getSelectedPromptCacheTtl === 'function' ? getSelectedPromptCacheTtl() : ''),
                 marker_system_prompt: markerSysPrompt,
                 safety_setting: get('safety-setting').value,
                 tts_voice: isTtsModel() && get('tts-voice') ? get('tts-voice').value : null,

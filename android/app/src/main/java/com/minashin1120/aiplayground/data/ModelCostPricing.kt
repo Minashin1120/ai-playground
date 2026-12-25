@@ -1,9 +1,34 @@
 package com.minashin1120.aiplayground.data
 
+import java.util.Calendar
+import java.util.TimeZone
 import org.json.JSONObject
 
 /** Replaces cached input portions and adds tool fees independently of Batch token discounts. */
 internal object ModelCostPricing {
+    private val ISO_UTC_REGEX = Regex("^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2})")
+
+    private fun isDefinitelyDeepSeekOffPeak(call: JSONObject, rate: JSONObject): Boolean {
+        val windows = rate.optJSONArray("peak_utc_windows") ?: return false
+        if (windows.length() == 0) return false
+        val raw = call.optString("created_at").trim()
+        val m = ISO_UTC_REGEX.find(raw) ?: return false
+        val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
+        cal.set(Calendar.YEAR, m.groupValues[1].toInt())
+        cal.set(Calendar.MONTH, m.groupValues[2].toInt() - 1)
+        cal.set(Calendar.DAY_OF_MONTH, m.groupValues[3].toInt())
+        cal.set(Calendar.HOUR_OF_DAY, m.groupValues[4].toInt())
+        cal.set(Calendar.MINUTE, m.groupValues[5].toInt())
+        val dow = cal.get(Calendar.DAY_OF_WEEK)
+        if (dow == Calendar.SATURDAY || dow == Calendar.SUNDAY) return true
+        val hour = cal.get(Calendar.HOUR_OF_DAY)
+        for (i in 0 until windows.length()) {
+            val w = windows.optJSONArray(i) ?: continue
+            if (w.length() >= 2 && hour >= w.optInt(0) && hour < w.optInt(1)) return false
+        }
+        return true
+    }
+
     data class Amount(val low: Double, val high: Double, val incomplete: Boolean, val lowerBound: Boolean, val derived: Boolean = false)
     fun amount(call: JSONObject, rate: JSONObject, long: Boolean, batch: Boolean, flex: Boolean = false): Amount {
         fun n(key: String) = ModelUsagePricing.count(call, key) ?: 0
@@ -25,12 +50,21 @@ internal object ModelCostPricing {
         val cached = if (long) price("long_cached_input", price("cached_input", inRate)) else price("cached_input", inRate)
         val maxCached = if (long) cached else price("max_cached_input", cached)
         val writes = rate.optJSONObject("cache_write_multipliers") ?: JSONObject()
-        var incomplete = call.optBoolean("pricing_incomplete") || rate.optBoolean("pricing_unlisted") || call.optBoolean("explicit_cache") || read + written > input
+        val storageTok = nOpt("cache_storage_tokens")
+        val storageTtl = nOpt("cache_storage_ttl_seconds")
+        val hasPricedStorage = storageTok != null && storageTtl != null && !rate.isNull("cache_storage_per_hour")
+        var incomplete = call.optBoolean("pricing_incomplete") || rate.optBoolean("pricing_unlisted") || (call.optBoolean("explicit_cache") && !hasPricedStorage) || read + written > input
         if (read > 0 && rate.isNull("cached_input")) incomplete = true
         val multiplier = if (batch) rate.optDouble("batch_multiplier", 1.0) else 1.0
-        // Some providers keep cache-read pricing at the standard rate in Batch.
-        val cachedMultiplier = if (batch) rate.optDouble("batch_cached_multiplier", multiplier) else 1.0
-        val cachedFactor = if (batch && !rate.isNull("cached_input") && multiplier > 0.0) cachedMultiplier / multiplier else 1.0
+        val flexMul = if (flex) 0.5 else 1.0
+        val mul = multiplier * flexMul
+        // Some providers keep cache-read pricing at the standard rate in Batch or Flex (e.g. Gemini 3.1 Pro).
+        val cachedMultiplier = when {
+            batch -> rate.optDouble("batch_cached_multiplier", multiplier)
+            flex -> rate.optDouble("flex_cached_multiplier", flexMul)
+            else -> 1.0
+        }
+        val cachedFactor = if (!rate.isNull("cached_input") && mul > 0.0) cachedMultiplier / mul else 1.0
         var derived = false
         val audioTps = if (rate.isNull("audio_tokens_per_second")) null else rate.optDouble("audio_tokens_per_second")
         var estAudioIn: Double? = null
@@ -49,16 +83,24 @@ internal object ModelCostPricing {
         if (audioInTok != null || textInTok != null || imgInTok != null) {
             val cText = n("cached_text_tokens"); val cImg = n("cached_image_tokens"); val cAudio = n("cached_audio_tokens")
             val hasModCache = !call.isNull("cached_text_tokens") || !call.isNull("cached_image_tokens") || !call.isNull("cached_audio_tokens")
-            val ordText = ((textInTok ?: 0) - cText).coerceAtLeast(0)
-            val ordImg = ((imgInTok ?: 0) - cImg).coerceAtLeast(0)
-            val ordAudio = ((audioInTok ?: 0) - cAudio).coerceAtLeast(0)
+            var ordText = ((textInTok ?: 0) - cText).coerceAtLeast(0)
+            var ordImg = ((imgInTok ?: 0) - cImg).coerceAtLeast(0)
+            var ordAudio = ((audioInTok ?: 0) - cAudio).coerceAtLeast(0)
+            var overOrd = (ordText + ordImg + ordAudio) - ordinary
+            if (overOrd > 0) {
+                val cutText = minOf(ordText, overOrd); ordText -= cutText; overOrd -= cutText
+                val cutImg = minOf(ordImg, overOrd); ordImg -= cutImg; overOrd -= cutImg
+                val cutAudio = minOf(ordAudio, overOrd); ordAudio -= cutAudio
+            }
             val remOrd = (ordinary - ordText - ordImg - ordAudio).coerceAtLeast(0)
             val imgInRate = price("image_input", inRate)
             val audInRate = price("audio_input", inRate)
             lowInput = ordText * inRate + ordImg * imgInRate + ordAudio * audInRate + remOrd * inRate
             highInput = ordText * maxInput + ordImg * imgInRate + ordAudio * audInRate + remOrd * maxInput
             if (hasModCache) {
-                val modCache = (cText * cached + cImg * price("cached_image_input", price("image_input", cached)) + cAudio * price("cached_audio_input", price("audio_input", cached))) * cachedFactor
+                val cachedImgRate = if (!rate.isNull("cached_image_input")) rate.optDouble("cached_image_input", cached) else if (!rate.isNull("cached_input")) cached else imgInRate
+                val cachedAudRate = if (!rate.isNull("cached_audio_input")) rate.optDouble("cached_audio_input", cached) else if (!rate.isNull("cached_input")) cached else audInRate
+                val modCache = (cText * cached + cImg * cachedImgRate + cAudio * cachedAudRate) * cachedFactor
                 lowInput += modCache; highInput += modCache
             } else {
                 lowInput += read * cached * cachedFactor
@@ -131,9 +173,12 @@ internal object ModelCostPricing {
                 highOut = output * maxOut
             }
         }
-        val mul = multiplier * (if (flex) 0.5 else 1.0)
         var low = ((lowInput + lowOut) / 1e6 + perImageExtra) * mul
-        var high = ((highInput + highOut) / 1e6 + perImageExtra) * mul
+        var high = if (isDefinitelyDeepSeekOffPeak(call, rate)) low else ((highInput + highOut) / 1e6 + perImageExtra) * mul
+        if (hasPricedStorage) {
+            val storageUsd = storageTok!! * rate.getDouble("cache_storage_per_hour") * (storageTtl!! / 3600.0) / 1e6
+            low += storageUsd; high += storageUsd
+        }
         var lowerBound = false
         val tools = rate.optJSONObject("tool_rates") ?: JSONObject()
         fun add(count: Int, key: String) {

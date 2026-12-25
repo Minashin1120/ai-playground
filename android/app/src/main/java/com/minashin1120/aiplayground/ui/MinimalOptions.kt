@@ -278,20 +278,6 @@ internal fun MinimalOptionsPopup(
                                 }
                             }
                         }
-                        val hasModelPanels = com.minashin1120.aiplayground.data.generationPanels(state.model, state.generationValues)
-                            .any { it.id in MINIMAL_MODEL_PANEL_IDS }
-                        if (hasModelPanels) {
-                            Column(Modifier.fillMaxWidth().drawBehind {
-                                drawRect(Color(226, 232, 240).copy(alpha = 0.1f), Offset.Zero, androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx()))
-                            }) {
-                                Text("モデル設定", fontSize = 10.9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.04.em, color = web.theme300,
-                                    modifier = Modifier.padding(start = 14.4.dp, end = 14.4.dp, top = 7.2.dp, bottom = 4.8.dp))
-                                Box(Modifier.padding(start = 9.6.dp, end = 9.6.dp, bottom = 9.6.dp)) {
-                                    GenerationOptionsPanel(state.model, state.generationValues, !state.streaming, model::generationOption,
-                                        onOpenLyriaStudio = { close(onLyria) }, popup = true)
-                                }
-                            }
-                        }
                     }
                 }
             }

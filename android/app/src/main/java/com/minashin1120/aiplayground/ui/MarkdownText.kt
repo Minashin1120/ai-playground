@@ -183,7 +183,7 @@ internal fun MarkdownBlocksContent(
     // Web opens every link in a new tab; here internal `/files/...` links open in-app and external links use the system handler.
     val uriHandler = LocalUriHandler.current
     val safeHandler = remember(uriHandler, onOpen) { SafeUriHandler(uriHandler, onOpen) }
-    val flash = if (flashAlpha > 0f && !flashQuote.isNullOrBlank())
+    val flash = if (!flashQuote.isNullOrBlank() && (flashAlpha > 0f || onQuoteFlashLocated != null))
         QuoteFlash(flashQuote, flashAlpha, onQuoteFlashLocated) else null
     CompositionLocalProvider(
         LocalUriHandler provides safeHandler,

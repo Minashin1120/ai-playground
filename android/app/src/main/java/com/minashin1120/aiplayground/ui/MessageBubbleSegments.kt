@@ -246,8 +246,8 @@ internal fun AssistantMessageSegmentBubble(
         flash.snapTo(0f)
         val pulses = if (reduceQuoteFlash) 1 else 2
         repeat(pulses) { index ->
-            flash.animateTo(1f, tween(if (reduceQuoteFlash) 260 else 120, easing = LinearEasing))
-            flash.animateTo(0f, tween(if (reduceQuoteFlash) 360 else 200, easing = LinearEasing))
+            flash.animateTo(1f, tween(if (reduceQuoteFlash) 280 else 180, easing = LinearEasing))
+            flash.animateTo(0f, tween(if (reduceQuoteFlash) 380 else 280, easing = LinearEasing))
             if (!reduceQuoteFlash && index == 0) delay(100)
         }
     }
@@ -257,7 +257,7 @@ internal fun AssistantMessageSegmentBubble(
                 Modifier
                     .clip(shape)
                     .background(backgroundColor)
-                    .background(QuoteFlashColor.copy(alpha = 0.10f * flash.value))
+                    .background(QuoteFlashColor.copy(alpha = 0.24f * flash.value))
                     .segmentBorder(segment.role, borderColor)
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onToggleControls)
                     .padding(

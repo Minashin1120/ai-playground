@@ -387,7 +387,7 @@ internal fun InlineText(text: String, style: TextStyle, colors: MarkdownColors) 
         flash?.let { findQuoteRange(parsed.text.text, it.query) }
     }
     val flashed = remember(parsed, flash?.alpha, range) {
-        if (flash == null || range == null) parsed
+        if (flash == null || flash.alpha <= 0f || range == null) parsed
         else InlineMarkdown(
             text = AnnotatedString(
                 parsed.text.text,

@@ -313,6 +313,48 @@
                 history.back();
             }
         }
+        function updateUploadMainBadges() {
+            const list = get('upload-list');
+            if (!list) return;
+            const showForModel = typeof isImageGenerationModel === 'function' && isImageGenerationModel();
+            const rows = Array.from(list.querySelectorAll('.upload-row'));
+            let seenFirstImage = false;
+            rows.forEach((row) => {
+                const mainTag = row.querySelector('.upload-main-tag');
+                const setMainBtn = row.querySelector('.upload-set-main');
+                const isImage = row.querySelector('img.upload-preview') !== null;
+                if (!showForModel || !isImage) {
+                    if (mainTag) mainTag.classList.add('hidden');
+                    if (setMainBtn) setMainBtn.classList.add('hidden');
+                    return;
+                }
+                if (!seenFirstImage) {
+                    seenFirstImage = true;
+                    if (mainTag) mainTag.classList.remove('hidden');
+                    if (setMainBtn) setMainBtn.classList.add('hidden');
+                } else {
+                    if (mainTag) mainTag.classList.add('hidden');
+                    if (setMainBtn) setMainBtn.classList.remove('hidden');
+                }
+            });
+        }
+        function setUploadRowAsMain(row) {
+            const list = get('upload-list');
+            if (!list || !row || row.parentElement !== list) return;
+            if (list.firstElementChild !== row) {
+                list.insertBefore(row, list.firstElementChild);
+            }
+            const fp = row.getAttribute('data-filename');
+            if (fp && Array.isArray(currentImageUrls)) {
+                const idx = currentImageUrls.indexOf(fp);
+                if (idx > 0) {
+                    currentImageUrls.splice(idx, 1);
+                    currentImageUrls.unshift(fp);
+                }
+            }
+            updateUploadMainBadges();
+            updateFilePreview();
+        }
         function syncUploadRowsFromCurrent() {
             const list = get('upload-list');
             if (!list) return;
@@ -332,6 +374,7 @@
             if (list.children.length === 0) {
                 list.innerHTML = '<div class="text-xs text-gray-500">まだアップロードがありません。</div>';
             }
+            updateUploadMainBadges();
         }
         function decrementUploadTotal(uploadId) {
             if (uploadProgressState.total > 0) uploadProgressState.total--;
@@ -389,10 +432,12 @@
                         <div class="truncate text-xs text-gray-200">${safeName}</div>
                         <div class="flex items-center gap-2">
                             <div class="upload-status text-[10px] text-gray-400">ready</div>
+                            <span class="upload-main-tag hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-blue-600/30 text-blue-300 border border-blue-500/40">メイン</span>
                             <span class="upload-marker-tag hidden">編集済み</span>
                         </div>
                     </div>
                     <div class="flex items-center gap-1 flex-wrap justify-end">
+                        <button class="upload-set-main hidden text-[10px] text-blue-300 hover:text-white border border-blue-500/40 rounded px-2 py-1">メインに変更</button>
                         ${denoiseBtnHtml}
                         ${markerBtnHtml}
                         <button class="upload-send-name text-[10px] text-gray-300 hover:text-white border border-gray-700 rounded px-2 py-1">送信名</button>
@@ -406,6 +451,10 @@
             const previewEl = row.querySelector('.upload-preview');
             if (previewEl) {
                 previewEl.onclick = () => openFileViewer(fileUrl, getRowAttachmentName(row) || displayName);
+            }
+            const setMainBtn = row.querySelector('.upload-set-main');
+            if (setMainBtn) {
+                setMainBtn.onclick = () => setUploadRowAsMain(row);
             }
             const sendNameBtn = row.querySelector('.upload-send-name');
             if (sendNameBtn) {
@@ -422,6 +471,7 @@
                     if (stored) currentImageUrls = currentImageUrls.filter(x => x !== stored);
                     setRowMarkerState(row, false);
                     row.remove();
+                    updateUploadMainBadges();
                     updateFilePreview();
                     if (list.children.length === 0) {
                         list.innerHTML = '<div class="text-xs text-gray-500">まだアップロードがありません。</div>';
@@ -439,6 +489,7 @@
             setAttachmentSourceForPath(filepath, source);
             setAttachmentNameForPath(filepath, displayName);
             list.appendChild(row);
+            updateUploadMainBadges();
             return {
                 row: row,
                 bar: row.querySelector('.upload-progress > div'),
@@ -485,10 +536,12 @@
                         <div class="truncate text-xs text-gray-200">${safeName}</div>
                         <div class="flex items-center gap-2">
                             <div class="upload-status text-[10px] text-gray-400">待機中</div>
+                            <span class="upload-main-tag hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-blue-600/30 text-blue-300 border border-blue-500/40">メイン</span>
                             <span class="upload-marker-tag hidden">編集済み</span>
                         </div>
                     </div>
                     <div class="flex items-center gap-1 flex-wrap justify-end">
+                        <button class="upload-set-main hidden text-[10px] text-blue-300 hover:text-white border border-blue-500/40 rounded px-2 py-1">メインに変更</button>
                         ${denoiseBtnHtml}
                         ${markerBtnHtml}
                         <button class="upload-send-name text-[10px] text-gray-300 hover:text-white border border-gray-700 rounded px-2 py-1">送信名</button>
@@ -522,6 +575,7 @@
                     if (stored) currentImageUrls = currentImageUrls.filter(x => x !== stored);
                     setRowMarkerState(row, false);
                     row.remove();
+                    updateUploadMainBadges();
                     updateFilePreview();
                     if (list.children.length === 0) {
                         list.innerHTML = '<div class="text-xs text-gray-500">まだアップロードがありません。</div>';
@@ -541,6 +595,7 @@
                 sendNameBtn.onclick = () => promptRowAttachmentName(row);
             }
             list.appendChild(row);
+            updateUploadMainBadges();
             return {
                 uploadId,
                 row,

@@ -151,10 +151,16 @@ internal fun UploadSheet(
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val showMainBadge = isImageGenerationModel(state.model)
+                val firstImageRef = if (showMainBadge) {
+                    state.attachments.firstOrNull { isImageReference(it.name) || it.mime.startsWith("image/") }?.reference
+                } else null
                 state.attachments.forEach { attachment ->
                     key(attachment.reference) {
                         val image = isImageReference(attachment.name) || attachment.mime.startsWith("image/")
                         val denoisable = image && isDenoisableStaticImageReference(attachment.reference, attachment.name)
+                        val isMain = showMainBadge && image && attachment.reference == firstImageRef
+                        val canSetMain = showMainBadge && image && firstImageRef != null && attachment.reference != firstImageRef
                         val preview: (@Composable (Modifier) -> Unit)? = if (image) {
                             { modifier ->
                                 ProtectedImage(attachment.reference, loader, onOpen = onOpenFile, modifier = modifier,
@@ -170,8 +176,10 @@ internal fun UploadSheet(
                             },
                             progress = 1f,
                             edited = attachment.edited,
+                            isMain = isMain,
                             preview = preview,
                             onOpen = { onOpenFile(attachment.reference) },
+                            onSetMain = if (canSetMain) ({ model.setMainAttachment(attachment.reference) }) else null,
                             onDenoise = if (denoisable) ({ onDenoiseAttachment(attachment) }) else null,
                             onEdit = if (image) ({ onEditImage(attachment) }) else null,
                             onRename = { renaming = attachment },
@@ -224,7 +232,9 @@ private fun UploadRow(
     progress: Float,
     preview: (@Composable (Modifier) -> Unit)?,
     edited: Boolean = false,
+    isMain: Boolean = false,
     onOpen: (() -> Unit)? = null,
+    onSetMain: (() -> Unit)? = null,
     onDenoise: (() -> Unit)? = null,
     onEdit: (() -> Unit)? = null,
     onRename: (() -> Unit)? = null,
@@ -247,12 +257,17 @@ private fun UploadRow(
                 Text(name, fontSize = 12.sp, color = web.twText(Tw.gray200), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(status, fontSize = 10.sp, color = Tw.gray400)
+                    if (isMain) Text("メイン", fontSize = 10.sp, fontWeight = FontWeight.Medium, color = Color(0xFF93C5FD),
+                        modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Color(37, 99, 235).copy(alpha = 0.28f))
+                            .border(1.dp, Color(59, 130, 246).copy(alpha = 0.4f), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 1.dp))
                     if (edited) Text("編集済み", fontSize = 10.sp, color = Color(0xFFFDE68A),
                         modifier = Modifier.clip(CircleShape).background(Color(250, 204, 21).copy(alpha = 0.16f))
                             .border(1.dp, Color(250, 204, 21).copy(alpha = 0.3f), CircleShape).padding(horizontal = 6.dp, vertical = 1.dp))
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (onSetMain != null) RowButton("メインに変更", Color(0xFF93C5FD), Color(37, 99, 235).copy(alpha = 0.16f),
+                    Color(59, 130, 246).copy(alpha = 0.4f), onSetMain)
                 if (onDenoise != null) RowButton("ノイズ除去", Color(0xFFBAE6FD), Color(0x290284C7),
                     Color(0x6B38BDF8), onDenoise)
                 if (onEdit != null) RowButton("画像編集", Color(0xFFFDE68A), Color(250, 204, 21).copy(alpha = 0.14f),
@@ -277,4 +292,14 @@ private fun RowButton(label: String, color: Color, background: Color, border: Co
     Text(label, fontSize = 10.sp, color = color, maxLines = 1,
         modifier = Modifier.clip(shape).background(background).border(1.dp, border, shape)
             .clickable(role = Role.Button, onClick = onClick).padding(horizontal = padding, vertical = 4.dp))
+}
+
+private fun isImageGenerationModel(model: String): Boolean {
+    val m = model.lowercase()
+    if (m.isEmpty()) return false
+    if (m.contains("grok") && (m.contains("imagine") || m.contains("image")) && !m.contains("video")) return true
+    if (m.contains("gpt-image") || m.contains("imagen")) return true
+    if (m.startsWith("ideogram-")) return true
+    if (m.contains("gemini") && (m.contains("image") || m.contains("nano"))) return true
+    return false
 }

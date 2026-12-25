@@ -1068,6 +1068,15 @@
             const m = (get('model-select').value || '').toLowerCase();
             return m.includes('grok') && (m.includes('imagine') || m.includes('image')) && !m.includes('video');
         };
+        const isImageGenerationModel = (model) => {
+            const m = String(model != null ? model : (get('model-select') ? get('model-select').value : '')).toLowerCase();
+            if (!m) return false;
+            if (m.includes('grok') && (m.includes('imagine') || m.includes('image')) && !m.includes('video')) return true;
+            if (m.includes('gpt-image') || m.includes('imagen')) return true;
+            if (m.startsWith('ideogram-')) return true;
+            if (m.includes('gemini') && (m.includes('image') || m.includes('nano'))) return true;
+            return false;
+        };
         const isIdeogramModelKey = (model) => String(model || '').toLowerCase().startsWith('ideogram-');
         const isIdeogramModel = (model) => isIdeogramModelKey(model != null ? model : get('model-select').value);
         const isWaifu2xModelKey = (model) => String(model || '').toLowerCase().trim() === 'waifu2x';

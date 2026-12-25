@@ -3136,20 +3136,24 @@ e)||e.includes("gemini")&&(e.includes("image")||e.includes("nano"))?!1:e.include
 "gemini")||e.includes("grok")||e.includes("deepseek")||e.startsWith("glm-")||e.startsWith("deep-rese\
 arch-")||e.startsWith("antigravity-")},"isLlmModel"),isGrokImageModel=l(()=>{const e=(get("model-sel\
 ect").value||"").toLowerCase();return e.includes("grok")&&(e.includes("imagine")||e.includes("image"))&&
-!e.includes("video")},"isGrokImageModel"),isIdeogramModelKey=l(e=>String(e||"").toLowerCase().startsWith(
-"ideogram-"),"isIdeogramModelKey"),isIdeogramModel=l(e=>isIdeogramModelKey(e!=null?e:get("model-sele\
-ct").value),"isIdeogramModel"),isWaifu2xModelKey=l(e=>String(e||"").toLowerCase().trim()==="waifu2x",
-"isWaifu2xModelKey"),isWaifu2xModel=l(e=>isWaifu2xModelKey(e!=null?e:get("model-select")?get("model-\
-select").value:""),"isWaifu2xModel"),isRealEsrganModelKey=l(e=>String(e||"").toLowerCase().trim()===
-"realesrgan","isRealEsrganModelKey"),isRealEsrganModel=l(e=>isRealEsrganModelKey(e!=null?e:get("mode\
-l-select")?get("model-select").value:""),"isRealEsrganModel"),isLocalUpscalerModel=l(e=>isWaifu2xModel(
-e)||isRealEsrganModel(e),"isLocalUpscalerModel");function getRealEsrganOptions(){const e=get("reales\
-rgan-model")?get("realesrgan-model").value:"realesr-general-x4v3",t=get("realesrgan-outscale")?get("\
-realesrgan-outscale").value:"auto",n=Number(get("realesrgan-denoise")?get("realesrgan-denoise").value:
-1),i=Number.isFinite(n)?Math.max(0,Math.min(1,n)):1;return{model:e,outscale:t,denoise:i}}l(getRealEsrganOptions,
-"getRealEsrganOptions");function getWaifu2xOptions(){const e=get("waifu2x-arch")?get("waifu2x-arch").
-value:"swin_unet";let t=get("waifu2x-style")?get("waifu2x-style").value:"art",n=Number(get("waifu2x-\
-scale")?get("waifu2x-scale").value:2),i=Number(get("waifu2x-noise")?get("waifu2x-noise").value:1);return e===
+!e.includes("video")},"isGrokImageModel"),isImageGenerationModel=l(e=>{const t=String(e!=null?e:get(
+"model-select")?get("model-select").value:"").toLowerCase();return t?!!(t.includes("grok")&&(t.includes(
+"imagine")||t.includes("image"))&&!t.includes("video")||t.includes("gpt-image")||t.includes("imagen")||
+t.startsWith("ideogram-")||t.includes("gemini")&&(t.includes("image")||t.includes("nano"))):!1},"isI\
+mageGenerationModel"),isIdeogramModelKey=l(e=>String(e||"").toLowerCase().startsWith("ideogram-"),"i\
+sIdeogramModelKey"),isIdeogramModel=l(e=>isIdeogramModelKey(e!=null?e:get("model-select").value),"is\
+IdeogramModel"),isWaifu2xModelKey=l(e=>String(e||"").toLowerCase().trim()==="waifu2x","isWaifu2xMode\
+lKey"),isWaifu2xModel=l(e=>isWaifu2xModelKey(e!=null?e:get("model-select")?get("model-select").value:
+""),"isWaifu2xModel"),isRealEsrganModelKey=l(e=>String(e||"").toLowerCase().trim()==="realesrgan","i\
+sRealEsrganModelKey"),isRealEsrganModel=l(e=>isRealEsrganModelKey(e!=null?e:get("model-select")?get(
+"model-select").value:""),"isRealEsrganModel"),isLocalUpscalerModel=l(e=>isWaifu2xModel(e)||isRealEsrganModel(
+e),"isLocalUpscalerModel");function getRealEsrganOptions(){const e=get("realesrgan-model")?get("real\
+esrgan-model").value:"realesr-general-x4v3",t=get("realesrgan-outscale")?get("realesrgan-outscale").
+value:"auto",n=Number(get("realesrgan-denoise")?get("realesrgan-denoise").value:1),i=Number.isFinite(
+n)?Math.max(0,Math.min(1,n)):1;return{model:e,outscale:t,denoise:i}}l(getRealEsrganOptions,"getRealE\
+srganOptions");function getWaifu2xOptions(){const e=get("waifu2x-arch")?get("waifu2x-arch").value:"s\
+win_unet";let t=get("waifu2x-style")?get("waifu2x-style").value:"art",n=Number(get("waifu2x-scale")?
+get("waifu2x-scale").value:2),i=Number(get("waifu2x-noise")?get("waifu2x-noise").value:1);return e===
 "cunet"&&(t="art",n===4&&(n=2)),n===1&&i<0&&(i=1),{arch:e,style:t,scale:n,noise:i}}l(getWaifu2xOptions,
 "getWaifu2xOptions");const isNanoBanana3Model=l(e=>String(e||get("model-select")&&get("model-select").
 value||"").toLowerCase()==="gemini-nano-banana-3","isNanoBanana3Model"),isGeminiImageSearchModel=l(e=>{

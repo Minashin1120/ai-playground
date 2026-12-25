@@ -5,6 +5,7 @@
                 const sysWasDisabled = !!(sysSwitch && sysSwitch.disabled);
                 const sysWasChecked = !!(sysSwitch && sysSwitch.checked);
                 toggleOptionsForModel();
+                if (typeof updateUploadMainBadges === 'function') updateUploadMainBadges();
                 if (!sysSwitch) return;
                 if (sysSwitch.disabled) {
                     if (!sysWasDisabled && sysWasChecked) sysSwitch.dataset.restoreChecked = '1';

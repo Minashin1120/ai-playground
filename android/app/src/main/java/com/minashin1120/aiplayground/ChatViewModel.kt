@@ -517,6 +517,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         attachmentUploader.uploadEditedAttachment(reference, png, attachOriginal)
     fun generationOption(key: String, value: String) = composer.generationOption(key, value)
     fun removeAttachment(reference: String) = composer.removeAttachment(reference)
+    fun setMainAttachment(reference: String) = composer.setMainAttachment(reference)
     // region: Thread list and search ([ChatThreadList])
     fun search(query: String) = threadList.search(query)
     internal suspend fun fetchThreads(more: Boolean) = threadList.fetch(more)

@@ -498,111 +498,111 @@ join("")}else h.includes("grok")&&h.includes("video")&&(w=!0,y=['<div class="fon
 0p</div>","<div>\u753B\u50CF\u304B\u3089\u306E\u52D5\u753B\u751F\u6210\u306B\u5BFE\u5FDC (PNG\u30FBJPG)</div>"].
 join(""));w?(f.innerHTML=y,f.classList.remove("hidden")):(f.classList.add("hidden"),f.innerHTML="")}
 l(R,"updateImageInputLimits");function U(){const f=get("enable-sys-prompt"),h=!!(f&&f.disabled),y=!!(f&&
-f.checked);j(),f&&(f.disabled?!h&&y?f.dataset.restoreChecked="1":h||delete f.dataset.restoreChecked:
-(h&&f.dataset.restoreChecked==="1"&&(f.checked=!0),delete f.dataset.restoreChecked))}l(U,"toggleOpti\
-ons"),window.toggleOptions=U;function I(f){const h=get("thinking-options"),y=get("thinking-level"),w=get(
-"reasoning-effort"),S=get("enable-thinking"),M=get("thinking-budget-label"),E=get("thinking-budget"),
-T=f==="effort";if(h&&(h.dataset.thinkingMode=T?"effort":"thinking"),y&&y.classList.toggle("hidden",T),
-w&&w.classList.toggle("hidden",!T),M&&M.classList.toggle("hidden",T),E&&E.classList.toggle("hidden",
-T),!!S)if(T){S.dataset.thinkingChecked===void 0&&(S.dataset.thinkingChecked=S.checked?"1":"0");const P=w?
-Array.from(w.options).find(D=>D.value==="none"):null,F=!!(P&&!P.disabled&&!P.classList.contains("hid\
-den"));S.checked=F?!!(w&&String(w.value||"").toLowerCase()!=="none"):!0,S.disabled=!F}else S.dataset.
-thinkingChecked!==void 0&&(S.checked=S.dataset.thinkingChecked==="1",delete S.dataset.thinkingChecked)}
-l(I,"setComposerThinkingMode");function j(){const f=get("model-select");if(!f)return;const h=f.value,
-y=String(h||"").toLowerCase(),w=y.includes("deepseek"),S=y.startsWith("glm-"),M=get("thinking-option\
-s"),E=get("reasoning-effort-container"),T=get("enable-thinking"),P=get("thinking-level"),F=get("thin\
-king-budget"),D=get("enable-search"),V=get("search-container"),ee=get("url-context-container"),X=get(
-"enable-maps"),K=get("maps-grounding-container"),ne=get("enable-sys-prompt"),Y=get("sys-prompt-optio\
-n"),ge=get("enable-python"),le=get("python-container"),be=get("prompt-cache-container"),ve=get("enab\
-le-prompt-cache"),Oe=h==="gpt-5-search-api",Xe=h.includes("tts"),Ze=isMistralOcrModel(h),nt=y.includes(
-"gemini-3.1-flash-lite-image"),At=y==="gemini-nano-banana-3",Jt=y==="gemini-nano-banana-2.1",Gt=y.includes(
-"gemini-3.1-flash-image")&&!nt||Jt||At,Kt=isClaudeModelKey(h),Ie=y==="gemini-3.8-flash-cyber",Se=isLlmModel()&&
-!w&&!Xe&&!y.includes("realtime")&&!y.includes("native-audio")&&!y.includes("live");be&&(Se?(be.classList.
-remove("hidden","opacity-50","pointer-events-none"),ve&&(ve.disabled=!1)):(ve&&(ve.checked=!1,ve.disabled=
-!0),be.classList.add("opacity-50","pointer-events-none"))),updatePromptCacheUi(),M&&M.classList.add(
-"hidden"),E&&E.classList.add("hidden"),I("thinking");const Je=get("vision-model-info");if(Je&&Je.classList.
-add("hidden"),E){const $e=get("reasoning-effort");if($e){Array.from($e.options).forEach(it=>{const Yt=y===
-"gpt-5.6"||y.startsWith("gpt-5.6-"),pn=y.startsWith("gpt-6"),ut=y==="gpt-6-sol"||y==="gpt-6-luna"||y===
-"gpt-6.1-terra",ie=y==="deepseek-v4.1-flash"||y==="deepseek-v4-flash-0731"||y==="deepseek-v4-flash"||
-y==="deepseek-v4-flash-vision-exp",ue=y==="deepseek-v4-pro",Pe=y.includes("grok-4.5"),Te=y.includes(
-"grok-4.6");it.value==="max"?it.classList.toggle("hidden",!Yt&&!pn&&!ie&&!ue):it.value==="xhigh"?it.
-classList.toggle("hidden",!Te&&!y.includes("multi-agent")&&!Yt&&!pn):it.value==="medium"?it.classList.
-toggle("hidden",!(isSarashinaThinkingModel(h)||y.includes("grok-4.3")||Pe||Te||y.includes("grok-4.20\
--0309-reasoning")||y.includes("grok-build")||y.includes("multi-agent")||y.includes("gpt-5")||pn||y.includes(
-"o1")||y.includes("o3"))):it.value==="none"?it.classList.toggle("hidden",!y.includes("grok-4.3")&&!y.
-includes("grok-build")&&!y.includes("gpt-5")&&!ut&&!ie&&!ue):it.value==="low"&&it.classList.toggle("\
-hidden",ue)});const Ce=$e.selectedOptions&&$e.selectedOptions[0];Ce&&Ce.classList.contains("hidden")&&
-($e.value=w?"high":"medium")}}ee&&ee.classList.add("hidden"),K&&K.classList.add("hidden"),T&&(T.disabled=
-!1),F&&(F.disabled=!0,F.classList.add("opacity-50"));const rt=isGeminiImageModelKey(h);if(Xe||Ze)V&&
-(get("enable-search").checked=!1,V.classList.add("opacity-50","pointer-events-none")),ee&&(get("enab\
-le-url-context").checked=!1,ee.classList.add("opacity-50","pointer-events-none")),K&&X&&(X.checked=!1,
-K.classList.add("opacity-50","pointer-events-none")),le&&(ge.checked=!1,le.classList.add("opacity-50",
-"pointer-events-none")),ne&&Y&&(ne.checked=!1,ne.disabled=!0,Y.classList.add("opacity-50"));else if(Gt||
-nt)K&&X&&(X.checked=!1,K.classList.add("hidden","opacity-50","pointer-events-none")),M.classList.remove(
-"hidden"),Jt||At?(Array.from(P.options).forEach($e=>{$e.disabled=$e.value==="low"}),["minimal","medi\
-um","high"].includes(P.value)||(P.value="medium")):(Array.from(P.options).forEach($e=>{["low","mediu\
-m"].includes($e.value)&&($e.disabled=!0),["minimal","high"].includes($e.value)&&($e.disabled=!1)}),[
-"minimal","high"].includes(P.value)||(P.value=nt?"minimal":"high")),T&&(T.disabled=!1),nt&&(D&&(D.checked=
-!1,D.disabled=!0),V&&V.classList.add("opacity-50","pointer-events-none"));else if(rt)K&&X&&(X.checked=
-!1,K.classList.add("hidden","opacity-50","pointer-events-none"));else if(Kt)M.classList.remove("hidd\
-en"),F&&(F.disabled=!1,F.classList.remove("opacity-50")),Array.from(P.options).forEach($e=>{$e.disabled=
-!0}),le&&(ge.checked=!1,le.classList.add("opacity-50","pointer-events-none"));else if(Ie){M&&M.classList.
-remove("hidden"),T&&(T.checked=!0,T.disabled=!0),Array.from(P.options).forEach(Ce=>{Ce.disabled=!["l\
-ow","medium","high"].includes(Ce.value)}),["low","medium","high"].includes(P.value)||(P.value="mediu\
-m"),[V,ee,K,le].forEach(Ce=>{Ce&&Ce.classList.add("opacity-50","pointer-events-none")}),[D,X,ge].forEach(
+f.checked);j(),typeof updateUploadMainBadges=="function"&&updateUploadMainBadges(),f&&(f.disabled?!h&&
+y?f.dataset.restoreChecked="1":h||delete f.dataset.restoreChecked:(h&&f.dataset.restoreChecked==="1"&&
+(f.checked=!0),delete f.dataset.restoreChecked))}l(U,"toggleOptions"),window.toggleOptions=U;function I(f){
+const h=get("thinking-options"),y=get("thinking-level"),w=get("reasoning-effort"),S=get("enable-thin\
+king"),M=get("thinking-budget-label"),E=get("thinking-budget"),T=f==="effort";if(h&&(h.dataset.thinkingMode=
+T?"effort":"thinking"),y&&y.classList.toggle("hidden",T),w&&w.classList.toggle("hidden",!T),M&&M.classList.
+toggle("hidden",T),E&&E.classList.toggle("hidden",T),!!S)if(T){S.dataset.thinkingChecked===void 0&&(S.
+dataset.thinkingChecked=S.checked?"1":"0");const P=w?Array.from(w.options).find(D=>D.value==="none"):
+null,F=!!(P&&!P.disabled&&!P.classList.contains("hidden"));S.checked=F?!!(w&&String(w.value||"").toLowerCase()!==
+"none"):!0,S.disabled=!F}else S.dataset.thinkingChecked!==void 0&&(S.checked=S.dataset.thinkingChecked===
+"1",delete S.dataset.thinkingChecked)}l(I,"setComposerThinkingMode");function j(){const f=get("model\
+-select");if(!f)return;const h=f.value,y=String(h||"").toLowerCase(),w=y.includes("deepseek"),S=y.startsWith(
+"glm-"),M=get("thinking-options"),E=get("reasoning-effort-container"),T=get("enable-thinking"),P=get(
+"thinking-level"),F=get("thinking-budget"),D=get("enable-search"),V=get("search-container"),ee=get("\
+url-context-container"),X=get("enable-maps"),K=get("maps-grounding-container"),ne=get("enable-sys-pr\
+ompt"),Y=get("sys-prompt-option"),ge=get("enable-python"),le=get("python-container"),be=get("prompt-\
+cache-container"),ve=get("enable-prompt-cache"),Oe=h==="gpt-5-search-api",Xe=h.includes("tts"),Ze=isMistralOcrModel(
+h),nt=y.includes("gemini-3.1-flash-lite-image"),At=y==="gemini-nano-banana-3",Jt=y==="gemini-nano-ba\
+nana-2.1",Gt=y.includes("gemini-3.1-flash-image")&&!nt||Jt||At,Kt=isClaudeModelKey(h),Ie=y==="gemini\
+-3.8-flash-cyber",Se=isLlmModel()&&!w&&!Xe&&!y.includes("realtime")&&!y.includes("native-audio")&&!y.
+includes("live");be&&(Se?(be.classList.remove("hidden","opacity-50","pointer-events-none"),ve&&(ve.disabled=
+!1)):(ve&&(ve.checked=!1,ve.disabled=!0),be.classList.add("opacity-50","pointer-events-none"))),updatePromptCacheUi(),
+M&&M.classList.add("hidden"),E&&E.classList.add("hidden"),I("thinking");const Je=get("vision-model-i\
+nfo");if(Je&&Je.classList.add("hidden"),E){const $e=get("reasoning-effort");if($e){Array.from($e.options).
+forEach(it=>{const Yt=y==="gpt-5.6"||y.startsWith("gpt-5.6-"),pn=y.startsWith("gpt-6"),ut=y==="gpt-6\
+-sol"||y==="gpt-6-luna"||y==="gpt-6.1-terra",ie=y==="deepseek-v4.1-flash"||y==="deepseek-v4-flash-07\
+31"||y==="deepseek-v4-flash"||y==="deepseek-v4-flash-vision-exp",ue=y==="deepseek-v4-pro",Pe=y.includes(
+"grok-4.5"),Te=y.includes("grok-4.6");it.value==="max"?it.classList.toggle("hidden",!Yt&&!pn&&!ie&&!ue):
+it.value==="xhigh"?it.classList.toggle("hidden",!Te&&!y.includes("multi-agent")&&!Yt&&!pn):it.value===
+"medium"?it.classList.toggle("hidden",!(isSarashinaThinkingModel(h)||y.includes("grok-4.3")||Pe||Te||
+y.includes("grok-4.20-0309-reasoning")||y.includes("grok-build")||y.includes("multi-agent")||y.includes(
+"gpt-5")||pn||y.includes("o1")||y.includes("o3"))):it.value==="none"?it.classList.toggle("hidden",!y.
+includes("grok-4.3")&&!y.includes("grok-build")&&!y.includes("gpt-5")&&!ut&&!ie&&!ue):it.value==="lo\
+w"&&it.classList.toggle("hidden",ue)});const Ce=$e.selectedOptions&&$e.selectedOptions[0];Ce&&Ce.classList.
+contains("hidden")&&($e.value=w?"high":"medium")}}ee&&ee.classList.add("hidden"),K&&K.classList.add(
+"hidden"),T&&(T.disabled=!1),F&&(F.disabled=!0,F.classList.add("opacity-50"));const rt=isGeminiImageModelKey(
+h);if(Xe||Ze)V&&(get("enable-search").checked=!1,V.classList.add("opacity-50","pointer-events-none")),
+ee&&(get("enable-url-context").checked=!1,ee.classList.add("opacity-50","pointer-events-none")),K&&X&&
+(X.checked=!1,K.classList.add("opacity-50","pointer-events-none")),le&&(ge.checked=!1,le.classList.add(
+"opacity-50","pointer-events-none")),ne&&Y&&(ne.checked=!1,ne.disabled=!0,Y.classList.add("opacity-5\
+0"));else if(Gt||nt)K&&X&&(X.checked=!1,K.classList.add("hidden","opacity-50","pointer-events-none")),
+M.classList.remove("hidden"),Jt||At?(Array.from(P.options).forEach($e=>{$e.disabled=$e.value==="low"}),
+["minimal","medium","high"].includes(P.value)||(P.value="medium")):(Array.from(P.options).forEach($e=>{
+["low","medium"].includes($e.value)&&($e.disabled=!0),["minimal","high"].includes($e.value)&&($e.disabled=
+!1)}),["minimal","high"].includes(P.value)||(P.value=nt?"minimal":"high")),T&&(T.disabled=!1),nt&&(D&&
+(D.checked=!1,D.disabled=!0),V&&V.classList.add("opacity-50","pointer-events-none"));else if(rt)K&&X&&
+(X.checked=!1,K.classList.add("hidden","opacity-50","pointer-events-none"));else if(Kt)M.classList.remove(
+"hidden"),F&&(F.disabled=!1,F.classList.remove("opacity-50")),Array.from(P.options).forEach($e=>{$e.
+disabled=!0}),le&&(ge.checked=!1,le.classList.add("opacity-50","pointer-events-none"));else if(Ie){M&&
+M.classList.remove("hidden"),T&&(T.checked=!0,T.disabled=!0),Array.from(P.options).forEach(Ce=>{Ce.disabled=
+!["low","medium","high"].includes(Ce.value)}),["low","medium","high"].includes(P.value)||(P.value="m\
+edium"),[V,ee,K,le].forEach(Ce=>{Ce&&Ce.classList.add("opacity-50","pointer-events-none")}),[D,X,ge].
+forEach(Ce=>{Ce&&(Ce.checked=!1,Ce.disabled=!0)});const $e=get("enable-url-context");$e&&($e.checked=
+!1,$e.disabled=!0),ne&&Y&&(ne.disabled=!1,Y.classList.remove("opacity-50"))}else if(h.includes("gemi\
+ni")&&!rt){M.classList.remove("hidden"),ee&&ee.classList.remove("hidden","opacity-50","pointer-event\
+s-none");const $e=h.includes("gemini-3")||h.includes("gemini-4");K&&($e?K.classList.remove("hidden",
+"opacity-50","pointer-events-none"):(X&&(X.checked=!1),K.classList.add("hidden","opacity-50","pointe\
+r-events-none")));const Ce=h.includes("flash"),it=h==="gemini-4-helium",Yt=h==="gemini-4-hydrogen",pn=h===
+"gemini-4-neon";Array.from(P.options).forEach(ut=>{it?ut.disabled=!["minimal","low","medium","high",
+"xhigh"].includes(ut.value):Yt||pn?ut.disabled=!["low","medium","high","xhigh"].includes(ut.value):h===
+"gemini-4-carbon"||h==="gemini-4-argon"||h==="gemini-3.8-flash"||h==="gemini-3.7-flash"?ut.disabled=
+!["low","medium","high"].includes(ut.value):h==="gemini-3.6-flash"?ut.disabled=!["medium","high"].includes(
+ut.value):h==="gemini-3.5-flash-lite"?ut.disabled=!["minimal","medium","high"].includes(ut.value):ut.
+value==="xhigh"?ut.disabled=!0:["minimal","medium"].includes(ut.value)?ut.disabled=!Ce:ut.disabled=!1}),
+it&&!["minimal","low","medium","high","xhigh"].includes(P.value)||(Yt||pn)&&!["low","medium","high",
+"xhigh"].includes(P.value)?P.value="high":(h==="gemini-4-carbon"||h==="gemini-4-argon"||h==="gemini-\
+3.8-flash"||h==="gemini-3.7-flash")&&!["low","medium","high"].includes(P.value)||h==="gemini-3.6-fla\
+sh"&&!["medium","high"].includes(P.value)?P.value="medium":h==="gemini-3.5-flash-lite"&&!["minimal",
+"medium","high"].includes(P.value)?P.value="minimal":!Ce&&["minimal","medium"].includes(P.value)&&(P.
+value="high"),$e?T&&(T.checked=!0,T.disabled=!0):T&&(T.disabled=!1),F&&h.includes("gemini-2.5")&&(F.
+disabled=!1,F.classList.remove("opacity-50")),F&&!h.includes("gemini-2.5")&&(F.disabled=!0,F.classList.
+add("opacity-50"))}if(isLlmModel()&&(y.includes("gpt-5")||y.includes("o1")||y.includes("o3")||y.includes(
+"grok-4.3")||y.includes("grok-4.5")||y.includes("grok-4.6")||y.includes("grok-4.20-0309-reasoning")||
+y.includes("grok-build")||y.includes("multi-agent")||y.includes("gpt")&&!y.includes("tts")))M&&M.classList.
+remove("hidden"),I("effort"),V&&V.classList.remove("opacity-50","pointer-events-none");else if(w){M&&
+M.classList.remove("hidden"),I("effort");const $e=get("vision-model-info");if($e&&$e.classList.toggle(
+"hidden",y==="deepseek-v4.1-flash"||y==="deepseek-v4-flash-vision-exp"),D&&(D.disabled=!1),V&&V.classList.
+remove("opacity-50","pointer-events-none"),ee){const Ce=get("enable-url-context");Ce&&(Ce.checked=!1),
+ee.classList.add("opacity-50","pointer-events-none")}K&&X&&(X.checked=!1,K.classList.add("opacity-50",
+"pointer-events-none"))}else Ze||(V&&V.classList.remove("opacity-50","pointer-events-none"),K&&X&&(X.
+checked=!1,K.classList.add("hidden","opacity-50","pointer-events-none")));if(Xe?le&&le.classList.add(
+"opacity-50","pointer-events-none"):(le&&le.classList.remove("opacity-50","pointer-events-none"),(!rt||
+Gt)&&!h.includes("gpt-image")&&(ne.disabled=!1,Y.classList.remove("opacity-50"))),(rt&&!Gt||h.includes(
+"gpt-image")||isGrokImageModel()||isIdeogramModel(h)||isLocalUpscalerModel(h)||isGrokVideoModel()||Ze)&&
+ne&&Y&&(ne.checked=!1,ne.disabled=!0,Y.classList.add("opacity-50")),isLocalUpscalerModel(h)){[D,X,ge].
+forEach(Ce=>{Ce&&(Ce.checked=!1,Ce.disabled=!0)});const $e=get("enable-url-context");$e&&($e.checked=
+!1,$e.disabled=!0),[V,ee,K,le].forEach(Ce=>{Ce&&Ce.classList.add("opacity-50","pointer-events-none")})}
+if(le&&(isLlmModel()?(le.classList.remove("hidden"),ge.disabled=!1):(ge.checked=!1,ge.disabled=!0,le.
+classList.add("hidden"))),Oe?(D&&(D.checked=!0,D.disabled=!0),V&&V.classList.add("opacity-50","point\
+er-events-none"),le&&(ge.checked=!1,ge.disabled=!0,le.classList.add("opacity-50","pointer-events-non\
+e"))):D&&!h.includes("tts")&&!Ze&&!nt&&!isLocalUpscalerModel(h)&&(D.disabled=!1),Ie){[D,X,ge].forEach(
 Ce=>{Ce&&(Ce.checked=!1,Ce.disabled=!0)});const $e=get("enable-url-context");$e&&($e.checked=!1,$e.disabled=
-!0),ne&&Y&&(ne.disabled=!1,Y.classList.remove("opacity-50"))}else if(h.includes("gemini")&&!rt){M.classList.
-remove("hidden"),ee&&ee.classList.remove("hidden","opacity-50","pointer-events-none");const $e=h.includes(
-"gemini-3")||h.includes("gemini-4");K&&($e?K.classList.remove("hidden","opacity-50","pointer-events-\
-none"):(X&&(X.checked=!1),K.classList.add("hidden","opacity-50","pointer-events-none")));const Ce=h.
-includes("flash"),it=h==="gemini-4-helium",Yt=h==="gemini-4-hydrogen",pn=h==="gemini-4-neon";Array.from(
-P.options).forEach(ut=>{it?ut.disabled=!["minimal","low","medium","high","xhigh"].includes(ut.value):
-Yt||pn?ut.disabled=!["low","medium","high","xhigh"].includes(ut.value):h==="gemini-4-carbon"||h==="g\
-emini-4-argon"||h==="gemini-3.8-flash"||h==="gemini-3.7-flash"?ut.disabled=!["low","medium","high"].
-includes(ut.value):h==="gemini-3.6-flash"?ut.disabled=!["medium","high"].includes(ut.value):h==="gem\
-ini-3.5-flash-lite"?ut.disabled=!["minimal","medium","high"].includes(ut.value):ut.value==="xhigh"?ut.
-disabled=!0:["minimal","medium"].includes(ut.value)?ut.disabled=!Ce:ut.disabled=!1}),it&&!["minimal",
-"low","medium","high","xhigh"].includes(P.value)||(Yt||pn)&&!["low","medium","high","xhigh"].includes(
-P.value)?P.value="high":(h==="gemini-4-carbon"||h==="gemini-4-argon"||h==="gemini-3.8-flash"||h==="g\
-emini-3.7-flash")&&!["low","medium","high"].includes(P.value)||h==="gemini-3.6-flash"&&!["medium","h\
-igh"].includes(P.value)?P.value="medium":h==="gemini-3.5-flash-lite"&&!["minimal","medium","high"].includes(
-P.value)?P.value="minimal":!Ce&&["minimal","medium"].includes(P.value)&&(P.value="high"),$e?T&&(T.checked=
-!0,T.disabled=!0):T&&(T.disabled=!1),F&&h.includes("gemini-2.5")&&(F.disabled=!1,F.classList.remove(
-"opacity-50")),F&&!h.includes("gemini-2.5")&&(F.disabled=!0,F.classList.add("opacity-50"))}if(isLlmModel()&&
-(y.includes("gpt-5")||y.includes("o1")||y.includes("o3")||y.includes("grok-4.3")||y.includes("grok-4\
-.5")||y.includes("grok-4.6")||y.includes("grok-4.20-0309-reasoning")||y.includes("grok-build")||y.includes(
-"multi-agent")||y.includes("gpt")&&!y.includes("tts")))M&&M.classList.remove("hidden"),I("effort"),V&&
-V.classList.remove("opacity-50","pointer-events-none");else if(w){M&&M.classList.remove("hidden"),I(
-"effort");const $e=get("vision-model-info");if($e&&$e.classList.toggle("hidden",y==="deepseek-v4.1-f\
-lash"||y==="deepseek-v4-flash-vision-exp"),D&&(D.disabled=!1),V&&V.classList.remove("opacity-50","po\
-inter-events-none"),ee){const Ce=get("enable-url-context");Ce&&(Ce.checked=!1),ee.classList.add("opa\
-city-50","pointer-events-none")}K&&X&&(X.checked=!1,K.classList.add("opacity-50","pointer-events-non\
-e"))}else Ze||(V&&V.classList.remove("opacity-50","pointer-events-none"),K&&X&&(X.checked=!1,K.classList.
-add("hidden","opacity-50","pointer-events-none")));if(Xe?le&&le.classList.add("opacity-50","pointer-\
-events-none"):(le&&le.classList.remove("opacity-50","pointer-events-none"),(!rt||Gt)&&!h.includes("g\
-pt-image")&&(ne.disabled=!1,Y.classList.remove("opacity-50"))),(rt&&!Gt||h.includes("gpt-image")||isGrokImageModel()||
-isIdeogramModel(h)||isLocalUpscalerModel(h)||isGrokVideoModel()||Ze)&&ne&&Y&&(ne.checked=!1,ne.disabled=
-!0,Y.classList.add("opacity-50")),isLocalUpscalerModel(h)){[D,X,ge].forEach(Ce=>{Ce&&(Ce.checked=!1,
-Ce.disabled=!0)});const $e=get("enable-url-context");$e&&($e.checked=!1,$e.disabled=!0),[V,ee,K,le].
-forEach(Ce=>{Ce&&Ce.classList.add("opacity-50","pointer-events-none")})}if(le&&(isLlmModel()?(le.classList.
-remove("hidden"),ge.disabled=!1):(ge.checked=!1,ge.disabled=!0,le.classList.add("hidden"))),Oe?(D&&(D.
-checked=!0,D.disabled=!0),V&&V.classList.add("opacity-50","pointer-events-none"),le&&(ge.checked=!1,
-ge.disabled=!0,le.classList.add("opacity-50","pointer-events-none"))):D&&!h.includes("tts")&&!Ze&&!nt&&
-!isLocalUpscalerModel(h)&&(D.disabled=!1),Ie){[D,X,ge].forEach(Ce=>{Ce&&(Ce.checked=!1,Ce.disabled=!0)});
-const $e=get("enable-url-context");$e&&($e.checked=!1,$e.disabled=!0),[V,ee,K,le].forEach(Ce=>{Ce&&Ce.
-classList.add("opacity-50","pointer-events-none")})}S&&(Je&&Je.classList.toggle("hidden",["glm-5.3-f\
-lash","glm-5.3-flashx","glm-4.6v","glm-4.6v-flashx","glm-4.6v-flash","glm-4.5v"].includes(y)),[D,ge].
-forEach($e=>{$e&&($e.checked=!1,$e.disabled=!0)}),[V,le].forEach($e=>{$e&&$e.classList.add("opacity-\
-50","pointer-events-none")})),applySarashinaToggleOptions(h,y,{searchChk:D,pyChk:ge,searchCont:V,pyCont:le,
-thinkOpts:M,thinkChk:T,reasonOpts:E,sysChk:ne,sysLbl:Y,vmi:Je,setMode:I}),updateSarashinaTaskUi(h);const Xt=get(
-"mask-btn");Xt&&(isGptImageModel()||isIdeogramObjectRemoval()||isNanoBanana3MaskEnabled()?Xt.classList.
-remove("hidden"):(Xt.classList.add("hidden"),currentMaskImage=null,updateMaskPreview())),updateTtsUi(),
-updateStsUi(),updateStsOptions(),d(),u(),m(),x(),b(),v(),k(),_(),C(),updateBatchUi(h);const un=get("\
-gemini-free-tier-container");if(un){const $e=typeof isGeminiApiModel=="function"&&isGeminiApiModel(h)&&
-(typeof currentGeminiBackend!="function"||currentGeminiBackend()!=="vertex_ai");un.classList.toggle(
-"hidden",!$e)}A(),O(),R(),purgeUnsupportedAttachments(!0),refreshMinimalOptionsIfOpen(),applyMcpPromptChipUi()}
-l(j,"toggleOptionsForModel"),get("model-select")&&(get("model-select").addEventListener("change",U),
-get("model-select").addEventListener("change",()=>schedulePromptTokenEstimate(!0))),bindPromptCacheControls(),
+!0),[V,ee,K,le].forEach(Ce=>{Ce&&Ce.classList.add("opacity-50","pointer-events-none")})}S&&(Je&&Je.classList.
+toggle("hidden",["glm-5.3-flash","glm-5.3-flashx","glm-4.6v","glm-4.6v-flashx","glm-4.6v-flash","glm\
+-4.5v"].includes(y)),[D,ge].forEach($e=>{$e&&($e.checked=!1,$e.disabled=!0)}),[V,le].forEach($e=>{$e&&
+$e.classList.add("opacity-50","pointer-events-none")})),applySarashinaToggleOptions(h,y,{searchChk:D,
+pyChk:ge,searchCont:V,pyCont:le,thinkOpts:M,thinkChk:T,reasonOpts:E,sysChk:ne,sysLbl:Y,vmi:Je,setMode:I}),
+updateSarashinaTaskUi(h);const Xt=get("mask-btn");Xt&&(isGptImageModel()||isIdeogramObjectRemoval()||
+isNanoBanana3MaskEnabled()?Xt.classList.remove("hidden"):(Xt.classList.add("hidden"),currentMaskImage=
+null,updateMaskPreview())),updateTtsUi(),updateStsUi(),updateStsOptions(),d(),u(),m(),x(),b(),v(),k(),
+_(),C(),updateBatchUi(h);const un=get("gemini-free-tier-container");if(un){const $e=typeof isGeminiApiModel==
+"function"&&isGeminiApiModel(h)&&(typeof currentGeminiBackend!="function"||currentGeminiBackend()!==
+"vertex_ai");un.classList.toggle("hidden",!$e)}A(),O(),R(),purgeUnsupportedAttachments(!0),refreshMinimalOptionsIfOpen(),
+applyMcpPromptChipUi()}l(j,"toggleOptionsForModel"),get("model-select")&&(get("model-select").addEventListener(
+"change",U),get("model-select").addEventListener("change",()=>schedulePromptTokenEstimate(!0))),bindPromptCacheControls(),
 U(),minimalPromptMode?setMinimalPromptMode(!0):setCompactPromptMode(compactPromptMode,!0),renderWelcomeQuickStart();
 const L=get("enable-canvas-mode");L&&(L.checked=canvasModeEnabled,L.addEventListener("change",()=>syncCanvasModeUi(
 L.checked))),syncCanvasModeUi(canvasModeEnabled,{persist:!1,skipReset:!1});const $=get("enable-codin\
@@ -3121,41 +3121,54 @@ lay");function _openVisionModelSelector(){window._visionPickerActive=!0,openMode
 ()=>{const e=get("model-search");e&&(e.value=""),renderModelList("")},50)}l(_openVisionModelSelector,
 "_openVisionModelSelector");function closeUploadModal(e=!1){typeof window.hideDropOverlay=="function"&&
 window.hideDropOverlay(),hideModal("upload-modal"),!e&&location.pathname==="/upload"&&history.back()}
-l(closeUploadModal,"closeUploadModal");function syncUploadRowsFromCurrent(){const e=get("upload-list");
-if(!e)return;const t=new Set;e.querySelectorAll("[data-filename]").forEach(n=>{const i=n.getAttribute(
-"data-filename");i&&t.add(i)}),currentImageUrls.forEach(n=>{t.has(n)||addStoredUploadRow(n,{source:getAttachmentSourceForPath(
-n),displayName:getAttachmentNameForPath(n)})}),e.children.length===0&&(e.innerHTML='<div class="text\
--xs text-gray-500">\u307E\u3060\u30A2\u30C3\u30D7\u30ED\u30FC\u30C9\u304C\u3042\u308A\u307E\u305B\u3093\u3002</div>')}
-l(syncUploadRowsFromCurrent,"syncUploadRowsFromCurrent");function decrementUploadTotal(e){uploadProgressState.
-total>0&&uploadProgressState.total--,uploadProgressState.perFilePct.hasOwnProperty(e)&&(delete uploadProgressState.
-perFilePct[e],uploadProgressState.active>0&&uploadProgressState.active--),uploadProgressState.active<=
-0&&(uploadProgressState.total=0,uploadProgressState.completed=0,uploadProgressState.active=0,uploadProgressState.
-perFilePct={}),updateFilePreview()}l(decrementUploadTotal,"decrementUploadTotal");function addStoredUploadRow(e,t={}){
-if(!e||(e=normalizeAttachmentPath(e),!e))return null;const n=normalizeAttachmentSource(t.source),i=get(
-"upload-list");if(!i)return null;i.children.length===1&&i.children[0].classList.contains("text-gray-\
-500")&&(i.innerHTML="");const a=e.split("/").pop()||e,o=normalizeAttachmentDisplayName(t.displayName)||
-getAttachmentNameForPath(e)||a,r=(a.split(".").pop()||"").toLowerCase(),c=["png","jpg","jpeg","webp",
-"gif"].includes(r),d=buildFileUrl(e),u=c?buildAttachmentPreviewUrl(e):d,m=`lib_${Date.now()}_${Math.
-random().toString(36).slice(2,8)}`,g=document.createElement("div");g.className="upload-row ui-enter \
-bg-gray-900/60 rounded p-2",g.dataset.uploadId=m,g.setAttribute("data-filename",e),g.dataset.fileSource=
-n,g.dataset.displayName=o,g.dataset.defaultDisplayName=o,g.dataset.sendNameCustomized="";const b=escapeHtml(
-o),v=c&&!browserFastModeEnabled?'<button class="upload-marker text-[10px] border rounded px-2 py-1">\
-\u753B\u50CF\u7DE8\u96C6</button>':"",x=c&&isDenoisableStaticImageUrl(d,o)?'<button class="upload-de\
-noise text-[10px] border rounded px-2 py-1" title="\u7AEF\u672B\u5185\u3067\u30CE\u30A4\u30BA\u9664\u53BB">\u30CE\u30A4\u30BA\u9664\u53BB</button>':
-"",k=c?`<img src="${u}" loading="lazy" decoding="async" class="upload-preview w-12 h-12 object-cover\
- rounded border border-gray-700 cursor-pointer" alt="${b}">`:'<div class="upload-preview w-12 h-12 b\
-g-gray-800 rounded border border-gray-700 flex items-center justify-center text-gray-400 text-sm cur\
-sor-pointer">FILE</div>';g.innerHTML=`
+l(closeUploadModal,"closeUploadModal");function updateUploadMainBadges(){const e=get("upload-list");
+if(!e)return;const t=typeof isImageGenerationModel=="function"&&isImageGenerationModel(),n=Array.from(
+e.querySelectorAll(".upload-row"));let i=!1;n.forEach(a=>{const o=a.querySelector(".upload-main-tag"),
+r=a.querySelector(".upload-set-main"),c=a.querySelector("img.upload-preview")!==null;if(!t||!c){o&&o.
+classList.add("hidden"),r&&r.classList.add("hidden");return}i?(o&&o.classList.add("hidden"),r&&r.classList.
+remove("hidden")):(i=!0,o&&o.classList.remove("hidden"),r&&r.classList.add("hidden"))})}l(updateUploadMainBadges,
+"updateUploadMainBadges");function setUploadRowAsMain(e){const t=get("upload-list");if(!t||!e||e.parentElement!==
+t)return;t.firstElementChild!==e&&t.insertBefore(e,t.firstElementChild);const n=e.getAttribute("data\
+-filename");if(n&&Array.isArray(currentImageUrls)){const i=currentImageUrls.indexOf(n);i>0&&(currentImageUrls.
+splice(i,1),currentImageUrls.unshift(n))}updateUploadMainBadges(),updateFilePreview()}l(setUploadRowAsMain,
+"setUploadRowAsMain");function syncUploadRowsFromCurrent(){const e=get("upload-list");if(!e)return;const t=new Set;
+e.querySelectorAll("[data-filename]").forEach(n=>{const i=n.getAttribute("data-filename");i&&t.add(i)}),
+currentImageUrls.forEach(n=>{t.has(n)||addStoredUploadRow(n,{source:getAttachmentSourceForPath(n),displayName:getAttachmentNameForPath(
+n)})}),e.children.length===0&&(e.innerHTML='<div class="text-xs text-gray-500">\u307E\u3060\u30A2\u30C3\u30D7\u30ED\u30FC\u30C9\u304C\u3042\u308A\u307E\u305B\u3093\u3002</div>'),
+updateUploadMainBadges()}l(syncUploadRowsFromCurrent,"syncUploadRowsFromCurrent");function decrementUploadTotal(e){
+uploadProgressState.total>0&&uploadProgressState.total--,uploadProgressState.perFilePct.hasOwnProperty(
+e)&&(delete uploadProgressState.perFilePct[e],uploadProgressState.active>0&&uploadProgressState.active--),
+uploadProgressState.active<=0&&(uploadProgressState.total=0,uploadProgressState.completed=0,uploadProgressState.
+active=0,uploadProgressState.perFilePct={}),updateFilePreview()}l(decrementUploadTotal,"decrementUpl\
+oadTotal");function addStoredUploadRow(e,t={}){if(!e||(e=normalizeAttachmentPath(e),!e))return null;
+const n=normalizeAttachmentSource(t.source),i=get("upload-list");if(!i)return null;i.children.length===
+1&&i.children[0].classList.contains("text-gray-500")&&(i.innerHTML="");const a=e.split("/").pop()||e,
+o=normalizeAttachmentDisplayName(t.displayName)||getAttachmentNameForPath(e)||a,r=(a.split(".").pop()||
+"").toLowerCase(),c=["png","jpg","jpeg","webp","gif"].includes(r),d=buildFileUrl(e),u=c?buildAttachmentPreviewUrl(
+e):d,m=`lib_${Date.now()}_${Math.random().toString(36).slice(2,8)}`,g=document.createElement("div");
+g.className="upload-row ui-enter bg-gray-900/60 rounded p-2",g.dataset.uploadId=m,g.setAttribute("da\
+ta-filename",e),g.dataset.fileSource=n,g.dataset.displayName=o,g.dataset.defaultDisplayName=o,g.dataset.
+sendNameCustomized="";const b=escapeHtml(o),v=c&&!browserFastModeEnabled?'<button class="upload-mark\
+er text-[10px] border rounded px-2 py-1">\u753B\u50CF\u7DE8\u96C6</button>':"",x=c&&isDenoisableStaticImageUrl(
+d,o)?'<button class="upload-denoise text-[10px] border rounded px-2 py-1" title="\u7AEF\u672B\u5185\u3067\u30CE\u30A4\u30BA\u9664\u53BB">\u30CE\u30A4\u30BA\u9664\u53BB</b\
+utton>':"",k=c?`<img src="${u}" loading="lazy" decoding="async" class="upload-preview w-12 h-12 obje\
+ct-cover rounded border border-gray-700 cursor-pointer" alt="${b}">`:'<div class="upload-preview w-1\
+2 h-12 bg-gray-800 rounded border border-gray-700 flex items-center justify-center text-gray-400 tex\
+t-sm cursor-pointer">FILE</div>';g.innerHTML=`
                 <div class="flex items-center gap-3">
                     ${k}
                     <div class="flex-1 min-w-0">
                         <div class="truncate text-xs text-gray-200">${b}</div>
                         <div class="flex items-center gap-2">
                             <div class="upload-status text-[10px] text-gray-400">ready</div>
+                            <span class="upload-main-tag hidden text-[10px] font-medium px-1.5 py-0.\
+5 rounded bg-blue-600/30 text-blue-300 border border-blue-500/40">\u30E1\u30A4\u30F3</span>
                             <span class="upload-marker-tag hidden">\u7DE8\u96C6\u6E08\u307F</span>
                         </div>
                     </div>
                     <div class="flex items-center gap-1 flex-wrap justify-end">
+                        <button class="upload-set-main hidden text-[10px] text-blue-300 hover:text-w\
+hite border border-blue-500/40 rounded px-2 py-1">\u30E1\u30A4\u30F3\u306B\u5909\u66F4</button>
                         ${x}
                         ${v}
                         <button class="upload-send-name text-[10px] text-gray-300 hover:text-white b\
@@ -3168,39 +3181,44 @@ rder border-gray-700 rounded px-2 py-1">\u524A\u9664</button>
                     <div style="width:100%"></div>
                 </div>
             `;const _=g.querySelector(".upload-preview");_&&(_.onclick=()=>openFileViewer(d,getRowAttachmentName(
-g)||o));const C=g.querySelector(".upload-send-name");C&&(C.onclick=()=>promptRowAttachmentName(g));const A=g.
-querySelector(".upload-remove");A&&(A.onclick=()=>{uploadCancelTokens.add(m),browserFastLocalFiles.delete(
-m),waifu2xLocalFiles.delete(m),decrementUploadTotal(m);const U=g.getAttribute("data-filename");U&&(currentImageUrls=
-currentImageUrls.filter(I=>I!==U)),setRowMarkerState(g,!1),g.remove(),updateFilePreview(),i.children.
-length===0&&(i.innerHTML='<div class="text-xs text-gray-500">\u307E\u3060\u30A2\u30C3\u30D7\u30ED\u30FC\u30C9\u304C\u3042\u308A\u307E\u305B\u3093\u3002</div>')});
-const O=g.querySelector(".upload-marker");O&&(O.onclick=()=>openMarkerModalForRow(g));const R=g.querySelector(
-".upload-denoise");return R&&(R.onclick=()=>openAnimeDenoiseForRow(g)),setAttachmentSourceForPath(e,
-n),setAttachmentNameForPath(e,o),i.appendChild(g),{row:g,bar:g.querySelector(".upload-progress > div"),
-status:g.querySelector(".upload-status"),uploadId:m}}l(addStoredUploadRow,"addStoredUploadRow");function addUploadRow(e){
-const t=get("upload-list");if(!t)return null;t.children.length===1&&t.children[0].classList.contains(
-"text-gray-500")&&(t.innerHTML="");const n=`up_${Date.now()}_${Math.random().toString(36).slice(2,8)}`,
-i=document.createElement("div");i.className="upload-row ui-enter bg-gray-900/60 rounded p-2",i.dataset.
-uploadId=n,i.dataset.fileSource="upload";const a=normalizeAttachmentDisplayName(e.name||"file")||"fi\
-le";i.dataset.displayName=a,i.dataset.defaultDisplayName=a,i.dataset.sendNameCustomized="";const o=escapeHtml(
-a),r=e&&e.type&&e.type.startsWith("image/");let c='<div class="upload-preview w-12 h-12 bg-gray-800 \
-rounded border border-gray-700 flex items-center justify-center text-gray-400 text-sm">FILE</div>';const d=r&&
-!browserFastModeEnabled?'<button class="upload-marker text-[10px] border rounded px-2 py-1">\u753B\u50CF\u7DE8\u96C6</bu\
-tton>':"",u=r&&isDenoisableStaticImageUrl("",a)?'<button class="upload-denoise text-[10px] border ro\
-unded px-2 py-1" title="\u7AEF\u672B\u5185\u3067\u30CE\u30A4\u30BA\u9664\u53BB">\u30CE\u30A4\u30BA\u9664\u53BB</button>':
-"";let m="";r?(m=URL.createObjectURL(e),c=`<img src="${m}" class="upload-preview w-12 h-12 object-co\
-ver rounded border border-gray-700 cursor-pointer" alt="${o}">`):(m=URL.createObjectURL(e),c='<div c\
-lass="upload-preview w-12 h-12 bg-gray-800 rounded border border-gray-700 flex items-center justify-\
-center text-gray-400 text-sm cursor-pointer">FILE</div>'),i.innerHTML=`
+g)||o));const C=g.querySelector(".upload-set-main");C&&(C.onclick=()=>setUploadRowAsMain(g));const A=g.
+querySelector(".upload-send-name");A&&(A.onclick=()=>promptRowAttachmentName(g));const O=g.querySelector(
+".upload-remove");O&&(O.onclick=()=>{uploadCancelTokens.add(m),browserFastLocalFiles.delete(m),waifu2xLocalFiles.
+delete(m),decrementUploadTotal(m);const I=g.getAttribute("data-filename");I&&(currentImageUrls=currentImageUrls.
+filter(j=>j!==I)),setRowMarkerState(g,!1),g.remove(),updateUploadMainBadges(),updateFilePreview(),i.
+children.length===0&&(i.innerHTML='<div class="text-xs text-gray-500">\u307E\u3060\u30A2\u30C3\u30D7\u30ED\u30FC\u30C9\u304C\u3042\u308A\u307E\u305B\u3093\u3002</div>')});
+const R=g.querySelector(".upload-marker");R&&(R.onclick=()=>openMarkerModalForRow(g));const U=g.querySelector(
+".upload-denoise");return U&&(U.onclick=()=>openAnimeDenoiseForRow(g)),setAttachmentSourceForPath(e,
+n),setAttachmentNameForPath(e,o),i.appendChild(g),updateUploadMainBadges(),{row:g,bar:g.querySelector(
+".upload-progress > div"),status:g.querySelector(".upload-status"),uploadId:m}}l(addStoredUploadRow,
+"addStoredUploadRow");function addUploadRow(e){const t=get("upload-list");if(!t)return null;t.children.
+length===1&&t.children[0].classList.contains("text-gray-500")&&(t.innerHTML="");const n=`up_${Date.now()}\
+_${Math.random().toString(36).slice(2,8)}`,i=document.createElement("div");i.className="upload-row u\
+i-enter bg-gray-900/60 rounded p-2",i.dataset.uploadId=n,i.dataset.fileSource="upload";const a=normalizeAttachmentDisplayName(
+e.name||"file")||"file";i.dataset.displayName=a,i.dataset.defaultDisplayName=a,i.dataset.sendNameCustomized=
+"";const o=escapeHtml(a),r=e&&e.type&&e.type.startsWith("image/");let c='<div class="upload-preview \
+w-12 h-12 bg-gray-800 rounded border border-gray-700 flex items-center justify-center text-gray-400 \
+text-sm">FILE</div>';const d=r&&!browserFastModeEnabled?'<button class="upload-marker text-[10px] bo\
+rder rounded px-2 py-1">\u753B\u50CF\u7DE8\u96C6</button>':"",u=r&&isDenoisableStaticImageUrl("",a)?
+'<button class="upload-denoise text-[10px] border rounded px-2 py-1" title="\u7AEF\u672B\u5185\u3067\u30CE\u30A4\u30BA\u9664\u53BB">\u30CE\u30A4\u30BA\u9664\u53BB</button\
+>':"";let m="";r?(m=URL.createObjectURL(e),c=`<img src="${m}" class="upload-preview w-12 h-12 object\
+-cover rounded border border-gray-700 cursor-pointer" alt="${o}">`):(m=URL.createObjectURL(e),c='<di\
+v class="upload-preview w-12 h-12 bg-gray-800 rounded border border-gray-700 flex items-center justi\
+fy-center text-gray-400 text-sm cursor-pointer">FILE</div>'),i.innerHTML=`
                 <div class="flex items-center gap-3">
                     ${c}
                     <div class="flex-1 min-w-0">
                         <div class="truncate text-xs text-gray-200">${o}</div>
                         <div class="flex items-center gap-2">
                             <div class="upload-status text-[10px] text-gray-400">\u5F85\u6A5F\u4E2D</div>
+                            <span class="upload-main-tag hidden text-[10px] font-medium px-1.5 py-0.\
+5 rounded bg-blue-600/30 text-blue-300 border border-blue-500/40">\u30E1\u30A4\u30F3</span>
                             <span class="upload-marker-tag hidden">\u7DE8\u96C6\u6E08\u307F</span>
                         </div>
                     </div>
                     <div class="flex items-center gap-1 flex-wrap justify-end">
+                        <button class="upload-set-main hidden text-[10px] text-blue-300 hover:text-w\
+hite border border-blue-500/40 rounded px-2 py-1">\u30E1\u30A4\u30F3\u306B\u5909\u66F4</button>
                         ${u}
                         ${d}
                         <button class="upload-send-name text-[10px] text-gray-300 hover:text-white b\
@@ -3218,17 +3236,17 @@ url"),A=normalizeAttachmentDisplayName(i.dataset.displayName)||e.name||_||"";ope
 querySelector(".upload-remove");b&&(b.onclick=()=>{uploadCancelTokens.add(n),browserFastLocalFiles.delete(
 n),waifu2xLocalFiles.delete(n),decrementUploadTotal(n);const _=i.getAttribute("data-local-url");_&&URL.
 revokeObjectURL(_);const C=i.getAttribute("data-filename");C&&(currentImageUrls=currentImageUrls.filter(
-A=>A!==C)),setRowMarkerState(i,!1),i.remove(),updateFilePreview(),t.children.length===0&&(t.innerHTML=
-'<div class="text-xs text-gray-500">\u307E\u3060\u30A2\u30C3\u30D7\u30ED\u30FC\u30C9\u304C\u3042\u308A\u307E\u305B\u3093\u3002</div>')});
+A=>A!==C)),setRowMarkerState(i,!1),i.remove(),updateUploadMainBadges(),updateFilePreview(),t.children.
+length===0&&(t.innerHTML='<div class="text-xs text-gray-500">\u307E\u3060\u30A2\u30C3\u30D7\u30ED\u30FC\u30C9\u304C\u3042\u308A\u307E\u305B\u3093\u3002</div>')});
 const v=i.querySelector(".upload-marker");v&&(v.onclick=()=>openMarkerModalForRow(i));const x=i.querySelector(
 ".upload-denoise");x&&(x.onclick=()=>openAnimeDenoiseForRow(i));const k=i.querySelector(".upload-sen\
-d-name");return k&&(k.onclick=()=>promptRowAttachmentName(i)),t.appendChild(i),{uploadId:n,row:i,status:i.
-querySelector(".upload-status"),bar:i.querySelector(".upload-progress > div")}}l(addUploadRow,"addUp\
-loadRow");const CHUNK_THRESHOLD_BYTES=20*1024*1024;async function uploadFileChunked(e,t){if(isUploadCancelled(
-t)||!e)return!1;let n=!1;window.ConnectionMonitor&&(window.ConnectionMonitor.operationStarted(),n=!0);
-try{const i=await apiFetch("/upload/init",{method:"POST",headers:{"Content-Type":"application/json",
-"X-CSRF-Token":csrfToken},body:JSON.stringify({filename:e.name,size:e.size})}),a=await i.json();if(!i.
-ok){const g=a&&a.error?a.error:"\u30A2\u30C3\u30D7\u30ED\u30FC\u30C9\u306B\u5931\u6557\u3057\u307E\u3057\u305F";
+d-name");return k&&(k.onclick=()=>promptRowAttachmentName(i)),t.appendChild(i),updateUploadMainBadges(),
+{uploadId:n,row:i,status:i.querySelector(".upload-status"),bar:i.querySelector(".upload-progress > d\
+iv")}}l(addUploadRow,"addUploadRow");const CHUNK_THRESHOLD_BYTES=20*1024*1024;async function uploadFileChunked(e,t){
+if(isUploadCancelled(t)||!e)return!1;let n=!1;window.ConnectionMonitor&&(window.ConnectionMonitor.operationStarted(),
+n=!0);try{const i=await apiFetch("/upload/init",{method:"POST",headers:{"Content-Type":"application/\
+json","X-CSRF-Token":csrfToken},body:JSON.stringify({filename:e.name,size:e.size})}),a=await i.json();
+if(!i.ok){const g=a&&a.error?a.error:"\u30A2\u30C3\u30D7\u30ED\u30FC\u30C9\u306B\u5931\u6557\u3057\u307E\u3057\u305F";
 return t&&t.status&&(t.status.textContent="\u5931\u6557"),showToast(g,"error",!0),!1}const o=a.upload_id,
 r=a.chunk_size||10*1024*1024,c=Math.ceil(e.size/r);for(let g=0;g<c;g++){const b=g*r,v=Math.min(e.size,
 b+r),x=e.slice(b,v);if(!await new Promise(_=>{const C=new XMLHttpRequest;C.open("POST","/upload/chun\

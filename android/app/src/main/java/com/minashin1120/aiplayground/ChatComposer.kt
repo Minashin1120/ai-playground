@@ -304,4 +304,12 @@ internal class ChatComposer(
             .put("gemini_free_tier", state.value.geminiFreeTier), token())
 
     fun removeAttachment(reference: String) { mutable.update { it.copy(attachments = it.attachments.filterNot { a -> a.reference == reference }) } }
+
+    fun setMainAttachment(reference: String) {
+        mutable.update { current ->
+            val target = current.attachments.firstOrNull { it.reference == reference } ?: return@update current
+            val rest = current.attachments.filterNot { it.reference == reference }
+            current.copy(attachments = listOf(target) + rest)
+        }
+    }
 }

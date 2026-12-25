@@ -20059,7 +20059,7 @@
             }
             setAttachmentSourceForPath(filepath, source);
             setAttachmentNameForPath(filepath, displayName);
-            list.prepend(row);
+            list.appendChild(row);
             return {
                 row: row,
                 bar: row.querySelector('.upload-progress > div'),
@@ -20161,7 +20161,7 @@
             if (sendNameBtn) {
                 sendNameBtn.onclick = () => promptRowAttachmentName(row);
             }
-            list.prepend(row);
+            list.appendChild(row);
             return {
                 uploadId,
                 row,
@@ -24438,11 +24438,20 @@
             const thoughtSignatures = [];
             let contentEl = null;
             let thoughtEl = null;
+            let thoughtSegment = '';
+            let lastTimelineKind = '';
             let started = false;
             const pyBoxes = {};
             const pyExecPayloads = [];
             let currentPyId = null;
             let currentPyCode = '';
+            const appendFastTimelineHtml = (html) => {
+                if (!adiv || !html) return;
+                const items = adiv.querySelectorAll('.search-box, .thought-container, .python-box, .image-analysis-box');
+                const anchor = items.length ? items[items.length - 1] : null;
+                if (anchor) anchor.insertAdjacentHTML('afterend', html);
+                else adiv.insertAdjacentHTML('afterbegin', html);
+            };
             const finishProgress = window.ProgressSpinner ? window.ProgressSpinner.startFlow('browserFast') : null;
             let browserFastOpStarted = false;
             try {
@@ -24508,8 +24517,9 @@
                                     currentPyId = `browserFastPy_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
                                     currentPyCode = pyCode;
                                     if (!pyBoxes[currentPyId]) {
-                                        adiv.insertAdjacentHTML('afterbegin', browserFastPythonBoxHtml(currentPyId));
+                                        appendFastTimelineHtml(browserFastPythonBoxHtml(currentPyId));
                                         pyBoxes[currentPyId] = adiv.querySelector(`[data-py-id="${currentPyId}"]`);
+                                        lastTimelineKind = 'python';
                                     }
                                     updateBrowserFastPythonBox(pyBoxes[currentPyId], 'code', pyCode);
                                     return;
@@ -24520,16 +24530,27 @@
                                     const pyId = currentPyId || `browserFastPy_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
                                     pyExecPayloads.push({ code: currentPyCode || '', output: pyOutput });
                                     if (!pyBoxes[pyId]) {
-                                        adiv.insertAdjacentHTML('afterbegin', browserFastPythonBoxHtml(pyId));
+                                        appendFastTimelineHtml(browserFastPythonBoxHtml(pyId));
                                         pyBoxes[pyId] = adiv.querySelector(`[data-py-id="${pyId}"]`);
+                                        lastTimelineKind = 'python';
                                     }
                                     updateBrowserFastPythonBox(pyBoxes[pyId], 'output', pyOutput);
                                     return;
                                 }
                                 const text = typeof part.text === 'string' ? part.text : '';
                                 if (!text) return;
-                                if (part.thought === true) thought += text;
-                                else content += text;
+                                if (part.thought === true) {
+                                    thought += text;
+                                    if (lastTimelineKind !== 'thought' || !thoughtEl || !adiv.contains(thoughtEl)) {
+                                        appendFastTimelineHtml('<div class="thought-container"><div class="thought-header" onclick="toggleThinking(this)"><i class="fas fa-brain text-purple-400"></i> Thinking Process</div><div class="thought-content"></div></div>');
+                                        const allThoughts = adiv.querySelectorAll('.thought-content');
+                                        thoughtEl = allThoughts.length ? allThoughts[allThoughts.length - 1] : null;
+                                        thoughtSegment = '';
+                                        lastTimelineKind = 'thought';
+                                    }
+                                    thoughtSegment += text;
+                                    if (thoughtEl) thoughtEl.textContent = thoughtSegment;
+                                } else content += text;
                             });
                         });
                         if (!started && (content || thought)) {
@@ -24538,12 +24559,8 @@
                             if (pending) pending.remove();
                             started = true;
                         }
-                        if (thought) {
-                            if (!thoughtEl) {
-                                adiv.insertAdjacentHTML('afterbegin', '<div class="thought-container"><div class="thought-header" onclick="toggleThinking(this)"><i class="fas fa-brain text-purple-400"></i> Thinking Process</div><div class="thought-content"></div></div>');
-                                thoughtEl = adiv.querySelector('.thought-content');
-                            }
-                            thoughtEl.textContent = thought;
+                        if (thoughtEl && thoughtSegment) {
+                            thoughtEl.textContent = thoughtSegment;
                         }
                         if (content) {
                             if (!contentEl) {
@@ -25264,6 +25281,13 @@
                 resetCanvasPreviewPanel();
             }
             let thoughtPlaceholderEl = null;
+            const appendLiveTimelineHtml = (html) => {
+                if (!adiv || !html) return;
+                const items = adiv.querySelectorAll('.search-box, .thought-container, .python-box, .image-analysis-box');
+                const anchor = items.length ? items[items.length - 1] : null;
+                if (anchor) anchor.insertAdjacentHTML('afterend', html);
+                else adiv.insertAdjacentHTML('afterbegin', html);
+            };
             const ensureThoughtPlaceholder = (text) => {
                 if (!shouldShowReasoningProgress || !adiv) return null;
                 if (!thoughtPlaceholderEl || !adiv.contains(thoughtPlaceholderEl)) {
@@ -25380,7 +25404,7 @@
                 let loggedFirstChunk = false;
                 const reader = r.body.getReader();
                 const dec = new TextDecoder();
-                let buf="", acc="", tht="", first=true, thEl=null, cEl=null, searchBox=null, hadError=false;
+                let buf="", acc="", tht="", first=true, thEl=null, cEl=null, searchBox=null, hadError=false, lastTimelineKind="";
                 const pyBoxes = {};
                 let lastRenderTime = 0;
                 let streamEndedByError = false;
@@ -25471,27 +25495,32 @@
                                 appendCodingLiveDiff(adiv, j.content || {});
                                 maybeReportFirstEventLatency('content', true);
                             } else if(j.type==='thought'){
-                                if(!thEl){
-                                    thEl = adiv.querySelector('.thought-content');
-                                }
-                                tht+=j.content;
                                 maybeReportFirstEventLatency('thought', !!j.content);
-                                if(!thEl){
-                                    const tHtml = `<div class="thought-container"><div class="thought-header" onclick="toggleThinking(this)"><i class="fas fa-brain text-purple-400"></i> Thinking Process</div><div class="thought-content"></div></div>`;
-                                    if(searchBox) searchBox.insertAdjacentHTML('afterend', tHtml);
-                                    else adiv.insertAdjacentHTML('afterbegin', tHtml);
-                                    thEl=adiv.querySelector('.thought-content');
-                                }
-                                if (thEl && thEl.getAttribute('data-placeholder') === '1') {
-                                    thEl.textContent = '';
-                                    thEl.removeAttribute('data-placeholder');
-                                    if (thEl) {
-                                        const thoughtHeader = thEl.parentElement.querySelector('.thought-header');
+                                if (thoughtPlaceholderEl && adiv.contains(thoughtPlaceholderEl) && thoughtPlaceholderEl.getAttribute('data-placeholder') === '1') {
+                                    const phContainer = thoughtPlaceholderEl.closest('.thought-container');
+                                    if (lastTimelineKind === '') {
+                                        thEl = thoughtPlaceholderEl;
+                                        thEl.textContent = '';
+                                        thEl.removeAttribute('data-placeholder');
+                                        const thoughtHeader = thEl.parentElement && thEl.parentElement.querySelector('.thought-header');
                                         if (thoughtHeader) thoughtHeader.classList.remove('thinking-shimmer');
+                                        tht = '';
+                                        lastTimelineKind = 'thought';
+                                    } else if (phContainer) {
+                                        phContainer.remove();
                                     }
-                                    tht = j.content;
+                                    thoughtPlaceholderEl = null;
                                 }
-                                thEl.classList.remove('collapsed');
+                                if (lastTimelineKind !== 'thought' || !thEl || !adiv.contains(thEl)) {
+                                    const tHtml = `<div class="thought-container"><div class="thought-header" onclick="toggleThinking(this)"><i class="fas fa-brain text-purple-400"></i> Thinking Process</div><div class="thought-content"></div></div>`;
+                                    appendLiveTimelineHtml(tHtml);
+                                    const allThoughts = adiv.querySelectorAll('.thought-content');
+                                    thEl = allThoughts.length ? allThoughts[allThoughts.length - 1] : null;
+                                    tht = '';
+                                }
+                                tht += j.content;
+                                if (thEl) thEl.classList.remove('collapsed');
+                                lastTimelineKind = 'thought';
                                 thoughtChanged = true;
                             } else if (j.type === 'image_analysis') {
                                 const iaText = (j.content === null || j.content === undefined) ? '' : String(j.content);
@@ -25510,9 +25539,9 @@
                                 const pyId = py.id || `py_${Date.now()}`;
                                 if(!pyBoxes[pyId]){
                                     const boxHtml = `<div class="code-wrapper python-box collapsed" data-py-id="${pyId}" data-collapsed="true" data-code-key="${pyId}"><div class="code-header"><span class="code-lang"><i class="fas fa-terminal"></i> Python Execution</span><div class="code-actions"><button class="code-toggle" aria-expanded="false" title="展開" aria-label="展開"><i class="fas fa-chevron-down"></i></button><button class="copy-btn" data-copy="code" data-code="" title="コードをコピー" aria-label="コードをコピー"><i class="fas fa-copy"></i></button><button class="copy-btn" data-copy="output" data-code="" title="出力をコピー" aria-label="出力をコピー"><i class="fas fa-align-left"></i></button></div></div><div class="code-body"><div class="python-section"><div class="python-label">Code</div><pre><code class="hljs language-python python-code"></code></pre></div><div class="python-section"><div class="python-label">Output</div><pre><code class="hljs language-plaintext python-output"></code></pre></div></div></div>`;
-                                    if(searchBox) searchBox.insertAdjacentHTML('afterend', boxHtml);
-                                    else adiv.insertAdjacentHTML('afterbegin', boxHtml);
+                                    appendLiveTimelineHtml(boxHtml);
                                     pyBoxes[pyId] = adiv.querySelector(`[data-py-id="${pyId}"]`);
+                                    lastTimelineKind = 'python';
                                 }
                                 const box = pyBoxes[pyId];
                                 if(box){
@@ -25815,7 +25844,7 @@
             if (pendingReasoningModel) {
                 ensureThoughtPlaceholder('推論プロセスを準備中...');
             }
-            let buf="", acc="", tht="", first=true, thEl=null, cEl=null, searchBox=null, hadError=false;
+            let buf="", acc="", tht="", first=true, thEl=null, cEl=null, searchBox=null, hadError=false, lastTimelineKind="";
             const pyBoxes = {};
             let lastRenderTime = 0;
             let streamEndedByError = false;
@@ -25898,26 +25927,34 @@
                             if (j.type === 'coding_diff') {
                                 appendCodingLiveDiff(adiv, j.content || {});
                             } else if (j.type === 'thought') {
-                                if (!thEl) {
-                                    thEl = adiv.querySelector('.thought-content');
+                                if (thoughtPlaceholderEl && adiv.contains(thoughtPlaceholderEl) && thoughtPlaceholderEl.getAttribute('data-placeholder') === '1') {
+                                    const phContainer = thoughtPlaceholderEl.closest('.thought-container');
+                                    if (lastTimelineKind === '') {
+                                        thEl = thoughtPlaceholderEl;
+                                        thEl.textContent = '';
+                                        thEl.removeAttribute('data-placeholder');
+                                        const thoughtHeader = thEl.parentElement && thEl.parentElement.querySelector('.thought-header');
+                                        if (thoughtHeader) thoughtHeader.classList.remove('thinking-shimmer');
+                                        tht = '';
+                                        lastTimelineKind = 'thought';
+                                    } else if (phContainer) {
+                                        phContainer.remove();
+                                    }
+                                    thoughtPlaceholderEl = null;
+                                }
+                                if (lastTimelineKind !== 'thought' || !thEl || !adiv.contains(thEl)) {
+                                    const tHtml = `<div class="thought-container"><div class="thought-header" onclick="toggleThinking(this)"><i class="fas fa-brain text-purple-400"></i> Thinking Process</div><div class="thought-content"></div></div>`;
+                                    const items = adiv.querySelectorAll('.search-box, .thought-container, .python-box, .image-analysis-box');
+                                    const anchor = items.length ? items[items.length - 1] : null;
+                                    if (anchor) anchor.insertAdjacentHTML('afterend', tHtml);
+                                    else adiv.insertAdjacentHTML('afterbegin', tHtml);
+                                    const allThoughts = adiv.querySelectorAll('.thought-content');
+                                    thEl = allThoughts.length ? allThoughts[allThoughts.length - 1] : null;
+                                    tht = '';
                                 }
                                 tht += j.content;
-                                if (!thEl) {
-                                    const tHtml = `<div class="thought-container"><div class="thought-header" onclick="toggleThinking(this)"><i class="fas fa-brain text-purple-400"></i> Thinking Process</div><div class="thought-content"></div></div>`;
-                                    if (searchBox) searchBox.insertAdjacentHTML('afterend', tHtml);
-                                    else adiv.insertAdjacentHTML('afterbegin', tHtml);
-                                    thEl = adiv.querySelector('.thought-content');
-                                }
-                                if (thEl && thEl.getAttribute('data-placeholder') === '1') {
-                                    thEl.textContent = '';
-                                    thEl.removeAttribute('data-placeholder');
-                                    if (thEl) {
-                                        const thoughtHeader = thEl.parentElement.querySelector('.thought-header');
-                                        if (thoughtHeader) thoughtHeader.classList.remove('thinking-shimmer');
-                                    }
-                                    tht = j.content;
-                                }
-                                thEl.classList.remove('collapsed');
+                                if (thEl) thEl.classList.remove('collapsed');
+                                lastTimelineKind = 'thought';
                                 thoughtChanged = true;
                             } else if (j.type === 'image_analysis') {
                                 const iaText = (j.content === null || j.content === undefined) ? '' : String(j.content);
@@ -25936,9 +25973,12 @@
                                 const pyId = py.id || `py_${Date.now()}`;
                                 if (!pyBoxes[pyId]) {
                                     const boxHtml = `<div class="code-wrapper python-box collapsed" data-py-id="${pyId}" data-collapsed="true" data-code-key="${pyId}"><div class="code-header"><span class="code-lang"><i class="fas fa-terminal"></i> Python Execution</span><div class="code-actions"><button class="code-toggle" aria-expanded="false" title="展開" aria-label="展開"><i class="fas fa-chevron-down"></i></button><button class="copy-btn" data-copy="code" data-code="" title="コードをコピー" aria-label="コードをコピー"><i class="fas fa-copy"></i></button><button class="copy-btn" data-copy="output" data-code="" title="出力をコピー" aria-label="出力をコピー"><i class="fas fa-align-left"></i></button></div></div><div class="code-body"><div class="python-section"><div class="python-label">Code</div><pre><code class="hljs language-python python-code"></code></pre></div><div class="python-section"><div class="python-label">Output</div><pre><code class="hljs language-plaintext python-output"></code></pre></div></div></div>`;
-                                    if (searchBox) searchBox.insertAdjacentHTML('afterend', boxHtml);
+                                    const items = adiv.querySelectorAll('.search-box, .thought-container, .python-box, .image-analysis-box');
+                                    const anchor = items.length ? items[items.length - 1] : null;
+                                    if (anchor) anchor.insertAdjacentHTML('afterend', boxHtml);
                                     else adiv.insertAdjacentHTML('afterbegin', boxHtml);
                                     pyBoxes[pyId] = adiv.querySelector(`[data-py-id="${pyId}"]`);
+                                    lastTimelineKind = 'python';
                                 }
                                 const box = pyBoxes[pyId];
                                 if (box) {

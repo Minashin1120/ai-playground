@@ -82,6 +82,7 @@ def background_stream_grok_imagine_video(local):
                         inferred = _closest_aspect_ratio(image_info["width"], image_info["height"], {"16:9", "4:3", "1:1", "9:16", "3:4", "3:2", "2:3"})
                         if inferred:
                             payload["aspect_ratio"] = inferred
+                    break
                 elif mime.startswith('video/'):
                     # Video edit requires a public URL. Local files won't work easily here.
                     # But we'll try to provide it if we had a public URL.

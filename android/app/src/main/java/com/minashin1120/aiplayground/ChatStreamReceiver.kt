@@ -4,6 +4,8 @@ import android.os.SystemClock
 import com.minashin1120.aiplayground.data.ApiException
 import com.minashin1120.aiplayground.data.LiveAnswer
 import com.minashin1120.aiplayground.data.McpDecision
+import com.minashin1120.aiplayground.data.appendLivePython
+import com.minashin1120.aiplayground.data.appendLiveThought
 import com.minashin1120.aiplayground.data.backend.ChatBackend
 import com.minashin1120.aiplayground.data.upsertPythonCard
 import com.minashin1120.aiplayground.data.upsertToolCard
@@ -103,10 +105,13 @@ internal class ChatStreamReceiver(
         // Web `beginPendingToStreamTransition`: the first answer event replaces the skeleton.
         updateLive(answer) { it.copy(pendingStatus = null, pendingSub = "") }
         when (type) {
-            "python" -> event.optJSONObject("content")?.let { payload -> updateAnswer(answer) { it.copy(cards = upsertPythonCard(it.cards, payload)) } }
+            "python" -> event.optJSONObject("content")?.let { payload ->
+                val pyId = payload.optString("id").ifBlank { "python" }
+                updateAnswer(answer) { it.copy(cards = upsertPythonCard(it.cards, payload), live = appendLivePython(it.live, pyId)) }
+            }
             "coding_diff" -> updateAnswer(answer) { it.copy(cards = upsertToolCard(it.cards, type, event.opt("content"))) }
             "image_analysis" -> updateLive(answer) { it.copy(imageAnalysis = content) }
-            "thought" -> updateAnswer(answer) { it.copy(liveThought = it.liveThought + content, live = it.live.copy(thoughtPlaceholder = null)) }
+            "thought" -> updateAnswer(answer) { it.copy(liveThought = it.liveThought + content, live = appendLiveThought(it.live, content)) }
             "content" -> updateAnswer(answer) { it.copy(liveContent = it.liveContent + content) }
             "content_replace" -> updateAnswer(answer) { it.copy(liveContent = content) }
             "error" -> updateAnswer(answer) { it.copy(live = it.live.copy(error = content.ifBlank { "Unknown error" }), notice = content.ifBlank { "Unknown error" }.take(500)) }

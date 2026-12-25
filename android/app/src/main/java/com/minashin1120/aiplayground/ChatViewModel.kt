@@ -329,6 +329,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             "enable_maps" to current.enableMaps, "enable_python" to current.enablePython,
             "enable_file_creation" to current.enableFileCreation, "enable_thinking" to current.enableThinking,
             "enable_system_prompt" to current.enableSystemPrompt, "enable_mcp" to current.enableMcp,
+            "enable_skills" to current.enableSkills, "enable_prompt_caching" to current.enablePromptCache,
             "gemini_free_tier" to current.geminiFreeTier, "gemini_flex" to current.geminiFlex,
             "batch_mode" to current.batchMode, "canvas_mode" to current.canvasMode,
             "coding_mode" to current.codingMode, "math_steps" to current.mathStepsMode,
@@ -339,6 +340,11 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun applyPromptPreset(id: String) {
         val preset = state.value.preferences?.promptPresets?.firstOrNull { it.id == id } ?: return
+        val switchingModel = state.value.model != preset.model &&
+            state.value.account?.models?.any { it.id == preset.model && it.selectable } == true
+        if (switchingModel && state.value.enablePromptCache) {
+            mutable.update { it.copy(enablePromptCache = false) }
+        }
         composer.chooseModel(preset.model)
         mutable.update { current ->
             val options = preset.options
@@ -351,6 +357,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 enableThinking = options.optBoolean("enable_thinking", current.enableThinking),
                 enableSystemPrompt = options.optBoolean("enable_system_prompt", current.enableSystemPrompt),
                 enableMcp = options.optBoolean("enable_mcp", current.enableMcp),
+                enableSkills = options.optBoolean("enable_skills", current.enableSkills),
+                enablePromptCache = options.optBoolean("enable_prompt_caching", current.enablePromptCache),
                 geminiFreeTier = options.optBoolean("gemini_free_tier", current.geminiFreeTier),
                 geminiFlex = options.optBoolean("gemini_flex", current.geminiFlex),
                 batchMode = options.optBoolean("batch_mode", current.batchMode),
@@ -364,7 +372,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     "safety_setting" to options.optString("safety_setting", current.chipValues["safety_setting"] ?: "default"),
                 ),
                 generationValues = current.generationValues + options.keys().asSequence().mapNotNull { key ->
-                    if (key in setOf("enable_search", "enable_url_context", "enable_maps", "enable_python", "enable_file_creation", "enable_thinking", "enable_system_prompt", "enable_mcp", "gemini_free_tier", "gemini_flex", "batch_mode", "canvas_mode", "coding_mode", "math_steps", "thinking_level", "thinking_budget", "reasoning_effort", "safety_setting")) null
+                    if (key in setOf("enable_search", "enable_url_context", "enable_maps", "enable_python", "enable_file_creation", "enable_thinking", "enable_system_prompt", "enable_mcp", "enable_skills", "enable_prompt_caching", "gemini_free_tier", "gemini_flex", "batch_mode", "canvas_mode", "coding_mode", "math_steps", "thinking_level", "thinking_budget", "reasoning_effort", "safety_setting")) null
                     else key to options.optString(key)
                 }.toMap(),
             ).let(composer::applyModelRules)

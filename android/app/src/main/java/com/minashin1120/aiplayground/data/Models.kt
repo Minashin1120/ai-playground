@@ -1127,6 +1127,33 @@ fun readBoundedBytes(input: InputStream, limit: Long): ByteArray {
  * sub line until the first answer event, the search box, image analysis, the reasoning placeholder
  * and a stream error.
  */
+/** Chronological entry shown above the streamed answer text during live streaming. */
+sealed class LiveTimelineEntry {
+    abstract val id: String
+    data class Thought(override val id: String, val text: String) : LiveTimelineEntry()
+    data class Python(override val id: String) : LiveTimelineEntry()
+}
+
+/** Appends a thought delta to the chronological live timeline, grouping consecutive thought deltas. */
+fun appendLiveThought(live: LiveAnswer, delta: String): LiveAnswer {
+    if (delta.isEmpty()) return live.copy(thoughtPlaceholder = null)
+    val timeline = live.timeline.toMutableList()
+    val last = timeline.lastOrNull()
+    if (last is LiveTimelineEntry.Thought) {
+        timeline[timeline.lastIndex] = last.copy(text = last.text + delta)
+    } else {
+        timeline += LiveTimelineEntry.Thought("live-thought-${timeline.count { it is LiveTimelineEntry.Thought }}", delta)
+    }
+    return live.copy(thoughtPlaceholder = null, timeline = timeline)
+}
+
+/** Registers a Python execution card in the chronological live timeline on first appearance. */
+fun appendLivePython(live: LiveAnswer, id: String): LiveAnswer {
+    val cardId = id.ifBlank { "python" }
+    if (live.timeline.any { it is LiveTimelineEntry.Python && it.id == cardId }) return live
+    return live.copy(timeline = live.timeline + LiveTimelineEntry.Python(cardId))
+}
+
 data class LiveAnswer(
     val model: String = "",
     /** `.skeleton-status`; null once the first answer event arrived (`beginPendingToStreamTransition`). */
@@ -1140,6 +1167,8 @@ data class LiveAnswer(
     val imageAnalysis: String? = null,
     /** The collapsed "Thinking Process" placeholder shown for reasoning requests until thoughts arrive. */
     val thoughtPlaceholder: String? = null,
+    /** Chronological Thinking / Python entries shown above the streamed answer text. */
+    val timeline: List<LiveTimelineEntry> = emptyList(),
     val error: String? = null,
 )
 

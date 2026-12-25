@@ -45,7 +45,7 @@ internal fun needsVisionModelNotice(model: String): Boolean {
 
 /**
  * Web `#upload-modal` as a bottom sheet (ANDROID_ONLY.md): the same title, buttons, Vision Model row,
- * progress line and `#upload-list` rows (newest first). The drop zone is left out because there is no
+ * progress line and `#upload-list` rows (in attachment order, oldest first). The drop zone is left out because there is no
  * drag and drop on Android. 「画像を分割」 is Android-only and opens the 画像分割 dialog.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -151,14 +151,7 @@ internal fun UploadSheet(
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (state.uploading && state.uploadName.isNotBlank()) {
-                    val pct = if (state.uploadTotal > 0) (state.uploadSent * 100 / state.uploadTotal).toInt().coerceIn(0, 100) else 0
-                    UploadRow(
-                        name = state.uploadName, status = "$pct%", progress = pct / 100f, preview = null,
-                        onRemove = model::cancelUpload,
-                    )
-                }
-                state.attachments.asReversed().forEach { attachment ->
+                state.attachments.forEach { attachment ->
                     key(attachment.reference) {
                         val image = isImageReference(attachment.name) || attachment.mime.startsWith("image/")
                         val denoisable = image && isDenoisableStaticImageReference(attachment.reference, attachment.name)
@@ -185,6 +178,13 @@ internal fun UploadSheet(
                             onRemove = { model.removeAttachment(attachment.reference) },
                         )
                     }
+                }
+                if (state.uploading && state.uploadName.isNotBlank()) {
+                    val pct = if (state.uploadTotal > 0) (state.uploadSent * 100 / state.uploadTotal).toInt().coerceIn(0, 100) else 0
+                    UploadRow(
+                        name = state.uploadName, status = "$pct%", progress = pct / 100f, preview = null,
+                        onRemove = model::cancelUpload,
+                    )
                 }
                 if (state.attachments.isEmpty() && !state.uploading) {
                     Text("まだアップロードがありません。", fontSize = 12.sp, color = Tw.gray500)

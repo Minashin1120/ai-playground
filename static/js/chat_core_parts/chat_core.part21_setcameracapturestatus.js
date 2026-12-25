@@ -438,7 +438,7 @@
             }
             setAttachmentSourceForPath(filepath, source);
             setAttachmentNameForPath(filepath, displayName);
-            list.prepend(row);
+            list.appendChild(row);
             return {
                 row: row,
                 bar: row.querySelector('.upload-progress > div'),
@@ -540,7 +540,7 @@
             if (sendNameBtn) {
                 sendNameBtn.onclick = () => promptRowAttachmentName(row);
             }
-            list.prepend(row);
+            list.appendChild(row);
             return {
                 uploadId,
                 row,

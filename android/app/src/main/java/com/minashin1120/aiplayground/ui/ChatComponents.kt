@@ -133,15 +133,21 @@ fun CodingLiveDiff(edits: List<StatusCard>) {
 
 /**
  * The Web pending / streaming answer bubble (`sendMessage`): the skeleton with its status until the first
- * answer event, then the search box, Python boxes, image analysis and "Thinking Process" above the
+ * answer event, then the search box, chronological Thinking / Python boxes and image analysis above the
  * streamed text, MCP cards after it and a stream error at the end.
  */
 @Composable
 fun LiveMessage(state: ChatState, onFile: (String) -> Unit, onQuote: (String) -> Unit,
                 loader: FileBytesLoader? = null, onMcpDecision: (Boolean) -> Unit = {}) {
     val live = state.live
-    val thought = state.liveThought.ifBlank { live.thoughtPlaceholder.orEmpty() }
+    val hasTimelineThought = live.timeline.any { it is com.minashin1120.aiplayground.data.LiveTimelineEntry.Thought }
+    val thought = when {
+        hasTimelineThought -> ""
+        live.timeline.isNotEmpty() -> live.thoughtPlaceholder.orEmpty()
+        else -> state.liveThought.ifBlank { live.thoughtPlaceholder.orEmpty() }
+    }
     val python = state.cards.filter { it.kind == CardKind.PYTHON }
+    val pythonById = python.associateBy { it.id }
     val mcp = state.cards.filter { it.kind == CardKind.MCP }
     val coding = state.cards.filter { it.kind == CardKind.CODING }
     val pending = live.pendingStatus
@@ -150,10 +156,28 @@ fun LiveMessage(state: ChatState, onFile: (String) -> Unit, onQuote: (String) ->
     MessageBubble(
         ChatMessage("live", "assistant", state.liveContent, thought), onFile, loader,
         MessageActions(), controlsVisible = false, onToggleControls = {}, streaming = true,
-        thoughtCollapsed = state.liveThought.isBlank(),
+        thoughtCollapsed = !hasTimelineThought && state.liveThought.isBlank(),
         liveTop = {
             if (live.search.isNotEmpty()) LiveSearchBox(live.search)
-            python.asReversed().forEach { card -> key(card.id) { PythonExecutionBox(card, loader = loader, onFile = onFile) } }
+            if (live.timeline.isNotEmpty()) {
+                live.timeline.forEach { entry ->
+                    when (entry) {
+                        is com.minashin1120.aiplayground.data.LiveTimelineEntry.Thought -> {
+                            val text = remember(entry.text) { thoughtText(entry.text) }
+                            if (text.isNotBlank()) key(entry.id) {
+                                ThoughtContainer(text, openInitially = true, preparing = false)
+                            }
+                        }
+                        is com.minashin1120.aiplayground.data.LiveTimelineEntry.Python -> {
+                            pythonById[entry.id]?.let { card ->
+                                key(card.id) { PythonExecutionBox(card, loader = loader, onFile = onFile) }
+                            }
+                        }
+                    }
+                }
+            } else {
+                python.forEach { card -> key(card.id) { PythonExecutionBox(card, loader = loader, onFile = onFile) } }
+            }
             live.imageAnalysis?.let { LiveImageAnalysis(it) }
         },
         liveSkeleton = skeleton,

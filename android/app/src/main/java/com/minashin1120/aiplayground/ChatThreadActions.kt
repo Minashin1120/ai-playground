@@ -103,6 +103,31 @@ internal class ChatThreadActions(
         } catch (e: Exception) { report(e) }
     } }
 
+    fun toggleMessageTask(message: ChatMessage, taskIndex: Int, checked: Boolean) {
+        val id = message.id ?: return
+        if (notifyChatOffline(state.value.selected?.id, "オフライン中はチェック状態を変更できません。")) return
+        scope.launch {
+            try {
+                val body = JSONObject()
+                    .put("task_index", taskIndex)
+                    .put("checked", checked)
+                val reply = backend().post("/api/messages/$id/task-check", body, token())
+                val updatedContent = reply.optString("content", "")
+                if (updatedContent.isNotEmpty()) {
+                    mutable.update { current ->
+                        current.copy(
+                            messages = current.messages.map {
+                                if (it.id == id) it.copy(content = updatedContent) else it
+                            },
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                report(e)
+            }
+        }
+    }
+
     fun branchChat(message: ChatMessage, confirmed: Boolean = false) {
         val current = state.value
         val source = current.selected ?: return
@@ -196,6 +221,31 @@ internal class ChatThreadActions(
             fetchThreads(false)
         } catch (e: Exception) { report(e) }
     } }
+
+    fun toggleMessageTask(message: ChatMessage, taskIndex: Int, checked: Boolean) {
+        val id = message.id ?: return
+        if (notifyChatOffline(state.value.selected?.id, "オフライン中はチェック状態を変更できません。")) return
+        scope.launch {
+            try {
+                val body = JSONObject()
+                    .put("task_index", taskIndex)
+                    .put("checked", checked)
+                val reply = backend().post("/api/messages/$id/task-check", body, token())
+                val updatedContent = reply.optString("content", "")
+                if (updatedContent.isNotEmpty()) {
+                    mutable.update { current ->
+                        current.copy(
+                            messages = current.messages.map {
+                                if (it.id == id) it.copy(content = updatedContent) else it
+                            },
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                report(e)
+            }
+        }
+    }
     fun saveThreadSettings(title: String, instruction: String, includeGlobal: Boolean, temporary: Boolean) {
         val thread = state.value.selected ?: return
         scope.launch {

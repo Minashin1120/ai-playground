@@ -147,6 +147,7 @@ fun MarkdownText(
     flashAlpha: Float = 0f,
     /** Reports the quoted range's window Y once it is laid out, so the jump can align it. */
     onQuoteFlashLocated: ((Float) -> Unit)? = null,
+    onToggleTask: ((Int, Boolean) -> Unit)? = null,
 ) {
     val blocks = remember(text, canvasMode) { parseMarkdownBlocks(if (canvasMode) parseCanvasMarkdown(text).renderText else text) }
     MarkdownBlocksContent(
@@ -157,6 +158,7 @@ fun MarkdownText(
         flashQuote = flashQuote,
         flashAlpha = flashAlpha,
         onQuoteFlashLocated = onQuoteFlashLocated,
+        onToggleTask = onToggleTask,
     )
 }
 
@@ -171,10 +173,12 @@ internal fun MarkdownBlocksContent(
     flashQuote: String? = null,
     flashAlpha: Float = 0f,
     onQuoteFlashLocated: ((Float) -> Unit)? = null,
+    onToggleTask: ((Int, Boolean) -> Unit)? = null,
     footnotes: Map<String, Int> = remember(blocks) {
         blocks.filterIsInstance<MarkdownBlock.Footnotes>().flatMap { it.items }.associate { it.id to it.number }
     },
 ) {
+    val taskIndices = remember(blocks) { collectTaskIndices(blocks) }
     val colors = markdownColors()
     val base = TextStyle(
         color = colors.text, fontSize = MarkdownBodySize, lineHeight = MarkdownLineHeight,
@@ -189,6 +193,8 @@ internal fun MarkdownBlocksContent(
         LocalUriHandler provides safeHandler,
         LocalQuoteFlash provides flash,
         LocalMarkdownFootnotes provides footnotes,
+        LocalMarkdownTaskToggle provides onToggleTask,
+        LocalMarkdownTaskIndices provides taskIndices,
     ) {
         MessageSelection {
             PreWrapBlocks(blocks, base, colors, loader, onOpen, startCollapsed, leadingLine = false)
@@ -380,6 +386,8 @@ private fun ListContent(
                             is MarkdownBlock.Paragraph -> {
                                 if (firstLine && item.checked != null) {
                                     var checked by rememberSaveable(item.checked) { mutableStateOf(item.checked) }
+                                    val toggleTask = LocalMarkdownTaskToggle.current
+                                    val taskIndices = LocalMarkdownTaskIndices.current
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Box(
                                             Modifier
@@ -388,7 +396,11 @@ private fun ListContent(
                                                 .toggleable(
                                                     value = checked,
                                                     role = Role.Checkbox,
-                                                    onValueChange = { checked = it },
+                                                    onValueChange = { next ->
+                                                        checked = next
+                                                        val idx = taskIndices[item]
+                                                        if (idx != null) toggleTask?.invoke(idx, next)
+                                                    },
                                                 )
                                                 .padding(2.dp),
                                             contentAlignment = Alignment.Center,
@@ -885,4 +897,31 @@ private fun DetailsBlock(
         }
         if (open) PreWrapBlocks(block.blocks, style, colors, loader, onOpen, startCollapsed, leadingLine = false)
     }
+}
+
+private val LocalMarkdownTaskToggle = staticCompositionLocalOf<((Int, Boolean) -> Unit)?> { null }
+private val LocalMarkdownTaskIndices = staticCompositionLocalOf<Map<ListItem, Int>> { emptyMap() }
+
+private fun collectTaskIndices(blocks: List<MarkdownBlock>): Map<ListItem, Int> {
+    val map = java.util.IdentityHashMap<ListItem, Int>()
+    var nextIdx = 0
+    fun visitBlocks(list: List<MarkdownBlock>) {
+        for (b in list) {
+            when (b) {
+                is MarkdownBlock.ListBlock -> {
+                    for (item in b.items) {
+                        if (!b.ordered && item.checked != null && item.blocks.firstOrNull() is MarkdownBlock.Paragraph) {
+                            map[item] = nextIdx++
+                        }
+                        visitBlocks(item.blocks)
+                    }
+                }
+                is MarkdownBlock.Blockquote -> visitBlocks(b.blocks)
+                is MarkdownBlock.Details -> visitBlocks(b.blocks)
+                else -> Unit
+            }
+        }
+    }
+    visitBlocks(blocks)
+    return map
 }

@@ -668,6 +668,9 @@ private fun ConversationContent(
                                     },
                                 ) {
                                     val itemTopGapPx = with(LocalDensity.current) { groupTopGap.roundToPx() }
+                                    androidx.compose.runtime.CompositionLocalProvider(
+                                        LocalMessageTaskToggle provides { msg, idx, chk -> model.toggleMessageTask(msg, idx, chk) },
+                                    ) {
                                     MessageBubble(
                                     message = message,
                                     cost = messageCosts[message.id],
@@ -738,6 +741,7 @@ private fun ConversationContent(
                                     ),
                                     mathStepsConfig = state.preferences?.mathStepsConfig ?: MathStepsConfig(),
                                 )
+                                    }
                                 }
                             }
                             }

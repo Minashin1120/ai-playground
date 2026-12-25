@@ -553,6 +553,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     fun reloadThreads(onDone: () -> Unit) = threadActions.reloadThreads(onDone)
     fun toggleBookmark(thread: ThreadItem) = threadActions.toggleBookmark(thread)
+    fun toggleMessageTask(message: ChatMessage, taskIndex: Int, checked: Boolean) = threadActions.toggleMessageTask(message, taskIndex, checked)
     fun saveThreadSettings(title: String, instruction: String, includeGlobal: Boolean, temporary: Boolean) =
         threadActions.saveThreadSettings(title, instruction, includeGlobal, temporary)
 

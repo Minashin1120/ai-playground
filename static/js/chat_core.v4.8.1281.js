@@ -23095,11 +23095,51 @@
                     }
                     if (msgEl.isConnected) queueMessageDecorations(msgEl, displayText);
                     attachGptImageDenoiseButtons(msgEl, modelName);
+                    attachTaskListCheckboxes(msgEl, id);
                     syncCodingTargetButtons(msgEl);
                     syncCodingModeUi(codingModeEnabled, { persist: false });
                 }
             }
             return msgEl;
+        }
+
+        function attachTaskListCheckboxes(msgEl, msgId) {
+            if (!msgEl || !msgId) return;
+            const numericId = Number(msgId);
+            if (!Number.isInteger(numericId) || numericId <= 0) return;
+            const checkboxes = msgEl.querySelectorAll('.markdown-body li > input[type="checkbox"], .content-area li > input[type="checkbox"]');
+            if (!checkboxes || !checkboxes.length) return;
+            checkboxes.forEach((cb, idx) => {
+                cb.disabled = false;
+                cb.removeAttribute('disabled');
+                cb.style.cursor = 'pointer';
+                cb.setAttribute('data-task-index', String(idx));
+                if (cb.dataset.taskBound === '1') return;
+                cb.dataset.taskBound = '1';
+                cb.addEventListener('change', async () => {
+                    const checked = !!cb.checked;
+                    cb.disabled = true;
+                    try {
+                        const headers = { 'Content-Type': 'application/json' };
+                        if (typeof csrfToken === 'string' && csrfToken) {
+                            headers['X-CSRFToken'] = csrfToken;
+                        }
+                        const res = await fetch(`/api/messages/${numericId}/task-check`, {
+                            method: 'POST',
+                            headers,
+                            credentials: 'same-origin',
+                            body: JSON.stringify({ task_index: idx, checked })
+                        });
+                        if (!res.ok) {
+                            cb.checked = !checked;
+                        }
+                    } catch (e) {
+                        cb.checked = !checked;
+                    } finally {
+                        cb.disabled = false;
+                    }
+                });
+            });
         }
 
         function attachGptImageDenoiseButtons(msgEl, modelName) {

@@ -143,6 +143,8 @@ private const val PROMPT_COLLAPSE_THRESHOLD_LINES = 10
 private const val PROMPT_COLLAPSE_MAX_LINES = 8
 
 @OptIn(ExperimentalLayoutApi::class)
+internal val LocalMessageTaskToggle = staticCompositionLocalOf<((ChatMessage, Int, Boolean) -> Unit)?> { null }
+
 @Composable
 internal fun MessageBubble(
     message: ChatMessage,
@@ -381,10 +383,12 @@ internal fun MessageBubble(
                                     jumpStepToken = mathStepJumpToken,
                                 )
                             } else {
+                                val toggleTask = LocalMessageTaskToggle.current
                                 MarkdownText(markup, loader, onFile,
                                     startCollapsed = true, canvasMode = LocalCanvasMode.current,
                                     flashQuote = flashQuote, flashAlpha = flash.value,
-                                    onQuoteFlashLocated = onQuoteFlashLocated)
+                                    onQuoteFlashLocated = onQuoteFlashLocated,
+                                    onToggleTask = toggleTask?.let { fn -> { idx, chk -> fn(message, idx, chk) } })
                             }
                         }
                     }

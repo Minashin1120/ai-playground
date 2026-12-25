@@ -1,4 +1,5 @@
 import heapq
+import re
 
 
 _LIBRARY_SCAN_REDIS_KEY = 'ai_chat:library_scan'
@@ -311,6 +312,81 @@ def _delete_single_message(msg, user_id):
     Message.query.filter(Message.thread_id == thread_id, Message.id == target_id).delete(synchronize_session=False)
     SyncMessageRef.query.filter(SyncMessageRef.message_id == target_id).delete(synchronize_session=False)
     _sync_touch_threads(db.session.connection(), [thread_id])
+
+
+_TASK_LINE_RE = re.compile(r'^(\s*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\])')
+_FENCE_LINE_RE = re.compile(r'^\s*(`{3,}|~{3,})')
+
+
+def _toggle_markdown_task_item(content, task_index, checked):
+    """Toggles the [task_index]-th GFM task list checkbox outside fenced code blocks."""
+    if not isinstance(content, str) or task_index < 0:
+        return None
+    lines = content.splitlines(keepends=True)
+    current_idx = 0
+    fence_char = None
+    fence_len = 0
+    for i, line in enumerate(lines):
+        stripped = line.rstrip('\r\n')
+        fence_match = _FENCE_LINE_RE.match(stripped)
+        if fence_match:
+            marker = fence_match.group(1)
+            if fence_char is None:
+                fence_char = marker[0]
+                fence_len = len(marker)
+            elif marker[0] == fence_char and len(marker) >= fence_len:
+                fence_char = None
+                fence_len = 0
+            continue
+        if fence_char is not None:
+            continue
+        m = _TASK_LINE_RE.match(line)
+        if m:
+            if current_idx == task_index:
+                mark = 'x' if checked else ' '
+                lines[i] = f'{m.group(1)}{mark}{m.group(3)}{line[m.end():]}'
+                return ''.join(lines)
+            current_idx += 1
+    return None
+
+
+@app.route('/api/messages/<int:mid>/task-check', methods=['POST'])
+@login_required
+def toggle_message_task_check(mid):
+    msg = Message.query.get_or_404(mid)
+    if msg.thread.user_id != current_user.id:
+        return jsonify({'error': '403'}), 403
+    data = request.get_json(silent=True) or {}
+    task_index = data.get('task_index')
+    checked = data.get('checked')
+    if not isinstance(task_index, int) or isinstance(task_index, bool) or task_index < 0:
+        return jsonify({'error': 'Invalid task_index'}), 400
+    if not isinstance(checked, bool):
+        return jsonify({'error': 'Invalid checked'}), 400
+
+    updated_content = None
+    if msg.is_encrypted:
+        encrypted_content = data.get('encrypted_content')
+        if not isinstance(encrypted_content, str) or not encrypted_content:
+            return jsonify({'error': 'encrypted_content required'}), 400
+        msg.content = encrypted_content
+    else:
+        raw_content = decrypt_val(msg.content) or ''
+        updated_content = _toggle_markdown_task_item(raw_content, task_index, checked)
+        if updated_content is None:
+            return jsonify({'error': 'Task item not found'}), 404
+        msg.content = encrypt_val(updated_content)
+
+    _sync_touch_threads(db.session.connection(), [msg.thread_id])
+    safe_db_commit()
+    app.logger.info(
+        'message_task_check_updated user_id=%s thread_id=%s message_id=%s task_index=%s checked=%s',
+        current_user.id, msg.thread_id, mid, task_index, checked,
+    )
+    res = {'status': 'ok', 'task_index': task_index, 'checked': checked}
+    if updated_content is not None:
+        res['content'] = updated_content
+    return jsonify(res)
 
 
 def _delete_message_and_following(msg, user_id):

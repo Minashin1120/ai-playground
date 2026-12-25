@@ -483,19 +483,28 @@ b-4 ${Fe} relative message-group group`,Ae.id=`msg-${e}`,Ae.innerHTML=`<div clas
 Ae),_&&scrollToBottom(),!j)){const re=Ae.querySelector(".message-bubble");if(re&&(re.setAttribute("d\
 ata-message-id",String(e)),I!=null))try{re.setAttribute("data-math-steps-state",typeof I=="string"?I:
 JSON.stringify(I))}catch{}Ae.isConnected&&queueMessageDecorations(Ae,H),attachGptImageDenoiseButtons(
-Ae,o),syncCodingTargetButtons(Ae),syncCodingModeUi(codingModeEnabled,{persist:!1})}return Ae}l(renderMessage,
-"renderMessage");function attachGptImageDenoiseButtons(e,t){if(!e)return;e.querySelectorAll(".chat-i\
-mage-frame").forEach(i=>{if(!i||i.dataset.denoiseBound==="1")return;const a=i.querySelector("img.cha\
-t-image");if(!a)return;const o=a.dataset.viewerSrc||a.src||"",r=a.dataset.viewerFilename||a.title||o.
-split("/").pop()||"image.png";if(!isDenoisableStaticImageUrl(o,r)||!isGptGeneratedImageContext(t,o,r))
-return;i.dataset.denoiseBound="1";const c=document.createElement("span");c.className="chat-image-den\
-oise-wrap",i.parentNode.insertBefore(c,i),c.appendChild(i);const d=document.createElement("span");d.
-className="chat-image-denoise-bar";const u=document.createElement("button");u.type="button",u.className=
-"chat-image-denoise-btn",u.setAttribute("data-progress-no-spinner","true"),u.title="\u7AEF\u672B\u5185\u3067\u4E8C\u6B21\u5143\u30A4\u30E9\u30B9\u30C8\u306E\u9B5A\u9C57\u30CE\u30A4\
-\u30BA\u3092\u9664\u53BB",u.innerHTML='<i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>\
-<span class="chat-image-denoise-label">\u30CE\u30A4\u30BA\u9664\u53BB</span>',u.addEventListener("cl\
-ick",m=>{m.stopPropagation(),openAnimeDenoiseForMessageImage(a,a.dataset.viewerSrc||a.src,r)}),d.appendChild(
-u),c.appendChild(d)})}l(attachGptImageDenoiseButtons,"attachGptImageDenoiseButtons");const PROMPT_COLLAPSE_THRESHOLD_PX=220,
+Ae,o),attachTaskListCheckboxes(Ae,e),syncCodingTargetButtons(Ae),syncCodingModeUi(codingModeEnabled,
+{persist:!1})}return Ae}l(renderMessage,"renderMessage");function attachTaskListCheckboxes(e,t){if(!e||
+!t)return;const n=Number(t);if(!Number.isInteger(n)||n<=0)return;const i=e.querySelectorAll('.markdo\
+wn-body li > input[type="checkbox"], .content-area li > input[type="checkbox"]');!i||!i.length||i.forEach(
+(a,o)=>{a.disabled=!1,a.removeAttribute("disabled"),a.style.cursor="pointer",a.setAttribute("data-ta\
+sk-index",String(o)),a.dataset.taskBound!=="1"&&(a.dataset.taskBound="1",a.addEventListener("change",
+async()=>{const r=!!a.checked;a.disabled=!0;try{const c={"Content-Type":"application/json"};typeof csrfToken==
+"string"&&csrfToken&&(c["X-CSRFToken"]=csrfToken),(await fetch(`/api/messages/${n}/task-check`,{method:"\
+POST",headers:c,credentials:"same-origin",body:JSON.stringify({task_index:o,checked:r})})).ok||(a.checked=
+!r)}catch{a.checked=!r}finally{a.disabled=!1}}))})}l(attachTaskListCheckboxes,"attachTaskListCheckbo\
+xes");function attachGptImageDenoiseButtons(e,t){if(!e)return;e.querySelectorAll(".chat-image-frame").
+forEach(i=>{if(!i||i.dataset.denoiseBound==="1")return;const a=i.querySelector("img.chat-image");if(!a)
+return;const o=a.dataset.viewerSrc||a.src||"",r=a.dataset.viewerFilename||a.title||o.split("/").pop()||
+"image.png";if(!isDenoisableStaticImageUrl(o,r)||!isGptGeneratedImageContext(t,o,r))return;i.dataset.
+denoiseBound="1";const c=document.createElement("span");c.className="chat-image-denoise-wrap",i.parentNode.
+insertBefore(c,i),c.appendChild(i);const d=document.createElement("span");d.className="chat-image-de\
+noise-bar";const u=document.createElement("button");u.type="button",u.className="chat-image-denoise-\
+btn",u.setAttribute("data-progress-no-spinner","true"),u.title="\u7AEF\u672B\u5185\u3067\u4E8C\u6B21\u5143\u30A4\u30E9\u30B9\u30C8\u306E\u9B5A\u9C57\u30CE\u30A4\u30BA\u3092\u9664\u53BB",
+u.innerHTML='<i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i><span class="chat-image-de\
+noise-label">\u30CE\u30A4\u30BA\u9664\u53BB</span>',u.addEventListener("click",m=>{m.stopPropagation(),
+openAnimeDenoiseForMessageImage(a,a.dataset.viewerSrc||a.src,r)}),d.appendChild(u),c.appendChild(d)})}
+l(attachGptImageDenoiseButtons,"attachGptImageDenoiseButtons");const PROMPT_COLLAPSE_THRESHOLD_PX=220,
 promptBubbleCollapseOverrides=new Map;let promptCollapseResizeTimer=null;function resetPromptBubbleCollapseState(){
 promptBubbleCollapseOverrides.clear()}l(resetPromptBubbleCollapseState,"resetPromptBubbleCollapseSta\
 te");function updatePromptCollapseToggleUi(e,t){if(!e)return;e.classList.toggle("is-collapsed",t);const n=e.

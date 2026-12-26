@@ -2,6 +2,7 @@
 
 package com.minashin1120.aiplayground.ui
 
+import android.content.ContentResolver
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -13,16 +14,24 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.content.consume
+import androidx.compose.foundation.content.contentReceiver
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -34,14 +43,19 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.minashin1120.aiplayground.ChatState
@@ -135,6 +149,91 @@ private class FeedbackImagePickerHost(
     }
 }
 
+private fun appendFeedbackImages(
+    context: Context,
+    current: List<Uri>,
+    incoming: List<Uri>,
+    notify: (String) -> Unit,
+): List<Uri> {
+    var next = current
+    for (uri in incoming) {
+        val type = context.contentResolver.getType(uri)
+        val size = runCatching { context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } }.getOrNull() ?: -1L
+        if (type == null || type !in FEEDBACK_IMAGE_TYPES) { notify("PNG・JPEG・WebP・GIF の画像を選択してください"); continue }
+        if (size > FEEDBACK_IMAGE_MAX_BYTES) { notify("画像は1枚5MBまでです"); continue }
+        if (next.size >= FEEDBACK_IMAGE_MAX_COUNT) { notify("添付できる画像は4枚までです"); break }
+        next = next + uri
+    }
+    return next
+}
+
+/** Matches `SettingsTextField` styling while using `TextFieldState` so clipboard/keyboard images can be pasted. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FeedbackPasteTextField(
+    value: String,
+    onChange: (String) -> Unit,
+    onPasteUris: (List<Uri>) -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: String = "",
+    minHeight: Dp = 0.dp,
+    fontSize: TextUnit = 13.sp,
+    maxLength: Int = 100_000,
+) {
+    val colors = settingsFieldColors(deep = false)
+    val shape = RoundedCornerShape(12.dp)
+    val style = TextStyle(
+        fontSize = fontSize,
+        lineHeight = fontSize * 1.45f,
+        color = colors.text,
+        fontFamily = WebFonts.sans,
+    )
+    val field = remember { TextFieldState(value) }
+    val latestValue by rememberUpdatedState(value)
+    val latestOnChange by rememberUpdatedState(onChange)
+    val latestOnPasteUris by rememberUpdatedState(onPasteUris)
+    LaunchedEffect(value) {
+        if (value != field.text.toString()) field.setTextAndPlaceCursorAtEnd(value)
+    }
+    LaunchedEffect(field) {
+        snapshotFlow { field.text.toString() }.collect {
+            val clamped = it.take(maxLength)
+            if (clamped != latestValue) latestOnChange(clamped)
+            if (it.length > maxLength) field.setTextAndPlaceCursorAtEnd(clamped)
+        }
+    }
+    BasicTextField(
+        state = field,
+        inputTransformation = remember(maxLength) {
+            InputTransformation { latestOnChange(asCharSequence().toString().take(maxLength)) }
+        },
+        textStyle = style,
+        cursorBrush = SolidColor(colors.text),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+        modifier = modifier
+            .heightIn(min = minHeight)
+            .clip(shape)
+            .background(colors.background)
+            .border(1.dp, colors.border, shape)
+            .contentReceiver { content ->
+                val uris = mutableListOf<Uri>()
+                val rest = content.consume { item ->
+                    val uri = item.uri?.takeIf { it.scheme == ContentResolver.SCHEME_CONTENT }
+                    if (uri != null) uris += uri
+                    uri != null
+                }
+                if (uris.isNotEmpty()) latestOnPasteUris(uris)
+                rest
+            },
+        decorator = { inner ->
+            Box(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                if (field.text.isEmpty() && placeholder.isNotEmpty()) Text(placeholder, style = style.copy(color = colors.placeholder))
+                inner()
+            }
+        },
+    )
+}
+
 @Composable
 private fun rememberFeedbackImagePicker(notify: (String) -> Unit): (List<Uri>, (List<Uri>) -> Unit) -> Unit {
     val context = LocalContext.current
@@ -143,16 +242,7 @@ private fun rememberFeedbackImagePicker(notify: (String) -> Unit): (List<Uri>, (
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { picked ->
         val target = host.pendingTarget ?: return@rememberLauncherForActivityResult
         host.pendingTarget = null
-        var next = target.first
-        for (uri in picked) {
-            val type = context.contentResolver.getType(uri)
-            val size = runCatching { context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } }.getOrNull() ?: -1L
-            if (type == null || type !in FEEDBACK_IMAGE_TYPES) { notifyLatest("PNG・JPEG・WebP・GIF の画像を選択してください"); continue }
-            if (size > FEEDBACK_IMAGE_MAX_BYTES) { notifyLatest("画像は1枚5MBまでです"); continue }
-            if (next.size >= FEEDBACK_IMAGE_MAX_COUNT) { notifyLatest("添付できる画像は4枚までです"); break }
-            next = next + uri
-        }
-        target.second(next)
+        target.second(appendFeedbackImages(context, target.first, picked, notifyLatest))
     }
     host = remember(launcher) { FeedbackImagePickerHost { launcher.launch("image/*") } }
     return remember(host) { { current, onChange -> host.pick(current, onChange) } }
@@ -360,6 +450,7 @@ private fun FeedbackSubmitCardBody(
     onPickImages: ((List<Uri>, (List<Uri>) -> Unit) -> Unit)? = null,
 ) {
     val web = LocalWebPalette.current
+    val context = LocalContext.current
     var title by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
     var attachChat by remember { mutableStateOf(false) }
@@ -367,8 +458,14 @@ private fun FeedbackSubmitCardBody(
     var images by remember { mutableStateOf<List<Uri>>(emptyList()) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SettingsTextField(title, { title = it.take(200) }, Modifier.fillMaxWidth(), placeholder = "タイトル (任意)")
-        SettingsTextField(message, { message = it.take(100_000) }, Modifier.fillMaxWidth(), placeholder = "バグ報告・要望などを入力してください",
-            minHeight = 112.dp, singleLine = false)
+        FeedbackPasteTextField(
+            message,
+            { message = it },
+            onPasteUris = { uris -> images = appendFeedbackImages(context, images, uris, notify) },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = "バグ報告・要望などを入力してください",
+            minHeight = 112.dp,
+        )
         Column {
             SettingsCheck(FEEDBACK_LOGS_LABEL, attachLogs, { attachLogs = it }, boxSize = 14.dp, labelColor = web.text)
             SettingsDesc(FEEDBACK_LOGS_DESCRIPTION, Modifier.padding(start = 22.dp, top = 4.dp))
@@ -536,14 +633,22 @@ private fun FeedbackReplyForm(
     onSend: (String, Boolean, List<Uri>, Boolean) -> Unit,
 ) {
     val web = LocalWebPalette.current
+    val context = LocalContext.current
     var message by remember { mutableStateOf("") }
     var withLogs by remember { mutableStateOf(false) }
     var withChat by remember { mutableStateOf(false) }
     var images by remember { mutableStateOf<List<Uri>>(emptyList()) }
     val logsOn = ActivityLog.enabled || serverLogs
     Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SettingsTextField(message, { message = it.take(100_000) }, Modifier.fillMaxWidth(), placeholder = "返信内容",
-            minHeight = 48.dp, singleLine = false, fontSize = 12.sp)
+        FeedbackPasteTextField(
+            message,
+            { message = it },
+            onPasteUris = { uris -> images = appendFeedbackImages(context, images, uris, notify) },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = "返信内容",
+            minHeight = 48.dp,
+            fontSize = 12.sp,
+        )
         FeedbackImagesField(images, notify, onPickImages) { images = it }
         Column {
             SettingsCheck(FEEDBACK_REPLY_LOGS_LABEL, withLogs && logsOn, { withLogs = it }, enabled = logsOn, boxSize = 14.dp, labelColor = web.text)

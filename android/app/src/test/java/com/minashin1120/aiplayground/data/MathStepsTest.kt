@@ -321,9 +321,23 @@ class MathStepsTest {
         assertEquals("math", mathHeld.pendingKind)
 
         val simplifyPreview = extractMathStepsSimplifyPreview(
-            "## ステップ 1 やさしく整理\n### 説明\nゆっくり確認します。\n## ステップ 2 次へ\n### 説明\n次です。"
+            "## ステップ 1 やさしく整理\n### 説明\nゆっくり確認します。\n## ステップ 2 次へ\n### 説明\n```mathsvg\n<svg"
         )
         assertEquals(2, simplifyPreview.partCount)
         assertTrue(simplifyPreview.body.contains("ゆっくり確認します。"))
+        assertEquals("", simplifyPreview.pendingKind)
+    }
+
+    @Test
+    fun mathStepsStatePreservesSimplifySourceId() {
+        val parsed = MathStepsState.parse(
+            JSONObject("""{"current":1,"max_reached":2,"simplify_source_id":77,"expanded":{"0":[{"title":"t","body":"b","depth":1}]}}""")
+        )
+        assertEquals(77, parsed?.simplifySourceId)
+        assertEquals(77, parsed?.toJson()?.optInt("simplify_source_id"))
+
+        val plain = MathStepsState.parse(JSONObject("""{"current":0,"max_reached":0}"""))
+        assertNull(plain?.simplifySourceId)
+        assertFalse(plain?.toJson()?.has("simplify_source_id") == true)
     }
 }

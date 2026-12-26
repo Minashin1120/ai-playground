@@ -719,6 +719,10 @@ private fun ConversationContent(
                                         onSimplify = { target, step, part, done -> model.simplifyMathStep(target, step, part, done) },
                                         onSimplifyAll = { target, focusIdx, done -> model.simplifyAllMathSteps(target, focusIdx, done) },
                                         onRestoreOriginal = { target, step, current -> model.clearMathStepSimplified(target, step, current) },
+                                        onRestoreBranch = { target, done -> model.restoreMathStepBranch(target, done) },
+                                        hasBranchDescendants = { target ->
+                                            numericId(target)?.let { tid -> state.allMessages.any { it.parentId == tid } } == true
+                                        },
                                         onRepairDiagram = { target, step, part, diagramIdx, done ->
                                             model.repairMathStepDiagram(target, step, part, diagramIdx, done)
                                         },
@@ -895,19 +899,22 @@ private fun ConversationContent(
             val showWelcome = state.messages.isEmpty() && !state.busy && !loadingThread && !loadFailed && !live && !state.realtime.active && !welcomeDismissed
             androidx.compose.animation.AnimatedVisibility(
                 visible = showWelcome,
-                modifier = Modifier.padding(top = effectiveTopOverlay, bottom = bottomOverlay),
                 enter = fadeIn(motionTween(reduce)),
                 exit = fadeOut(motionTween(reduce, PlaygroundMotion.SHORT)),
                 label = "welcome",
             ) {
-                if (temporary) TemporaryChatWelcome(state.preferences?.tempChatTimeoutSeconds ?: 90,
-                    onSettings = { model.requestSettings(SettingsTab.General.id, "temp-chat") })
+                if (temporary) Box(Modifier.padding(top = effectiveTopOverlay, bottom = bottomOverlay)) {
+                    TemporaryChatWelcome(state.preferences?.tempChatTimeoutSeconds ?: 90,
+                        onSettings = { model.requestSettings(SettingsTab.General.id, "temp-chat") })
+                }
                 else WelcomeScreen(
                     recentWebModels(state.account?.models.orEmpty()).map { info -> info.id to "${info.emoji} ${info.name}".trim() },
                     onChoose = { id -> model.chooseModelByUser(id); welcomeDismissed = true },
                     presets = state.preferences?.promptPresets.orEmpty().map { it.id to it.name },
                     onPreset = { id -> model.applyPromptPreset(id) },
                     onManagePresets = { showPresetManager = true },
+                    topOverlay = effectiveTopOverlay,
+                    bottomOverlay = bottomOverlay,
                 )
             }
             ModalHost(showPresetManager) {

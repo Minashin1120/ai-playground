@@ -547,6 +547,11 @@ class MathStepsServerTests(unittest.TestCase):
             })
         self.assertEqual(done.status_code, 200, done.get_data(as_text=True))
         body = done.get_json()
+        branch1_id = body["branch_message_id"]
+        self.assertNotEqual(branch1_id, self.message_id)
+        self.assertEqual(body["source_message_id"], self.message_id)
+        self.assertEqual(body["message"]["id"], branch1_id)
+        self.assertEqual(body["math_steps_state"]["simplify_source_id"], self.message_id)
         self.assertEqual(body["depth"], 1)
         self.assertEqual([step["title"] for step in body["steps"]], ["やさしく整理", "やさしく計算"])
         self.assertEqual([step["depth"] for step in body["steps"]], [1, 1])
@@ -556,8 +561,13 @@ class MathStepsServerTests(unittest.TestCase):
         self.assertEqual(
             body["math_steps_state"]["expanded"]["1"][1]["body"], "やさしい本文2"
         )
+        # Original message stays untouched as the source branch.
+        with target.app.app_context():
+            orig = target.db.session.get(target.Message, self.message_id)
+            orig_state = target._read_math_steps_state(orig)
+            self.assertEqual(orig_state["expanded"], {})
 
-        # Splitting one of the new sub-steps again replaces only that part and escalates depth.
+        # Splitting one of the new sub-steps again creates another branch and escalates depth.
         seen_substep_prompts = []
 
         def fake_substep(user, model_key, prompt, gemini_free_tier=False):
@@ -572,13 +582,15 @@ class MathStepsServerTests(unittest.TestCase):
             target, "_call_math_steps_simplify_model", side_effect=fake_substep
         ):
             again = self.call(client, "POST", "/api/math_steps/simplify", json={
-                "message_id": self.message_id, "step_index": 1, "part_index": 0,
+                "message_id": branch1_id, "step_index": 1, "part_index": 0,
             })
+            branch2_id = again.get_json()["branch_message_id"]
             again_deep = self.call(client, "POST", "/api/math_steps/simplify", json={
-                "message_id": self.message_id, "step_index": 1, "part_index": 0,
+                "message_id": branch2_id, "step_index": 1, "part_index": 0,
             })
         self.assertEqual(again.status_code, 200, again.get_data(as_text=True))
         self.assertEqual(again.get_json()["depth"], 2)
+        self.assertEqual(again.get_json()["math_steps_state"]["simplify_source_id"], branch1_id)
         self.assertIn("小ステップの再説明 Lv.2", seen_substep_prompts[0])
         parts = again.get_json()["math_steps_state"]["expanded"]["1"]
         self.assertEqual(len(parts), 3)
@@ -588,11 +600,12 @@ class MathStepsServerTests(unittest.TestCase):
         self.assertEqual(parts[2]["depth"], 1)
         self.assertEqual(again_deep.status_code, 200, again_deep.get_data(as_text=True))
         self.assertEqual(again_deep.get_json()["depth"], 3)
+        self.assertEqual(again_deep.get_json()["math_steps_state"]["simplify_source_id"], branch2_id)
         self.assertIn("超かみくだき Lv.3", seen_substep_prompts[1])
         self.assertEqual(again_deep.get_json()["math_steps_state"]["expanded"]["1"][0]["depth"], 3)
 
         invalid_part = self.call(client, "POST", "/api/math_steps/simplify", json={
-            "message_id": self.message_id, "step_index": 1, "part_index": 9,
+            "message_id": branch1_id, "step_index": 1, "part_index": 9,
         })
         self.assertEqual(invalid_part.status_code, 400)
 
@@ -607,7 +620,7 @@ class MathStepsServerTests(unittest.TestCase):
         self.assertEqual(fallback.get_json()["steps"][0]["body"], "見出しなしの本文")
 
         restored = self.call(client, "POST", "/api/math_steps/progress", json={
-            "message_id": self.message_id,
+            "message_id": branch1_id,
             "current": 1,
             "max_reached": 1,
             "remove_simplified": [1],
@@ -633,14 +646,17 @@ class MathStepsServerTests(unittest.TestCase):
                 "message_id": self.message_id, "step_index": 0,
             })
             self.assertEqual(r1.status_code, 200)
+            b1 = r1.get_json()["branch_message_id"]
             r2 = self.call(client, "POST", "/api/math_steps/simplify", json={
-                "message_id": self.message_id, "step_index": 0, "part_index": 0,
+                "message_id": b1, "step_index": 0, "part_index": 0,
             })
             self.assertEqual(r2.status_code, 200)
+            b2 = r2.get_json()["branch_message_id"]
             r3 = self.call(client, "POST", "/api/math_steps/simplify", json={
-                "message_id": self.message_id, "step_index": 0, "part_index": 0,
+                "message_id": b2, "step_index": 0, "part_index": 0,
             })
             self.assertEqual(r3.status_code, 200)
+            b3 = r3.get_json()["branch_message_id"]
             self.assertEqual(len(r3.get_json()["math_steps_state"]["expanded"]["0"]), 10)
 
         # all_steps=True preserves already-expanded step 0 and only simplifies unexpanded step 1.
@@ -662,7 +678,7 @@ class MathStepsServerTests(unittest.TestCase):
             target, "_call_math_steps_simplify_model", side_effect=fake_all_call
         ):
             all_resp = self.call(client, "POST", "/api/math_steps/simplify", json={
-                "message_id": self.message_id, "all_steps": True,
+                "message_id": b3, "all_steps": True,
             })
         self.assertEqual(all_resp.status_code, 200, all_resp.get_data(as_text=True))
         self.assertEqual(len(seen_prompts), 1)
@@ -670,22 +686,25 @@ class MathStepsServerTests(unittest.TestCase):
         self.assertIn("### 説明済み:", seen_prompts[0])
         self.assertIn("本文1", seen_prompts[0])
         all_json = all_resp.get_json()
+        b_all = all_json["branch_message_id"]
+        self.assertNotEqual(b_all, b3)
         self.assertTrue(all_json["all_steps"])
         exp = all_json["math_steps_state"]["expanded"]
         self.assertEqual(len(exp["0"]), 10)
         self.assertEqual(len(exp["1"]), 3)
 
-        # Calling all_steps again when all steps are already expanded does not re-call the model.
+        # Calling all_steps again when all steps are already expanded does not re-call the model or create a duplicate branch.
         seen_prompts.clear()
         with mock.patch.object(
             target, "_call_math_steps_simplify_model", side_effect=fake_all_call
         ):
             repeat_resp = self.call(client, "POST", "/api/math_steps/simplify", json={
-                "message_id": self.message_id, "all_steps": True,
+                "message_id": b_all, "all_steps": True,
             })
         self.assertEqual(repeat_resp.status_code, 200, repeat_resp.get_data(as_text=True))
         self.assertEqual(len(seen_prompts), 0)
         self.assertTrue(repeat_resp.get_json().get("already_expanded"))
+        self.assertEqual(repeat_resp.get_json().get("branch_message_id"), b_all)
 
         # Fresh unexpanded message: all_steps=True runs a dedicated call per original step.
         with target.app.app_context():
@@ -766,11 +785,12 @@ class MathStepsServerTests(unittest.TestCase):
         self.assertIn("分子を因数分解する", target_section)
         self.assertNotIn("b=-2a-4", target_section)
 
-        # Splitting the second sub-step includes the first sub-step in prior context
+        # Splitting the second sub-step on the newly created branch includes the first sub-step in prior context
         # and activates the substep anti-bloat prompt.
+        branch_id = resp.get_json()["branch_message_id"]
         with mock.patch.object(target, "_call_math_steps_simplify_model", side_effect=fake_call):
             sub_resp = self.call(client, "POST", "/api/math_steps/simplify", json={
-                "message_id": msg_id, "step_index": 1, "part_index": 1,
+                "message_id": branch_id, "step_index": 1, "part_index": 1,
             })
         self.assertEqual(sub_resp.status_code, 200, sub_resp.get_data(as_text=True))
         sub_prompt = captured[1]
@@ -949,10 +969,18 @@ class MathStepsServerTests(unittest.TestCase):
         self.assertEqual(done_ev["status"], "ok")
         self.assertEqual(len(done_ev["steps"]), 2)
         self.assertEqual(done_ev["steps"][0]["title"], "やさしく整理")
+        branch_id = done_ev["branch_message_id"]
+        self.assertNotEqual(branch_id, self.message_id)
+        self.assertEqual(done_ev["source_message_id"], self.message_id)
+        self.assertEqual(done_ev["message"]["id"], branch_id)
         with target.app.app_context():
-            refreshed = target.db.session.get(target.Message, self.message_id)
-            saved_state = target._read_math_steps_state(refreshed)
+            orig = target.db.session.get(target.Message, self.message_id)
+            self.assertEqual(target._read_math_steps_state(orig)["expanded"], {})
+            branch_msg = target.db.session.get(target.Message, branch_id)
+            self.assertEqual(branch_msg.parent_id, orig.parent_id)
+            saved_state = target._read_math_steps_state(branch_msg)
             self.assertEqual(len(saved_state["expanded"]["0"]), 2)
+            self.assertEqual(saved_state["simplify_source_id"], self.message_id)
 
     def test_simplify_all_steps_ndjson_stream(self):
         client = self.client()
@@ -989,11 +1017,75 @@ class MathStepsServerTests(unittest.TestCase):
         self.assertTrue(done_ev["all_steps"])
         self.assertIn("0", done_ev["math_steps_state"]["expanded"])
         self.assertIn("1", done_ev["math_steps_state"]["expanded"])
+        branch_id = done_ev["branch_message_id"]
+        self.assertNotEqual(branch_id, self.message_id)
+        self.assertEqual(done_ev["source_message_id"], self.message_id)
         with target.app.app_context():
-            refreshed = target.db.session.get(target.Message, self.message_id)
-            saved_state = target._read_math_steps_state(refreshed)
+            orig = target.db.session.get(target.Message, self.message_id)
+            self.assertEqual(target._read_math_steps_state(orig)["expanded"], {})
+            branch_msg = target.db.session.get(target.Message, branch_id)
+            saved_state = target._read_math_steps_state(branch_msg)
             self.assertIn("0", saved_state["expanded"])
             self.assertIn("1", saved_state["expanded"])
+            self.assertEqual(saved_state["simplify_source_id"], self.message_id)
+
+    def test_simplify_branch_delete_scope_preserves_siblings(self):
+        client = self.client()
+        with target.app.app_context():
+            user_msg = target.Message(
+                thread_id=self.thread.id, role="user", model="gemini-3.6-flash",
+                content="二次方程式を解いて",
+            )
+            target.db.session.add(user_msg)
+            target.db.session.flush()
+            orig_ai = target.Message(
+                thread_id=self.thread.id, parent_id=user_msg.id, role="assistant",
+                model="gemini-3.6-flash",
+                content="## ステップ 1 整理\n本文1\n\n## ステップ 2 解く\n本文2",
+            )
+            target.db.session.add(orig_ai)
+            target.db.session.flush()
+            orig_followup = target.Message(
+                thread_id=self.thread.id, parent_id=orig_ai.id, role="user",
+                model="gemini-3.6-flash", content="元のブランチでの続きの質問",
+            )
+            target.db.session.add(orig_followup)
+            target.db.session.commit()
+            user_id = user_msg.id
+            orig_id = orig_ai.id
+            orig_followup_id = orig_followup.id
+
+        with mock.patch.object(
+            target, "_call_math_steps_simplify_model",
+            return_value=("## ステップ 1 やさしく\n### 説明\nていねいな本文", None),
+        ):
+            resp = self.call(client, "POST", "/api/math_steps/simplify", json={
+                "message_id": orig_id, "step_index": 0,
+            })
+        self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True))
+        branch_id = resp.get_json()["branch_message_id"]
+
+        with target.app.app_context():
+            branch_msg = target.db.session.get(target.Message, branch_id)
+            self.assertEqual(branch_msg.parent_id, user_id)
+            branch_child = target.Message(
+                thread_id=self.thread.id, parent_id=branch_id, role="user",
+                model="gemini-3.6-flash", content="やさしいブランチ側の質問",
+            )
+            target.db.session.add(branch_child)
+            target.db.session.commit()
+            branch_child_id = branch_child.id
+
+        del_resp = self.call(client, "DELETE", f"/api/messages/{branch_id}?scope=branch")
+        self.assertEqual(del_resp.status_code, 200, del_resp.get_data(as_text=True))
+        del_json = del_resp.get_json()
+        self.assertEqual(del_json["scope"], "branch")
+        self.assertEqual(set(del_json["deleted_ids"]), {branch_id, branch_child_id})
+        with target.app.app_context():
+            self.assertIsNone(target.db.session.get(target.Message, branch_id))
+            self.assertIsNone(target.db.session.get(target.Message, branch_child_id))
+            self.assertIsNotNone(target.db.session.get(target.Message, orig_id))
+            self.assertIsNotNone(target.db.session.get(target.Message, orig_followup_id))
 
     def test_simplify_stream_error_event(self):
         client = self.client()

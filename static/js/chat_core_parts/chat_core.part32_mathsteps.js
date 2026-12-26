@@ -107,11 +107,16 @@
                     if (typeof text === 'string' && text.trim()) simplified[String(key)] = text;
                 });
             }
+            const rawSourceId = src.simplify_source_id;
+            const parsedSourceId = (rawSourceId !== null && rawSourceId !== undefined && typeof rawSourceId !== 'boolean')
+                ? Math.floor(Number(rawSourceId))
+                : 0;
             return {
                 current: clampMathStepsIndex(src.current, MATH_STEPS_MAX_DISPLAY_STEPS),
                 max_reached: clampMathStepsIndex(src.max_reached, MATH_STEPS_MAX_DISPLAY_STEPS),
                 simplified,
-                expanded: normalizeMathStepsExpanded(src.expanded)
+                expanded: normalizeMathStepsExpanded(src.expanded),
+                simplify_source_id: (Number.isFinite(parsedSourceId) && parsedSourceId > 0) ? parsedSourceId : null
             };
         }
 
@@ -424,8 +429,10 @@
             return (simplified && !useOriginal) ? simplified : step.body;
         }
 
-        // An expanded step or a legacy simplified step can both be restored.
+        // A simplified branch (or legacy expanded/simplified step) can be restored.
         function mathStepsCanRestore(state, index) {
+            if (!state) return false;
+            if (state.simplifySourceId && Number(state.simplifySourceId) > 0) return true;
             const step = state.steps[index];
             if (!step) return false;
             if (step.expanded) return true;
@@ -480,6 +487,7 @@
                 current: clampMathStepsIndex(opts.current !== undefined ? opts.current : incoming.current, steps.length - 1),
                 maxReached: Math.max(incoming.max_reached, incoming.current),
                 simplified: Object.assign({}, incoming.simplified),
+                simplifySourceId: incoming.simplify_source_id || null,
                 showOriginal: new Set(),
                 showAll: !!opts.showAll,
                 streaming: !!opts.streaming
@@ -499,8 +507,12 @@
                 : `ステップ ${mathStepsTotalLabel(state)}`;
             const bodyInnerHtml = state.showAll
                 ? buildMathStepsAllBodyHtml(state)
-                : `<div class="prose prose-invert text-sm break-words math-steps-prose">${renderMathStepsBodyHtml(markdown)}</div>`
-                    + (simplifiedActive ? '<button type="button" class="math-steps-restore" data-math-steps-action="restore">元の説明に戻す</button>' : '');
+                : `<div class="prose prose-invert text-sm break-words math-steps-prose">${renderMathStepsBodyHtml(markdown)}</div>`;
+            const restoreWrapHtml = `<div class="math-steps-restore-wrap"${(!state.showAll && simplifiedActive) ? '' : ' hidden'}>`
+                + `<button type="button" class="math-steps-restore" data-math-steps-action="restore">元の説明に戻す</button>`
+                + `</div>`;
+            const serializedState = { current: incoming.current, max_reached: incoming.max_reached, simplified: incoming.simplified, expanded: incoming.expanded };
+            if (incoming.simplify_source_id) serializedState.simplify_source_id = incoming.simplify_source_id;
             const attrs = [
                 'data-math-steps-root="1"',
                 `data-current="${state.current}"`,
@@ -510,7 +522,7 @@
                 `data-streaming="${state.streaming ? '1' : '0'}"`,
                 messageId ? `data-message-id="${escapeHtml(messageId)}"` : '',
                 jobId ? `data-job-id="${escapeHtml(jobId)}"` : '',
-                `data-math-steps-state="${mathStepsStateAttr({ current: incoming.current, max_reached: incoming.max_reached, simplified: incoming.simplified, expanded: incoming.expanded })}"`
+                `data-math-steps-state="${mathStepsStateAttr(serializedState)}"`
             ].filter(Boolean).join(' ');
             const problemLabelText = state.showAll ? '' : (step.problemLabel || '');
             const badgeText = state.showAll ? '' : mathStepsBadgeText(step);
@@ -526,6 +538,7 @@
                 + `</div>`
                 + `<div class="math-steps-progress" aria-hidden="true"><div class="math-steps-progress-fill" style="width:${progressPct}%"></div></div>`
                 + `<div class="math-steps-body" data-step-index="${state.current}" aria-live="polite">${bodyInnerHtml}</div>`
+                + restoreWrapHtml
                 + `<div class="math-steps-actions"${state.showAll ? ' style="display:none"' : ''}>`
                 + `<button type="button" class="math-steps-next" data-math-steps-action="next"${nextDisabled ? ' disabled aria-disabled="true"' : ''}>${escapeHtml(nextLabel)}</button>`
                 + `<div class="math-steps-sub-actions">`
@@ -598,6 +611,7 @@
                 current: clampMathStepsIndex(root.getAttribute('data-current'), steps.length - 1),
                 maxReached: Math.max(incoming.max_reached, clampMathStepsIndex(root.getAttribute('data-max-reached'), steps.length - 1)),
                 simplified: Object.assign({}, incoming.simplified),
+                simplifySourceId: incoming.simplify_source_id || null,
                 showOriginal: new Set(),
                 showAll: root.getAttribute('data-show-all') === '1',
                 streaming: root.getAttribute('data-streaming') === '1'
@@ -606,13 +620,10 @@
             return state;
         }
 
-        // Re-renders only the current step body (or all steps when showAll is active).
-        function paintMathStepsRoot(root, opts = {}) {
+        // Updates header, progress bar, restore bar, action buttons, and data attrs without rewriting .math-steps-body.
+        function syncMathStepsChrome(root) {
             const state = getMathStepsRootState(root);
             if (!root || !state || !state.steps.length) return;
-            if (typeof window.cancelMathStepsSimplifyReveal === 'function') {
-                window.cancelMathStepsSimplifyReveal(root);
-            }
             state.current = clampMathStepsIndex(state.current, state.steps.length - 1);
             if (state.steps.length <= 1) state.showAll = false;
             const step = state.steps[state.current];
@@ -660,31 +671,19 @@
             } else if (toggleBtn) {
                 toggleBtn.remove();
             }
-            const body = root.querySelector('.math-steps-body');
-            const markdown = mathStepsStepMarkdown(state, state.current);
             const simplifiedActive = mathStepsCanRestore(state, state.current);
-            const transitionSnapshot = (opts && opts.direction && typeof window.captureMathStepsOutgoingPane === 'function')
-                ? window.captureMathStepsOutgoingPane(root, opts.direction, opts.releaseDx)
-                : null;
-            if (body) {
-                const oldSvg = new Map();
-                body.querySelectorAll('.mathsvg-render[data-svg-key]').forEach((el) => {
-                    const key = el.getAttribute('data-svg-key');
-                    if (key && !oldSvg.has(key)) oldSvg.set(key, el);
-                });
-                body.setAttribute('data-step-index', String(state.current));
-                body.innerHTML = state.showAll
-                    ? buildMathStepsAllBodyHtml(state)
-                    : `<div class="prose prose-invert text-sm break-words math-steps-prose">${renderMathStepsBodyHtml(markdown)}</div>`
-                        + (simplifiedActive ? '<button type="button" class="math-steps-restore" data-math-steps-action="restore">元の説明に戻す</button>' : '');
-                body.querySelectorAll('.mathsvg-render[data-svg-key]').forEach((fresh) => {
-                    const old = oldSvg.get(fresh.getAttribute('data-svg-key'));
-                    if (old) fresh.replaceWith(old);
-                });
-                const decorSource = state.showAll
-                    ? state.steps.map((_, idx) => mathStepsStepMarkdown(state, idx)).join('\n\n')
-                    : markdown;
-                try { queueMessageDecorations(body, decorSource); } catch (e) {}
+            let restoreWrap = root.querySelector('.math-steps-restore-wrap');
+            if (!restoreWrap) {
+                const bodyEl = root.querySelector('.math-steps-body');
+                if (bodyEl && bodyEl.parentNode) {
+                    restoreWrap = document.createElement('div');
+                    restoreWrap.className = 'math-steps-restore-wrap';
+                    restoreWrap.innerHTML = '<button type="button" class="math-steps-restore" data-math-steps-action="restore">元の説明に戻す</button>';
+                    bodyEl.insertAdjacentElement('afterend', restoreWrap);
+                }
+            }
+            if (restoreWrap) {
+                restoreWrap.hidden = state.showAll || !simplifiedActive;
             }
             const actionsWrap = root.querySelector('.math-steps-actions');
             if (actionsWrap) actionsWrap.style.display = state.showAll ? 'none' : '';
@@ -719,6 +718,41 @@
             root.setAttribute('data-total', String(state.steps.length));
             root.setAttribute('data-show-all', state.showAll ? '1' : '0');
             root.setAttribute('data-streaming', state.streaming ? '1' : '0');
+        }
+        window.syncMathStepsChrome = syncMathStepsChrome;
+
+        // Re-renders only the current step body (or all steps when showAll is active).
+        function paintMathStepsRoot(root, opts = {}) {
+            const state = getMathStepsRootState(root);
+            if (!root || !state || !state.steps.length) return;
+            if (typeof window.cancelMathStepsSimplifyReveal === 'function') {
+                window.cancelMathStepsSimplifyReveal(root);
+            }
+            syncMathStepsChrome(root);
+            const body = root.querySelector('.math-steps-body');
+            const markdown = mathStepsStepMarkdown(state, state.current);
+            const transitionSnapshot = (opts && opts.direction && typeof window.captureMathStepsOutgoingPane === 'function')
+                ? window.captureMathStepsOutgoingPane(root, opts.direction, opts.releaseDx)
+                : null;
+            if (body) {
+                const oldSvg = new Map();
+                body.querySelectorAll('.mathsvg-render[data-svg-key]').forEach((el) => {
+                    const key = el.getAttribute('data-svg-key');
+                    if (key && !oldSvg.has(key)) oldSvg.set(key, el);
+                });
+                body.setAttribute('data-step-index', String(state.current));
+                body.innerHTML = state.showAll
+                    ? buildMathStepsAllBodyHtml(state)
+                    : `<div class="prose prose-invert text-sm break-words math-steps-prose">${renderMathStepsBodyHtml(markdown)}</div>`;
+                body.querySelectorAll('.mathsvg-render[data-svg-key]').forEach((fresh) => {
+                    const old = oldSvg.get(fresh.getAttribute('data-svg-key'));
+                    if (old) fresh.replaceWith(old);
+                });
+                const decorSource = state.showAll
+                    ? state.steps.map((_, idx) => mathStepsStepMarkdown(state, idx)).join('\n\n')
+                    : markdown;
+                try { queueMessageDecorations(body, decorSource); } catch (e) {}
+            }
             state.renderedStep = state.current;
             state.renderedMarkdown = markdown;
             state.renderedShowAll = !!state.showAll;
@@ -947,6 +981,10 @@
             }
             event.preventDefault();
             if (action === 'restore') {
+                if (state.simplifySourceId && typeof window.restoreMathStepsSimplifyBranch === 'function') {
+                    window.restoreMathStepsSimplifyBranch(root, state);
+                    return;
+                }
                 const current = state.steps[state.current];
                 if (!current) return;
                 if (current.expanded) {

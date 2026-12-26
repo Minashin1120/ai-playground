@@ -439,6 +439,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         mathSteps.saveProgress(message, current, maxReached)
     fun clearMathStepSimplified(message: ChatMessage, stepIndex: Int, current: Int) =
         mathSteps.clearVariants(message, stepIndex, current)
+    fun restoreMathStepBranch(message: ChatMessage, done: (Boolean, String?) -> Unit) =
+        mathSteps.restoreSimplifiedBranch(message, done)
     fun simplifyMathStep(
         message: ChatMessage,
         stepIndex: Int,

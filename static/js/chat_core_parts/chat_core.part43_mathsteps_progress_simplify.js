@@ -366,6 +366,17 @@
             info.stage.style.setProperty('--feather-px', `${feather}px`);
             info.stage.style.setProperty('--wave-y', `${waveY.toFixed(1)}px`);
             info.stage.style.setProperty('--pill-y', `${Math.max(10, info.pillY).toFixed(1)}px`);
+            if (info.finishing && info.newContentH > 0) {
+                const fromH = Math.max(info.oldContentH || 76, info.newContentH, 76);
+                const toH = Math.max(48, info.newContentH);
+                if (fromH > toH + 1) {
+                    const startP = info.finishStartP || 0;
+                    const t = Math.max(0, Math.min(1, (p - startP) / Math.max(0.05, 1 - startP)));
+                    const ease = t * t * (3 - 2 * t);
+                    const curH = fromH + (toH - fromH) * ease;
+                    info.stage.style.height = `${curH.toFixed(1)}px`;
+                }
+            }
             return { stageH, feather, waveY };
         }
 
@@ -382,7 +393,24 @@
             }
             mathStepsSimplifyStages.delete(root);
             const body = root ? root.querySelector('.math-steps-body') : null;
-            if (body) body.classList.remove('is-simplifying-reveal', 'is-simplify-finishing');
+            if (body) {
+                body.classList.remove('is-simplifying-reveal', 'is-simplify-finishing');
+                // Promote live DOM nodes from newLayer directly into body so MathJax and SVG nodes are never rebuilt.
+                if (info.stage && info.stage.isConnected && info.newLayer && info.newLayer.firstChild) {
+                    info.newLayer.querySelectorAll('.math-steps-stream-pending').forEach((n) => {
+                        try { n.remove(); } catch (e) {}
+                    });
+                    info.newLayer.querySelectorAll('.math-steps-stream-block-in').forEach((n) => {
+                        n.classList.remove('math-steps-stream-block-in');
+                        n.style.animationDelay = '';
+                    });
+                    const frag = document.createDocumentFragment();
+                    while (info.newLayer.firstChild) {
+                        frag.appendChild(info.newLayer.firstChild);
+                    }
+                    info.stage.replaceWith(frag);
+                }
+            }
             const cb = info.onFinishDone;
             info.onFinishDone = null;
             if (typeof cb === 'function') cb();
@@ -509,7 +537,10 @@
                 pillY: initialPillY,
                 targetPillY: initialPillY,
                 lastRenderedMd: '',
+                lastRenderedBody: '',
+                lastPendingKind: '',
                 lastBlockCount: 0,
+                finishStartP: 0,
                 startedAt: Date.now(),
                 lastFrameAt: 0,
                 finishTimer: null,
@@ -542,11 +573,13 @@
             }
             const parsed = parseMathSteps(extracted.completedText);
             if (parsed.steps.length) {
+                // Once step 2 starts streaming, step 1 is complete; don't show step 2's pending badge under step 1.
+                const step1Pending = parsed.steps.length >= 2 ? '' : extracted.pendingKind;
                 return {
                     body: parsed.steps[0].body || '',
                     title: parsed.steps[0].title || '',
                     partCount: parsed.steps.length,
-                    pendingKind: extracted.pendingKind
+                    pendingKind: step1Pending
                 };
             }
             // Fallback when model streams easy body without leading `## ステップ 1` yet:
@@ -557,6 +590,123 @@
             return { body: stripped, title: '', partCount: 1, pendingKind: extracted.pendingKind };
         }
 
+        // Incrementally updates newLayer while preserving unchanged section DOM (and live MathJax/SVGs).
+        function patchMathStepsSimplifyNewLayer(info, markdown, pendingKind, animateNewBlocks) {
+            if (!info || !info.newLayer) return;
+            const rawText = String(markdown || '').trim();
+            const pending = String(pendingKind || '');
+            const renderKey = `${rawText}\n__pending__:${pending}`;
+            if (renderKey === info.lastRenderedMd) return;
+
+            const normalizedText = (typeof window.normalizeMathStepSlashFractions === 'function')
+                ? window.normalizeMathStepSlashFractions(rawText)
+                : rawText;
+            const sections = (typeof parseMathStepSections === 'function') ? parseMathStepSections(normalizedText) : null;
+            const pendingHtml = pending ? buildMathStepsPendingPlaceholderHtml(pending) : '';
+            const existingProse = info.newLayer.querySelector(':scope > .math-steps-prose');
+            const existingSectionsWrap = existingProse ? existingProse.querySelector(':scope > .math-steps-sections') : null;
+
+            if (sections && sections.length && existingProse && existingSectionsWrap) {
+                const icons = { explain: 'fa-comment-dots', calc: 'fa-pen', answer: 'fa-check-circle' };
+                const existingNodes = Array.from(existingSectionsWrap.querySelectorAll(':scope > .math-steps-sec'));
+                const changedSections = [];
+                sections.forEach((sec, idx) => {
+                    const sig = `${sec.kind}\u0000${sec.label}\u0000${sec.body}`;
+                    const prevEl = existingNodes[idx];
+                    if (prevEl && prevEl.dataset.secSig === sig) {
+                        return;
+                    }
+                    const secEl = document.createElement('section');
+                    secEl.className = `math-steps-sec math-steps-sec-${sec.kind}`;
+                    secEl.setAttribute('data-sec-kind', sec.kind);
+                    secEl.dataset.secSig = sig;
+                    const icon = icons[sec.kind] || 'fa-comment-dots';
+                    secEl.innerHTML = `<div class="math-steps-sec-head"><i class="fas ${icon}" aria-hidden="true"></i>`
+                        + `<span class="math-steps-sec-label">${escapeHtml(sec.label)}</span></div>`
+                        + `<div class="math-steps-sec-body">${sanitizeMarkdownHtml(sec.body)}</div>`;
+                    if (prevEl) {
+                        const oldSvg = new Map();
+                        prevEl.querySelectorAll('.mathsvg-render[data-svg-key]').forEach((el) => {
+                            const k = el.getAttribute('data-svg-key');
+                            if (k && !oldSvg.has(k)) oldSvg.set(k, el);
+                        });
+                        secEl.querySelectorAll('.mathsvg-render[data-svg-key]').forEach((fresh) => {
+                            const old = oldSvg.get(fresh.getAttribute('data-svg-key'));
+                            if (old) fresh.replaceWith(old);
+                        });
+                        prevEl.replaceWith(secEl);
+                    } else {
+                        if (animateNewBlocks && !info.reduced) {
+                            secEl.classList.add('math-steps-stream-block-in');
+                        }
+                        existingSectionsWrap.appendChild(secEl);
+                    }
+                    changedSections.push({ el: secEl, body: sec.body });
+                });
+                for (let i = existingNodes.length - 1; i >= sections.length; i -= 1) {
+                    try { existingNodes[i].remove(); } catch (e) {}
+                }
+                existingProse.querySelectorAll(':scope > .math-steps-stream-pending').forEach((n) => {
+                    try { n.remove(); } catch (e) {}
+                });
+                if (pendingHtml) {
+                    existingProse.insertAdjacentHTML('beforeend', pendingHtml);
+                }
+                changedSections.forEach((item) => {
+                    try { queueMessageDecorations(item.el, item.body); } catch (e) {}
+                });
+                info.lastRenderedMd = renderKey;
+                info.lastRenderedBody = rawText;
+                info.lastPendingKind = pending;
+                info.lastBlockCount = existingProse.querySelectorAll('.math-steps-sec, .math-steps-plain > *, .math-steps-sec-body > *').length;
+                return;
+            }
+
+            // If only pending badge disappeared and body text is identical, remove the badge in place without touching prose/MathJax!
+            if (existingProse && rawText === info.lastRenderedBody) {
+                existingProse.querySelectorAll(':scope > .math-steps-stream-pending').forEach((n) => {
+                    try { n.remove(); } catch (e) {}
+                });
+                if (pendingHtml) {
+                    existingProse.insertAdjacentHTML('beforeend', pendingHtml);
+                }
+                info.lastRenderedMd = renderKey;
+                info.lastPendingKind = pending;
+                return;
+            }
+
+            const oldSvg = new Map();
+            info.newLayer.querySelectorAll('.mathsvg-render[data-svg-key]').forEach((el) => {
+                const k = el.getAttribute('data-svg-key');
+                if (k && !oldSvg.has(k)) oldSvg.set(k, el);
+            });
+            const prevCount = info.lastBlockCount;
+            info.newLayer.innerHTML = `<div class="prose prose-invert text-sm break-words math-steps-prose">${renderMathStepsBodyHtml(rawText)}${pendingHtml}</div>`;
+            if (sections && sections.length) {
+                const renderedSecs = info.newLayer.querySelectorAll('.math-steps-sections > .math-steps-sec');
+                sections.forEach((sec, idx) => {
+                    if (renderedSecs[idx]) renderedSecs[idx].dataset.secSig = `${sec.kind}\u0000${sec.label}\u0000${sec.body}`;
+                });
+            }
+            info.newLayer.querySelectorAll('.mathsvg-render[data-svg-key]').forEach((fresh) => {
+                const old = oldSvg.get(fresh.getAttribute('data-svg-key'));
+                if (old) fresh.replaceWith(old);
+            });
+            const blocks = info.newLayer.querySelectorAll('.math-steps-sec, .math-steps-plain > *, .math-steps-sec-body > *');
+            if (animateNewBlocks && !info.reduced) {
+                blocks.forEach((el, idx) => {
+                    if (idx >= prevCount) {
+                        el.classList.add('math-steps-stream-block-in');
+                    }
+                });
+            }
+            info.lastRenderedMd = renderKey;
+            info.lastRenderedBody = rawText;
+            info.lastPendingKind = pending;
+            info.lastBlockCount = blocks.length;
+            try { queueMessageDecorations(info.newLayer, rawText); } catch (e) {}
+        }
+
         function updateMathStepsSimplifyReveal(root, info, rawStreamText, meta = {}) {
             if (!root || !info || info.aborted || info.completed || !info.stage.isConnected) return;
             if (info.pillText && meta.pillLabel) {
@@ -564,23 +714,7 @@
             }
             const preview = extractMathStepsSimplifyPreview(rawStreamText);
             if (!preview.body) return;
-            const pendingHtml = preview.pendingKind ? buildMathStepsPendingPlaceholderHtml(preview.pendingKind) : '';
-            const renderKey = `${preview.body}\n__pending__:${preview.pendingKind}`;
-            if (renderKey !== info.lastRenderedMd) {
-                info.lastRenderedMd = renderKey;
-                const prevCount = info.lastBlockCount;
-                info.newLayer.innerHTML = `<div class="prose prose-invert text-sm break-words math-steps-prose">${renderMathStepsBodyHtml(preview.body)}${pendingHtml}</div>`;
-                const blocks = info.newLayer.querySelectorAll('.math-steps-sec, .math-steps-plain > *, .math-steps-sec-body > *');
-                if (!info.reduced) {
-                    blocks.forEach((el, idx) => {
-                        if (idx >= prevCount) {
-                            el.classList.add('math-steps-stream-block-in');
-                        }
-                    });
-                }
-                info.lastBlockCount = blocks.length;
-                try { queueMessageDecorations(info.newLayer, preview.body); } catch (e) {}
-            }
+            patchMathStepsSimplifyNewLayer(info, preview.body, preview.pendingKind, true);
             // Measure actual inner content height (grid items stretch to track height).
             const innerEl = info.newLayer.firstElementChild;
             const measuredNewH = Math.max(0, (innerEl ? innerEl.offsetHeight : info.newLayer.offsetHeight) || 0);
@@ -612,20 +746,10 @@
                 return;
             }
             if (finalBody) {
-                info.newLayer.innerHTML = `<div class="prose prose-invert text-sm break-words math-steps-prose">${renderMathStepsBodyHtml(finalBody)}</div>`;
-                if (!info.reduced) {
-                    const blocks = info.newLayer.querySelectorAll('.math-steps-sec, .math-steps-plain > *');
-                    blocks.forEach((el, idx) => {
-                        if (idx >= info.lastBlockCount) {
-                            el.classList.add('math-steps-stream-block-in');
-                            el.style.animationDelay = `${Math.min(idx - info.lastBlockCount, 4) * 35}ms`;
-                        }
-                    });
-                }
-                try { queueMessageDecorations(info.newLayer, finalBody); } catch (e) {}
+                patchMathStepsSimplifyNewLayer(info, finalBody, '', true);
                 const innerEl = info.newLayer.firstElementChild;
                 const measuredFinalH = Math.max(0, (innerEl ? innerEl.offsetHeight : info.newLayer.offsetHeight) || 0);
-                if (measuredFinalH > info.newContentH) info.newContentH = measuredFinalH;
+                if (measuredFinalH > 0) info.newContentH = measuredFinalH;
             }
             const body = root.querySelector('.math-steps-body');
             if (info.reduced) {
@@ -634,6 +758,7 @@
                 return;
             }
             if (body) body.classList.add('is-simplify-finishing');
+            info.finishStartP = info.revealP;
             info.stage.classList.add('is-revealing', 'is-finishing', 'is-pill-hidden');
             info.finishing = true;
             info.targetP = 1;
@@ -646,315 +771,3 @@
             }, 720);
         }
 
-        function requestMathStepsSimplify(root, button, options = {}) {
-            const state = getMathStepsRootState(root);
-            const target = mathStepsRootTargets(root);
-            if (!state || !target) return;
-            if (!target.message_id) {
-                showToast('回答が保存された後に「もっとやさしく」を使えます', 'info', false);
-                return;
-            }
-            if (state.streaming) {
-                showToast('回答の生成が終わってから使えます', 'info', false);
-                return;
-            }
-            const allSteps = !!(options && options.allSteps);
-            const current = state.steps[state.current];
-            if (!allSteps && !current) return;
-            const prevSourceIndex = current ? current.sourceIndex : 0;
-            const prevPartIndex = (current && current.partIndex !== null && current.partIndex !== undefined)
-                ? current.partIndex
-                : null;
-            const payload = allSteps
-                ? { message_id: target.message_id, all_steps: true, stream: true, focus_step_index: prevSourceIndex }
-                : { message_id: target.message_id, step_index: current.sourceIndex, stream: true };
-            if (!allSteps && current.partIndex !== null && current.partIndex !== undefined) {
-                payload.part_index = current.partIndex;
-            }
-            if (button) {
-                button.dataset.busy = '1';
-                button.disabled = true;
-                button.innerHTML = `<i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i>${allSteps ? '全ステップをやさしくしています…' : 'やさしくしています…'}`;
-                if (options && options.fromTap) {
-                    button.classList.remove('math-steps-simplify-pulse');
-                    void button.offsetWidth;
-                    button.classList.add('math-steps-simplify-pulse');
-                }
-            }
-            if (root) {
-                root.dataset.simplifying = allSteps ? 'all' : 'single';
-            }
-            const stageInfo = !state.showAll ? startMathStepsSimplifyReveal(root, allSteps) : null;
-            if (options && options.fromTap) {
-                playMathStepsSimplifyTapEffect(root, options);
-            }
-            mathStepsStatus(
-                root,
-                allSteps
-                    ? '全ステップを、やさしい説明に分けています…'
-                    : 'このステップを、やさしい複数のステップに分けています…'
-            );
-
-            const applyFinalPayload = (data, resStatus) => {
-                if (allSteps) {
-                    const nextState = data ? normalizeMathStepsMessageState(data.math_steps_state || {}) : null;
-                    const hasExpanded = nextState && nextState.expanded && Object.keys(nextState.expanded).length > 0;
-                    if (!data || data.status !== 'ok' || !hasExpanded) {
-                        throw new Error(mathStepsSimplifyErrorMessage(resStatus, data));
-                    }
-                    state.simplified = {};
-                    state.expanded = Object.assign({}, nextState.expanded);
-                    state.steps = buildMathStepsDisplaySteps(state.originalSteps, state.expanded);
-                    let matchedIndex = -1;
-                    if (prevPartIndex !== null) {
-                        matchedIndex = state.steps.findIndex(
-                            (step) => step.sourceIndex === prevSourceIndex && step.partIndex === prevPartIndex
-                        );
-                    }
-                    if (matchedIndex < 0) {
-                        matchedIndex = state.steps.findIndex((step) => step.sourceIndex === prevSourceIndex);
-                    }
-                    const nextIndex = clampMathStepsIndex(matchedIndex >= 0 ? matchedIndex : state.current, state.steps.length - 1);
-                    const moved = nextIndex !== state.current;
-                    state.current = nextIndex;
-                    state.maxReached = clampMathStepsIndex(Math.max(state.maxReached, state.current), state.steps.length - 1);
-                    state.showOriginal.clear();
-                    if (root) delete root.dataset.simplifying;
-                    if (button) {
-                        delete button.dataset.busy;
-                        button.classList.remove('math-steps-simplify-pulse');
-                        button.disabled = false;
-                        button.innerHTML = '<i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>もっとやさしく';
-                    }
-                    mathStepsStatus(
-                        root,
-                        data.already_expanded
-                            ? `すでに全ステップがやさしい説明になっています（計${state.steps.length}ステップ）`
-                            : `全ステップをやさしい説明に分けました（計${state.steps.length}ステップ）`
-                    );
-                    if (moved) scheduleMathStepsProgress(root);
-                    const counterEl = mathStepsRootCounterEl(root);
-                    if (counterEl && !state.showAll) counterEl.textContent = `ステップ ${mathStepsTotalLabel(state)}`;
-                    const finalBody = mathStepsStepMarkdown(state, state.current);
-                    if (stageInfo && !stageInfo.aborted && !state.showAll) {
-                        finishMathStepsSimplifyReveal(root, stageInfo, finalBody, () => {
-                            paintMathStepsRoot(root);
-                        });
-                    } else {
-                        paintMathStepsRoot(root, { direction: 'fade' });
-                    }
-                    return;
-                }
-                let rawParts = (data && Array.isArray(data.steps)) ? data.steps : [];
-                // A cached older server only returns `text`; keep the button usable
-                // during the deploy transition by treating it as one easier step.
-                if (!rawParts.length && data && typeof data.text === 'string' && data.text.trim()) {
-                    rawParts = [{ title: current.title, body: data.text }];
-                }
-                if (!data || data.status !== 'ok' || !rawParts.length) {
-                    throw new Error(mathStepsSimplifyErrorMessage(resStatus, data));
-                }
-                const parts = normalizeMathStepsExpanded({ [String(current.sourceIndex)]: rawParts })[String(current.sourceIndex)];
-                if (!parts || !parts.length) throw new Error('やさしい説明を作れませんでした');
-                const nextState = normalizeMathStepsMessageState(data.math_steps_state || {});
-                state.simplified = Object.assign({}, nextState.simplified);
-                state.expanded = Object.assign({}, state.expanded, nextState.expanded, { [String(current.sourceIndex)]: parts });
-                state.steps = buildMathStepsDisplaySteps(state.originalSteps, state.expanded);
-                state.current = clampMathStepsIndex(state.current, state.steps.length - 1);
-                state.showOriginal.delete(state.current);
-                if (root) delete root.dataset.simplifying;
-                if (button) {
-                    delete button.dataset.busy;
-                    button.classList.remove('math-steps-simplify-pulse');
-                    button.disabled = false;
-                    button.innerHTML = '<i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>もっとやさしく';
-                }
-                const focusPart = parts[prevPartIndex !== null ? prevPartIndex : 0] || parts[0];
-                const returnedDepth = clampMathStepsDepth(
-                    (data && data.depth) || (focusPart && focusPart.depth),
-                    prevPartIndex !== null ? 2 : 1
-                );
-                const doneMsg = prevPartIndex !== null
-                    ? (returnedDepth >= 3
-                        ? `さらにやさしく書き直しました（Lv.${returnedDepth}・${parts.length}ステップ）。気になる箇所を選んで「わからない」でも聞けます`
-                        : `さらにやさしく書き直しました（Lv.${returnedDepth}・${parts.length}ステップ）`)
-                    : `やさしい説明に分けました（${parts.length}ステップ）`;
-                mathStepsStatus(root, doneMsg);
-                const counterEl = mathStepsRootCounterEl(root);
-                if (counterEl && !state.showAll) counterEl.textContent = `ステップ ${mathStepsTotalLabel(state)}`;
-                const finalBody = mathStepsStepMarkdown(state, state.current);
-                if (stageInfo && !stageInfo.aborted && !state.showAll) {
-                    finishMathStepsSimplifyReveal(root, stageInfo, finalBody, () => {
-                        paintMathStepsRoot(root);
-                    });
-                } else {
-                    paintMathStepsRoot(root, { direction: 'fade' });
-                }
-            };
-
-            apiFetch(MATH_STEPS_SIMPLIFY_ROUTE, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/x-ndjson, application/json'
-                },
-                body: JSON.stringify(payload)
-            }).then(async (res) => {
-                const contentType = String((res && res.headers && res.headers.get && res.headers.get('content-type')) || '').toLowerCase();
-                if (!res.ok) {
-                    const errData = await res.json().catch(() => ({}));
-                    throw new Error(mathStepsSimplifyErrorMessage(res.status, errData));
-                }
-                if (contentType.includes('application/x-ndjson') && res.body && typeof res.body.getReader === 'function') {
-                    const reader = res.body.getReader();
-                    const decoder = new TextDecoder();
-                    let buf = '';
-                    let accStreamText = '';
-                    let finalEvent = null;
-                    let lastRenderAt = 0;
-                    const processLine = (line) => {
-                        const trimmed = String(line || '').trim();
-                        if (!trimmed) return;
-                        let ev = null;
-                        try { ev = JSON.parse(trimmed); } catch (e) { return; }
-                        if (!ev || typeof ev !== 'object') return;
-                        if (ev.type === 'delta' && typeof ev.content === 'string') {
-                            if (!allSteps || ev.step_index === undefined || Number(ev.step_index) === prevSourceIndex) {
-                                accStreamText += ev.content;
-                                const now = Date.now();
-                                if (stageInfo && now - lastRenderAt >= 65) {
-                                    lastRenderAt = now;
-                                    updateMathStepsSimplifyReveal(root, stageInfo, accStreamText);
-                                }
-                            }
-                        } else if (ev.type === 'step_done' && allSteps) {
-                            const comp = Number(ev.completed) || 0;
-                            const tot = Number(ev.total) || 0;
-                            const pillLabel = tot > 0
-                                ? `全ステップをやさしくしています… (${comp}/${tot})`
-                                : '全ステップをやさしくしています…';
-                            if (stageInfo) updateMathStepsSimplifyReveal(root, stageInfo, accStreamText, { pillLabel });
-                        } else if (ev.type === 'done') {
-                            finalEvent = ev;
-                        } else if (ev.type === 'error') {
-                            throw new Error(mathStepsSimplifyErrorMessage(Number(ev.status) || 502, ev));
-                        }
-                    };
-                    while (true) {
-                        const { done, value } = await reader.read();
-                        if (done) break;
-                        buf += decoder.decode(value, { stream: true });
-                        const lines = buf.split('\n');
-                        buf = lines.pop() || '';
-                        for (const line of lines) processLine(line);
-                    }
-                    buf += decoder.decode();
-                    if (buf.trim()) processLine(buf);
-                    if (stageInfo && accStreamText) {
-                        updateMathStepsSimplifyReveal(root, stageInfo, accStreamText);
-                    }
-                    if (!finalEvent) throw new Error('やさしい説明を作れませんでした');
-                    applyFinalPayload(finalEvent, 200);
-                    return;
-                }
-                const data = await res.json().catch(() => ({}));
-                applyFinalPayload(data, res.status);
-            }).catch((error) => {
-                if (stageInfo) stageInfo.aborted = true;
-                cancelMathStepsSimplifyReveal(root);
-                if (root) delete root.dataset.simplifying;
-                mathStepsStatus(root, '');
-                showToast(error && error.message ? error.message : 'やさしい説明を作れませんでした', 'error', true);
-                if (button) {
-                    delete button.dataset.busy;
-                    button.classList.remove('math-steps-simplify-pulse');
-                    button.disabled = false;
-                    button.innerHTML = '<i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>もっとやさしく';
-                }
-            });
-        }
-
-        function playMathStepsSimplifyTapEffect(root, options = {}) {
-            try {
-                if (!root) return;
-                const body = root.querySelector('.math-steps-body');
-                if (!body) return;
-                const rect = body.getBoundingClientRect();
-                const allSteps = !!(options && options.allSteps);
-                const w = Math.max(120, rect.width || 0);
-                const h = Math.max(80, rect.height || 0);
-                const relX = (typeof options.clientX === 'number' && rect.width > 0)
-                    ? Math.max(12, Math.min(rect.width - 12, options.clientX - rect.left))
-                    : w * 0.5;
-                const relY = (typeof options.clientY === 'number' && rect.height > 0)
-                    ? Math.max(12, Math.min(rect.height - 12, options.clientY - rect.top))
-                    : Math.min(72, h * 0.38);
-
-                // Farthest corner distance so the fluid bloom sweeps across the entire card.
-                const maxRadius = Math.hypot(Math.max(relX, w - relX), Math.max(relY, h - relY));
-                const floodSize = Math.ceil(maxRadius * 2.25);
-
-                const prevFx = body.querySelectorAll('.math-steps-tap-fx');
-                prevFx.forEach((node) => { try { node.remove(); } catch (e) {} });
-
-                const fx = document.createElement('div');
-                fx.className = 'math-steps-tap-fx' + (allSteps ? ' is-all' : '');
-                fx.setAttribute('aria-hidden', 'true');
-                fx.style.setProperty('--tap-x', `${relX}px`);
-                fx.style.setProperty('--tap-y', `${relY}px`);
-                fx.style.setProperty('--tap-size', `${floodSize}px`);
-
-                const flood = document.createElement('span');
-                flood.className = 'math-steps-tap-flood';
-                fx.appendChild(flood);
-
-                const bloom = document.createElement('span');
-                bloom.className = 'math-steps-tap-bloom';
-                fx.appendChild(bloom);
-
-                const waveCount = allSteps ? 3 : 2;
-                for (let i = 0; i < waveCount; i += 1) {
-                    const wave = document.createElement('span');
-                    wave.className = `math-steps-tap-wave is-wave-${i + 1}`;
-                    fx.appendChild(wave);
-                }
-
-                const sparkCount = allSteps ? 12 : 8;
-                const baseAngle = allSteps ? -0.35 : 0.15;
-                for (let i = 0; i < sparkCount; i += 1) {
-                    const spark = document.createElement('span');
-                    spark.className = 'math-steps-tap-spark' + (i % 3 === 0 ? ' is-lg' : '');
-                    const angle = baseAngle + (Math.PI * 2 * i) / sparkCount + (Math.sin(i * 2.1) * 0.22);
-                    const distBase = allSteps ? Math.min(maxRadius * 0.56, 155) : Math.min(maxRadius * 0.44, 118);
-                    const dist = distBase * (0.58 + 0.42 * Math.abs(Math.cos(i * 1.7 + 0.4)));
-                    const dx = Math.cos(angle) * dist;
-                    const dy = Math.sin(angle) * dist - (allSteps ? 8 : 4);
-                    spark.style.setProperty('--sx', `${dx.toFixed(1)}px`);
-                    spark.style.setProperty('--sy', `${dy.toFixed(1)}px`);
-                    spark.style.setProperty('--sdelay', `${(i % 4) * 32}ms`);
-                    fx.appendChild(spark);
-                }
-
-                body.appendChild(fx);
-                body.classList.remove('is-tap-burst', 'is-all-burst');
-                void body.offsetWidth;
-                body.classList.add('is-tap-burst');
-                if (allSteps) body.classList.add('is-all-burst');
-
-                const badgeX = Math.max(76, Math.min(w - 76, relX));
-                const badgeY = Math.max(38, relY - 14);
-                const badge = document.createElement('span');
-                badge.className = 'math-steps-tap-badge' + (allSteps ? ' is-all' : '');
-                badge.style.left = `${badgeX}px`;
-                badge.style.top = `${badgeY}px`;
-                badge.innerHTML = `<i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>${allSteps ? '全ステップをやさしく…' : 'もっとやさしく…'}`;
-                body.appendChild(badge);
-
-                const fxDuration = allSteps ? 1200 : 1000;
-                setTimeout(() => { try { fx.remove(); } catch (e) {} }, fxDuration);
-                setTimeout(() => { try { badge.remove(); } catch (e) {} }, 1180);
-                setTimeout(() => {
-                    try { body.classList.remove('is-tap-burst', 'is-all-burst'); } catch (e) {}
-                }, allSteps ? 650 : 520);
-            } catch (e) {}
-        }

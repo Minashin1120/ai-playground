@@ -152,6 +152,10 @@ internal class MathStepsActions(
         { _, _, done -> done(null, null) },
     /** Removes the saved replacement (expanded step or legacy simplified body) on the server. */
     val onRestoreOriginal: (ChatMessage, Int, Int) -> Unit = { _, _, _ -> },
+    /** Deletes a simplified math-steps branch subtree and switches back to its source branch. */
+    val onRestoreBranch: (ChatMessage, (Boolean, String?) -> Unit) -> Unit = { _, done -> done(false, null) },
+    /** Returns true when the given message branch already has follow-up descendants. */
+    val hasBranchDescendants: (ChatMessage) -> Boolean = { false },
     /** Calls `/api/math_steps/repair_diagram` for a single mathsvg fence. */
     val onRepairDiagram: (ChatMessage, Int, Int?, Int, (Boolean, String?) -> Unit) -> Unit =
         { _, _, _, _, done -> done(false, null) },
@@ -166,9 +170,9 @@ internal class MathStepsActions(
 )
 
 private data class MathStepRenderKey(
-    val showAll: Boolean,
-    val index: Int,
-    val version: Int,
+    val navTick: Int,
+    val navDir: Int,
+    val stepIndex: Int,
 )
 
 /** One answer rendered as steps. Falls back to the normal Markdown when no heading is found. */
@@ -220,6 +224,11 @@ internal fun MathStepsContent(
     var current by remember(stateKey) { mutableIntStateOf((saved?.current ?: 0).coerceIn(0, lastIndex)) }
     var maxReached by remember(stateKey) { mutableIntStateOf((saved?.maxReached ?: current).coerceIn(0, lastIndex)) }
     var savedCurrent by remember(stateKey) { mutableIntStateOf(saved?.current ?: 0) }
+    var syncedMessageId by remember(stateKey) { mutableStateOf(message.id) }
+    var navTick by remember(stateKey) { mutableIntStateOf(0) }
+    var navDir by remember(stateKey) { mutableIntStateOf(0) }
+    var navStepIndex by remember(stateKey) { mutableIntStateOf(current) }
+    var restoringBranch by remember(stateKey) { mutableStateOf(false) }
     var simplifying by remember(stateKey) { mutableStateOf(false) }
     var simplifyingAll by remember(stateKey) { mutableStateOf(false) }
     var simplifyOldBody by remember(stateKey) { mutableStateOf("") }
@@ -244,7 +253,12 @@ internal fun MathStepsContent(
         quoteRevealIndex = targetIndex
         quoteRevealOriginal = false
         instantTransitionIndex = targetIndex
-        if (current != targetIndex) current = targetIndex
+        if (current != targetIndex) {
+            navDir = 0
+            navStepIndex = targetIndex
+            navTick += 1
+            current = targetIndex
+        }
         if (targetIndex > maxReached) maxReached = targetIndex
         savedCurrent = targetIndex
         Diagnostics.log("math_steps.attachment_jump", "index" to targetIndex, "steps" to steps.size)
@@ -258,7 +272,12 @@ internal fun MathStepsContent(
             quoteRevealOriginal = target.revealOriginal
             showAll = false
             instantTransitionIndex = target.index
-            if (current != target.index) current = target.index
+            if (current != target.index) {
+                navDir = 0
+                navStepIndex = target.index
+                navTick += 1
+                current = target.index
+            }
             if (current > maxReached) maxReached = current
         } else {
             quoteRevealIndex = -1
@@ -272,9 +291,30 @@ internal fun MathStepsContent(
         if (maxReached > lastIndex) maxReached = lastIndex
     }
 
-    // Another device (or this one after a reload) may have moved on: follow the server state.
-    // A quote jump has just opened a different step; don't let the saved index close it again.
-    LaunchedEffect(saved, lastIndex) {
+    // Follow server state or branch switches (`< 1 / 2 >`) cleanly when this slot's message changes.
+    LaunchedEffect(message.id, saved, lastIndex) {
+        val messageChanged = message.id != syncedMessageId
+        if (messageChanged) {
+            syncedMessageId = message.id
+            if (simplifyStream == null) {
+                val nextExpanded = saved?.expanded.orEmpty()
+                val nextSimplified = saved?.simplified.orEmpty()
+                val rebuiltLast = buildMathStepViews(original, nextExpanded).lastIndex.coerceAtLeast(0)
+                val nextCur = (saved?.current ?: 0).coerceIn(0, rebuiltLast)
+                expanded = nextExpanded
+                simplified = nextSimplified
+                current = nextCur
+                maxReached = (saved?.maxReached ?: nextCur).coerceIn(0, rebuiltLast)
+                savedCurrent = nextCur
+                simplifyStatus = null
+                simplifyError = null
+                restoringBranch = false
+                navDir = 0
+                navStepIndex = nextCur
+                navTick += 1
+                return@LaunchedEffect
+            }
+        }
         if (saved == null || quoteRevealIndex >= 0) return@LaunchedEffect
         val bound = lastIndex.coerceAtLeast(0)
         val next = saved.current.coerceIn(0, bound)
@@ -296,6 +336,11 @@ internal fun MathStepsContent(
         val next = index.coerceIn(0, bound)
         quoteRevealIndex = -1
         quoteRevealOriginal = false
+        if (next != prev) {
+            navDir = if (next > prev) 1 else -1
+            navStepIndex = next
+            navTick += 1
+        }
         current = next
         if (next > maxReached) maxReached = next
         savedCurrent = next
@@ -917,8 +962,7 @@ internal fun MathStepsContent(
                 }
             }
         } else {
-            val currentBodyVersion = view.body.hashCode() * 31 + (simplified[view.sourceIndex]?.hashCode() ?: 0) + if (view.expanded) 1 else 0
-            val renderKey = MathStepRenderKey(showAll = false, index = current, version = currentBodyVersion)
+            val renderKey = MathStepRenderKey(navTick = navTick, navDir = navDir, stepIndex = navStepIndex)
             val dragVisualPx = if (reduce) 0f else dragOffset.value
             val activeSimplifyStream = simplifyStream?.takeIf {
                 it.allSteps || it.targetSourceIndex == view.sourceIndex
@@ -962,23 +1006,10 @@ internal fun MathStepsContent(
                         .fillMaxWidth()
                         .graphicsLayer { translationX = dragVisualPx },
                 ) {
-                    if (activeSimplifyStream != null) {
-                        val curFinalBody = if (view.expanded) view.body else (simplified[view.sourceIndex] ?: view.body)
-                        CompositionLocalProvider(LocalSvgAnimation provides config.animation) {
-                            MathStepsSimplifyRevealBox(
-                                oldBody = simplifyOldBody.ifBlank { curFinalBody },
-                                finalBody = curFinalBody,
-                                stream = activeSimplifyStream,
-                                loader = loader,
-                                onOpen = onOpen,
-                                startCollapsed = startCollapsed,
-                                canvasMode = canvasMode,
-                            )
-                        }
-                    } else AnimatedContent(
+                    AnimatedContent(
                         targetState = renderKey,
                         transitionSpec = {
-                            val skipAnim = reduce || (instantTransitionIndex >= 0 && targetState.index == instantTransitionIndex)
+                            val skipAnim = reduce || (instantTransitionIndex >= 0 && targetState.stepIndex == instantTransitionIndex)
                             val sizeTransform = SizeTransform(clip = true) { _, _ ->
                                 if (skipAnim) snap<IntSize>() else tween<IntSize>(stepDurationMs, easing = stepEase)
                             }
@@ -988,14 +1019,14 @@ internal fun MathStepsContent(
                                     initialContentExit = ExitTransition.None,
                                     sizeTransform = sizeTransform,
                                 )
-                            } else if (targetState.index == initialState.index) {
+                            } else if (targetState.navDir == 0) {
                                 ContentTransform(
                                     targetContentEnter = fadeIn(tween(220, easing = stepEase)),
                                     initialContentExit = fadeOut(tween(150, easing = stepEase)),
                                     sizeTransform = sizeTransform,
                                 )
                             } else {
-                                val forward = targetState.index > initialState.index
+                                val forward = targetState.navDir > 0
                                 ContentTransform(
                                     targetContentEnter = slideInHorizontally(tween(stepDurationMs, easing = stepEase)) { fullWidth ->
                                         if (forward) fullWidth + stepGapPx else -(fullWidth + stepGapPx)
@@ -1009,74 +1040,40 @@ internal fun MathStepsContent(
                         },
                         label = "math step content",
                     ) { state ->
-                        if (instantTransitionIndex == state.index) {
-                            LaunchedEffect(state.index, appliedFlashToken, appliedJumpToken) {
+                        val paneIdx = if (state.navTick == navTick) current else state.stepIndex
+                        if (instantTransitionIndex == paneIdx) {
+                            LaunchedEffect(paneIdx, appliedFlashToken, appliedJumpToken) {
                                 instantTransitionIndex = -1
                             }
                         }
-                        val stepView = steps.getOrNull(state.index) ?: view
+                        val stepView = steps.getOrNull(paneIdx) ?: view
                         val storedBody = if (stepView.expanded) stepView.body else simplified[stepView.sourceIndex]
-                        val revealOriginal = quoteRevealOriginal && quoteRevealIndex == state.index && !stepView.expanded
-                        val easyBody = if (revealOriginal) null else storedBody
-                        val canRestore = stepView.expanded || storedBody != null
+                        val revealOriginal = quoteRevealOriginal && quoteRevealIndex == paneIdx && !stepView.expanded
+                        val displayBody = (if (revealOriginal) null else storedBody) ?: stepView.body
                         val singleRepair = remember(message.id, stepView.sourceIndex, stepView.partIndex) {
                             MathSvgRepairHandler { diagramIndex, done ->
                                 actions.onRepairDiagram(message, stepView.sourceIndex, stepView.partIndex, diagramIndex, done)
                             }
                         }
-                        val singleSvgCounter = remember(stepView.index, easyBody ?: stepView.body) { intArrayOf(0) }
+                        val singleSvgCounter = remember(stepView.index, displayBody) { intArrayOf(0) }
                         CompositionLocalProvider(
                             LocalSvgAnimation provides config.animation,
                             LocalMathSvgRepair provides singleRepair,
                             LocalMathSvgIndexCounter provides singleSvgCounter,
                         ) {
-                            if (easyBody != null) {
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    MathStepsSectionBody(
-                                        easyBody, loader, onOpen, startCollapsed, canvasMode,
-                                        flashQuote = flashQuote, flashAlpha = flashAlpha, onQuoteFlashLocated = onQuoteFlashLocated,
-                                    )
-                                    if (canRestore) {
-                                        Text(
-                                            "元の説明に戻す",
-                                            fontSize = 11.sp,
-                                            color = web.theme300,
-                                            modifier = Modifier.clip(RoundedCornerShape(6.dp))
-                                                .clickable(role = Role.Button) {
-                                                    val sourceIndex = stepView.sourceIndex
-                                                    var restoredIndex = current
-                                                    if (stepView.expanded) {
-                                                        val without = expanded - sourceIndex
-                                                        val nextSteps = buildMathStepViews(original, without)
-                                                        val first = nextSteps.indexOfFirst { it.sourceIndex == sourceIndex }
-                                                            .takeIf { it >= 0 } ?: 0
-                                                        expanded = without
-                                                        simplified = simplified - sourceIndex
-                                                        current = first.coerceIn(0, nextSteps.lastIndex)
-                                                        if (maxReached > nextSteps.lastIndex) maxReached = nextSteps.lastIndex
-                                                        restoredIndex = current
-                                                    } else {
-                                                        simplified = simplified - sourceIndex
-                                                    }
-                                                    savedCurrent = restoredIndex
-                                                    simplifyStatus = "元の説明に戻しました"
-                                                    actions.onRestoreOriginal(message, sourceIndex, restoredIndex)
-                                                }
-                                                .padding(vertical = 6.dp, horizontal = 4.dp),
-                                        )
-                                    }
-                                }
-                            } else {
-                                Column(Modifier.fillMaxWidth()) {
-                                    MathStepsSectionBody(
-                                        stepView.body, loader, onOpen, startCollapsed, canvasMode,
-                                        flashQuote = flashQuote, flashAlpha = flashAlpha, onQuoteFlashLocated = onQuoteFlashLocated,
-                                    )
-                                    if (streaming && state.index == lastIndex && streamPendingKind.isNotEmpty()) {
-                                        MathStepsStreamPendingBadge(streamPendingKind)
-                                    }
-                                }
-                            }
+                            MathStepsSimplifyRevealHost(
+                                body = displayBody,
+                                oldBody = simplifyOldBody.ifBlank { displayBody },
+                                stream = if (state.navTick == navTick) activeSimplifyStream else null,
+                                streamPendingKind = if (streaming && paneIdx == lastIndex) streamPendingKind else "",
+                                loader = loader,
+                                onOpen = onOpen,
+                                startCollapsed = startCollapsed,
+                                canvasMode = canvasMode,
+                                flashQuote = flashQuote,
+                                flashAlpha = flashAlpha,
+                                onQuoteFlashLocated = onQuoteFlashLocated,
+                            )
                         }
                     }
                 }
@@ -1091,78 +1088,68 @@ internal fun MathStepsContent(
                     accentColor = accentColor,
                 )
             }
+
+            // 「元の説明に戻す」 lives outside AnimatedContent/reveal so adding it never remounts the step body.
+            val storedForView = if (view.expanded) view.body else simplified[view.sourceIndex]
+            val revealOriginalForView = quoteRevealOriginal && quoteRevealIndex == current && !view.expanded
+            val isSimplifiedBranch = saved?.simplifySourceId != null
+            val canRestore = isSimplifiedBranch || view.expanded || (!revealOriginalForView && storedForView != null)
+            MathStepsRestoreBar(
+                visible = canRestore,
+                isSimplifiedBranch = isSimplifiedBranch,
+                busy = restoringBranch || isSimplifying,
+                hasDescendants = isSimplifiedBranch && actions.hasBranchDescendants(message),
+                onRestoreBranch = {
+                    restoringBranch = true
+                    simplifyError = null
+                    actions.onRestoreBranch(message) { ok, err ->
+                        restoringBranch = false
+                        if (!ok) simplifyError = err ?: "元の説明に戻せませんでした"
+                    }
+                },
+                onRestoreLegacy = {
+                    val sourceIndex = view.sourceIndex
+                    var restoredIndex = current
+                    if (view.expanded) {
+                        val without = expanded - sourceIndex
+                        val nextSteps = buildMathStepViews(original, without)
+                        val first = nextSteps.indexOfFirst { it.sourceIndex == sourceIndex }
+                            .takeIf { it >= 0 } ?: 0
+                        expanded = without
+                        simplified = simplified - sourceIndex
+                        current = first.coerceIn(0, nextSteps.lastIndex)
+                        if (maxReached > nextSteps.lastIndex) maxReached = nextSteps.lastIndex
+                        restoredIndex = current
+                    } else {
+                        simplified = simplified - sourceIndex
+                    }
+                    navDir = 0
+                    navStepIndex = restoredIndex
+                    navTick += 1
+                    savedCurrent = restoredIndex
+                    simplifyStatus = "元の説明に戻しました"
+                    actions.onRestoreOriginal(message, sourceIndex, restoredIndex)
+                },
+            )
         }
 
         if (!showAllActive) {
-        simplifyError?.let { errText ->
-            Text(errText,
-                fontSize = 11.sp, lineHeight = 16.sp, color = Tw.rose300)
-        }
-        simplifyStatus?.takeIf { simplifyError == null }?.let { statusText ->
-            Text(statusText,
-                fontSize = 11.sp, lineHeight = 16.sp, color = web.muted)
-        }
-
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            val pendingNext = streaming && current >= lastIndex
-            WebButton(
-                onClick = { if (current < lastIndex) goTo(current + 1, source = "next", scrollToTop = true) },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
-                variant = if (current < lastIndex) WebButtonVariant.Primary else WebButtonVariant.Gray,
-                enabled = current < lastIndex,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 22.dp, vertical = 12.dp),
-                fontSize = 14.sp,
-            ) { Text(if (current < lastIndex) "わかった、次へ" else if (pendingNext) "次のステップを準備中…" else "完了") }
-        }
-
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            WebButton(
-                onClick = { goTo(current - 1, source = "prev", scrollToTop = true) },
-                variant = WebButtonVariant.Gray,
-                enabled = current > 0,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                fontSize = 12.sp,
-            ) { Text("前へ") }
-            Text(
-                "最初から",
-                fontSize = 11.sp,
-                color = web.muted,
-                modifier = Modifier.clip(RoundedCornerShape(6.dp))
-                    .clickable(enabled = current > 0, role = Role.Button) { goTo(0, source = "restart", scrollToTop = true) }
-                    .padding(vertical = 10.dp, horizontal = 6.dp),
+            MathStepsBottomActions(
+                current = current,
+                lastIndex = lastIndex,
+                streaming = streaming,
+                isSimplifying = isSimplifying,
+                isSimplifyingAll = isSimplifyingAll,
+                canSimplify = !streaming && !isSimplifying && message.id.toIntOrNull() != null,
+                simplifyBtnScale = simplifyBtnScale.value,
+                simplifyError = simplifyError,
+                simplifyStatus = simplifyStatus,
+                onNext = { if (current < lastIndex) goTo(current + 1, source = "next", scrollToTop = true) },
+                onPrev = { goTo(current - 1, source = "prev", scrollToTop = true) },
+                onRestart = { goTo(0, source = "restart", scrollToTop = true) },
+                onSimplify = { triggerSimplify() },
+                onSimplifyAll = { triggerSimplifyAll() },
             )
-            Spacer(Modifier.weight(1f))
-            val btnScale = simplifyBtnScale.value
-            WebButton(
-                onClick = { triggerSimplify() },
-                onLongClick = { triggerSimplifyAll() },
-                modifier = Modifier.graphicsLayer {
-                    scaleX = btnScale
-                    scaleY = btnScale
-                },
-                variant = WebButtonVariant.Gray,
-                enabled = !streaming && !isSimplifying && message.id.toIntOrNull() != null,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                fontSize = 12.sp,
-            ) {
-                FaIcon(R.drawable.fa_solid_wand_magic_sparkles, null, size = 12.dp)
-                Text(
-                    when {
-                        isSimplifying && isSimplifyingAll -> "全ステップをやさしくしています…"
-                        isSimplifying -> "やさしくしています…"
-                        else -> "もっとやさしく"
-                    }
-                )
-            }
-        }
         }
         }
 

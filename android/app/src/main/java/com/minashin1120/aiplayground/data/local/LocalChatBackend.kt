@@ -374,11 +374,13 @@ class LocalChatBackend(
             }
             route.startsWith("/api/messages/") -> {
                 val id = route.removePrefix("/api/messages/").toIntOrNull() ?: throw ApiException(404, JSONObject().put("error", "not_found"))
-                val singleOnly = query["scope"] == "single"
+                val scope = query["scope"]
+                val singleOnly = scope == "single"
+                val branchOnly = scope == "branch"
                 // In serverless mode, ids below the pending range are server messages; unsent ones under
                 // them are dropped by the next sync (the server rejects their parent).
                 if (remote != null && !LocalChatStore.isPendingId(id)) return server().delete(path, token).also { onChanged() }
-                store.deleteMessage(id - idOffset, singleOnly = singleOnly) ?: throw ApiException(404, JSONObject().put("error", "not_found"))
+                store.deleteMessage(id - idOffset, singleOnly = singleOnly, branchOnly = branchOnly) ?: throw ApiException(404, JSONObject().put("error", "not_found"))
                 onChanged()
                 JSONObject().put("status", "ok")
             }

@@ -91,12 +91,21 @@ def _load_math_steps_state(raw):
                 total_chars += len(body)
             if parts:
                 expanded[key_text] = parts
-    return {
+    result = {
         "current": current,
         "max_reached": max_reached,
         "simplified": simplified,
         "expanded": expanded,
     }
+    raw_source_id = data.get("simplify_source_id")
+    if raw_source_id is not None and not isinstance(raw_source_id, bool):
+        try:
+            source_id = int(raw_source_id)
+        except (TypeError, ValueError):
+            source_id = 0
+        if source_id > 0:
+            result["simplify_source_id"] = source_id
+    return result
 
 
 def _dump_math_steps_state(state):

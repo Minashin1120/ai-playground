@@ -745,31 +745,32 @@ fun parseModels(json: JSONObject): List<ModelInfo> {
         )
     }
 }
+fun parseMessage(row: JSONObject): ChatMessage {
+    val attachmentText = row.nullableString("image_url")
+    val files = if (attachmentText.isBlank()) emptyList() else runCatching {
+        JSONArray(attachmentText).strings()
+    }.getOrElse { listOf(attachmentText) }
+    return ChatMessage(row.get("id").toString(), row.optString("role"), row.nullableString("content"),
+        row.nullableString("thought_data"), files,
+        parentId = if (row.isNull("parent_id")) null else row.optInt("parent_id"),
+        model = row.nullableString("model"),
+        tokens = row.nullableInt("tokens"), tokensIn = row.nullableInt("tokens_in"),
+        tokensOut = row.nullableInt("tokens_out"), tokensContent = row.nullableInt("tokens_content"),
+        tokensThought = row.nullableInt("tokens_thought"),
+        encrypted = if (row.has("is_encrypted") && !row.isNull("is_encrypted")) row.optBoolean("is_encrypted") else null,
+        quote = row.nullableString("quote_text"),
+        skillName = row.nullableString("skill_name").ifBlank { row.nullableString("skill_name") },
+        batch = parseBatchInfo(row), processing = parseProcessingTime(row.optJSONObject("processing_time")),
+        createdAt = row.nullableString("created_at"),
+        promptOptions = row.optJSONObject("prompt_options"),
+        missingFiles = row.optJSONArray("missing_files")?.strings()?.toSet() ?: emptySet(),
+        mathStepsState = MathStepsState.parse(row.opt("math_steps_state")),
+        jobId = row.nullableString("job_id").ifBlank { null })
+}
+
 fun parseMessages(json: JSONObject): List<ChatMessage> {
     val rows = json.optJSONArray("messages") ?: JSONArray()
-    return (0 until rows.length()).map { index ->
-        val row = rows.getJSONObject(index)
-        val attachmentText = row.nullableString("image_url")
-        val files = if (attachmentText.isBlank()) emptyList() else runCatching {
-            JSONArray(attachmentText).strings()
-        }.getOrElse { listOf(attachmentText) }
-        ChatMessage(row.get("id").toString(), row.optString("role"), row.nullableString("content"),
-            row.nullableString("thought_data"), files,
-            parentId = if (row.isNull("parent_id")) null else row.optInt("parent_id"),
-            model = row.nullableString("model"),
-            tokens = row.nullableInt("tokens"), tokensIn = row.nullableInt("tokens_in"),
-            tokensOut = row.nullableInt("tokens_out"), tokensContent = row.nullableInt("tokens_content"),
-            tokensThought = row.nullableInt("tokens_thought"),
-            encrypted = if (row.has("is_encrypted") && !row.isNull("is_encrypted")) row.optBoolean("is_encrypted") else null,
-            quote = row.nullableString("quote_text"),
-            skillName = row.nullableString("skill_name").ifBlank { row.nullableString("skill_name") },
-            batch = parseBatchInfo(row), processing = parseProcessingTime(row.optJSONObject("processing_time")),
-            createdAt = row.nullableString("created_at"),
-            promptOptions = row.optJSONObject("prompt_options"),
-            missingFiles = row.optJSONArray("missing_files")?.strings()?.toSet() ?: emptySet(),
-            mathStepsState = MathStepsState.parse(row.opt("math_steps_state")),
-            jobId = row.nullableString("job_id").ifBlank { null })
-    }
+    return (0 until rows.length()).map { index -> parseMessage(rows.getJSONObject(index)) }
 }
 
 /** Integer field that may be absent or JSON null. */

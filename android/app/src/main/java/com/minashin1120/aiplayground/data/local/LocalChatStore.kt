@@ -487,30 +487,49 @@ class LocalChatStore(private val root: File, private val crypto: EncryptedFileSt
      * Returns the thread id, or null when the message is unknown.
      */
     @Synchronized
-    fun deleteMessage(id: Int, singleOnly: Boolean = false): String? {
+    fun deleteMessage(id: Int, singleOnly: Boolean = false, branchOnly: Boolean = false): String? {
         val index = loadIndex()
         for (thread in threads(index)) {
             val threadId = thread.getString("id")
             val rows = loadMessages(threadId)
             val target = rows.firstOrNull { it.optInt("id") == id } ?: continue
-            val (removed, kept) = if (singleOnly) {
-                val targetParent = target.opt("parent_id").takeIf { it != null && it != JSONObject.NULL } ?: JSONObject.NULL
-                val nextKept = mutableListOf<JSONObject>()
-                val nextRemoved = mutableListOf<JSONObject>()
-                for (row in rows) {
-                    if (row.optInt("id") == id) {
-                        nextRemoved.add(row)
-                    } else {
-                        if (row.optInt("parent_id", -1) == id) {
-                            row.put("parent_id", targetParent)
+            val (removed, kept) = when {
+                singleOnly -> {
+                    val targetParent = target.opt("parent_id").takeIf { it != null && it != JSONObject.NULL } ?: JSONObject.NULL
+                    val nextKept = mutableListOf<JSONObject>()
+                    val nextRemoved = mutableListOf<JSONObject>()
+                    for (row in rows) {
+                        if (row.optInt("id") == id) {
+                            nextRemoved.add(row)
+                        } else {
+                            if (row.optInt("parent_id", -1) == id) {
+                                row.put("parent_id", targetParent)
+                            }
+                            nextKept.add(row)
                         }
-                        nextKept.add(row)
                     }
+                    nextRemoved to nextKept
                 }
-                nextRemoved to nextKept
-            } else {
-                val cutoff = target.optLong("created_ms")
-                rows.partition { it.optLong("created_ms") >= cutoff }
+                branchOnly -> {
+                    val subtree = HashSet<Int>().apply { add(id) }
+                    var grew = true
+                    while (grew) {
+                        grew = false
+                        for (row in rows) {
+                            val pid = row.optInt("parent_id", -1)
+                            val rid = row.optInt("id", -1)
+                            if (pid in subtree && rid !in subtree && rid >= 0) {
+                                subtree.add(rid)
+                                grew = true
+                            }
+                        }
+                    }
+                    rows.partition { it.optInt("id") in subtree }
+                }
+                else -> {
+                    val cutoff = target.optLong("created_ms")
+                    rows.partition { it.optLong("created_ms") >= cutoff }
+                }
             }
             val deleted = index.getJSONArray("deleted_messages")
             removed.forEach { row ->

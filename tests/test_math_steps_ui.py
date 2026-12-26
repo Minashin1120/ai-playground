@@ -3,6 +3,7 @@
 Chromium がない環境ではブラウザー部をスキップし、ソース上の契約だけを検証する。
 """
 import importlib.util
+import json
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -907,12 +908,145 @@ class MathStepsBrowserTests(unittest.TestCase):
         self.assertIn('linear-gradient', in_flight['maskOld'])
         self.assertEqual(in_flight['clipNew'], 'none')
 
-        # Now run the actual NDJSON stream simplify end-to-end.
+        # Now run the actual NDJSON stream simplify end-to-end and verify live DOM promotion (no rewrite after finish).
         page.click('#math-steps-test-host .math-steps-simplify')
         page.wait_for_timeout(850)
         self.assertIn('ゆっくり確認します。', page.inner_text('#math-steps-test-host .math-steps-prose'))
         self.assertEqual(page.locator('#math-steps-test-host .math-steps-sec-explain').count(), 1)
         self.assertEqual(page.locator('#math-steps-test-host .math-steps-restore').count(), 1)
+        # Restore button lives outside .math-steps-body so showing it never rewrites the step body.
+        self.assertEqual(page.locator('#math-steps-test-host .math-steps-body .math-steps-restore').count(), 0)
+        self.assertTrue(page.locator('#math-steps-test-host .math-steps-restore-wrap .math-steps-restore').is_visible())
+        self.assertNoPageErrors(errors)
+
+    def test_simplify_creates_branch_preserves_dom_and_restore_deletes_branch(self):
+        context = self.browser.new_context(service_workers='block')
+        self.addCleanup(context.close)
+        page = context.new_page()
+        errors = []
+        delete_requests = []
+        page.on('pageerror', lambda error: errors.append(str(error).splitlines()[0]))
+
+        branch_state = {
+            'current': 0,
+            'max_reached': 0,
+            'simplified': {},
+            'expanded': {'0': [{'title': 'やさしく整理', 'body': '### 説明\nゆっくり確認します。', 'depth': 1}]},
+            'simplify_source_id': 42,
+        }
+        branch_msg = {
+            'id': 99,
+            'role': 'assistant',
+            'parent_id': 10,
+            'content': STEP_TEXT,
+            'model': 'gemini-3.6-flash',
+            'math_steps_state': branch_state,
+        }
+        ndjson_lines = '\n'.join([
+            '{"type":"start","step_index":0,"part_index":null,"depth":1}',
+            '{"type":"delta","step_index":0,"content":"## ステップ 1 やさしく整理\\n### 説明\\nゆっくり確認します。\\n"}',
+            json.dumps({
+                'type': 'done',
+                'status': 'ok',
+                'text': '### 説明\nゆっくり確認します。',
+                'steps': [{'title': 'やさしく整理', 'body': '### 説明\nゆっくり確認します。', 'depth': 1}],
+                'step_index': 0,
+                'depth': 1,
+                'branch_message_id': 99,
+                'source_message_id': 42,
+                'message': branch_msg,
+                'math_steps_state': branch_state,
+            }, ensure_ascii=False),
+        ]) + '\n'
+
+        def handle(route):
+            url = urlparse(route.request.url)
+            if f'{url.scheme}://{url.netloc}' != ORIGIN:
+                return route.abort()
+            if url.path == '/':
+                return route.fulfill(status=200, content_type='text/html', body=self.html)
+            if url.path.startswith('/static/'):
+                path = (APP_ROOT / url.path.lstrip('/')).resolve()
+                if path.is_file() and (APP_ROOT / 'static') in path.parents:
+                    return route.fulfill(status=200, path=str(path))
+                return route.fulfill(status=404, body='')
+            if url.path == '/api/math_steps/simplify':
+                return route.fulfill(status=200, content_type='application/x-ndjson', body=ndjson_lines)
+            if url.path.startswith('/api/messages/') and route.request.method == 'DELETE':
+                delete_requests.append(f'{url.path}?{url.query}')
+                return route.fulfill(
+                    status=200, content_type='application/json',
+                    body=json.dumps({'status': 'ok', 'scope': 'branch', 'deleted_ids': [99]}),
+                )
+            return route.fulfill(status=200, content_type='application/json', body='{}')
+
+        page.route('**/*', handle)
+        page.goto(ORIGIN + '/', wait_until='domcontentloaded')
+        page.wait_for_function("() => typeof window.renderMathStepsInto === 'function'")
+
+        # Seed a real bubble inside #chat-container with allMessages so branch promotion & undo work end-to-end.
+        page.evaluate(
+            "(stepText) => {"
+            "  const w = document.getElementById('welcome-screen'); if (w) w.classList.add('hidden');"
+            "  allMessages = ["
+            "    { id: 10, role: 'user', parent_id: null, content: '質問' },"
+            "    { id: 42, role: 'assistant', parent_id: 10, content: stepText, model: 'gemini-3.6-flash', math_steps_state: null }"
+            "  ];"
+            "  messageStore[10] = '質問';"
+            "  messageStore[42] = stepText;"
+            "  currentLeafId = 42;"
+            "  renderThreadTree({ animate: false });"
+            "}",
+            STEP_TEXT,
+        )
+
+        # Trigger simplify and tag the streamed section node to verify it is promoted without DOM rebuild.
+        page.evaluate(
+            "() => {"
+            "  const root = document.querySelector('#msg-42 .math-steps');"
+            "  const obs = new MutationObserver(() => {"
+            "    const sec = root.querySelector('.math-steps-simplify-new .math-steps-sec-explain');"
+            "    if (sec && !sec.dataset.keepCheck) sec.dataset.keepCheck = 'live';"
+            "  });"
+            "  obs.observe(root, { childList: true, subtree: true });"
+            "  window.__testKeepObs = obs;"
+            "  root.querySelector('.math-steps-simplify').click();"
+            "}"
+        )
+        page.wait_for_timeout(850)
+        promoted = page.evaluate(
+            "() => {"
+            "  if (window.__testKeepObs) window.__testKeepObs.disconnect();"
+            "  const group = document.getElementById('msg-99');"
+            "  const sec = group ? group.querySelector('.math-steps-sec-explain') : null;"
+            "  const switcher = group ? group.querySelector('[data-version-switcher=\"1\"]') : null;"
+            "  return {"
+            "    hasMsg99: !!group,"
+            "    hasMsg42: !!document.getElementById('msg-42'),"
+            "    keptLiveNode: sec ? sec.dataset.keepCheck === 'live' : false,"
+            "    switcherText: switcher ? switcher.textContent.replace(/\\s+/g, ' ').trim() : '',"
+            "    allIds: allMessages.map(m => m.id),"
+            "    currentLeafId,"
+            "  };"
+            "}"
+        )
+        self.assertTrue(promoted['hasMsg99'])
+        self.assertFalse(promoted['hasMsg42'])
+        self.assertTrue(promoted['keptLiveNode'], 'streamed section node must be promoted live without DOM rewrite')
+        self.assertEqual(promoted['switcherText'], '2 / 2')
+        self.assertEqual(promoted['allIds'], [10, 42, 99])
+        self.assertEqual(promoted['currentLeafId'], 99)
+
+        # Clicking 「元の説明に戻す」 deletes branch 99 with scope=branch and switches back to branch 42.
+        page.click('#msg-99 .math-steps-restore')
+        page.wait_for_selector('#msg-42', timeout=3000)
+        self.assertEqual(delete_requests, ['/api/messages/99?scope=branch'])
+        after_restore = page.evaluate(
+            "() => ({ allIds: allMessages.map(m => m.id), currentLeafId, switcherCount: document.querySelectorAll('#msg-42 [data-version-switcher=\"1\"]').length })"
+        )
+        self.assertEqual(after_restore['allIds'], [10, 42])
+        self.assertEqual(after_restore['currentLeafId'], 42)
+        self.assertEqual(after_restore['switcherCount'], 0)
         self.assertNoPageErrors(errors)
 
 

@@ -299,20 +299,24 @@
                         box.appendChild(cell);
                     });
                 };
+                const addFiles = (files) => {
+                    for (const file of Array.from(files || [])) {
+                        if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) { showToast("PNG・JPEG・WebP・GIF の画像を選択してください", "error", true); continue; }
+                        if (file.size > FB_IMAGE_MAX_BYTES) { showToast("画像は1枚5MBまでです", "error", true); continue; }
+                        if (entries.length >= FB_IMAGE_MAX_COUNT) { showToast("添付できる画像は4枚までです", "error", true); break; }
+                        entries.push({file, url: URL.createObjectURL(file)});
+                    }
+                    render();
+                };
                 if (addButton && input) {
                     addButton.onclick = () => input.click();
                     input.onchange = (event) => {
-                        for (const file of Array.from(event.target.files || [])) {
-                            if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) { showToast("PNG・JPEG・WebP・GIF の画像を選択してください", "error", true); continue; }
-                            if (file.size > FB_IMAGE_MAX_BYTES) { showToast("画像は1枚5MBまでです", "error", true); continue; }
-                            if (entries.length >= FB_IMAGE_MAX_COUNT) { showToast("添付できる画像は4枚までです", "error", true); break; }
-                            entries.push({file, url: URL.createObjectURL(file)});
-                        }
+                        addFiles(event.target.files);
                         event.target.value = '';
-                        render();
                     };
                 }
                 return {
+                    addFiles,
                     files: () => entries.map(entry => entry.file),
                     clear: () => {
                         entries.forEach(entry => URL.revokeObjectURL(entry.url));
@@ -320,6 +324,26 @@
                         render();
                     },
                 };
+            }
+            // Mirrors `#prompt-input` paste handling so images pasted into feedback/reply boxes become attachments.
+            function bindFeedbackImagePaste(textarea, picker) {
+                if (!textarea || !picker) return;
+                textarea.addEventListener('paste', (e) => {
+                    const clipboard = e.clipboardData || window.clipboardData;
+                    const items = clipboard && clipboard.items;
+                    if (!items) return;
+                    const files = [];
+                    for (let i = 0; i < items.length; i++) {
+                        if (items[i].kind === 'file') {
+                            const file = items[i].getAsFile();
+                            if (file) files.push(file);
+                        }
+                    }
+                    if (files.length > 0) {
+                        e.preventDefault();
+                        picker.addFiles(files);
+                    }
+                });
             }
             // Sends [files] to [url] after the feedback or reply was accepted; false when they were not saved.
             async function uploadFbImages(url, files) {
@@ -330,6 +354,7 @@
                 } catch (e) { return false; }
             }
             const fbImagePicker = createFbImagePicker(get('fb-images-add'), get('fb-images-input'), get('fb-images-list'));
+            bindFeedbackImagePaste(get('fb-message'), fbImagePicker);
             // Opens the settings feedback tab at [id] (the sender's row, or the administrator row) after the toast tap.
             function openFeedbackById(id) {
                 const target = String(id || '');
@@ -477,6 +502,7 @@
                     ? 'チェックしたときだけ、「ログの収集を強化」で記録した保存期間内のログを返信と一緒に送信します。'
                     : '「ログの収集を強化」がオフのため、ログは送信できません。';
                 const picker = createFbImagePicker(form.querySelector('.fb-reply-images-add'), form.querySelector('.fb-reply-images-input'), form.querySelector('.fb-reply-images-list'));
+                bindFeedbackImagePaste(form.querySelector('.fb-reply-message'), picker);
                 fbReplyPickers.push(picker);
                 const send = form.querySelector('.fb-reply-send');
                 send.onclick = async () => {

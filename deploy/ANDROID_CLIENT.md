@@ -239,7 +239,7 @@ Bearer認証でHTMLのエラー応答を受けた場合はJSONへ変換します
 | POST `/api/generate_title` | `thread_id`, `model_id` | 自分のチャットの最初の質問からタイトルを自動生成。回答完了後に非同期で実行 |
 | PUT `/api/threads/<id>/title` | `title` | 正規化後のタイトル。最大200文字 |
 | POST `/api/threads/<id>/bookmark` | `{}` | 切り替え後の `is_bookmarked` |
-| DELETE `/api/messages/<id>` | 本文不要 | `{"status":"ok"}`。指定メッセージ以降の履歴を削除し、添付・生成ファイルは他の会話から参照されなくなった場合だけ実体を削除する（Webと同じ `confirm` 相当の確認後）。本人のスレッドのみ |
+| DELETE `/api/messages/<id>` | 本文不要（任意クエリ `scope=single\|branch\|following`） | `{"status":"ok","scope":"..."}`（`scope=branch` 時は `deleted_ids` も返す）。`single` は対象メッセージのみ削除し直下の子を親へ付け替え、`branch` は対象とその子孫ブランチのみ削除、`following` は対象以降の履歴を削除する。添付・生成ファイルは他の会話から参照されなくなった場合だけ実体を削除する。本人のスレッドのみ |
 | POST `/api/admin/threads/<thread_id>/encryption` | `{"enable": false}`（復号化）または `true`（再暗号化） | チャット画面の鍵マークから、管理者が自分のスレッド全体を変換する（Webの `encryption-status-modal` と同じ）。本人確認が必要。管理者以外は403、本人以外のスレッドは404。ほかの管理者APIはBearerの許可リスト外 |
 | POST `/chat_stream` | 下の送信JSON | NDJSONストリーム、またはエラーJSON |
 | POST `/api/bot/lock` | `reason` | Bot対策が有効（設定の `bot_detection_active`）なとき、3秒以内に8回送信するとWebと同じ一時ロックを掛け、`status`（`locked`／`skipped`／`disabled`）と `remaining_seconds` を返す。繰り返すと403 `banned` |

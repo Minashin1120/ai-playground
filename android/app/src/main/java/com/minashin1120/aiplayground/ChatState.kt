@@ -49,6 +49,8 @@ data class MathStepsSimplifyStreamState(
     val completedSteps: Int = 0,
     val totalSteps: Int = 0,
     val finishing: Boolean = false,
+    val focusMatchesCurrent: Boolean = true,
+    val finalBody: String = "",
 )
 
 data class ChatState(

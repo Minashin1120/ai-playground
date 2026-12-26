@@ -1,6 +1,9 @@
 package com.minashin1120.aiplayground.ui
 
 import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -11,12 +14,18 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -25,10 +34,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -36,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
@@ -46,11 +59,13 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.minashin1120.aiplayground.MathStepsSimplifyStreamState
 import com.minashin1120.aiplayground.R
+import com.minashin1120.aiplayground.data.MathStepsSimplifyPreview
 import com.minashin1120.aiplayground.data.extractMathStepsSimplifyPreview
 import kotlinx.coroutines.delay
 
@@ -198,40 +213,73 @@ private val SIMPLIFY_OLD_MASK_COLORS = listOf(
 )
 
 /**
- * Organic blur fade-in + feathered top-to-bottom optical reveal for 「もっとやさしく」:
- * 1. Gently fades the existing step text into soft out-of-focus blur (~680ms) while floating a
- *    lightweight translucent status pill — without any hard veil, curtain box, or divider bar.
- * 2. As streamed chunks arrive, cross-dissolves the new Math Steps UI from top to bottom using a
- *    wide feathered alpha mask synchronized in stage coordinates so blur melts away organically.
- * 3. On completion (`stream.finishing`), sweeps the feathered wave cleanly past the bottom edge.
+ * Stable host for a step's body that keeps [MathStepsSectionBody] mounted at slot 0 across
+ * normal display, 「もっとやさしく」 streaming reveal, finishing sweep, and stream teardown —
+ * eliminating any post-stream remount, MathJax blink, or sudden height collapse.
  */
 @Composable
-internal fun MathStepsSimplifyRevealBox(
+internal fun MathStepsSimplifyRevealHost(
+    body: String,
     oldBody: String,
-    finalBody: String,
-    stream: MathStepsSimplifyStreamState,
+    stream: MathStepsSimplifyStreamState?,
+    streamPendingKind: String,
     loader: FileBytesLoader?,
     onOpen: (String) -> Unit,
     startCollapsed: Boolean,
     canvasMode: Boolean,
+    flashQuote: String?,
+    flashAlpha: Float,
+    onQuoteFlashLocated: ((Float) -> Unit)?,
 ) {
     val web = LocalWebPalette.current
     val reduce = LocalReduceMotion.current
     val density = LocalDensity.current
-    val preview = remember(stream.rawText) { extractMathStepsSimplifyPreview(stream.rawText) }
-    val activeNewBody = if (stream.finishing && finalBody.isNotBlank()) finalBody else preview.body
-    val hasNewContent = activeNewBody.isNotBlank()
+    val streamActive = stream != null
+    val focusMatches = stream?.focusMatchesCurrent ?: true
+    val finishing = stream?.finishing == true
+    val preview = remember(stream?.rawText, focusMatches) {
+        if (stream != null && focusMatches) extractMathStepsSimplifyPreview(stream.rawText)
+        else MathStepsSimplifyPreview("", "", 0, "")
+    }
+    val activeNewBody = when {
+        stream == null -> body
+        finishing -> stream.finalBody.ifBlank { body }
+        !focusMatches -> body
+        else -> preview.body
+    }
+    val hasNewContent = stream != null && (finishing || (focusMatches && activeNewBody.isNotBlank()))
+    val activePendingKind = when {
+        stream == null -> streamPendingKind
+        !finishing && focusMatches -> preview.pendingKind
+        else -> ""
+    }
 
     var oldHeightPx by remember { mutableIntStateOf(0) }
     var newHeightPx by remember { mutableIntStateOf(0) }
+    var finishStartP by remember { mutableFloatStateOf(0f) }
 
     val blurProgress = remember { Animatable(0f) }
     val pillEnter = remember { Animatable(0f) }
     val newFocusProgress = remember { Animatable(0f) }
     val reveal = remember { Animatable(0f) }
 
-    // 1. Slow, smooth blur fade-in from 0dp / full opacity so the blur never snaps abruptly.
-    LaunchedEffect(reduce) {
+    // 1. Slow, smooth blur fade-in when a simplify stream starts; cleanly reset when idle.
+    LaunchedEffect(streamActive, reduce) {
+        if (!streamActive) {
+            blurProgress.snapTo(0f)
+            pillEnter.snapTo(0f)
+            newFocusProgress.snapTo(0f)
+            reveal.snapTo(0f)
+            oldHeightPx = 0
+            newHeightPx = 0
+            finishStartP = 0f
+            return@LaunchedEffect
+        }
+        blurProgress.snapTo(0f)
+        pillEnter.snapTo(0f)
+        newFocusProgress.snapTo(0f)
+        reveal.snapTo(0f)
+        finishStartP = 0f
         if (reduce) {
             blurProgress.snapTo(1f)
         } else {
@@ -243,7 +291,8 @@ internal fun MathStepsSimplifyRevealBox(
     }
 
     // 2. Gentle delayed fade-in for the lightweight floating status pill.
-    LaunchedEffect(reduce) {
+    LaunchedEffect(streamActive, reduce) {
+        if (!streamActive) return@LaunchedEffect
         if (reduce) {
             pillEnter.snapTo(1f)
         } else {
@@ -256,8 +305,8 @@ internal fun MathStepsSimplifyRevealBox(
     }
 
     // 3. Soft focus-in for the newly streamed content as it first emerges from the blur.
-    LaunchedEffect(hasNewContent, reduce) {
-        if (!hasNewContent) return@LaunchedEffect
+    LaunchedEffect(streamActive, hasNewContent, reduce) {
+        if (!streamActive || !hasNewContent) return@LaunchedEffect
         if (reduce) {
             newFocusProgress.snapTo(1f)
         } else if (newFocusProgress.value < 1f) {
@@ -283,7 +332,8 @@ internal fun MathStepsSimplifyRevealBox(
     val featherPx = (stageHeightPx * 0.34f).coerceIn(minFeatherPx, maxFeatherPx)
 
     val targetReveal = when {
-        stream.finishing -> 1f
+        !streamActive -> 0f
+        finishing -> 1f
         !hasNewContent -> 0f
         else -> {
             val raw = (newHeightPx.toFloat() + featherPx * 0.55f) / (stageHeightPx + featherPx * 1.10f)
@@ -291,52 +341,61 @@ internal fun MathStepsSimplifyRevealBox(
         }
     }
 
-    LaunchedEffect(targetReveal, stream.finishing, reduce) {
-        val next = if (stream.finishing) 1f else maxOf(reveal.value, targetReveal)
+    LaunchedEffect(streamActive, finishing) {
+        if (streamActive && finishing) {
+            finishStartP = reveal.value
+        }
+    }
+
+    LaunchedEffect(streamActive, targetReveal, finishing, reduce) {
+        if (!streamActive) return@LaunchedEffect
+        val next = if (finishing) 1f else maxOf(reveal.value, targetReveal)
         if (reduce) {
             reveal.snapTo(next)
         } else {
             reveal.animateTo(
                 targetValue = next,
                 animationSpec = tween(
-                    durationMillis = if (stream.finishing) 460 else 400,
+                    durationMillis = if (finishing) 460 else 400,
                     easing = PlaygroundMotion.WebEaseOut,
                 ),
             )
         }
     }
 
-    val b = blurProgress.value.coerceIn(0f, 1f)
-    val p = reveal.value.coerceIn(0f, 1f)
-    val nf = newFocusProgress.value.coerceIn(0f, 1f)
+    val b = if (streamActive) blurProgress.value.coerceIn(0f, 1f) else 0f
+    val p = if (streamActive) reveal.value.coerceIn(0f, 1f) else 1f
+    val nf = if (streamActive) newFocusProgress.value.coerceIn(0f, 1f) else 1f
     val waveY = -featherPx * 0.55f + p * (stageHeightPx + featherPx * 1.10f)
-    val isRevealing = p > 0.001f
+    val isRevealing = streamActive && p > 0.001f
+    val showOldLayer = streamActive && focusMatches && p < 0.996f
+    val newMaskActive = streamActive && focusMatches && p < 0.996f
 
-    val accentRgb = if (stream.allSteps) Color(0xFFA855F7) else web.theme.rgb(1f)
-    val pillText = when {
-        stream.allSteps && stream.totalSteps > 0 && stream.completedSteps > 0 ->
-            "全ステップをやさしくしています… (${stream.completedSteps}/${stream.totalSteps})"
-        stream.allSteps -> "全ステップをやさしくしています…"
-        else -> "やさしくしています…"
-    }
-    val pillBg = if (web.isLight) Color(0xDBFFFFFF) else Color(0xBD0F172A)
-    val pillBorder = accentRgb.copy(alpha = if (web.isLight) 0.34f else 0.36f)
-    val pillFg = if (stream.allSteps) {
-        if (web.isLight) Color(0xFF6B21A8) else Color(0xFFF3E8FF)
-    } else {
-        if (web.isLight) web.theme.t700 else web.theme200
-    }
     val canNativeBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !reduce
-
     val oldBlurDp = if (canNativeBlur) 6.5f * b else 0f
     val oldAlpha = if (canNativeBlur) 1f - 0.62f * b else 1f - 0.74f * b
     val oldScale = if (reduce) 1f else 1f - 0.006f * b
-    val newBlurDp = if (canNativeBlur && hasNewContent) 4.5f * (1f - nf) else 0f
+    val newBlurDp = when {
+        !streamActive -> 0f
+        !focusMatches && !finishing -> if (canNativeBlur) 3.5f * b else 0f
+        canNativeBlur && hasNewContent && p < 0.996f -> 4.5f * (1f - nf)
+        else -> 0f
+    }
+    val newLayerAlpha = when {
+        !streamActive -> 1f
+        !focusMatches && !finishing -> if (canNativeBlur) 1f - 0.35f * b else 1f - 0.45f * b
+        !hasNewContent -> 0f
+        newMaskActive && !isRevealing -> 0f
+        else -> 1f
+    }
+    val newTranslateY = if (streamActive && focusMatches && hasNewContent && !reduce && p < 0.996f) {
+        -newSlidePx * (1f - nf)
+    } else 0f
 
     val remainingBelow = stageHeightPx - waveY
     val pillVisibleTarget = when {
-        stream.finishing -> 0f
-        !stream.allSteps && hasNewContent && (p > 0.70f || remainingBelow < pillHideSpacePx) -> 0f
+        !streamActive || finishing -> 0f
+        stream?.allSteps != true && hasNewContent && (p > 0.70f || remainingBelow < pillHideSpacePx) -> 0f
         else -> 1f
     }
     val pillVisibleAlpha by animateFloatAsState(
@@ -344,7 +403,7 @@ internal fun MathStepsSimplifyRevealBox(
         animationSpec = if (reduce) snap() else tween(durationMillis = 240, easing = FastOutSlowInEasing),
         label = "simplify pill visibility",
     )
-    val targetPillY = if (!hasNewContent) {
+    val targetPillY = if (!hasNewContent || !focusMatches) {
         (stageHeightPx * 0.34f).coerceIn(minPillTopPx, maxIdlePillTopPx)
     } else {
         (waveY + pillLeadOffsetPx).coerceIn(
@@ -357,38 +416,94 @@ internal fun MathStepsSimplifyRevealBox(
         animationSpec = if (reduce) snap() else tween(durationMillis = 360, easing = PlaygroundMotion.WebEaseOut),
         label = "simplify pill vertical tracking",
     )
-    val pillAlpha = (pillEnter.value * pillVisibleAlpha).coerceIn(0f, 1f)
+    val pillAlpha = if (streamActive) (pillEnter.value * pillVisibleAlpha).coerceIn(0f, 1f) else 0f
+
+    // Smoothly interpolate stage height from oldHeightPx to newHeightPx during finishing when the
+    // new split step is shorter than the old step, avoiding a sudden height collapse at p >= 0.996f.
+    val finishingHeightModifier = if (streamActive && finishing && p < 0.996f && oldHeightPx > newHeightPx && newHeightPx > 0) {
+        val fromH = oldHeightPx.toFloat()
+        val toH = newHeightPx.toFloat()
+        val t = ((p - finishStartP) / (1f - finishStartP).coerceAtLeast(0.05f)).coerceIn(0f, 1f)
+        val ease = t * t * (3f - 2f * t)
+        val curH = fromH + (toH - fromH) * ease
+        Modifier.height(with(density) { curH.toDp() }).clipToBounds()
+    } else if (streamActive && showOldLayer) {
+        Modifier.heightIn(min = 76.dp)
+    } else {
+        Modifier
+    }
 
     Box(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 76.dp),
+            .then(finishingHeightModifier),
     ) {
-        // Layer 1: Original step text gently fading into soft out-of-focus blur, then dissolving
-        // downward with a wide feathered alpha gradient as the new text emerges from above.
-        if (p < 0.996f) {
-            val oldMaskModifier = if (isRevealing) {
-                Modifier
-                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                    .drawWithContent {
-                        drawContent()
+        // Slot 0 (ALWAYS mounted): primary step body. Keeping this at a constant slot position
+        // across stream -> finishing -> idle avoids remounting MathStepsSectionBody & MathJax.
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .onSizeChanged { if (streamActive) newHeightPx = it.height }
+                .graphicsLayer {
+                    compositingStrategy = if (newMaskActive) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+                    alpha = newLayerAlpha
+                    translationY = newTranslateY
+                }
+                .drawWithContent {
+                    drawContent()
+                    if (newMaskActive && isRevealing) {
                         drawRect(
                             brush = Brush.verticalGradient(
-                                colors = SIMPLIFY_OLD_MASK_COLORS,
+                                colors = SIMPLIFY_NEW_MASK_COLORS,
                                 startY = waveY - featherPx * 0.5f,
                                 endY = waveY + featherPx * 0.5f,
                             ),
                             blendMode = BlendMode.DstIn,
                         )
                     }
-            } else {
-                Modifier
+                }
+                .then(
+                    if (newBlurDp > 0.05f) {
+                        Modifier.blur(newBlurDp.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
+                    } else Modifier
+                ),
+        ) {
+            if (activeNewBody.isNotBlank()) {
+                MathStepsSectionBody(
+                    activeNewBody, loader, onOpen, startCollapsed, canvasMode,
+                    flashQuote = if (!streamActive) flashQuote else null,
+                    flashAlpha = if (!streamActive) flashAlpha else 0f,
+                    onQuoteFlashLocated = if (!streamActive) onQuoteFlashLocated else null,
+                )
             }
+            if (activePendingKind.isNotEmpty()) {
+                MathStepsStreamPendingBadge(activePendingKind)
+            }
+        }
+
+        // Slot 1: Original step text gently fading into soft out-of-focus blur, then dissolving
+        // downward with a wide feathered alpha gradient as the new text emerges from above.
+        if (showOldLayer) {
             Box(
                 Modifier
                     .fillMaxWidth()
                     .onSizeChanged { oldHeightPx = it.height }
-                    .then(oldMaskModifier),
+                    .graphicsLayer {
+                        compositingStrategy = if (isRevealing) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+                    }
+                    .drawWithContent {
+                        drawContent()
+                        if (isRevealing) {
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    colors = SIMPLIFY_OLD_MASK_COLORS,
+                                    startY = waveY - featherPx * 0.5f,
+                                    endY = waveY + featherPx * 0.5f,
+                                ),
+                                blendMode = BlendMode.DstIn,
+                            )
+                        }
+                    },
             ) {
                 Box(
                     Modifier
@@ -413,63 +528,22 @@ internal fun MathStepsSimplifyRevealBox(
             }
         }
 
-        // Layer 2: Streamed easier Math Steps UI emerging organically from top to bottom through
-        // the inverse feathered alpha gradient (exact same stage coordinates — no hard cut edge).
-        if (hasNewContent) {
-            val newMaskModifier = if (p < 0.996f) {
-                Modifier
-                    .graphicsLayer {
-                        compositingStrategy = CompositingStrategy.Offscreen
-                        alpha = if (isRevealing) 1f else 0f
-                    }
-                    .drawWithContent {
-                        drawContent()
-                        if (isRevealing) {
-                            drawRect(
-                                brush = Brush.verticalGradient(
-                                    colors = SIMPLIFY_NEW_MASK_COLORS,
-                                    startY = waveY - featherPx * 0.5f,
-                                    endY = waveY + featherPx * 0.5f,
-                                ),
-                                blendMode = BlendMode.DstIn,
-                            )
-                        }
-                    }
+        // Slot 2: Lightweight translucent status pill floating gently over the blurred region.
+        if (pillAlpha > 0.01f && stream != null) {
+            val accentRgb = if (stream.allSteps) Color(0xFFA855F7) else web.theme.rgb(1f)
+            val pillText = when {
+                stream.allSteps && stream.totalSteps > 0 && stream.completedSteps > 0 ->
+                    "全ステップをやさしくしています… (${stream.completedSteps}/${stream.totalSteps})"
+                stream.allSteps -> "全ステップをやさしくしています…"
+                else -> "やさしくしています…"
+            }
+            val pillBg = if (web.isLight) Color(0xDBFFFFFF) else Color(0xBD0F172A)
+            val pillBorder = accentRgb.copy(alpha = if (web.isLight) 0.34f else 0.36f)
+            val pillFg = if (stream.allSteps) {
+                if (web.isLight) Color(0xFF6B21A8) else Color(0xFFF3E8FF)
             } else {
-                Modifier
+                if (web.isLight) web.theme.t700 else web.theme200
             }
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .onSizeChanged { newHeightPx = it.height }
-                    .then(newMaskModifier),
-            ) {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .then(
-                            if (newBlurDp > 0.05f) {
-                                Modifier.blur(newBlurDp.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
-                            } else Modifier
-                        )
-                        .graphicsLayer {
-                            translationY = if (reduce) 0f else -newSlidePx * (1f - nf)
-                        },
-                ) {
-                    MathStepsSectionBody(
-                        activeNewBody, loader, onOpen, startCollapsed, canvasMode,
-                        flashQuote = null, flashAlpha = 0f, onQuoteFlashLocated = null,
-                    )
-                    if (!stream.finishing && preview.pendingKind.isNotEmpty()) {
-                        MathStepsStreamPendingBadge(preview.pendingKind)
-                    }
-                }
-            }
-        }
-
-        // Layer 3: Lightweight translucent status pill floating gently over the blurred region
-        // (no tinted veil sheet, no backdrop cover, no horizontal bar).
-        if (pillAlpha > 0.01f) {
             val shimmerPhase = if (reduce) {
                 -1f
             } else {
@@ -532,6 +606,149 @@ internal fun MathStepsSimplifyRevealBox(
                     )
                 }
             }
+        }
+    }
+}
+
+/**
+ * 「元の説明に戻す」 bar rendered outside the step reveal container so toggling it never remounts
+ * the step body. Handles both branch deletion (with confirmation when descendants exist) and
+ * legacy in-place restore.
+ */
+@Composable
+internal fun MathStepsRestoreBar(
+    visible: Boolean,
+    isSimplifiedBranch: Boolean,
+    busy: Boolean,
+    hasDescendants: Boolean,
+    onRestoreBranch: () -> Unit,
+    onRestoreLegacy: () -> Unit,
+) {
+    val web = LocalWebPalette.current
+    val reduce = LocalReduceMotion.current
+    var confirmDialog by remember { mutableStateOf(false) }
+
+    AnimatedVisibility(
+        visible = visible,
+        enter = if (reduce) EnterTransition.None else fadeIn(tween(220)) + expandVertically(tween(220)),
+        exit = if (reduce) ExitTransition.None else fadeOut(tween(150)) + shrinkVertically(tween(150)),
+    ) {
+        Text(
+            "元の説明に戻す",
+            fontSize = 11.sp,
+            color = if (busy) web.muted else web.theme300,
+            modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .clickable(enabled = !busy, role = Role.Button) {
+                    if (isSimplifiedBranch) {
+                        if (hasDescendants) confirmDialog = true else onRestoreBranch()
+                    } else {
+                        onRestoreLegacy()
+                    }
+                }
+                .padding(vertical = 6.dp, horizontal = 4.dp),
+        )
+    }
+
+    if (confirmDialog) {
+        NoticeAlertDialog(
+            onDismissRequest = { confirmDialog = false },
+            title = { Text("元の説明に戻す") },
+            text = { Text("このやさしい説明のブランチとその続きのメッセージを削除して元の説明に戻しますか？") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDialog = false
+                    onRestoreBranch()
+                }) { Text("削除して戻す") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDialog = false }) { Text("キャンセル") }
+            },
+        )
+    }
+}
+
+/** Bottom navigation and 「もっとやさしく」 action rows for single-step mode. */
+@Composable
+internal fun MathStepsBottomActions(
+    current: Int,
+    lastIndex: Int,
+    streaming: Boolean,
+    isSimplifying: Boolean,
+    isSimplifyingAll: Boolean,
+    canSimplify: Boolean,
+    simplifyBtnScale: Float,
+    simplifyError: String?,
+    simplifyStatus: String?,
+    onNext: () -> Unit,
+    onPrev: () -> Unit,
+    onRestart: () -> Unit,
+    onSimplify: () -> Unit,
+    onSimplifyAll: () -> Unit,
+) {
+    val web = LocalWebPalette.current
+    simplifyError?.let { errText ->
+        Text(errText, fontSize = 11.sp, lineHeight = 16.sp, color = Tw.rose300)
+    }
+    simplifyStatus?.takeIf { simplifyError == null }?.let { statusText ->
+        Text(statusText, fontSize = 11.sp, lineHeight = 16.sp, color = web.muted)
+    }
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        val pendingNext = streaming && current >= lastIndex
+        WebButton(
+            onClick = onNext,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+            variant = if (current < lastIndex) WebButtonVariant.Primary else WebButtonVariant.Gray,
+            enabled = current < lastIndex,
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 22.dp, vertical = 12.dp),
+            fontSize = 14.sp,
+        ) { Text(if (current < lastIndex) "わかった、次へ" else if (pendingNext) "次のステップを準備中…" else "完了") }
+    }
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        WebButton(
+            onClick = onPrev,
+            variant = WebButtonVariant.Gray,
+            enabled = current > 0,
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            fontSize = 12.sp,
+        ) { Text("前へ") }
+        Text(
+            "最初から",
+            fontSize = 11.sp,
+            color = web.muted,
+            modifier = Modifier.clip(RoundedCornerShape(6.dp))
+                .clickable(enabled = current > 0, role = Role.Button) { onRestart() }
+                .padding(vertical = 10.dp, horizontal = 6.dp),
+        )
+        Spacer(Modifier.weight(1f))
+        WebButton(
+            onClick = onSimplify,
+            onLongClick = onSimplifyAll,
+            modifier = Modifier.graphicsLayer {
+                scaleX = simplifyBtnScale
+                scaleY = simplifyBtnScale
+            },
+            variant = WebButtonVariant.Gray,
+            enabled = canSimplify,
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            fontSize = 12.sp,
+        ) {
+            FaIcon(R.drawable.fa_solid_wand_magic_sparkles, null, size = 12.dp)
+            Text(
+                when {
+                    isSimplifying && isSimplifyingAll -> "全ステップをやさしくしています…"
+                    isSimplifying -> "やさしくしています…"
+                    else -> "もっとやさしく"
+                }
+            )
         }
     }
 }

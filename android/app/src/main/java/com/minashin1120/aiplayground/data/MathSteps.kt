@@ -173,6 +173,7 @@ data class MathStepsState(
     val simplified: Map<Int, String> = emptyMap(),
     val expanded: Map<Int, List<MathStepPart>> = emptyMap(),
     val attachedStep: MathStepAttachment? = null,
+    val simplifySourceId: Int? = null,
 ) {
     fun withCurrent(index: Int): MathStepsState =
         copy(current = index.coerceIn(0, MAX_STEP), maxReached = maxOf(maxReached, index.coerceIn(0, MAX_STEP)))
@@ -183,7 +184,10 @@ data class MathStepsState(
     fun toJson(): JSONObject = JSONObject()
         .put("current", current)
         .put("max_reached", maxReached)
-        .apply { attachedStep?.let { put("attached_step", it.toJson()) } }
+        .apply {
+            attachedStep?.let { put("attached_step", it.toJson()) }
+            simplifySourceId?.takeIf { it > 0 }?.let { put("simplify_source_id", it) }
+        }
         .put("simplified", JSONObject().apply {
             var budget = MAX_SIMPLIFIED_TOTAL
             simplified.toSortedMap().forEach { (index, text) ->
@@ -267,7 +271,13 @@ data class MathStepsState(
                 }
             }
             val attachedStep = MathStepAttachment.parse(json.opt("attached_step"))
-            return MathStepsState(current, maxReached, simplified, expanded, attachedStep)
+            val rawSourceId = json.opt("simplify_source_id")
+            val simplifySourceId = when (rawSourceId) {
+                is Number -> rawSourceId.toInt().takeIf { it > 0 }
+                is String -> rawSourceId.toIntOrNull()?.takeIf { it > 0 }
+                else -> null
+            }
+            return MathStepsState(current, maxReached, simplified, expanded, attachedStep, simplifySourceId)
         }
     }
 }

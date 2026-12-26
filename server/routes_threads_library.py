@@ -289,14 +289,59 @@ def delete_message(mid):
     if msg.thread.user_id != current_user.id: return jsonify({'error': '403'}), 403
     thread_id = msg.thread_id
     scope = (request.args.get('scope') or 'following').strip().lower()
+    deleted_ids = None
     if scope == 'single':
         _delete_single_message(msg, current_user.id)
+    elif scope == 'branch':
+        deleted_ids = _delete_message_branch(msg, current_user.id)
     else:
         _delete_message_and_following(msg, current_user.id)
     safe_db_commit()
     app.logger.info('message_deleted user_id=%s thread_id=%s message_id=%s scope=%s',
                     current_user.id, thread_id, mid, scope)
-    return jsonify({'status': 'ok', 'scope': scope})
+    payload = {'status': 'ok', 'scope': scope}
+    if deleted_ids is not None:
+        payload['deleted_ids'] = deleted_ids
+    return jsonify(payload)
+
+
+def _delete_message_branch(msg, user_id):
+    """Deletes [msg] and only its descendant subtree via parent_id, leaving sibling branches intact."""
+    thread_id = msg.thread_id
+    target_id = msg.id
+    rows = db.session.query(Message.id, Message.parent_id).filter(Message.thread_id == thread_id).all()
+    children_by_parent = {}
+    for row_id, row_parent_id in rows:
+        children_by_parent.setdefault(row_parent_id, []).append(row_id)
+    deleted_ids = []
+    seen = set()
+    queue = [target_id]
+    while queue:
+        cur = queue.pop(0)
+        if cur in seen:
+            continue
+        seen.add(cur)
+        deleted_ids.append(cur)
+        for child_id in children_by_parent.get(cur, ()):
+            if child_id not in seen:
+                queue.append(child_id)
+    msgs_to_delete = Message.query.filter(
+        Message.thread_id == thread_id, Message.id.in_(deleted_ids)
+    ).all()
+    refs = set()
+    for item in msgs_to_delete:
+        refs.update(_message_file_refs(item, user_id))
+    _delete_unreferenced_upload_refs(user_id, refs, exclude_messages=deleted_ids)
+    # Unlink self-FKs before deleting for MySQL per-row FK safety.
+    Message.query.filter(
+        Message.thread_id == thread_id, Message.parent_id.in_(deleted_ids)
+    ).update({Message.parent_id: None}, synchronize_session=False)
+    Message.query.filter(
+        Message.thread_id == thread_id, Message.id.in_(deleted_ids)
+    ).delete(synchronize_session=False)
+    SyncMessageRef.query.filter(SyncMessageRef.message_id.in_(deleted_ids)).delete(synchronize_session=False)
+    _sync_touch_threads(db.session.connection(), [thread_id])
+    return deleted_ids
 
 
 def _delete_single_message(msg, user_id):

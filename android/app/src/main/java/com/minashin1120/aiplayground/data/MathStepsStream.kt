@@ -270,11 +270,13 @@ fun extractMathStepsSimplifyPreview(rawText: String): MathStepsSimplifyPreview {
     }
     val parsed = parseMathSteps(extracted.completedText)
     if (parsed.isNotEmpty()) {
+        // Once step 2 starts streaming, step 1 is complete; don't show step 2's pending badge under step 1.
+        val step1Pending = if (parsed.size >= 2) "" else extracted.pendingKind
         return MathStepsSimplifyPreview(
             body = parsed[0].body,
             title = parsed[0].title,
             partCount = parsed.size,
-            pendingKind = extracted.pendingKind,
+            pendingKind = step1Pending,
         )
     }
     val stripped = STREAM_STEP_LEADING_HEADING_RE.replaceFirst(extracted.completedText, "").trim()

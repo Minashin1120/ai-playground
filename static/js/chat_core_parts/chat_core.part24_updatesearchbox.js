@@ -235,7 +235,7 @@
                 const prevId = versionInfo.siblings[versionInfo.current - 2];
                 const nextId = versionInfo.siblings[versionInfo.current];
                 versionSwitcher = `
-                    <div class="flex items-center gap-2 text-[10px] text-gray-400 mt-1 select-none">
+                    <div class="flex items-center gap-2 text-[10px] text-gray-400 mt-1 select-none" data-version-switcher="1">
                         <button class="hover:text-white disabled:opacity-30" onclick="switchVersion(${prevId})" ${!prevId ? 'disabled' : ''}><i class="fas fa-chevron-left"></i></button>
                         <span>${versionInfo.current} / ${versionInfo.total}</span>
                         <button class="hover:text-white disabled:opacity-30" onclick="switchVersion(${nextId})" ${!nextId ? 'disabled' : ''}><i class="fas fa-chevron-right"></i></button>

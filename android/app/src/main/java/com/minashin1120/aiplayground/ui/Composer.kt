@@ -889,7 +889,7 @@ private fun InputRow(
                         cornerRadius = if (phone) 17.dp else 20.dp,
                         blurRadius = 24.dp,
                         saturation = if (web.isLight) 1.25f else 1.45f,
-                        highlightAlpha = if (web.isLight) 0.18f else 0.11f,
+                        highlightAlpha = 0f,
                     ).clip(shellShape)
                 } else {
                     val backdropBlur = LocalBackdropBlurEnabled.current

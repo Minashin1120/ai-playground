@@ -5,8 +5,14 @@ import com.minashin1120.aiplayground.data.ChatMessage
 import com.minashin1120.aiplayground.data.Diagnostics
 import com.minashin1120.aiplayground.data.MathStepPart
 import com.minashin1120.aiplayground.data.MathStepsState
+import com.minashin1120.aiplayground.data.activeBranchPath
 import com.minashin1120.aiplayground.data.backend.ChatBackend
+import com.minashin1120.aiplayground.data.buildMathStepViews
+import com.minashin1120.aiplayground.data.latestLeafId
 import com.minashin1120.aiplayground.data.local.LocalChatStore
+import com.minashin1120.aiplayground.data.numericId
+import com.minashin1120.aiplayground.data.parseMathSteps
+import com.minashin1120.aiplayground.data.parseMessage
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -128,6 +134,69 @@ internal class ChatMathSteps(
         }
     }
 
+    /** Deletes a simplified math-steps branch subtree and switches display back to its source branch. */
+    fun restoreSimplifiedBranch(
+        message: ChatMessage,
+        onDone: (Boolean, String?) -> Unit,
+    ) {
+        val id = message.id.toIntOrNull()
+        if (id == null) { onDone(false, "元の説明に戻せませんでした"); return }
+        val sourceId = message.mathStepsState?.simplifySourceId
+        val parentId = message.parentId
+        scope.launch {
+            try {
+                val targetId = withContext(Dispatchers.IO) { resolveMessageId(id) }
+                if (LocalChatStore.isPendingId(targetId)) {
+                    onDone(false, "回答をサーバーへ同期した後に元の説明に戻せます")
+                    return@launch
+                }
+                val reply = backend().delete("/api/messages/$targetId?scope=branch", token())
+                val deletedIds = HashSet<Int>().apply {
+                    add(id)
+                    add(targetId)
+                    val arr = reply.optJSONArray("deleted_ids")
+                    if (arr != null) {
+                        for (i in 0 until arr.length()) {
+                            val v = arr.optInt(i, -1)
+                            if (v > 0) add(v)
+                        }
+                    }
+                }
+                mutable.update { current ->
+                    var grew = true
+                    while (grew) {
+                        grew = false
+                        for (m in current.allMessages) {
+                            val mid = numericId(m) ?: continue
+                            if (m.parentId in deletedIds && mid !in deletedIds) {
+                                deletedIds.add(mid)
+                                grew = true
+                            }
+                        }
+                    }
+                    val remaining = current.allMessages.filter { m -> numericId(m) !in deletedIds }
+                    val restoreTarget = sourceId?.takeIf { sid -> remaining.any { numericId(it) == sid } }
+                        ?: remaining.filter { it.parentId == parentId }.maxByOrNull { numericId(it) ?: 0 }?.let(::numericId)
+                        ?: parentId?.takeIf { pid -> remaining.any { numericId(it) == pid } }
+                    val nextLeaf = restoreTarget?.let { latestLeafId(remaining, it) }
+                        ?: remaining.maxByOrNull { numericId(it) ?: 0 }?.let(::numericId)
+                    current.copy(
+                        allMessages = remaining,
+                        leafId = nextLeaf,
+                        messages = activeBranchPath(remaining, nextLeaf),
+                    )
+                }
+                Diagnostics.log("branch.done", "index" to 0)
+                onDone(true, null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Diagnostics.log("branch.error", "index" to 0)
+                onDone(false, "元の説明に戻せませんでした")
+            }
+        }
+    }
+
     /** Splits the current step (or one of its expanded parts) into easier smaller steps with streaming. */
     fun simplify(
         message: ChatMessage,
@@ -138,6 +207,7 @@ internal class ChatMathSteps(
         val id = message.id.toIntOrNull()
         if (id == null) { done(null, "回答が保存された後に「もっとやさしく」を使えます"); return }
         val index = stepIndex.coerceIn(0, MathStepsState.MAX_STEP)
+        val preservedConvKey = message.conversationKey ?: message.id
         setSimplifying(id, allSteps = false)
         setSimplifyStream(
             id,
@@ -149,6 +219,7 @@ internal class ChatMathSteps(
         )
         simplifyJob = scope.launch {
             var resolvedId: Int? = null
+            var branchId: Int? = null
             var result: Pair<List<MathStepPart>?, String?>? = null
             var finishedCleanly = false
             try {
@@ -236,15 +307,31 @@ internal class ChatMathSteps(
                             result = null to "やさしい説明を作れませんでした"
                         } else {
                             val saved = MathStepsState.parse(finalReply.opt("math_steps_state"))
-                            updateState(id, targetId) { current ->
-                                val base = current ?: MathStepsState()
-                                val server = saved ?: base
-                                server.copy(
-                                    current = base.current,
-                                    maxReached = maxOf(base.maxReached, server.maxReached),
-                                    simplified = server.simplified - index,
-                                    expanded = server.expanded + (index to parts.toList()),
+                            val resolvedFinalBody = parts.getOrNull(partIndex ?: 0)?.body ?: parts.first().body
+                            val branchJson = finalReply.optJSONObject("message")
+                            val parsedBranch = branchJson?.let { parseMessage(it) }
+                            val newBranchId = parsedBranch?.let(::numericId)
+                            if (parsedBranch != null && newBranchId != null) {
+                                branchId = newBranchId
+                                val branchWithKey = parsedBranch.copy(
+                                    conversationKey = preservedConvKey,
+                                    mathStepsState = (parsedBranch.mathStepsState ?: saved ?: MathStepsState()).copy(
+                                        simplified = (parsedBranch.mathStepsState ?: saved)?.simplified.orEmpty() - index,
+                                        expanded = (parsedBranch.mathStepsState ?: saved)?.expanded.orEmpty() + (index to parts.toList()),
+                                    ),
                                 )
+                                promoteSimplifyBranch(id, targetId, newBranchId, branchWithKey, resolvedFinalBody)
+                            } else {
+                                updateStateAndFinishStream(id, targetId, resolvedFinalBody) { current ->
+                                    val base = current ?: MathStepsState()
+                                    val server = saved ?: base
+                                    server.copy(
+                                        current = base.current,
+                                        maxReached = maxOf(base.maxReached, server.maxReached),
+                                        simplified = server.simplified - index,
+                                        expanded = server.expanded + (index to parts.toList()),
+                                    )
+                                }
                             }
                             Diagnostics.log("math_steps.simplify_done", "index" to index, "parts" to parts.size)
                             result = parts to null
@@ -260,17 +347,15 @@ internal class ChatMathSteps(
                 Diagnostics.log("math_steps.simplify_error", "index" to index, "status" to apiStatus, "error" to apiCode)
                 result = null to simplifyErrorMessage(e)
             } finally {
-                clearSimplifying(id, resolvedId)
-                if (finishedCleanly) {
-                    updateSimplifyStream(id, resolvedId) { it.copy(finishing = true) }
-                } else {
-                    clearSimplifyStream(id, resolvedId)
+                clearSimplifying(id, resolvedId, branchId)
+                if (!finishedCleanly) {
+                    clearSimplifyStream(id, resolvedId, branchId)
                 }
             }
             result?.let { (parts, error) -> done(parts, error) }
             if (finishedCleanly) {
                 delay(520L)
-                clearSimplifyStream(id, resolvedId)
+                clearSimplifyStream(id, resolvedId, branchId)
             }
         }
     }
@@ -284,6 +369,7 @@ internal class ChatMathSteps(
         val id = message.id.toIntOrNull()
         if (id == null) { done(null, "回答が保存された後に「もっとやさしく」を使えます"); return }
         val focusIdx = (focusStepIndex ?: 0).coerceIn(0, MathStepsState.MAX_STEP)
+        val preservedConvKey = message.conversationKey ?: message.id
         setSimplifying(id, allSteps = true)
         setSimplifyStream(
             id,
@@ -291,10 +377,12 @@ internal class ChatMathSteps(
                 allSteps = true,
                 targetSourceIndex = focusIdx,
                 targetPartIndex = null,
+                focusMatchesCurrent = true,
             ),
         )
         simplifyJob = scope.launch {
             var resolvedId: Int? = null
+            var branchId: Int? = null
             var result: Pair<Map<Int, List<MathStepPart>>?, String?>? = null
             var finishedCleanly = false
             try {
@@ -308,6 +396,7 @@ internal class ChatMathSteps(
                             allSteps = true,
                             targetSourceIndex = focusIdx,
                             targetPartIndex = null,
+                            focusMatchesCurrent = true,
                         ),
                     )
                 }
@@ -323,6 +412,7 @@ internal class ChatMathSteps(
                         .put("focus_step_index", focusIdx)
                     message.jobId?.takeIf { it.isNotBlank() }?.let { payload.put("job_id", it) }
                     val acc = StringBuilder()
+                    var focusMatches = true
                     var lastEmitMs = 0L
                     var reply: JSONObject? = null
                     try {
@@ -331,13 +421,14 @@ internal class ChatMathSteps(
                                 "start" -> {
                                     val total = event.optInt("total_steps", 0)
                                     val resolvedFocus = event.optInt("focus_step_index", focusIdx)
+                                    focusMatches = (resolvedFocus == focusIdx)
                                     updateSimplifyStream(id, targetId) {
-                                        it.copy(totalSteps = total, targetSourceIndex = resolvedFocus)
+                                        it.copy(totalSteps = total, focusMatchesCurrent = focusMatches)
                                     }
                                 }
                                 "delta" -> {
                                     val chunk = event.optString("content")
-                                    if (chunk.isNotEmpty()) {
+                                    if (chunk.isNotEmpty() && focusMatches) {
                                         acc.append(chunk)
                                         val now = android.os.SystemClock.uptimeMillis()
                                         if (now - lastEmitMs >= 55L) {
@@ -370,21 +461,38 @@ internal class ChatMathSteps(
                             throw e
                         }
                     }
-                    if (acc.isNotEmpty()) {
+                    if (acc.isNotEmpty() && focusMatches) {
                         val snapshot = acc.toString()
                         updateSimplifyStream(id, targetId) { it.copy(rawText = snapshot) }
                     }
-                    val saved = reply?.let { MathStepsState.parse(it.opt("math_steps_state")) }
+                    val finalReply = reply
+                    val saved = finalReply?.let { MathStepsState.parse(it.opt("math_steps_state")) }
                     if (saved == null || saved.expanded.isEmpty()) {
                         result = null to "やさしい説明を作れませんでした"
                     } else {
-                        updateState(id, targetId) { current ->
-                            val base = current ?: MathStepsState()
-                            saved.copy(
-                                current = base.current,
-                                maxReached = maxOf(base.maxReached, saved.maxReached),
-                                simplified = emptyMap(),
+                        val origSteps = parseMathSteps(message.content)
+                        val rebuilt = buildMathStepViews(origSteps, saved.expanded)
+                        val resolvedFinalBody = rebuilt.firstOrNull { it.sourceIndex == focusIdx }?.body.orEmpty()
+                        val alreadyExpanded = finalReply.optBoolean("already_expanded", false)
+                        val branchJson = if (alreadyExpanded) null else finalReply.optJSONObject("message")
+                        val parsedBranch = branchJson?.let { parseMessage(it) }
+                        val newBranchId = parsedBranch?.let(::numericId)
+                        if (parsedBranch != null && newBranchId != null) {
+                            branchId = newBranchId
+                            val branchWithKey = parsedBranch.copy(
+                                conversationKey = preservedConvKey,
+                                mathStepsState = (parsedBranch.mathStepsState ?: saved).copy(simplified = emptyMap()),
                             )
+                            promoteSimplifyBranch(id, targetId, newBranchId, branchWithKey, resolvedFinalBody)
+                        } else {
+                            updateStateAndFinishStream(id, targetId, resolvedFinalBody) { current ->
+                                val base = current ?: MathStepsState()
+                                saved.copy(
+                                    current = base.current,
+                                    maxReached = maxOf(base.maxReached, saved.maxReached),
+                                    simplified = emptyMap(),
+                                )
+                            }
                         }
                         Diagnostics.log("math_steps.simplify_done", "index" to -1, "parts" to saved.expanded.size)
                         result = saved.expanded to null
@@ -399,17 +507,15 @@ internal class ChatMathSteps(
                 Diagnostics.log("math_steps.simplify_error", "index" to -1, "status" to apiStatus, "error" to apiCode)
                 result = null to simplifyErrorMessage(e)
             } finally {
-                clearSimplifying(id, resolvedId)
-                if (finishedCleanly) {
-                    updateSimplifyStream(id, resolvedId) { it.copy(finishing = true) }
-                } else {
-                    clearSimplifyStream(id, resolvedId)
+                clearSimplifying(id, resolvedId, branchId)
+                if (!finishedCleanly) {
+                    clearSimplifyStream(id, resolvedId, branchId)
                 }
             }
             result?.let { (expanded, error) -> done(expanded, error) }
             if (finishedCleanly) {
                 delay(520L)
-                clearSimplifyStream(id, resolvedId)
+                clearSimplifyStream(id, resolvedId, branchId)
             }
         }
     }
@@ -553,6 +659,64 @@ internal class ChatMathSteps(
         mutable.update { current ->
             if (ids.none { it in current.mathStepsSimplifyStream }) current
             else current.copy(mathStepsSimplifyStream = current.mathStepsSimplifyStream - ids.toSet())
+        }
+    }
+
+    private fun promoteSimplifyBranch(
+        sourceId: Int,
+        resolvedId: Int,
+        branchId: Int,
+        branchMessage: ChatMessage,
+        resolvedFinalBody: String,
+    ) {
+        mutable.update { current ->
+            val existingIdx = current.allMessages.indexOfFirst { numericId(it) == branchId }
+            val nextAll = if (existingIdx >= 0) {
+                current.allMessages.toMutableList().apply { set(existingIdx, branchMessage) }
+            } else {
+                current.allMessages + branchMessage
+            }
+            val existingStream = current.mathStepsSimplifyStream[resolvedId]
+                ?: current.mathStepsSimplifyStream[sourceId]
+            val nextStreams = (current.mathStepsSimplifyStream - setOf(sourceId, resolvedId)).let { cleaned ->
+                if (existingStream != null) {
+                    cleaned + (branchId to existingStream.copy(finishing = true, finalBody = resolvedFinalBody))
+                } else cleaned
+            }
+            current.copy(
+                allMessages = nextAll,
+                leafId = branchId,
+                messages = activeBranchPath(nextAll, branchId),
+                mathStepsSimplifying = current.mathStepsSimplifying - setOf(sourceId, resolvedId, branchId),
+                mathStepsSimplifyStream = nextStreams,
+            )
+        }
+    }
+
+    private fun updateStateAndFinishStream(
+        messageId: Int,
+        resolvedId: Int,
+        resolvedFinalBody: String,
+        transform: (MathStepsState?) -> MathStepsState,
+    ) {
+        mutable.update { current ->
+            var nextStreams = current.mathStepsSimplifyStream
+            for (mid in listOf(messageId, resolvedId)) {
+                val existing = nextStreams[mid] ?: continue
+                nextStreams = nextStreams + (mid to existing.copy(finishing = true, finalBody = resolvedFinalBody))
+            }
+            current.copy(
+                messages = current.messages.map { message ->
+                    val mid = message.id.toIntOrNull()
+                    if (mid == messageId || mid == resolvedId) message.copy(mathStepsState = transform(message.mathStepsState)) else message
+                },
+                allMessages = current.allMessages.map { message ->
+                    val mid = message.id.toIntOrNull()
+                    if (mid == messageId || mid == resolvedId) message.copy(mathStepsState = transform(message.mathStepsState)) else message
+                },
+                mathStepsSimplifying = current.mathStepsSimplifying - setOf(messageId, resolvedId),
+                mathStepsSimplifyStream = nextStreams,
+            )
         }
     }
 

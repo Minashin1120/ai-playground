@@ -8131,6 +8131,15 @@ html[data-theme="light"] .math-steps-tap-badge.is-all {
     min-height: 4.5rem;
     overflow: visible;
 }
+.math-steps-simplify-stage.is-finishing {
+    overflow: hidden;
+}
+.math-steps-simplify-stage.is-finishing .math-steps-simplify-old {
+    position: absolute;
+    inset: 0 0 auto 0;
+    width: 100%;
+    overflow: hidden;
+}
 .math-steps-simplify-stage.is-all {
     --simplify-rgb: 168, 85, 247;
 }
@@ -8309,8 +8318,16 @@ html[data-theme="light"] .math-steps-simplify-stage.is-all .math-steps-simplify-
     .math-steps-simplify-status-float,
     .math-steps-simplify-pill { transition: none; }
 }
+.math-steps-restore-wrap {
+    display: flex;
+    align-items: center;
+    margin-top: 0.35rem;
+}
+.math-steps-restore-wrap[hidden] {
+    display: none;
+}
 .math-steps-restore {
-    margin-top: 0.5rem;
+    margin-top: 0;
     border-style: dashed;
     color: var(--theme-300, #7dd3fc);
 }

@@ -67,6 +67,103 @@ def _math_steps_display_total(steps_count, expanded_map):
     return total
 
 
+def _math_steps_display_index_for(steps_count, expanded_map, target_step_index, target_part_index=0):
+    """Return the 0-based display step index for (target_step_index, target_part_index)."""
+    target_step = max(0, min(int(target_step_index or 0), max(0, steps_count - 1)))
+    offset = 0
+    for idx in range(target_step):
+        items = expanded_map.get(str(idx))
+        offset += len(items) if isinstance(items, list) and items else 1
+    target_items = expanded_map.get(str(target_step))
+    if isinstance(target_items, list) and target_items:
+        part_off = max(0, min(int(target_part_index or 0), len(target_items) - 1))
+        offset += part_off
+    return min(offset, MATH_STEPS_MAX_CURRENT)
+
+
+def _serialize_math_steps_branch_message(branch_msg, user_id):
+    """Serialize a newly created simplify branch message matching GET /api/threads/<tid>."""
+    cnt = decrypt_val(branch_msg.content) if (branch_msg.is_encrypted and branch_msg.content) else branch_msg.content
+    tht = decrypt_val(branch_msg.thought_data) if (branch_msg.is_encrypted and branch_msg.thought_data) else branch_msg.thought_data
+    try:
+        prompt_options = json.loads(branch_msg.prompt_options) if branch_msg.prompt_options else None
+    except (TypeError, ValueError):
+        prompt_options = None
+    token_in = branch_msg.tokens_in if branch_msg.tokens_in and branch_msg.tokens_in > 0 else None
+    token_out = branch_msg.tokens_out if branch_msg.tokens_out and branch_msg.tokens_out > 0 else None
+    token_total = sum_token_counts(token_in, token_out) if (token_in or token_out) else (branch_msg.tokens if branch_msg.tokens and branch_msg.tokens > 0 else None)
+    tokens_thought = branch_msg.tokens_thought if branch_msg.tokens_thought and branch_msg.tokens_thought > 0 else None
+    tokens_content = max(0, token_out - (tokens_thought or 0)) if token_out is not None else None
+    return {
+        'missing_files': _missing_message_files(branch_msg, user_id),
+        'id': branch_msg.id,
+        'client_uuid': None,
+        'role': branch_msg.role,
+        'content': cnt,
+        'image_url': branch_msg.image_url,
+        'model': branch_msg.model,
+        'prompt_options': prompt_options if isinstance(prompt_options, dict) else None,
+        'math_steps_state': _read_math_steps_state(branch_msg),
+        'thought_data': tht,
+        'tokens': token_total,
+        'tokens_in': token_in,
+        'tokens_out': token_out,
+        'tokens_content': tokens_content,
+        'tokens_thought': tokens_thought,
+        'is_encrypted': bool(branch_msg.is_encrypted),
+        'quote_text': branch_msg.quote_text,
+        'parent_id': branch_msg.parent_id,
+        'skill_uuid': branch_msg.skill_uuid,
+        'skill_name': branch_msg.skill_name,
+        'gem_uuid': branch_msg.skill_uuid,
+        'gem_name': branch_msg.skill_name,
+        'created_at': branch_msg.timestamp.isoformat() + 'Z' if branch_msg.timestamp else None,
+        'processing_time': None,
+        'batch_job': None,
+    }
+
+
+def _create_math_steps_simplify_branch(source_msg, next_state, usage_calls, display_index):
+    """Clone [source_msg] into a sibling branch Message with updated math_steps_state."""
+    now = datetime.utcnow()
+    source_ts = getattr(source_msg, 'timestamp', None)
+    branch_ts = max(now, source_ts) if source_ts is not None else now
+    branch_state = dict(next_state)
+    branch_state['current'] = _math_steps_int(display_index, 0, MATH_STEPS_MAX_CURRENT, 0)
+    branch_state['max_reached'] = max(
+        _math_steps_int(branch_state.get('max_reached'), 0, MATH_STEPS_MAX_CURRENT, 0),
+        branch_state['current'],
+    )
+    branch_state['simplify_source_id'] = source_msg.id
+    branch_msg = Message(
+        thread_id=source_msg.thread_id,
+        role='assistant',
+        content=source_msg.content,
+        model=source_msg.model,
+        image_url=source_msg.image_url,
+        timestamp=branch_ts,
+        tokens=source_msg.tokens,
+        tokens_in=source_msg.tokens_in,
+        tokens_out=source_msg.tokens_out,
+        tokens_thought=source_msg.tokens_thought,
+        thought_data=source_msg.thought_data,
+        quote_text=source_msg.quote_text,
+        is_encrypted=bool(source_msg.is_encrypted),
+        thought_signature=source_msg.thought_signature,
+        skill_uuid=source_msg.skill_uuid,
+        skill_name=source_msg.skill_name,
+        prompt_options=source_msg.prompt_options,
+        job_id=None,
+        parent_id=source_msg.parent_id,
+    )
+    _write_math_steps_state(branch_msg, branch_state)
+    for call_usage in (usage_calls or ()):
+        _append_math_steps_usage(branch_msg, call_usage)
+    db.session.add(branch_msg)
+    safe_db_commit()
+    return branch_msg
+
+
 @app.route('/api/math_steps/simplify', methods=['POST'])
 @login_required
 def math_steps_simplify():
@@ -160,6 +257,8 @@ def math_steps_simplify():
                     'status': 'ok',
                     'all_steps': True,
                     'already_expanded': True,
+                    'branch_message_id': message.id,
+                    'source_message_id': message.id,
                     'math_steps_state': _read_math_steps_state(message),
                 }
                 if want_stream:
@@ -287,13 +386,17 @@ def math_steps_simplify():
                 fresh_state['expanded'] = existing
                 for expanded_key in existing:
                     fresh_state['simplified'].pop(expanded_key, None)
-                _write_math_steps_state(target_msg, fresh_state)
-                for call_usage in usage_calls:
-                    _append_math_steps_usage(target_msg, call_usage)
-                safe_db_commit()
+                display_idx = _math_steps_display_index_for(
+                    len(steps), existing,
+                    focus_step_index if focus_step_index is not None else 0,
+                    0,
+                )
+                branch_msg = _create_math_steps_simplify_branch(
+                    target_msg, fresh_state, usage_calls, display_idx
+                )
                 logger.info(
-                    "math_steps simplify_all done user=%s message=%s expanded_steps=%s preserved_steps=%s newly_expanded=%s failed_steps=%s total_parts=%s chars=%s stream=True",
-                    target_user_id, target_msg.id, len(existing), len(existing) - newly_expanded,
+                    "math_steps simplify_all done user=%s message=%s branch=%s expanded_steps=%s preserved_steps=%s newly_expanded=%s failed_steps=%s total_parts=%s chars=%s stream=True",
+                    target_user_id, target_msg.id, branch_msg.id, len(existing), len(existing) - newly_expanded,
                     newly_expanded, failed_steps,
                     sum(len(items) for items in existing.values()), new_total,
                 )
@@ -301,7 +404,10 @@ def math_steps_simplify():
                     'type': 'done',
                     'status': 'ok',
                     'all_steps': True,
-                    'math_steps_state': _read_math_steps_state(target_msg),
+                    'branch_message_id': branch_msg.id,
+                    'source_message_id': target_msg.id,
+                    'message': _serialize_math_steps_branch_message(branch_msg, target_user_id),
+                    'math_steps_state': _read_math_steps_state(branch_msg),
                 })
 
             return _math_steps_ndjson_response(_gen_all_stream())
@@ -362,20 +468,27 @@ def math_steps_simplify():
         state['expanded'] = existing
         for expanded_key in existing:
             state['simplified'].pop(expanded_key, None)
-        _write_math_steps_state(message, state)
-        for call_usage in usage_calls:
-            _append_math_steps_usage(message, call_usage)
-        safe_db_commit()
+        display_idx = _math_steps_display_index_for(
+            len(steps), existing,
+            focus_step_index if focus_step_index is not None else 0,
+            0,
+        )
+        branch_msg = _create_math_steps_simplify_branch(
+            message, state, usage_calls, display_idx
+        )
         logger.info(
-            "math_steps simplify_all done user=%s message=%s expanded_steps=%s preserved_steps=%s newly_expanded=%s failed_steps=%s total_parts=%s chars=%s",
-            current_user.id, message.id, len(existing), len(existing) - newly_expanded,
+            "math_steps simplify_all done user=%s message=%s branch=%s expanded_steps=%s preserved_steps=%s newly_expanded=%s failed_steps=%s total_parts=%s chars=%s",
+            current_user.id, message.id, branch_msg.id, len(existing), len(existing) - newly_expanded,
             newly_expanded, failed_steps,
             sum(len(items) for items in existing.values()), new_total,
         )
         return jsonify({
             'status': 'ok',
             'all_steps': True,
-            'math_steps_state': _read_math_steps_state(message),
+            'branch_message_id': branch_msg.id,
+            'source_message_id': message.id,
+            'message': _serialize_math_steps_branch_message(branch_msg, current_user.id),
+            'math_steps_state': _read_math_steps_state(branch_msg),
         })
 
     if step_index < 0 or step_index >= len(steps):
@@ -492,12 +605,15 @@ def math_steps_simplify():
             fresh_state = _read_math_steps_state(target_msg)
             fresh_state['expanded'] = existing
             fresh_state['simplified'].pop(key, None)
-            _write_math_steps_state(target_msg, fresh_state)
-            _append_math_steps_usage(target_msg, usage_call)
-            safe_db_commit()
+            display_idx = _math_steps_display_index_for(
+                len(steps), existing, step_index, part_index if part_index is not None else 0
+            )
+            branch_msg = _create_math_steps_simplify_branch(
+                target_msg, fresh_state, [usage_call] if usage_call is not None else [], display_idx
+            )
             logger.info(
-                "math_steps simplify done user=%s message=%s step=%s part=%s depth=%s parts=%s chars=%s stream=True",
-                target_user_id, target_msg.id, step_index, part_index, next_depth, len(existing[key]),
+                "math_steps simplify done user=%s message=%s branch=%s step=%s part=%s depth=%s parts=%s chars=%s stream=True",
+                target_user_id, target_msg.id, branch_msg.id, step_index, part_index, next_depth, len(existing[key]),
                 new_total,
             )
             yield _math_steps_ndjson_line({
@@ -507,7 +623,10 @@ def math_steps_simplify():
                 'steps': existing[key],
                 'step_index': step_index,
                 'depth': next_depth,
-                'math_steps_state': _read_math_steps_state(target_msg),
+                'branch_message_id': branch_msg.id,
+                'source_message_id': target_msg.id,
+                'message': _serialize_math_steps_branch_message(branch_msg, target_user_id),
+                'math_steps_state': _read_math_steps_state(branch_msg),
             })
 
         return _math_steps_ndjson_response(_gen_single_stream())
@@ -558,12 +677,15 @@ def math_steps_simplify():
     state['expanded'] = existing
     # The expanded list replaces any older single-body simplification.
     state['simplified'].pop(key, None)
-    _write_math_steps_state(message, state)
-    _append_math_steps_usage(message, usage_call)
-    safe_db_commit()
+    display_idx = _math_steps_display_index_for(
+        len(steps), existing, step_index, part_index if part_index is not None else 0
+    )
+    branch_msg = _create_math_steps_simplify_branch(
+        message, state, [usage_call] if usage_call is not None else [], display_idx
+    )
     logger.info(
-        "math_steps simplify done user=%s message=%s step=%s part=%s depth=%s parts=%s chars=%s",
-        current_user.id, message.id, step_index, part_index, next_depth, len(existing[key]),
+        "math_steps simplify done user=%s message=%s branch=%s step=%s part=%s depth=%s parts=%s chars=%s",
+        current_user.id, message.id, branch_msg.id, step_index, part_index, next_depth, len(existing[key]),
         new_total,
     )
     return jsonify({
@@ -572,5 +694,8 @@ def math_steps_simplify():
         'steps': existing[key],
         'step_index': step_index,
         'depth': next_depth,
-        'math_steps_state': _read_math_steps_state(message),
+        'branch_message_id': branch_msg.id,
+        'source_message_id': message.id,
+        'message': _serialize_math_steps_branch_message(branch_msg, current_user.id),
+        'math_steps_state': _read_math_steps_state(branch_msg),
     })

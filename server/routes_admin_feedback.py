@@ -237,6 +237,7 @@ def _write_feedback_info(fb, **extra):
     if db.session.new:
         safe_db_commit()
     info.update(extra)
+    info.setdefault('is_admin', bool(getattr(user, 'is_admin', False)))
     info.update({
         'feedback_id': fb.public_id, 'user_id': fb.user_id, 'username': user.username if user else None,
         'title': fb.title or '', 'message': fb.message, 'status': fb.status,
@@ -399,7 +400,8 @@ def feedback():
                 fb, client=client, client_version=client_version,
                 server_version=app.config.get('SYSTEM_VERSION'),
                 user_agent=str(request.headers.get('User-Agent') or '')[:300],
-                activity_log_saved=result.get('logs_saved'), chat_copy_saved=result.get('chat_copy_saved'))
+                activity_log_saved=result.get('logs_saved'), chat_copy_saved=result.get('chat_copy_saved'),
+                is_admin=bool(getattr(current_user, 'is_admin', False)))
         except Exception as e:
             log_force(f"FEEDBACK-INFO-ERROR: user={current_user.id} feedback={fb.public_id} err={e}")
         elapsed_ms = int((time.monotonic() - t_req) * 1000)

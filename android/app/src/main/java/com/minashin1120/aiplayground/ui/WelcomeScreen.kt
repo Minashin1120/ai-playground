@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -48,6 +49,8 @@ internal fun WelcomeScreen(
     presets: List<Pair<String, String>> = emptyList(),
     onPreset: (String) -> Unit = {},
     onManagePresets: () -> Unit = {},
+    topOverlay: Dp = 0.dp,
+    bottomOverlay: Dp = 0.dp,
 ) {
     val web = LocalWebPalette.current
     BoxWithConstraints(
@@ -59,6 +62,7 @@ internal fun WelcomeScreen(
                 drawRect(Brush.radialGradient(listOf(Color(99, 102, 241).copy(alpha = 0.06f), Color.Transparent),
                     center = Offset(size.width / 2f, size.height), radius = 420.dp.toPx() * 0.62f / 2f * 1.4f))
             }
+            .padding(top = topOverlay, bottom = bottomOverlay)
             .padding(horizontal = 8.dp, vertical = 24.dp),
         contentAlignment = Alignment.Center,
     ) {

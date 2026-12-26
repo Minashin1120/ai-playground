@@ -166,10 +166,10 @@ class FeedbackClientLogTests(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
 
-    def post(self, payload, user_agent=None):
+    def post(self, payload, user_agent=None, user_id=None):
         client = self.target.app.test_client()
         with client.session_transaction() as sess:
-            sess['_user_id'] = str(self.user_id)
+            sess['_user_id'] = str(user_id or self.user_id)
             sess['_fresh'] = True
             sess['csrf_token'] = 'csrf-test-token'
         headers = {'X-CSRF-Token': 'csrf-test-token'}
@@ -302,3 +302,18 @@ class FeedbackClientLogTests(unittest.TestCase):
             self.target._write_feedback_info(fb)
         info = self.read_info(feedback_id)
         self.assertEqual((info['status'], info['admin_reply'], info['client']), ('replied', 'thanks', 'web'))
+        self.assertIs(info['is_admin'], False)
+
+    def test_feedback_records_is_admin_sender_flag(self):
+        user_fb = self.post({'message': 'from user'}).get_json()['public_id']
+        self.assertIs(self.read_info(user_fb)['is_admin'], False)
+        admin = self.add_user('feedback-admin-flag', is_admin=True)
+        admin_fb = self.post({'message': 'from admin'}, user_id=admin).get_json()['public_id']
+        self.assertIs(self.read_info(admin_fb)['is_admin'], True)
+        with self.target.app.app_context():
+            user = self.target.db.session.get(self.target.User, admin)
+            user.is_admin = False
+            self.target.db.session.commit()
+            fb = self.target.Feedback.query.filter_by(public_id=admin_fb).one()
+            self.target._write_feedback_info(fb)
+        self.assertIs(self.read_info(admin_fb)['is_admin'], True)

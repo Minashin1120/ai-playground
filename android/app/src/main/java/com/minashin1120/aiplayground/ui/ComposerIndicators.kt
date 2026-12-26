@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.minashin1120.aiplayground.ChatState
 import com.minashin1120.aiplayground.R
+import com.minashin1120.aiplayground.data.attachmentItemsForSend
 import com.minashin1120.aiplayground.data.tokenEstimateLine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay

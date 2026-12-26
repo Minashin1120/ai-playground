@@ -269,7 +269,7 @@ internal class ChatMathSteps(
             }
             result?.let { (parts, error) -> done(parts, error) }
             if (finishedCleanly) {
-                delay(320L)
+                delay(520L)
                 clearSimplifyStream(id, resolvedId)
             }
         }
@@ -408,7 +408,7 @@ internal class ChatMathSteps(
             }
             result?.let { (expanded, error) -> done(expanded, error) }
             if (finishedCleanly) {
-                delay(320L)
+                delay(520L)
                 clearSimplifyStream(id, resolvedId)
             }
         }

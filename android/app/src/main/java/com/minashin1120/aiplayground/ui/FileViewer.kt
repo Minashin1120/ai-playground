@@ -135,14 +135,21 @@ internal fun FileViewerDialog(
     }
     // Web `#file-viewer`: a dark panel with the file name and the round close button.
     val backdropBlur = LocalBackdropBlurEnabled.current
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
         WebModalWindow(if (backdropBlur) 20.dp else 0.dp)
         Box(
             Modifier.fillMaxSize().modalBackdropDismiss(enabled = true, onDismissRequest = onDismiss),
             contentAlignment = Alignment.Center,
         ) {
             WebModalScrim(androidx.compose.ui.graphics.Color(2, 6, 16).copy(alpha = 0.94f))
-            ModalPanelMotion(fullScreen = false, onDismissRequest = onDismiss) {
+            ModalPanelMotion(
+                fullScreen = false,
+                onDismissRequest = onDismiss,
+                modifier = Modifier.safeDrawingPadding(),
+            ) {
                 val web = LocalWebPalette.current
                 val shape = RoundedCornerShape(16.dp)
                 val screen = LocalConfiguration.current

@@ -3,6 +3,7 @@ package com.minashin1120.aiplayground
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.minashin1120.aiplayground.ui.backdropGlassModalBlur
+import com.minashin1120.aiplayground.ui.backdropGlassModalPanelBorderColor
 import com.minashin1120.aiplayground.ui.backdropGlassScrimColor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -59,5 +60,13 @@ class BackdropBlurSettingTest {
         val frostedLight = backdropGlassScrimColor(lightScrim, enabled = true, isLight = true)
         assertTrue(frostedLight.alpha < lightScrim.alpha)
         assertTrue(frostedLight.alpha in 0.14f..0.56f)
+    }
+
+    @Test
+    fun modalPanelBorderKeepsWebHairlineInsteadOfAddingExtraFrame() {
+        val darkBorder = Color.White.copy(alpha = 0.08f)
+        val lightBorder = Color(15, 23, 42).copy(alpha = 0.10f)
+        assertEquals(darkBorder, backdropGlassModalPanelBorderColor(darkBorder))
+        assertEquals(lightBorder, backdropGlassModalPanelBorderColor(lightBorder))
     }
 }

@@ -154,11 +154,16 @@ internal fun AccountLockOverlay(lock: com.minashin1120.aiplayground.data.Account
     }
     androidx.compose.ui.window.Dialog(
         onDismissRequest = {},
-        properties = androidx.compose.ui.window.DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false, usePlatformDefaultWidth = false),
+        properties = androidx.compose.ui.window.DialogProperties(
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false,
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
     ) {
         WebModalWindow(0.dp)
         WebModalScrim(Color(3, 7, 18).copy(alpha = 0.94f))
-        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), contentAlignment = Alignment.Center) {
             ModalPanelMotion(fullScreen = false, onDismissRequest = {}, predictiveBack = false) {
                 val shape = RoundedCornerShape(12.dp)
                 Column(
@@ -188,11 +193,15 @@ internal fun AccountLockOverlay(lock: com.minashin1120.aiplayground.data.Account
 internal fun SessionTurnstileOverlay(onOpen: () -> Unit, onDismiss: () -> Unit) {
     androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false),
+        properties = androidx.compose.ui.window.DialogProperties(
+            dismissOnClickOutside = false,
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
     ) {
         WebModalWindow(0.dp)
         WebModalScrim(Color(3, 7, 18).copy(alpha = 0.92f))
-        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), contentAlignment = Alignment.Center) {
             ModalPanelMotion(fullScreen = false, onDismissRequest = onDismiss) {
                 val shape = RoundedCornerShape(12.dp)
                 Column(

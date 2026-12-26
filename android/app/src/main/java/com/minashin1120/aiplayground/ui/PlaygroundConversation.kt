@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -517,8 +518,21 @@ private fun ConversationContent(
         Row(bodyModifier.fillMaxWidth()) {
         val focusManager = LocalFocusManager.current
         var viewportBounds by remember { mutableStateOf<ConversationViewportBounds?>(null) }
+        var listWindowBounds by remember { mutableStateOf<Rect?>(null) }
         val topOverlayPx = with(LocalDensity.current) { effectiveTopOverlay.toPx() }
         val bottomOverlayPx = with(LocalDensity.current) { bottomOverlay.toPx() }
+        fun updateSendViewport(bounds: Rect) {
+            val adjusted = promptSendViewport(bounds, topOverlayPx, bottomOverlayPx)
+            val old = sendMotion?.viewport
+            if (old != null && old.width != adjusted.width) sendMotion?.finish()
+            sendMotion?.viewport = adjusted
+        }
+        SideEffect {
+            listWindowBounds?.let { bounds ->
+                updateSendViewport(bounds)
+                listTopWindow = bounds.top + topOverlayPx
+            }
+        }
         Box(Modifier.weight(1f).fillMaxHeight().onBackgroundTap(onTap = { focusManager.clearFocus() }, onUnhandledTap = { activeMessageId = null },
             listPosition = { scroll.firstVisibleItemIndex to scroll.firstVisibleItemScrollOffset })) {
             CompositionLocalProvider(LocalConversationViewportBounds provides viewportBounds) {
@@ -527,9 +541,8 @@ private fun ConversationContent(
                 modifier = Modifier.fillMaxSize().widthIn(max = 832.dp).align(Alignment.TopCenter).nestedScroll(followConnection)
                     .onGloballyPositioned { coordinates ->
                         val next = coordinates.boundsInWindow()
-                        val old = sendMotion?.viewport
-                        if (old != null && old.width != next.width) sendMotion?.finish()
-                        sendMotion?.viewport = next
+                        listWindowBounds = next
+                        updateSendViewport(next)
                         // Quote jumps align the flashed range under this viewport's top edge (below any frosted header).
                         listTopWindow = coordinates.positionInWindow().y + topOverlayPx
                         val rootTop = coordinates.positionInRoot().y + topOverlayPx

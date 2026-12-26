@@ -290,7 +290,7 @@ class MathStepsBrowserTests(unittest.TestCase):
         page, errors = self.open_page(progress_requests=progress)
         self.render(page, STEP_TEXT, streaming=False)
         page.click('#math-steps-test-host .math-steps-simplify')
-        page.wait_for_timeout(400)
+        page.wait_for_selector('#math-steps-test-host .math-steps-restore', timeout=3000)
         self.assertIn('1 / 4', page.inner_text('#math-steps-test-host .math-steps-counter'))
         body = page.inner_text('#math-steps-test-host .math-steps-prose')
         self.assertIn('やさしい説明です', body)
@@ -318,13 +318,13 @@ class MathStepsBrowserTests(unittest.TestCase):
         page, errors = self.open_page(simplify_requests=simplify)
         self.render(page, STEP_TEXT, streaming=False)
         page.click('#math-steps-test-host .math-steps-simplify')
-        page.wait_for_timeout(400)
+        page.wait_for_selector('#math-steps-test-host .math-steps-restore', timeout=3000)
         self.assertIn('1 / 4', page.inner_text('#math-steps-test-host .math-steps-counter'))
         self.assertIn('"step_index":0', simplify[-1])
         self.assertNotIn('part_index', simplify[-1])
         page.click('#math-steps-test-host .math-steps-next')
         page.click('#math-steps-test-host .math-steps-simplify')
-        page.wait_for_timeout(400)
+        page.wait_for_timeout(850)
         self.assertIn('"step_index":0', simplify[-1])
         self.assertIn('"part_index":1', simplify[-1])
         self.assertNoPageErrors(errors)
@@ -337,7 +337,7 @@ class MathStepsBrowserTests(unittest.TestCase):
         btn.dispatch_event('pointerdown', {'pointerType': 'touch', 'button': 0})
         page.wait_for_timeout(700)
         btn.dispatch_event('pointerup', {'pointerType': 'touch', 'button': 0})
-        page.wait_for_timeout(300)
+        page.wait_for_selector('#math-steps-test-host .math-steps-restore', timeout=3000)
         self.assertTrue(simplify, 'long press must trigger simplify request')
         self.assertIn('"all_steps":true', simplify[-1])
         self.assertIn('1 / 4', page.inner_text('#math-steps-test-host .math-steps-counter'))
@@ -863,8 +863,53 @@ class MathStepsBrowserTests(unittest.TestCase):
         page.goto(ORIGIN + '/', wait_until='domcontentloaded')
         page.wait_for_function("() => typeof window.renderMathStepsInto === 'function'")
         self.render(page, STEP_TEXT, streaming=False)
+
+        # Verify in-flight visual structure: slow blur fade-in + feathered mask, no physical curtain/bar.
+        in_flight = page.evaluate(
+            "() => new Promise(resolve => {"
+            "  const root = document.querySelector('#math-steps-test-host .math-steps');"
+            "  const origFetch = window.fetch;"
+            "  let releaseFetch = null;"
+            "  window.fetch = (url, init) => {"
+            "    if (String(url).includes('/api/math_steps/simplify')) {"
+            "      return new Promise((_, reject) => { releaseFetch = () => reject(new Error('abort-check')); });"
+            "    }"
+            "    return origFetch(url, init);"
+            "  };"
+            "  root.querySelector('.math-steps-simplify').click();"
+            "  const stage = root.querySelector('.math-steps-simplify-stage');"
+            "  const initialBlurred = stage ? stage.classList.contains('is-blurred') : null;"
+            "  const oldEl = stage ? stage.querySelector('.math-steps-simplify-old') : null;"
+            "  const oldTransition = oldEl ? getComputedStyle(oldEl).transitionDuration : '';"
+            "  const hasCurtain = !!(stage && stage.querySelector('.math-steps-simplify-curtain, .math-steps-simplify-curtain-edge, .math-steps-simplify-curtain-veil'));"
+            "  const hasStatusFloat = !!(stage && stage.querySelector('.math-steps-simplify-status-float .math-steps-simplify-pill'));"
+            "  requestAnimationFrame(() => requestAnimationFrame(() => {"
+            "    const afterRafBlurred = stage ? stage.classList.contains('is-blurred') : null;"
+            "    stage.classList.add('is-revealing');"
+            "    const newEl = stage.querySelector('.math-steps-simplify-new');"
+            "    const newStyle = getComputedStyle(newEl);"
+            "    const oldStyle = getComputedStyle(oldEl);"
+            "    const maskNew = newStyle.maskImage || newStyle.webkitMaskImage || '';"
+            "    const maskOld = oldStyle.maskImage || oldStyle.webkitMaskImage || '';"
+            "    const clipNew = newStyle.clipPath || '';"
+            "    window.fetch = origFetch;"
+            "    if (releaseFetch) releaseFetch();"
+            "    setTimeout(() => resolve({ initialBlurred, afterRafBlurred, oldTransition, hasCurtain, hasStatusFloat, maskNew, maskOld, clipNew }), 50);"
+            "  }));"
+            "})"
+        )
+        self.assertFalse(in_flight['initialBlurred'], 'blur must fade in on rAF rather than snapping on frame 0')
+        self.assertTrue(in_flight['afterRafBlurred'], 'blur class must activate after initial unblurred paint')
+        self.assertIn('0.68s', in_flight['oldTransition'])
+        self.assertFalse(in_flight['hasCurtain'], 'physical curtain/veil/bar elements must not exist')
+        self.assertTrue(in_flight['hasStatusFloat'], 'lightweight floating status pill must exist')
+        self.assertIn('linear-gradient', in_flight['maskNew'])
+        self.assertIn('linear-gradient', in_flight['maskOld'])
+        self.assertEqual(in_flight['clipNew'], 'none')
+
+        # Now run the actual NDJSON stream simplify end-to-end.
         page.click('#math-steps-test-host .math-steps-simplify')
-        page.wait_for_timeout(450)
+        page.wait_for_timeout(850)
         self.assertIn('ゆっくり確認します。', page.inner_text('#math-steps-test-host .math-steps-prose'))
         self.assertEqual(page.locator('#math-steps-test-host .math-steps-sec-explain').count(), 1)
         self.assertEqual(page.locator('#math-steps-test-host .math-steps-restore').count(), 1)

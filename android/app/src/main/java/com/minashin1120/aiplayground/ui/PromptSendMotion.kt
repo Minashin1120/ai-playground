@@ -65,14 +65,33 @@ internal val LocalPromptSendMotion = staticCompositionLocalOf<PromptSendMotion?>
 // when their combined alpha is one, which makes text and tall bubbles flash.
 internal fun promptSendShowsBubble(progress: Float): Boolean = progress >= 1f
 
+/**
+ * Exclude floating chrome (frosted header, top model bar, project/token bars, floating composer)
+ * from the LazyColumn window bounds so the flight overlay never draws on top of headers.
+ */
+internal fun promptSendViewport(bounds: Rect, topOverlayPx: Float, bottomOverlayPx: Float): Rect {
+    val top = (bounds.top + topOverlayPx.coerceAtLeast(0f)).coerceAtMost(bounds.bottom)
+    val bottom = (bounds.bottom - bottomOverlayPx.coerceAtLeast(0f)).coerceAtLeast(top)
+    return Rect(bounds.left, top, bounds.right, bottom)
+}
+
 internal fun promptSendClip(origin: Rect, viewport: Rect, progress: Float): Rect {
-    val start = Rect(minOf(origin.left, viewport.left), minOf(origin.top, viewport.top),
-        maxOf(origin.right, viewport.right), maxOf(origin.bottom, viewport.bottom))
+    // Keep the top clip pinned to the conversation viewport's top edge throughout the entire flight
+    // so a prompt bubble stays hidden beneath the header even when the IME narrows the viewport.
+    val top = viewport.top
+    val start = Rect(
+        minOf(origin.left, viewport.left),
+        top,
+        maxOf(origin.right, viewport.right),
+        maxOf(maxOf(origin.bottom, viewport.bottom), top),
+    )
     val p = progress.coerceIn(0f, 1f)
-    return Rect(start.left + (viewport.left - start.left) * p,
-        start.top + (viewport.top - start.top) * p,
+    return Rect(
+        start.left + (viewport.left - start.left) * p,
+        top,
         start.right + (viewport.right - start.right) * p,
-        start.bottom + (viewport.bottom - start.bottom) * p)
+        (start.bottom + (viewport.bottom - start.bottom) * p).coerceAtLeast(top),
+    )
 }
 
 @Composable

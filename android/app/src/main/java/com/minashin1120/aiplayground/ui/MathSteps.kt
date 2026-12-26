@@ -920,7 +920,10 @@ internal fun MathStepsContent(
             val currentBodyVersion = view.body.hashCode() * 31 + (simplified[view.sourceIndex]?.hashCode() ?: 0) + if (view.expanded) 1 else 0
             val renderKey = MathStepRenderKey(showAll = false, index = current, version = currentBodyVersion)
             val dragVisualPx = if (reduce) 0f else dragOffset.value
-            val simplifyGlowAlpha = if (isSimplifying && !reduce) {
+            val activeSimplifyStream = simplifyStream?.takeIf {
+                it.allSteps || it.targetSourceIndex == view.sourceIndex
+            }
+            val simplifyGlowAlpha = if (isSimplifying && activeSimplifyStream == null && !reduce) {
                 val pulseTransition = rememberInfiniteTransition(label = "math simplify pulse")
                 pulseTransition.animateFloat(
                     initialValue = 0.16f,
@@ -931,7 +934,7 @@ internal fun MathStepsContent(
                     ),
                     label = "math simplify glow alpha",
                 ).value
-            } else if (isSimplifying) {
+            } else if (isSimplifying && activeSimplifyStream == null) {
                 0.35f
             } else {
                 0f
@@ -959,9 +962,6 @@ internal fun MathStepsContent(
                         .fillMaxWidth()
                         .graphicsLayer { translationX = dragVisualPx },
                 ) {
-                    val activeSimplifyStream = simplifyStream?.takeIf {
-                        it.allSteps || it.targetSourceIndex == view.sourceIndex
-                    }
                     if (activeSimplifyStream != null) {
                         val curFinalBody = if (view.expanded) view.body else (simplified[view.sourceIndex] ?: view.body)
                         CompositionLocalProvider(LocalSvgAnimation provides config.animation) {

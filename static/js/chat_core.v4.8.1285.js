@@ -37329,8 +37329,10 @@
             if (!root) return;
             const info = mathStepsSimplifyStages.get(root);
             if (info) {
+                info.aborted = true;
                 if (info.finishTimer) window.clearTimeout(info.finishTimer);
                 if (info.rafId) window.cancelAnimationFrame(info.rafId);
+                if (info.animRafId) window.cancelAnimationFrame(info.animRafId);
                 mathStepsSimplifyStages.delete(root);
             }
             const body = root.querySelector('.math-steps-body');
@@ -37358,12 +37360,106 @@
         }
         window.cancelMathStepsSimplifyReveal = cancelMathStepsSimplifyReveal;
 
+        function computeMathStepsSimplifyFeather(stageH) {
+            return Math.max(64, Math.min(128, Math.round(Math.max(76, stageH) * 0.34)));
+        }
+
+        function applyMathStepsSimplifyWaveVars(info) {
+            if (!info || !info.stage || !info.stage.isConnected) return;
+            const stageH = Math.max(info.oldContentH || 76, info.newContentH || 0, 76);
+            const feather = computeMathStepsSimplifyFeather(stageH);
+            const p = Math.max(0, Math.min(1, info.revealP));
+            const waveY = -feather * 0.55 + p * (stageH + feather * 1.10);
+            info.stage.style.setProperty('--feather-px', `${feather}px`);
+            info.stage.style.setProperty('--wave-y', `${waveY.toFixed(1)}px`);
+            info.stage.style.setProperty('--pill-y', `${Math.max(10, info.pillY).toFixed(1)}px`);
+            return { stageH, feather, waveY };
+        }
+
+        function completeMathStepsSimplifyStage(root, info) {
+            if (!info || info.completed) return;
+            info.completed = true;
+            if (info.finishTimer) {
+                window.clearTimeout(info.finishTimer);
+                info.finishTimer = null;
+            }
+            if (info.animRafId) {
+                window.cancelAnimationFrame(info.animRafId);
+                info.animRafId = null;
+            }
+            mathStepsSimplifyStages.delete(root);
+            const body = root ? root.querySelector('.math-steps-body') : null;
+            if (body) body.classList.remove('is-simplifying-reveal', 'is-simplify-finishing');
+            const cb = info.onFinishDone;
+            info.onFinishDone = null;
+            if (typeof cb === 'function') cb();
+        }
+
+        function ensureMathStepsSimplifyAnimLoop(root, info) {
+            if (!info || info.aborted || info.completed || info.animRafId || !info.stage.isConnected) return;
+            info.lastFrameAt = 0;
+            const tick = (now) => {
+                info.animRafId = null;
+                if (info.aborted || info.completed || !info.stage.isConnected) return;
+                const dt = info.lastFrameAt ? Math.max(0.004, Math.min(0.05, (now - info.lastFrameAt) / 1000)) : 0.016;
+                info.lastFrameAt = now;
+
+                const diff = info.targetP - info.revealP;
+                if (Math.abs(diff) > 0.001) {
+                    const rate = info.finishing ? 7.5 : 5.5;
+                    let step = diff * (1 - Math.exp(-rate * dt));
+                    if (info.finishing) {
+                        const minFloor = dt * 1.45;
+                        if (step < minFloor) step = Math.min(diff, minFloor);
+                    }
+                    info.revealP = Math.max(0, Math.min(1, info.revealP + step));
+                } else {
+                    info.revealP = info.targetP;
+                }
+
+                const stageH = Math.max(info.oldContentH || 76, info.newContentH || 0, 76);
+                const feather = computeMathStepsSimplifyFeather(stageH);
+                const waveY = -feather * 0.55 + info.revealP * (stageH + feather * 1.10);
+                const remainingBelow = stageH - waveY;
+                const defaultPillY = Math.max(12, Math.min(Math.round(stageH * 0.34), 92));
+                if (info.targetP <= 0) {
+                    info.targetPillY = defaultPillY;
+                } else {
+                    info.targetPillY = Math.max(12, Math.min(Math.max(12, stageH - 42), waveY + 18));
+                    const shouldHidePill = info.finishing
+                        || (!info.allSteps && (info.revealP > 0.70 || remainingBelow < 52));
+                    if (shouldHidePill) {
+                        info.stage.classList.add('is-pill-hidden');
+                    }
+                }
+                const pillDiff = info.targetPillY - info.pillY;
+                if (Math.abs(pillDiff) > 0.25) {
+                    info.pillY += pillDiff * (1 - Math.exp(-8.0 * dt));
+                } else {
+                    info.pillY = info.targetPillY;
+                }
+                applyMathStepsSimplifyWaveVars(info);
+
+                if (info.finishing && info.revealP >= 0.996) {
+                    info.revealP = 1;
+                    applyMathStepsSimplifyWaveVars(info);
+                    completeMathStepsSimplifyStage(root, info);
+                    return;
+                }
+                if (Math.abs(info.targetP - info.revealP) > 0.001 || Math.abs(info.targetPillY - info.pillY) > 0.3 || info.finishing) {
+                    info.animRafId = window.requestAnimationFrame(tick);
+                }
+            };
+            info.animRafId = window.requestAnimationFrame(tick);
+        }
+
         function startMathStepsSimplifyReveal(root, allSteps) {
             if (!root) return null;
             cancelMathStepsSimplifyReveal(root);
             const body = root.querySelector('.math-steps-body');
             if (!body) return null;
             const reduced = typeof mathStepsReducedMotion === 'function' && mathStepsReducedMotion();
+            const oldContentH = Math.max(76, body.offsetHeight || 0);
             const stage = document.createElement('div');
             stage.className = 'math-steps-simplify-stage' + (allSteps ? ' is-all' : '');
 
@@ -37390,41 +37486,52 @@
             const newLayer = document.createElement('div');
             newLayer.className = 'math-steps-simplify-new';
 
-            const curtain = document.createElement('div');
-            curtain.className = 'math-steps-simplify-curtain';
-            curtain.innerHTML = '<div class="math-steps-simplify-curtain-edge" aria-hidden="true"></div>'
-                + '<div class="math-steps-simplify-curtain-veil">'
-                + '<div class="math-steps-simplify-pill">'
+            const statusFloat = document.createElement('div');
+            statusFloat.className = 'math-steps-simplify-status-float';
+            statusFloat.innerHTML = '<div class="math-steps-simplify-pill">'
                 + '<i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>'
                 + `<span class="math-steps-simplify-pill-text">${allSteps ? '全ステップをやさしくしています…' : 'やさしくしています…'}</span>`
-                + '</div></div>';
+                + '</div>';
 
             stage.appendChild(oldLayer);
             stage.appendChild(newLayer);
-            stage.appendChild(curtain);
+            stage.appendChild(statusFloat);
             body.appendChild(stage);
             keepFx.forEach((fx) => body.appendChild(fx));
-            stage.style.setProperty('--reveal-pct', '0%');
             body.classList.add('is-simplifying-reveal');
 
+            const initialPillY = Math.max(12, Math.min(Math.round(oldContentH * 0.34), 92));
             const info = {
                 stage,
                 oldLayer,
                 newLayer,
-                curtain,
-                pillText: curtain.querySelector('.math-steps-simplify-pill-text'),
+                statusFloat,
+                pillText: statusFloat.querySelector('.math-steps-simplify-pill-text'),
                 allSteps: !!allSteps,
                 reduced,
-                revealPct: 0,
+                oldContentH,
+                newContentH: 0,
+                revealP: 0,
+                targetP: 0,
+                pillY: initialPillY,
+                targetPillY: initialPillY,
                 lastRenderedMd: '',
                 lastBlockCount: 0,
                 startedAt: Date.now(),
+                lastFrameAt: 0,
                 finishTimer: null,
                 rafId: null,
+                animRafId: null,
+                finishing: false,
+                completed: false,
+                onFinishDone: null,
                 aborted: false
             };
+            applyMathStepsSimplifyWaveVars(info);
             mathStepsSimplifyStages.set(root, info);
             if (!reduced) {
+                // Force initial unblurred layout paint before triggering the slow blur fade-in.
+                try { void stage.offsetHeight; } catch (e) {}
                 info.rafId = window.requestAnimationFrame(() => {
                     info.rafId = null;
                     if (!info.aborted && stage.isConnected) stage.classList.add('is-blurred');
@@ -37433,13 +37540,6 @@
                 stage.classList.add('is-blurred');
             }
             return info;
-        }
-
-        function setMathStepsSimplifyRevealPct(info, pct) {
-            if (!info || !info.stage || !info.stage.isConnected) return;
-            const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
-            info.revealPct = clamped;
-            info.stage.style.setProperty('--reveal-pct', `${clamped.toFixed(1)}%`);
         }
 
         function extractMathStepsSimplifyPreview(rawText) {
@@ -37465,7 +37565,7 @@
         }
 
         function updateMathStepsSimplifyReveal(root, info, rawStreamText, meta = {}) {
-            if (!root || !info || info.aborted || !info.stage.isConnected) return;
+            if (!root || !info || info.aborted || info.completed || !info.stage.isConnected) return;
             if (info.pillText && meta.pillLabel) {
                 info.pillText.textContent = meta.pillLabel;
             }
@@ -37488,16 +37588,22 @@
                 info.lastBlockCount = blocks.length;
                 try { queueMessageDecorations(info.newLayer, preview.body); } catch (e) {}
             }
-            // Advance the blur-release curtain downward as new content arrives from top to bottom.
-            const oldH = Math.max(80, info.oldLayer.offsetHeight || 0);
-            const newH = Math.max(0, info.newLayer.offsetHeight || 0);
-            const ratio = Math.min(1, newH / oldH);
-            const targetPct = Math.max(
-                info.revealPct,
-                Math.min(86, Math.max(18, Math.round(ratio * 78 + (preview.partCount > 1 ? 14 : 6))))
-            );
+            // Measure actual inner content height (grid items stretch to track height).
+            const innerEl = info.newLayer.firstElementChild;
+            const measuredNewH = Math.max(0, (innerEl ? innerEl.offsetHeight : info.newLayer.offsetHeight) || 0);
+            if (measuredNewH > info.newContentH) info.newContentH = measuredNewH;
+            const stageH = Math.max(info.oldContentH || 76, info.newContentH, 76);
+            const feather = computeMathStepsSimplifyFeather(stageH);
+            const rawTargetP = (info.newContentH + feather * 0.55) / (stageH + feather * 1.10);
+            const clampedTarget = Math.min(0.92, Math.max(0.14, rawTargetP));
+            info.targetP = Math.max(info.targetP, clampedTarget);
             info.stage.classList.add('is-revealing');
-            setMathStepsSimplifyRevealPct(info, targetPct);
+            if (info.reduced) {
+                info.revealP = info.targetP;
+                applyMathStepsSimplifyWaveVars(info);
+            } else {
+                ensureMathStepsSimplifyAnimLoop(root, info);
+            }
             if (preview.partCount > 1) {
                 const badgeEl = root.querySelector('.math-steps-badge');
                 if (badgeEl) {
@@ -37508,7 +37614,7 @@
         }
 
         function finishMathStepsSimplifyReveal(root, info, finalBody, onComplete) {
-            if (!root || !info || info.aborted || !info.stage.isConnected) {
+            if (!root || !info || info.aborted || info.completed || !info.stage.isConnected) {
                 if (typeof onComplete === 'function') onComplete();
                 return;
             }
@@ -37524,26 +37630,27 @@
                     });
                 }
                 try { queueMessageDecorations(info.newLayer, finalBody); } catch (e) {}
+                const innerEl = info.newLayer.firstElementChild;
+                const measuredFinalH = Math.max(0, (innerEl ? innerEl.offsetHeight : info.newLayer.offsetHeight) || 0);
+                if (measuredFinalH > info.newContentH) info.newContentH = measuredFinalH;
             }
             const body = root.querySelector('.math-steps-body');
             if (info.reduced) {
-                mathStepsSimplifyStages.delete(root);
-                if (body) body.classList.remove('is-simplifying-reveal', 'is-simplify-finishing');
-                if (typeof onComplete === 'function') onComplete();
+                info.onFinishDone = onComplete;
+                completeMathStepsSimplifyStage(root, info);
                 return;
             }
             if (body) body.classList.add('is-simplify-finishing');
-            info.stage.classList.add('is-revealing', 'is-finishing');
-            // Trigger smooth downward unblur sweep to 100%.
-            try { void info.stage.offsetHeight; } catch (e) {}
-            setMathStepsSimplifyRevealPct(info, 100);
-            const sweepMs = info.revealPct >= 65 ? 240 : 300;
+            info.stage.classList.add('is-revealing', 'is-finishing', 'is-pill-hidden');
+            info.finishing = true;
+            info.targetP = 1;
+            info.onFinishDone = onComplete;
+            ensureMathStepsSimplifyAnimLoop(root, info);
+            // Safety fallback in case rAF is throttled in a background tab.
             info.finishTimer = window.setTimeout(() => {
                 info.finishTimer = null;
-                mathStepsSimplifyStages.delete(root);
-                if (body) body.classList.remove('is-simplifying-reveal', 'is-simplify-finishing');
-                if (typeof onComplete === 'function') onComplete();
-            }, sweepMs);
+                completeMathStepsSimplifyStage(root, info);
+            }, 720);
         }
 
         function requestMathStepsSimplify(root, button, options = {}) {

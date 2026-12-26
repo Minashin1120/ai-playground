@@ -1,8 +1,11 @@
 package com.minashin1120.aiplayground.ui
 
 import android.os.Build
+import android.util.Log
+import android.view.Window
 import android.view.WindowManager
 import androidx.annotation.DrawableRes
+import androidx.core.view.WindowCompat
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
@@ -60,7 +63,10 @@ internal fun PlaygroundDialog(
     footerArrangement: androidx.compose.foundation.layout.Arrangement.Horizontal =
         androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp, androidx.compose.ui.Alignment.End),
 ) {
-    Dialog(onDismissRequest, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(
+        onDismissRequest,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
         WebModalWindow()
         Box(Modifier.fillMaxSize().modalBackdropDismiss(dismissOnOutsideTap, onDismissRequest)) {
         WebModalScrim()
@@ -71,7 +77,7 @@ internal fun PlaygroundDialog(
                     .then(if (fillHeight) Modifier.fillMaxHeight() else Modifier)
             } else {
                 val height = min(maxHeight * 0.9f, 880.dp)
-                Modifier.imePadding().padding(16.dp).widthIn(max = panelMaxWidth).fillMaxWidth()
+                Modifier.safeDrawingPadding().padding(16.dp).widthIn(max = panelMaxWidth).fillMaxWidth()
                     .then(if (fillHeight) Modifier.height(height) else Modifier.heightIn(max = height))
             }
             ModalPanelMotion(fullScreen = phone, onDismissRequest = onDismissRequest) {
@@ -161,8 +167,11 @@ internal fun WebModalWindow(blur: Dp = 10.dp) {
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
         )
-        if (window != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            runCatching { window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND) }
+        if (window != null) {
+            configureModalWindowEdgeToEdge(window)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                runCatching { window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND) }
+            }
         }
         onDispose { }
     }
@@ -181,6 +190,37 @@ internal fun WebModalWindow(blur: Dp = 10.dp) {
         else animate(0f, 1f, animationSpec = tween(modalScrimDurationMs(visible), easing = PlaygroundMotion.WebStandard)) { fraction, _ ->
             setRadius(modalBlurRadius(start, target, fraction))
         }
+    }
+}
+
+/**
+ * Extends a modal dialog window behind the status bar, navigation bar, and display cutout with
+ * transparent system bars and no system contrast scrim so [WebModalScrim] spans edge to edge
+ * without leaving a gray band along the modal border.
+ */
+@Suppress("DEPRECATION")
+internal fun configureModalWindowEdgeToEdge(window: Window) {
+    runCatching {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            window.statusBarColor = android.graphics.Color.TRANSPARENT
+            window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val cutoutMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            } else {
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+            window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = cutoutMode }
+        }
+    }.onFailure { error ->
+        Log.w("WebModalWindow", "configureModalWindowEdgeToEdge failed: ${error.javaClass.simpleName}")
     }
 }
 

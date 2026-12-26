@@ -139,7 +139,10 @@ internal fun WebOverlayModal(
     dismissOnOutsideTap: Boolean = true,
     content: @Composable BoxScope.(phone: Boolean) -> Unit,
 ) {
-    Dialog(onDismissRequest, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(
+        onDismissRequest,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
         WebModalWindow(blur)
         Box(Modifier.fillMaxSize().modalBackdropDismiss(dismissOnOutsideTap, onDismissRequest)) {
             WebModalScrim(overlay)

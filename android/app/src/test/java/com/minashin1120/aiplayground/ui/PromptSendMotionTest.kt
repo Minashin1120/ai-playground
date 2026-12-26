@@ -46,4 +46,26 @@ class PromptSendMotionTest {
         assertEquals(viewport, promptSendClip(origin, viewport, 1f))
         assertEquals(670f, promptSendClip(origin, viewport, 0.5f).bottom)
     }
+
+    @Test fun viewportExcludesFloatingHeaderAndComposerOverlays() {
+        val raw = Rect(0f, 0f, 411f, 923f)
+        val visible = promptSendViewport(raw, topOverlayPx = 140f, bottomOverlayPx = 96f)
+        assertEquals(Rect(0f, 140f, 411f, 827f), visible)
+
+        // When overlays cover the whole list (e.g. very narrow split/IME window), top <= bottom holds.
+        val collapsed = promptSendViewport(Rect(0f, 0f, 411f, 200f), topOverlayPx = 180f, bottomOverlayPx = 96f)
+        assertEquals(180f, collapsed.top, 0f)
+        assertEquals(180f, collapsed.bottom, 0f)
+        assertTrue(collapsed.isEmpty)
+    }
+
+    @Test fun clipTopNeverExpandsAboveHeaderEvenWhenOriginReachesHeader() {
+        val viewport = Rect(0f, 140f, 411f, 460f)
+        val highOrigin = Rect(16f, 110f, 395f, 490f)
+        for (p in listOf(0f, 0.25f, 0.5f, 0.75f, 1f)) {
+            val clip = promptSendClip(highOrigin, viewport, p)
+            assertEquals("clip.top must stay at header bottom for p=$p", 140f, clip.top, 0f)
+            assertTrue(clip.bottom >= clip.top)
+        }
+    }
 }

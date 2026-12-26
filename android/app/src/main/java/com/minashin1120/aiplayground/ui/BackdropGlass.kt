@@ -285,9 +285,16 @@ internal fun Modifier.backdropGlassSurface(
 }
 
 /**
+ * Modal panel border color: preserves [fallbackBorder] (Web's hairline border) even when
+ * frosted-glass backdrop blur is enabled so the panel edge does not gain an extra gray frame.
+ */
+internal fun backdropGlassModalPanelBorderColor(fallbackBorder: Color): Color = fallbackBorder
+
+/**
  * Frosted-glass modal/sheet panel surface. When backdrop blur is enabled, renders a translucent
- * tinted glass surface with a subtle luminous border so cross-window blur and underlying layers
- * show through; otherwise renders [fallbackBrush] / [fallbackColor] and [fallbackBorder] unchanged.
+ * tinted glass surface while keeping [fallbackBorder] unchanged so cross-window blur and
+ * underlying layers show through cleanly; otherwise renders [fallbackBrush] / [fallbackColor]
+ * and [fallbackBorder] unchanged.
  */
 internal fun Modifier.backdropGlassModalPanel(
     web: WebPalette,
@@ -298,19 +305,13 @@ internal fun Modifier.backdropGlassModalPanel(
     fallbackBrush: Brush? = null,
     glassTint: Color? = null,
     blurRadius: Dp = 26.dp,
-): Modifier = composed {
-    val enabled = LocalBackdropBlurEnabled.current
+): Modifier {
     val tint = glassTint ?: if (web.isLight) {
         Color.White.copy(alpha = 0.76f)
     } else {
         Color(10, 15, 30).copy(alpha = 0.72f)
     }
-    val borderColor = if (enabled) {
-        if (web.isLight) Color.White.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.16f)
-    } else {
-        fallbackBorder
-    }
-    this
+    return this
         .backdropGlass(
             fallbackColor = fallbackColor,
             glassTint = tint,
@@ -322,5 +323,5 @@ internal fun Modifier.backdropGlassModalPanel(
             fallbackBrush = fallbackBrush,
         )
         .clip(shape)
-        .border(1.dp, borderColor, shape)
+        .border(1.dp, backdropGlassModalPanelBorderColor(fallbackBorder), shape)
 }

@@ -2005,69 +2005,94 @@ n==="message_has_no_content"?"\u56DE\u7B54\u304C\u4FDD\u5B58\u3055\u308C\u305F\u
 e===409?"\u3053\u308C\u4EE5\u4E0A\u30B9\u30C6\u30C3\u30D7\u3092\u5897\u3084\u305B\u307E\u305B\u3093":
 n||"\u3084\u3055\u3057\u3044\u8AAC\u660E\u3092\u4F5C\u308C\u307E\u305B\u3093\u3067\u3057\u305F"}l(mathStepsSimplifyErrorMessage,
 "mathStepsSimplifyErrorMessage");const mathStepsSimplifyStages=new WeakMap;function cancelMathStepsSimplifyReveal(e){
-if(!e)return;const t=mathStepsSimplifyStages.get(e);t&&(t.finishTimer&&window.clearTimeout(t.finishTimer),
-t.rafId&&window.cancelAnimationFrame(t.rafId),mathStepsSimplifyStages.delete(e));const n=e.querySelector(
-".math-steps-body");if(n){n.classList.remove("is-simplifying-reveal","is-simplify-finishing");const i=n.
-querySelector(":scope > .math-steps-simplify-stage");if(i){const a=i.querySelector(":scope > .math-s\
-teps-simplify-old");if(a){const o=document.createDocumentFragment();for(;a.firstChild;){const r=a.firstChild;
-r.nodeType===1&&r.dataset&&r.dataset.restoreProseClass==="1"&&(r.classList.add("math-steps-prose"),delete r.
-dataset.restoreProseClass),o.appendChild(r)}i.replaceWith(o)}else i.remove()}}}l(cancelMathStepsSimplifyReveal,
-"cancelMathStepsSimplifyReveal"),window.cancelMathStepsSimplifyReveal=cancelMathStepsSimplifyReveal;
-function startMathStepsSimplifyReveal(e,t){if(!e)return null;cancelMathStepsSimplifyReveal(e);const n=e.
-querySelector(".math-steps-body");if(!n)return null;const i=typeof mathStepsReducedMotion=="function"&&
-mathStepsReducedMotion(),a=document.createElement("div");a.className="math-steps-simplify-stage"+(t?
-" is-all":"");const o=document.createElement("div");o.className="math-steps-simplify-old",o.setAttribute(
-"aria-hidden","true");const r=[];for(;n.firstChild;){const m=n.firstChild;m.nodeType===1&&(m.classList.
-contains("math-steps-tap-fx")||m.classList.contains("math-steps-tap-badge")||m.classList.contains("m\
-ath-steps-tap-ripple"))?(r.push(m),n.removeChild(m)):(m.nodeType===1&&m.classList.contains("math-ste\
-ps-prose")&&(m.classList.remove("math-steps-prose"),m.dataset.restoreProseClass="1"),o.appendChild(m))}
-const c=document.createElement("div");c.className="math-steps-simplify-new";const d=document.createElement(
-"div");d.className="math-steps-simplify-curtain",d.innerHTML=`<div class="math-steps-simplify-curtai\
-n-edge" aria-hidden="true"></div><div class="math-steps-simplify-curtain-veil"><div class="math-step\
-s-simplify-pill"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i><span class="math-step\
-s-simplify-pill-text">${t?"\u5168\u30B9\u30C6\u30C3\u30D7\u3092\u3084\u3055\u3057\u304F\u3057\u3066\u3044\u307E\u3059\u2026":
-"\u3084\u3055\u3057\u304F\u3057\u3066\u3044\u307E\u3059\u2026"}</span></div></div>`,a.appendChild(o),
-a.appendChild(c),a.appendChild(d),n.appendChild(a),r.forEach(m=>n.appendChild(m)),a.style.setProperty(
-"--reveal-pct","0%"),n.classList.add("is-simplifying-reveal");const u={stage:a,oldLayer:o,newLayer:c,
-curtain:d,pillText:d.querySelector(".math-steps-simplify-pill-text"),allSteps:!!t,reduced:i,revealPct:0,
-lastRenderedMd:"",lastBlockCount:0,startedAt:Date.now(),finishTimer:null,rafId:null,aborted:!1};return mathStepsSimplifyStages.
-set(e,u),i?a.classList.add("is-blurred"):u.rafId=window.requestAnimationFrame(()=>{u.rafId=null,!u.aborted&&
-a.isConnected&&a.classList.add("is-blurred")}),u}l(startMathStepsSimplifyReveal,"startMathStepsSimpl\
-ifyReveal");function setMathStepsSimplifyRevealPct(e,t){if(!e||!e.stage||!e.stage.isConnected)return;
-const n=Math.max(0,Math.min(100,Number(t)||0));e.revealPct=n,e.stage.style.setProperty("--reveal-pct",
-`${n.toFixed(1)}%`)}l(setMathStepsSimplifyRevealPct,"setMathStepsSimplifyRevealPct");function extractMathStepsSimplifyPreview(e){
+if(!e)return;const t=mathStepsSimplifyStages.get(e);t&&(t.aborted=!0,t.finishTimer&&window.clearTimeout(
+t.finishTimer),t.rafId&&window.cancelAnimationFrame(t.rafId),t.animRafId&&window.cancelAnimationFrame(
+t.animRafId),mathStepsSimplifyStages.delete(e));const n=e.querySelector(".math-steps-body");if(n){n.
+classList.remove("is-simplifying-reveal","is-simplify-finishing");const i=n.querySelector(":scope > \
+.math-steps-simplify-stage");if(i){const a=i.querySelector(":scope > .math-steps-simplify-old");if(a){
+const o=document.createDocumentFragment();for(;a.firstChild;){const r=a.firstChild;r.nodeType===1&&r.
+dataset&&r.dataset.restoreProseClass==="1"&&(r.classList.add("math-steps-prose"),delete r.dataset.restoreProseClass),
+o.appendChild(r)}i.replaceWith(o)}else i.remove()}}}l(cancelMathStepsSimplifyReveal,"cancelMathSteps\
+SimplifyReveal"),window.cancelMathStepsSimplifyReveal=cancelMathStepsSimplifyReveal;function computeMathStepsSimplifyFeather(e){
+return Math.max(64,Math.min(128,Math.round(Math.max(76,e)*.34)))}l(computeMathStepsSimplifyFeather,"\
+computeMathStepsSimplifyFeather");function applyMathStepsSimplifyWaveVars(e){if(!e||!e.stage||!e.stage.
+isConnected)return;const t=Math.max(e.oldContentH||76,e.newContentH||0,76),n=computeMathStepsSimplifyFeather(
+t),i=Math.max(0,Math.min(1,e.revealP)),a=-n*.55+i*(t+n*1.1);return e.stage.style.setProperty("--feat\
+her-px",`${n}px`),e.stage.style.setProperty("--wave-y",`${a.toFixed(1)}px`),e.stage.style.setProperty(
+"--pill-y",`${Math.max(10,e.pillY).toFixed(1)}px`),{stageH:t,feather:n,waveY:a}}l(applyMathStepsSimplifyWaveVars,
+"applyMathStepsSimplifyWaveVars");function completeMathStepsSimplifyStage(e,t){if(!t||t.completed)return;
+t.completed=!0,t.finishTimer&&(window.clearTimeout(t.finishTimer),t.finishTimer=null),t.animRafId&&(window.
+cancelAnimationFrame(t.animRafId),t.animRafId=null),mathStepsSimplifyStages.delete(e);const n=e?e.querySelector(
+".math-steps-body"):null;n&&n.classList.remove("is-simplifying-reveal","is-simplify-finishing");const i=t.
+onFinishDone;t.onFinishDone=null,typeof i=="function"&&i()}l(completeMathStepsSimplifyStage,"complet\
+eMathStepsSimplifyStage");function ensureMathStepsSimplifyAnimLoop(e,t){if(!t||t.aborted||t.completed||
+t.animRafId||!t.stage.isConnected)return;t.lastFrameAt=0;const n=l(i=>{if(t.animRafId=null,t.aborted||
+t.completed||!t.stage.isConnected)return;const a=t.lastFrameAt?Math.max(.004,Math.min(.05,(i-t.lastFrameAt)/
+1e3)):.016;t.lastFrameAt=i;const o=t.targetP-t.revealP;if(Math.abs(o)>.001){const g=t.finishing?7.5:
+5.5;let v=o*(1-Math.exp(-g*a));if(t.finishing){const x=a*1.45;v<x&&(v=Math.min(o,x))}t.revealP=Math.
+max(0,Math.min(1,t.revealP+v))}else t.revealP=t.targetP;const r=Math.max(t.oldContentH||76,t.newContentH||
+0,76),c=computeMathStepsSimplifyFeather(r),d=-c*.55+t.revealP*(r+c*1.1),u=r-d,m=Math.max(12,Math.min(
+Math.round(r*.34),92));t.targetP<=0?t.targetPillY=m:(t.targetPillY=Math.max(12,Math.min(Math.max(12,
+r-42),d+18)),(t.finishing||!t.allSteps&&(t.revealP>.7||u<52))&&t.stage.classList.add("is-pill-hidden"));
+const b=t.targetPillY-t.pillY;if(Math.abs(b)>.25?t.pillY+=b*(1-Math.exp(-8*a)):t.pillY=t.targetPillY,
+applyMathStepsSimplifyWaveVars(t),t.finishing&&t.revealP>=.996){t.revealP=1,applyMathStepsSimplifyWaveVars(
+t),completeMathStepsSimplifyStage(e,t);return}(Math.abs(t.targetP-t.revealP)>.001||Math.abs(t.targetPillY-
+t.pillY)>.3||t.finishing)&&(t.animRafId=window.requestAnimationFrame(n))},"tick");t.animRafId=window.
+requestAnimationFrame(n)}l(ensureMathStepsSimplifyAnimLoop,"ensureMathStepsSimplifyAnimLoop");function startMathStepsSimplifyReveal(e,t){
+if(!e)return null;cancelMathStepsSimplifyReveal(e);const n=e.querySelector(".math-steps-body");if(!n)
+return null;const i=typeof mathStepsReducedMotion=="function"&&mathStepsReducedMotion(),a=Math.max(76,
+n.offsetHeight||0),o=document.createElement("div");o.className="math-steps-simplify-stage"+(t?" is-a\
+ll":"");const r=document.createElement("div");r.className="math-steps-simplify-old",r.setAttribute("\
+aria-hidden","true");const c=[];for(;n.firstChild;){const g=n.firstChild;g.nodeType===1&&(g.classList.
+contains("math-steps-tap-fx")||g.classList.contains("math-steps-tap-badge")||g.classList.contains("m\
+ath-steps-tap-ripple"))?(c.push(g),n.removeChild(g)):(g.nodeType===1&&g.classList.contains("math-ste\
+ps-prose")&&(g.classList.remove("math-steps-prose"),g.dataset.restoreProseClass="1"),r.appendChild(g))}
+const d=document.createElement("div");d.className="math-steps-simplify-new";const u=document.createElement(
+"div");u.className="math-steps-simplify-status-float",u.innerHTML=`<div class="math-steps-simplify-p\
+ill"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i><span class="math-steps-simplify-p\
+ill-text">${t?"\u5168\u30B9\u30C6\u30C3\u30D7\u3092\u3084\u3055\u3057\u304F\u3057\u3066\u3044\u307E\u3059\u2026":
+"\u3084\u3055\u3057\u304F\u3057\u3066\u3044\u307E\u3059\u2026"}</span></div>`,o.appendChild(r),o.appendChild(
+d),o.appendChild(u),n.appendChild(o),c.forEach(g=>n.appendChild(g)),n.classList.add("is-simplifying-\
+reveal");const m=Math.max(12,Math.min(Math.round(a*.34),92)),b={stage:o,oldLayer:r,newLayer:d,statusFloat:u,
+pillText:u.querySelector(".math-steps-simplify-pill-text"),allSteps:!!t,reduced:i,oldContentH:a,newContentH:0,
+revealP:0,targetP:0,pillY:m,targetPillY:m,lastRenderedMd:"",lastBlockCount:0,startedAt:Date.now(),lastFrameAt:0,
+finishTimer:null,rafId:null,animRafId:null,finishing:!1,completed:!1,onFinishDone:null,aborted:!1};if(applyMathStepsSimplifyWaveVars(
+b),mathStepsSimplifyStages.set(e,b),i)o.classList.add("is-blurred");else{try{o.offsetHeight}catch{}b.
+rafId=window.requestAnimationFrame(()=>{b.rafId=null,!b.aborted&&o.isConnected&&o.classList.add("is-\
+blurred")})}return b}l(startMathStepsSimplifyReveal,"startMathStepsSimplifyReveal");function extractMathStepsSimplifyPreview(e){
 const t=extractCompletedMathStepsStreamText(e);if(!t.completedText)return{body:"",title:"",partCount:0,
 pendingKind:t.pendingKind};const n=parseMathSteps(t.completedText);if(n.steps.length)return{body:n.steps[0].
 body||"",title:n.steps[0].title||"",partCount:n.steps.length,pendingKind:t.pendingKind};const i=t.completedText.
 replace(/^\s{0,3}#{1,6}\s*(?:ステップ|Step)\s*\d+[^\n]*\n?/i,"").trim();return!i||/^\s{0,3}#{1,6}\s*(?:ステップ|Step)/i.
 test(i)?{body:"",title:"",partCount:0,pendingKind:t.pendingKind}:{body:i,title:"",partCount:1,pendingKind:t.
 pendingKind}}l(extractMathStepsSimplifyPreview,"extractMathStepsSimplifyPreview");function updateMathStepsSimplifyReveal(e,t,n,i={}){
-if(!e||!t||t.aborted||!t.stage.isConnected)return;t.pillText&&i.pillLabel&&(t.pillText.textContent=i.
-pillLabel);const a=extractMathStepsSimplifyPreview(n);if(!a.body)return;const o=a.pendingKind?buildMathStepsPendingPlaceholderHtml(
-a.pendingKind):"",r=`${a.body}
-__pending__:${a.pendingKind}`;if(r!==t.lastRenderedMd){t.lastRenderedMd=r;const b=t.lastBlockCount;t.
+if(!e||!t||t.aborted||t.completed||!t.stage.isConnected)return;t.pillText&&i.pillLabel&&(t.pillText.
+textContent=i.pillLabel);const a=extractMathStepsSimplifyPreview(n);if(!a.body)return;const o=a.pendingKind?
+buildMathStepsPendingPlaceholderHtml(a.pendingKind):"",r=`${a.body}
+__pending__:${a.pendingKind}`;if(r!==t.lastRenderedMd){t.lastRenderedMd=r;const v=t.lastBlockCount;t.
 newLayer.innerHTML=`<div class="prose prose-invert text-sm break-words math-steps-prose">${renderMathStepsBodyHtml(
-a.body)}${o}</div>`;const g=t.newLayer.querySelectorAll(".math-steps-sec, .math-steps-plain > *, .ma\
-th-steps-sec-body > *");t.reduced||g.forEach((v,x)=>{x>=b&&v.classList.add("math-steps-stream-block-\
-in")}),t.lastBlockCount=g.length;try{queueMessageDecorations(t.newLayer,a.body)}catch{}}const c=Math.
-max(80,t.oldLayer.offsetHeight||0),d=Math.max(0,t.newLayer.offsetHeight||0),u=Math.min(1,d/c),m=Math.
-max(t.revealPct,Math.min(86,Math.max(18,Math.round(u*78+(a.partCount>1?14:6)))));if(t.stage.classList.
-add("is-revealing"),setMathStepsSimplifyRevealPct(t,m),a.partCount>1){const b=e.querySelector(".math\
--steps-badge");b&&(b.textContent=`\u3084\u3055\u3057\u3044\u8AAC\u660E 1/${a.partCount}+`,b.hidden=!1)}}
-l(updateMathStepsSimplifyReveal,"updateMathStepsSimplifyReveal");function finishMathStepsSimplifyReveal(e,t,n,i){
-if(!e||!t||t.aborted||!t.stage.isConnected){typeof i=="function"&&i();return}if(n){t.newLayer.innerHTML=
-`<div class="prose prose-invert text-sm break-words math-steps-prose">${renderMathStepsBodyHtml(n)}<\
-/div>`,t.reduced||t.newLayer.querySelectorAll(".math-steps-sec, .math-steps-plain > *").forEach((c,d)=>{
-d>=t.lastBlockCount&&(c.classList.add("math-steps-stream-block-in"),c.style.animationDelay=`${Math.min(
-d-t.lastBlockCount,4)*35}ms`)});try{queueMessageDecorations(t.newLayer,n)}catch{}}const a=e.querySelector(
-".math-steps-body");if(t.reduced){mathStepsSimplifyStages.delete(e),a&&a.classList.remove("is-simpli\
-fying-reveal","is-simplify-finishing"),typeof i=="function"&&i();return}a&&a.classList.add("is-simpl\
-ify-finishing"),t.stage.classList.add("is-revealing","is-finishing");try{t.stage.offsetHeight}catch{}
-setMathStepsSimplifyRevealPct(t,100);const o=t.revealPct>=65?240:300;t.finishTimer=window.setTimeout(
-()=>{t.finishTimer=null,mathStepsSimplifyStages.delete(e),a&&a.classList.remove("is-simplifying-reve\
-al","is-simplify-finishing"),typeof i=="function"&&i()},o)}l(finishMathStepsSimplifyReveal,"finishMa\
-thStepsSimplifyReveal");function requestMathStepsSimplify(e,t,n={}){const i=getMathStepsRootState(e),
-a=mathStepsRootTargets(e);if(!i||!a)return;if(!a.message_id){showToast("\u56DE\u7B54\u304C\u4FDD\u5B58\u3055\u308C\u305F\u5F8C\u306B\u300C\u3082\u3063\u3068\u3084\u3055\u3057\u304F\u300D\u3092\u4F7F\u3048\u307E\u3059",
+a.body)}${o}</div>`;const x=t.newLayer.querySelectorAll(".math-steps-sec, .math-steps-plain > *, .ma\
+th-steps-sec-body > *");t.reduced||x.forEach((k,_)=>{_>=v&&k.classList.add("math-steps-stream-block-\
+in")}),t.lastBlockCount=x.length;try{queueMessageDecorations(t.newLayer,a.body)}catch{}}const c=t.newLayer.
+firstElementChild,d=Math.max(0,(c?c.offsetHeight:t.newLayer.offsetHeight)||0);d>t.newContentH&&(t.newContentH=
+d);const u=Math.max(t.oldContentH||76,t.newContentH,76),m=computeMathStepsSimplifyFeather(u),b=(t.newContentH+
+m*.55)/(u+m*1.1),g=Math.min(.92,Math.max(.14,b));if(t.targetP=Math.max(t.targetP,g),t.stage.classList.
+add("is-revealing"),t.reduced?(t.revealP=t.targetP,applyMathStepsSimplifyWaveVars(t)):ensureMathStepsSimplifyAnimLoop(
+e,t),a.partCount>1){const v=e.querySelector(".math-steps-badge");v&&(v.textContent=`\u3084\u3055\u3057\u3044\u8AAC\u660E 1/${a.
+partCount}+`,v.hidden=!1)}}l(updateMathStepsSimplifyReveal,"updateMathStepsSimplifyReveal");function finishMathStepsSimplifyReveal(e,t,n,i){
+if(!e||!t||t.aborted||t.completed||!t.stage.isConnected){typeof i=="function"&&i();return}if(n){t.newLayer.
+innerHTML=`<div class="prose prose-invert text-sm break-words math-steps-prose">${renderMathStepsBodyHtml(
+n)}</div>`,t.reduced||t.newLayer.querySelectorAll(".math-steps-sec, .math-steps-plain > *").forEach(
+(d,u)=>{u>=t.lastBlockCount&&(d.classList.add("math-steps-stream-block-in"),d.style.animationDelay=`${Math.
+min(u-t.lastBlockCount,4)*35}ms`)});try{queueMessageDecorations(t.newLayer,n)}catch{}const o=t.newLayer.
+firstElementChild,r=Math.max(0,(o?o.offsetHeight:t.newLayer.offsetHeight)||0);r>t.newContentH&&(t.newContentH=
+r)}const a=e.querySelector(".math-steps-body");if(t.reduced){t.onFinishDone=i,completeMathStepsSimplifyStage(
+e,t);return}a&&a.classList.add("is-simplify-finishing"),t.stage.classList.add("is-revealing","is-fin\
+ishing","is-pill-hidden"),t.finishing=!0,t.targetP=1,t.onFinishDone=i,ensureMathStepsSimplifyAnimLoop(
+e,t),t.finishTimer=window.setTimeout(()=>{t.finishTimer=null,completeMathStepsSimplifyStage(e,t)},720)}
+l(finishMathStepsSimplifyReveal,"finishMathStepsSimplifyReveal");function requestMathStepsSimplify(e,t,n={}){
+const i=getMathStepsRootState(e),a=mathStepsRootTargets(e);if(!i||!a)return;if(!a.message_id){showToast(
+"\u56DE\u7B54\u304C\u4FDD\u5B58\u3055\u308C\u305F\u5F8C\u306B\u300C\u3082\u3063\u3068\u3084\u3055\u3057\u304F\u300D\u3092\u4F7F\u3048\u307E\u3059",
 "info",!1);return}if(i.streaming){showToast("\u56DE\u7B54\u306E\u751F\u6210\u304C\u7D42\u308F\u3063\u3066\u304B\u3089\u4F7F\u3048\u307E\u3059",
 "info",!1);return}const o=!!(n&&n.allSteps),r=i.steps[i.current];if(!o&&!r)return;const c=r?r.sourceIndex:
 0,d=r&&r.partIndex!==null&&r.partIndex!==void 0?r.partIndex:null,u=o?{message_id:a.message_id,all_steps:!0,

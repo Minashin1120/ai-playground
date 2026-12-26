@@ -3,6 +3,7 @@ package com.minashin1120.aiplayground.ui
 import android.os.SystemClock
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -58,6 +59,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.roundToInt
 
 internal data class ImageViewerTransition(
@@ -665,40 +667,47 @@ private fun ImagePreview(
     val currentOnVerticalDrag by rememberUpdatedState(onVerticalDrag)
     val currentOnVerticalDragEnd by rememberUpdatedState(onVerticalDragEnd)
     val currentOnVerticalDragCancel by rememberUpdatedState(onVerticalDragCancel)
+    val coroutineScope = rememberCoroutineScope()
+    var zoomAnimJob by remember(reference) { mutableStateOf<Job?>(null) }
+    var pendingSingleTapJob by remember(reference) { mutableStateOf<Job?>(null) }
+    var lastTapTimeMs by remember(reference) { mutableLongStateOf(0L) }
+    var lastTapPosition by remember(reference) { mutableStateOf(Offset.Zero) }
     LaunchedEffect(scale > 1f) { onZoomed(scale > 1f) }
     val effectiveScale = 1f + (scale - 1f) * closingProgress
     val effectiveOffset = offset * closingProgress
     Box(
         Modifier.fillMaxSize().onSizeChanged { viewport = it }.pointerInput(reference) {
-            detectTapGestures { tap ->
-                val onImage = isOnFittedImage(tap, viewport, imageSize, scale, offset)
-                val closes = viewerTapCloses(tap, viewport, imageSize, scale, offset, imageReady, imageFailed)
-                // ログの収集を強化: why a tap did or did not close the viewer (never any image content).
-                ActivityLog.log("ui.viewer.tap", "reference" to reference,
-                    "x" to (tap.x / density).toInt(), "y" to (tap.y / density).toInt(),
-                    "on_image" to onImage, "closes" to closes, "ready" to imageReady, "failed" to imageFailed,
-                    "scale" to (scale * 100).roundToInt() / 100f)
-                if (closes) onBackdropTap()
-            }
-        }.pointerInput(reference) {
             // Pinch zooms and a zoomed image pans; at 1× one finger drags vertically to dismiss
-            // while horizontal swipes are left to the pager.
+            // while horizontal swipes are left to the pager. Double-tap zooms in/out around the
+            // tapped point, and double-tap + vertical drag adjusts zoom continuously.
             awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                zoomAnimJob?.cancel()
                 val scaleAtStart = scale
+                val offsetAtStart = offset
                 val gestureStartedAt = SystemClock.elapsedRealtime()
+                val downPos = down.position
+                val isDoubleTapCandidate = (gestureStartedAt - lastTapTimeMs) <= viewConfiguration.doubleTapTimeoutMillis &&
+                    (downPos - lastTapPosition).getDistance() <= viewConfiguration.doubleTapMinTimeMillis.let {
+                        (viewConfiguration.touchSlop * 3f).coerceAtLeast(48f)
+                    }
+                if (isDoubleTapCandidate) {
+                    pendingSingleTapJob?.cancel()
+                    pendingSingleTapJob = null
+                }
                 var pinched = false
                 var verticalDragActive = false
+                var quickZoomActive = false
+                var movedBeyondTap = false
                 var handedToPager = false
                 var lastDx = 0f
                 var lastDy = 0f
-                var lastY = 0f
-                var lastTimeMs = gestureStartedAt
+                var lastY = downPos.y
+                var lastTimeMs = down.uptimeMillis
                 var velocityYPxPerMs = 0f
-                val down = awaitFirstDown(requireUnconsumed = false)
-                val downPos = down.position
-                lastY = downPos.y
-                lastTimeMs = down.uptimeMillis
                 val touchSlop = viewConfiguration.touchSlop.coerceAtLeast(10f)
+                val center = Offset(viewport.width / 2f, viewport.height / 2f)
+                val quickZoomAnchor = downPos - center
                 try {
                     while (true) {
                         val event = awaitPointerEvent()
@@ -706,10 +715,42 @@ private fun ImagePreview(
                         val pressedCount = event.changes.count { it.pressed }
                         if (pressedCount >= 2) {
                             pinched = true
+                            movedBeyondTap = true
                             if (verticalDragActive) {
                                 verticalDragActive = false
                                 currentOnVerticalDragCancel()
                             }
+                        }
+                        if (pressedCount == 1 && quickZoomActive) {
+                            val change = event.changes.firstOrNull { it.pressed } ?: continue
+                            val dy = change.position.y - downPos.y
+                            val nextScale = (scaleAtStart * exp(dy * 0.006f)).coerceIn(1f, currentMaxZoom)
+                            val ratio = nextScale / scaleAtStart
+                            val nextOffset = offsetAtStart + (quickZoomAnchor - offsetAtStart) * (1f - ratio)
+                            scale = nextScale
+                            offset = if (nextScale <= 1.001f) Offset.Zero
+                            else clampImagePreviewOffset(nextOffset, nextScale, viewport)
+                            change.consume()
+                            continue
+                        }
+                        if (pressedCount == 1 && isDoubleTapCandidate && !pinched && !quickZoomActive) {
+                            val change = event.changes.firstOrNull { it.pressed } ?: continue
+                            val dx = change.position.x - downPos.x
+                            val dy = change.position.y - downPos.y
+                            if (abs(dx) >= touchSlop || abs(dy) >= touchSlop) {
+                                movedBeyondTap = true
+                                if (imageReady) {
+                                    quickZoomActive = true
+                                    val nextScale = (scaleAtStart * exp(dy * 0.006f)).coerceIn(1f, currentMaxZoom)
+                                    val ratio = nextScale / scaleAtStart
+                                    val nextOffset = offsetAtStart + (quickZoomAnchor - offsetAtStart) * (1f - ratio)
+                                    scale = nextScale
+                                    offset = if (nextScale <= 1.001f) Offset.Zero
+                                    else clampImagePreviewOffset(nextOffset, nextScale, viewport)
+                                    change.consume()
+                                }
+                            }
+                            continue
                         }
                         if (pressedCount < 2 && scale <= 1f) {
                             if (handedToPager || !currentAllowVerticalDismiss) continue
@@ -722,6 +763,7 @@ private fun ImagePreview(
                                 val dx = change.position.x - downPos.x
                                 val dy = change.position.y - downPos.y
                                 if (abs(dx) < touchSlop && abs(dy) < touchSlop) continue
+                                movedBeyondTap = true
                                 if (abs(dx) >= abs(dy) * 1.15f) {
                                     handedToPager = true
                                     continue
@@ -745,10 +787,10 @@ private fun ImagePreview(
                             change.consume()
                             continue
                         }
+                        movedBeyondTap = true
                         val oldScale = scale
                         val nextScale = (oldScale * event.calculateZoom()).coerceIn(1f, currentMaxZoom)
                         val ratio = nextScale / oldScale
-                        val center = Offset(viewport.width / 2f, viewport.height / 2f)
                         val focalPoint = event.calculateCentroid() - center
                         val nextOffset = offset + event.calculatePan() + (focalPoint - offset) * (1f - ratio)
                         scale = nextScale
@@ -759,6 +801,54 @@ private fun ImagePreview(
                     if (verticalDragActive) {
                         verticalDragActive = false
                         currentOnVerticalDragEnd(lastDx, lastDy, velocityYPxPerMs)
+                    } else if (!movedBeyondTap && !pinched && (SystemClock.elapsedRealtime() - gestureStartedAt) < viewConfiguration.longPressTimeoutMillis) {
+                        if (isDoubleTapCandidate) {
+                            lastTapTimeMs = 0L
+                            if (imageReady) {
+                                val targetScale = if (scale > 1.01f) 1f else 2.5f.coerceAtMost(currentMaxZoom)
+                                val targetOffset = if (targetScale == 1f) {
+                                    Offset.Zero
+                                } else {
+                                    val ratio = targetScale / scale
+                                    val focalPoint = downPos - center
+                                    clampImagePreviewOffset(
+                                        offset + (focalPoint - offset) * (1f - ratio),
+                                        targetScale,
+                                        viewport,
+                                    )
+                                }
+                                val startScale = scale
+                                val startOffset = offset
+                                zoomAnimJob = coroutineScope.launch {
+                                    animate(0f, 1f, animationSpec = tween(220)) { p, _ ->
+                                        scale = startScale + (targetScale - startScale) * p
+                                        offset = startOffset + (targetOffset - startOffset) * p
+                                    }
+                                    scale = targetScale
+                                    offset = targetOffset
+                                }
+                                ActivityLog.log("ui.viewer.zoom", "reference" to reference,
+                                    "from" to (scaleAtStart * 100).roundToInt() / 100f,
+                                    "to" to (targetScale * 100).roundToInt() / 100f,
+                                    "max" to (currentMaxZoom * 100).roundToInt() / 100f,
+                                    "ms" to (SystemClock.elapsedRealtime() - gestureStartedAt))
+                            }
+                        } else {
+                            lastTapTimeMs = SystemClock.elapsedRealtime()
+                            lastTapPosition = downPos
+                            val tapDelay = viewConfiguration.doubleTapTimeoutMillis
+                            pendingSingleTapJob = coroutineScope.launch {
+                                kotlinx.coroutines.delay(tapDelay)
+                                val onImage = isOnFittedImage(downPos, viewport, imageSize, scale, offset)
+                                val closes = viewerTapCloses(downPos, viewport, imageSize, scale, offset, imageReady, imageFailed)
+                                // ログの収集を強化: why a tap did or did not close the viewer (never any image content).
+                                ActivityLog.log("ui.viewer.tap", "reference" to reference,
+                                    "x" to (downPos.x / density).toInt(), "y" to (downPos.y / density).toInt(),
+                                    "on_image" to onImage, "closes" to closes, "ready" to imageReady, "failed" to imageFailed,
+                                    "scale" to (scale * 100).roundToInt() / 100f)
+                                if (closes) onBackdropTap()
+                            }
+                        }
                     }
                 } finally {
                     if (verticalDragActive) {
@@ -766,8 +856,8 @@ private fun ImagePreview(
                         currentOnVerticalDragCancel()
                     }
                 }
-                // ログの収集を強化: whether a two-finger pinch reached the viewer and how far it zoomed.
-                if (pinched) {
+                // ログの収集を強化: whether a two-finger pinch or quick-zoom reached the viewer and how far it zoomed.
+                if (pinched || quickZoomActive) {
                     ActivityLog.log("ui.viewer.zoom", "reference" to reference,
                         "from" to (scaleAtStart * 100).roundToInt() / 100f,
                         "to" to (scale * 100).roundToInt() / 100f,

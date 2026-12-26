@@ -4,6 +4,42 @@ import java.util.Calendar
 import java.util.TimeZone
 import org.json.JSONObject
 
+data class CostBreakdownPart(val low: Double = 0.0, val high: Double = 0.0) {
+    val priced: Boolean get() = low > 0.0 || high > 0.0
+    operator fun plus(other: CostBreakdownPart) = CostBreakdownPart(low + other.low, high + other.high)
+    operator fun minus(other: CostBreakdownPart) = CostBreakdownPart((low - other.low).coerceAtLeast(0.0), (high - other.high).coerceAtLeast(0.0))
+}
+
+data class CostBreakdown(
+    val input: CostBreakdownPart = CostBreakdownPart(),
+    val output: CostBreakdownPart = CostBreakdownPart(),
+    val cacheRead: CostBreakdownPart = CostBreakdownPart(),
+    val cacheWrite: CostBreakdownPart = CostBreakdownPart(),
+    val cacheStorage: CostBreakdownPart = CostBreakdownPart(),
+    val tools: CostBreakdownPart = CostBreakdownPart(),
+    val other: CostBreakdownPart = CostBreakdownPart()
+) {
+    fun rows(): List<Pair<String, CostBreakdownPart>> = listOf(
+        "入力" to input,
+        "出力" to output,
+        "キャッシュ読込" to cacheRead,
+        "キャッシュ書込" to cacheWrite,
+        "キャッシュ保存" to cacheStorage,
+        "ツール・検索" to tools,
+        "その他" to other
+    ).filter { it.second.priced }
+
+    operator fun plus(o: CostBreakdown) = CostBreakdown(
+        input + o.input, output + o.output, cacheRead + o.cacheRead,
+        cacheWrite + o.cacheWrite, cacheStorage + o.cacheStorage, tools + o.tools, other + o.other
+    )
+
+    operator fun minus(o: CostBreakdown) = CostBreakdown(
+        input - o.input, output - o.output, cacheRead - o.cacheRead,
+        cacheWrite - o.cacheWrite, cacheStorage - o.cacheStorage, tools - o.tools, other - o.other
+    )
+}
+
 /** Replaces cached input portions and adds tool fees independently of Batch token discounts. */
 internal object ModelCostPricing {
     private val ISO_UTC_REGEX = Regex("^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2})")
@@ -27,42 +63,6 @@ internal object ModelCostPricing {
             if (w.length() >= 2 && hour >= w.optInt(0) && hour < w.optInt(1)) return false
         }
         return true
-    }
-
-    data class BreakdownPart(val low: Double = 0.0, val high: Double = 0.0) {
-        val priced: Boolean get() = low > 0.0 || high > 0.0
-        operator fun plus(other: BreakdownPart) = BreakdownPart(low + other.low, high + other.high)
-        operator fun minus(other: BreakdownPart) = BreakdownPart((low - other.low).coerceAtLeast(0.0), (high - other.high).coerceAtLeast(0.0))
-    }
-
-    data class CostBreakdown(
-        val input: BreakdownPart = BreakdownPart(),
-        val output: BreakdownPart = BreakdownPart(),
-        val cacheRead: BreakdownPart = BreakdownPart(),
-        val cacheWrite: BreakdownPart = BreakdownPart(),
-        val cacheStorage: BreakdownPart = BreakdownPart(),
-        val tools: BreakdownPart = BreakdownPart(),
-        val other: BreakdownPart = BreakdownPart()
-    ) {
-        fun rows(): List<Pair<String, BreakdownPart>> = listOf(
-            "入力" to input,
-            "出力" to output,
-            "キャッシュ読込" to cacheRead,
-            "キャッシュ書込" to cacheWrite,
-            "キャッシュ保存" to cacheStorage,
-            "ツール・検索" to tools,
-            "その他" to other
-        ).filter { it.second.priced }
-
-        operator fun plus(o: CostBreakdown) = CostBreakdown(
-            input + o.input, output + o.output, cacheRead + o.cacheRead,
-            cacheWrite + o.cacheWrite, cacheStorage + o.cacheStorage, tools + o.tools, other + o.other
-        )
-
-        operator fun minus(o: CostBreakdown) = CostBreakdown(
-            input - o.input, output - o.output, cacheRead - o.cacheRead,
-            cacheWrite - o.cacheWrite, cacheStorage - o.cacheStorage, tools - o.tools, other - o.other
-        )
     }
 
     data class Amount(
@@ -223,11 +223,11 @@ internal object ModelCostPricing {
             }
         }
         val offPeak = isDefinitelyDeepSeekOffPeak(call, rate)
-        val inPart = BreakdownPart((lowInOnly / 1e6) * mul, ((if (offPeak) lowInOnly else highInOnly) / 1e6) * mul)
-        val cacheReadPart = BreakdownPart((lowCacheRead / 1e6) * mul, ((if (offPeak) lowCacheRead else highCacheRead) / 1e6) * mul)
-        val cacheWritePart = BreakdownPart((lowCacheWrite / 1e6) * mul, ((if (offPeak) lowCacheWrite else highCacheWrite) / 1e6) * mul)
-        val outPart = BreakdownPart(((lowOut / 1e6) + perImageExtra) * mul, (((if (offPeak) lowOut else highOut) / 1e6) + perImageExtra) * mul)
-        var storagePart = BreakdownPart()
+        val inPart = CostBreakdownPart((lowInOnly / 1e6) * mul, ((if (offPeak) lowInOnly else highInOnly) / 1e6) * mul)
+        val cacheReadPart = CostBreakdownPart((lowCacheRead / 1e6) * mul, ((if (offPeak) lowCacheRead else highCacheRead) / 1e6) * mul)
+        val cacheWritePart = CostBreakdownPart((lowCacheWrite / 1e6) * mul, ((if (offPeak) lowCacheWrite else highCacheWrite) / 1e6) * mul)
+        val outPart = CostBreakdownPart(((lowOut / 1e6) + perImageExtra) * mul, (((if (offPeak) lowOut else highOut) / 1e6) + perImageExtra) * mul)
+        var storagePart = CostBreakdownPart()
         var toolsLow = 0.0
         var toolsHigh = 0.0
         var low = inPart.low + cacheReadPart.low + cacheWritePart.low + outPart.low
@@ -235,7 +235,7 @@ internal object ModelCostPricing {
         if (hasPricedStorage) {
             val storageUsd = storageTok!! * rate.getDouble("cache_storage_per_hour") * (storageTtl!! / 3600.0) / 1e6
             low += storageUsd; high += storageUsd
-            storagePart = BreakdownPart(storageUsd, storageUsd)
+            storagePart = CostBreakdownPart(storageUsd, storageUsd)
         }
         var lowerBound = false
         val tools = rate.optJSONObject("tool_rates") ?: JSONObject()
@@ -280,7 +280,7 @@ internal object ModelCostPricing {
             cacheRead = cacheReadPart,
             cacheWrite = cacheWritePart,
             cacheStorage = storagePart,
-            tools = BreakdownPart(toolsLow, toolsHigh)
+            tools = CostBreakdownPart(toolsLow, toolsHigh)
         )
         return Amount(low, high, incomplete, lowerBound, derived, breakdown)
     }

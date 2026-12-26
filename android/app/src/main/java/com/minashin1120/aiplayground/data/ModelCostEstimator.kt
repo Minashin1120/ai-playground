@@ -13,7 +13,7 @@ data class CostItem(val model: String = "", val date: String = "", val input: In
                     val flex: Boolean = false, val apiKeyId: String = "", val apiKeyLabel: String = "",
                     val apiKeyInferred: Boolean = false, val pages: Int? = null, val characters: Int? = null,
                     val songs: Int? = null, val durationMs: Int? = null,
-                    val breakdown: ModelCostPricing.CostBreakdown = ModelCostPricing.CostBreakdown()) {
+                    val breakdown: CostBreakdown = CostBreakdown()) {
     fun money(n: Double): String = if (n > 0 && n < 0.000001) "<\$0.000001" else String.format(Locale.US, "\$%.6f", n)
 
     /** Same wording as Web's `costAmountText`. */
@@ -52,7 +52,7 @@ data class CostItem(val model: String = "", val date: String = "", val input: In
 data class CostEstimate(val low: Double = 0.0, val high: Double = 0.0, val priced: Int = 0,
                         val unpriced: Int = 0, val inferred: Int = 0, val long: Int = 0, val requests: Int = 0, val lowerBound: Boolean = false,
                         val items: List<CostItem> = emptyList(),
-                        val breakdown: ModelCostPricing.CostBreakdown = ModelCostPricing.CostBreakdown()) {
+                        val breakdown: CostBreakdown = CostBreakdown()) {
     fun label(prefix: String = "費用予想"): String {
         if (priced == 0) return "$prefix: 算出不可"
         fun money(n: Double): String = if (n > 0 && n < 0.000001) "<\$0.000001" else String.format(Locale.US, "\$%.6f", n)
@@ -71,7 +71,7 @@ class ModelCostEstimator(json: String) {
 
     private class Total {
         var low = 0.0; var high = 0.0; var priced = 0; var unpriced = 0; var inferred = 0; var long = 0; var requests = 0; var lowerBound = false
-        var breakdown = ModelCostPricing.CostBreakdown()
+        var breakdown = CostBreakdown()
         val items = mutableListOf<CostItem>()
         fun result() = CostEstimate(low, high, priced, unpriced, inferred, long, requests, lowerBound, items.toList(), breakdown)
     }
@@ -173,7 +173,7 @@ class ModelCostEstimator(json: String) {
         if (call.optString("model").startsWith("grok-") && ticks is Number && ticks.toLong() >= 0) {
             val tickUsd = ticks.toDouble() / 1e10
             total.low += tickUsd; total.high += tickUsd; total.priced++
-            total.breakdown += ModelCostPricing.CostBreakdown(other = ModelCostPricing.BreakdownPart(tickUsd, tickUsd))
+            total.breakdown += CostBreakdown(other = CostBreakdownPart(tickUsd, tickUsd))
             if (call.has("complete") && !call.optBoolean("complete")) total.unpriced++
             return
         }
@@ -198,7 +198,7 @@ class ModelCostEstimator(json: String) {
             if (!rate.isNull("cache_storage_per_hour")) {
                 val storageCost = storageTok * rate.getDouble("cache_storage_per_hour") * (storageTtl / 3600.0) / 1e6
                 total.low += storageCost; total.high += storageCost
-                total.breakdown += ModelCostPricing.CostBreakdown(cacheStorage = ModelCostPricing.BreakdownPart(storageCost, storageCost))
+                total.breakdown += CostBreakdown(cacheStorage = CostBreakdownPart(storageCost, storageCost))
                 total.priced++
                 if (call.has("complete") && !call.optBoolean("complete")) total.unpriced++
             } else {
@@ -303,9 +303,9 @@ class ModelCostEstimator(json: String) {
         }
         val extraIn = (call.nullableInt("input_images")?.takeIf { it >= 0 } ?: 0) * rate.optDouble("input_image_rate", 0.0)
         total.low += (low ?: 0.0) + extraIn; total.high += (high ?: 0.0) + extraIn
-        total.breakdown += ModelCostPricing.CostBreakdown(
-            input = ModelCostPricing.BreakdownPart(extraIn, extraIn),
-            other = ModelCostPricing.BreakdownPart(low ?: 0.0, high ?: 0.0)
+        total.breakdown += CostBreakdown(
+            input = CostBreakdownPart(extraIn, extraIn),
+            other = CostBreakdownPart(low ?: 0.0, high ?: 0.0)
         )
         total.priced++
         if (lowerBound) total.lowerBound = true
@@ -375,7 +375,7 @@ class ModelCostEstimator(json: String) {
             else -> { total.unpriced++; return }
         }
         total.low += low * flexMul; total.high += high * flexMul; total.priced++
-        total.breakdown += ModelCostPricing.CostBreakdown(other = ModelCostPricing.BreakdownPart(low * flexMul, high * flexMul))
+        total.breakdown += CostBreakdown(other = CostBreakdownPart(low * flexMul, high * flexMul))
         if (incomplete) total.unpriced++
     }
 

@@ -338,7 +338,7 @@ fun Composer(
                 )
             }
         }
-        Box(Modifier.fillMaxWidth().animateContentSize(motionTween(reduce, if (state.draft.isEmpty() && state.promptSendMotionId != null) 350 else 0)).composerDock(web, minimal, phone).onSizeChanged { dockHeight = it.height }) {
+        Box(Modifier.fillMaxWidth().animateContentSize(motionTween(reduce, if (state.draft.isEmpty() && sendMotion?.id != null) 350 else 0)).composerDock(web, minimal, phone).onSizeChanged { dockHeight = it.height }) {
         if (minimalOptionsOpen) MinimalOptionsPopup(
             state, model, rules,
             bottomInset = with(LocalDensity.current) { dockHeight.toDp() },

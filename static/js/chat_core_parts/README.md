@@ -54,7 +54,7 @@
 | `chat_core.part40_mathsteps_motion.js` | 数学ステップ解説のステップ切替アニメーション、横スワイプ切替、回答バブル上端へのスムーズスクロール | 数学ステップのアニメーション・スワイプ操作・スクロール挙動を変更するとき |
 | `chat_core.part41_mathsteps_context_repair.js` | 数学ステップ解説の表示中ステップ自動コンテキストバー（`syncMathStepContextBar` 等）、`mathsvg` タップによる図の個別修正（`requestMathStepsRepairDiagram`）、本文のダブル／トリプルタップ操作 | 数学ステップの表示中ステップ付与・図の個別修正・タップ操作を変更するとき |
 | `chat_core.part42_mhtml_preview.js` | MHTML（`.mhtml` / `.mht`）の解析・サニタイズ・プレビューHTML生成・ファイル表示フォールバック | MHTML のプレビュー表示を変更するとき |
-| `chat_core.part43_mathsteps_progress_simplify.js` | 数学ステップ解説の進捗保存（`postMathStepsProgress` / `bindMathStepsMessageId` / `forgetMathStepsVariants`）、「もっとやさしく」分割リクエスト（`requestMathStepsSimplify`）、タップ演出（`playMathStepsSimplifyTapEffect`） | 数学ステップの進捗同期・簡易化リクエスト・タップ演出を変更するとき |
+| `chat_core.part43_mathsteps_progress_simplify.js` | 数学ステップ解説のストリーミング完成部分抽出（`extractCompletedMathStepsStreamText`）、進捗保存（`postMathStepsProgress` / `bindMathStepsMessageId` / `forgetMathStepsVariants`）、「もっとやさしく」NDJSONストリーミングとぼかし解除演出（`requestMathStepsSimplify`）、タップ演出（`playMathStepsSimplifyTapEffect`） | 数学ステップのストリーミング段階描写・進捗同期・簡易化ストリーミング演出を変更するとき |
 | `../../../scripts/build_frontend.sh` | 部品を番号順に連結し、トップレベルの `//! @chat-core-bundle-split` で配信用JSを分割・圧縮する | JS部品の編集後にビルドするとき。結合ソース・圧縮ファイルは手で編集しない |
 
 ## 再分割が必要になったら

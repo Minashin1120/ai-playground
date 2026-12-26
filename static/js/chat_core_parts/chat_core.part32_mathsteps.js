@@ -610,6 +610,9 @@
         function paintMathStepsRoot(root, opts = {}) {
             const state = getMathStepsRootState(root);
             if (!root || !state || !state.steps.length) return;
+            if (typeof window.cancelMathStepsSimplifyReveal === 'function') {
+                window.cancelMathStepsSimplifyReveal(root);
+            }
             state.current = clampMathStepsIndex(state.current, state.steps.length - 1);
             if (state.steps.length <= 1) state.showAll = false;
             const step = state.steps[state.current];
@@ -727,11 +730,65 @@
             }
         }
 
+        function buildMathStepsWaitingHtml(opts = {}) {
+            const jobId = opts.jobId !== undefined && opts.jobId !== null ? String(opts.jobId) : '';
+            const attrs = [
+                'data-math-steps-root="1"',
+                'data-math-steps-waiting="1"',
+                'data-current="0"',
+                'data-max-reached="0"',
+                'data-total="1"',
+                'data-show-all="0"',
+                'data-streaming="1"',
+                jobId ? `data-job-id="${escapeHtml(jobId)}"` : ''
+            ].filter(Boolean).join(' ');
+            return `<div class="math-steps content-area" role="group" aria-label="数学ステップ解説" ${attrs}>`
+                + `<div class="math-steps-header"><span class="math-steps-counter">ステップ 1 / 1+</span>`
+                + `<span class="math-steps-title">準備しています…</span></div>`
+                + `<div class="math-steps-progress" aria-hidden="true"><div class="math-steps-progress-fill" style="width:20%"></div></div>`
+                + `<div class="math-steps-body" data-step-index="0" aria-live="polite">`
+                + `<div class="prose prose-invert text-sm break-words math-steps-prose">`
+                + `<div class="math-steps-stream-pending" role="status"><span class="math-steps-stream-pending-dot" aria-hidden="true"></span><span>ステップ 1 を組み立てています…</span></div>`
+                + `</div></div>`
+                + `<div class="math-steps-actions">`
+                + `<button type="button" class="math-steps-next" data-math-steps-action="next" disabled aria-disabled="true">次のステップを準備中…</button>`
+                + `<div class="math-steps-sub-actions">`
+                + `<button type="button" class="math-steps-prev" data-math-steps-action="prev" disabled aria-disabled="true">前へ</button>`
+                + `<button type="button" class="math-steps-restart" data-math-steps-action="restart" disabled aria-disabled="true">最初から</button>`
+                + `<button type="button" class="math-steps-simplify" data-math-steps-action="simplify" disabled aria-disabled="true"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>もっとやさしく</button>`
+                + `</div></div>`
+                + `<div class="math-steps-status" role="status" aria-live="polite"></div>`
+                + `</div>`;
+        }
+
         function renderMathStepsInto(container, text, opts = {}) {
             if (!container) return false;
-            const parsed = parseMathSteps(text);
-            if (!parsed.steps.length) return false;
-            const previousRoot = container.querySelector('.math-steps');
+            const isStreaming = opts.streaming === true || !!(opts.mathSteps && opts.mathSteps.streaming);
+            let sourceForParse = String(text || '');
+            let pendingKind = '';
+            if (isStreaming && typeof window.extractCompletedMathStepsStreamText === 'function') {
+                const extracted = window.extractCompletedMathStepsStreamText(sourceForParse);
+                sourceForParse = extracted.completedText;
+                pendingKind = extracted.pendingKind;
+            }
+            const parsed = parseMathSteps(sourceForParse);
+            if (!parsed.steps.length) {
+                if (isStreaming) {
+                    const rawStr = String(text || '').trim();
+                    const expected = !!(opts.mathSteps && opts.mathSteps.expected);
+                    const looksLikeStepStart = /^\s{0,3}#{1,6}\s*(?:ス|ステ|ステッ|ステップ|S|St|Ste|Step)?/i.test(rawStr);
+                    const rawLines = rawStr ? rawStr.split('\n').length : 0;
+                    const shouldHold = (expected && rawStr.length < 240 && rawLines <= 3) || (looksLikeStepStart && rawStr.length < 120 && rawLines <= 2);
+                    if (shouldHold) {
+                        if (!container.querySelector('.math-steps[data-math-steps-waiting="1"]')) {
+                            container.innerHTML = buildMathStepsWaitingHtml(opts.mathSteps || {});
+                        }
+                        return true;
+                    }
+                }
+                return false;
+            }
+            const previousRoot = container.querySelector('.math-steps:not([data-math-steps-waiting="1"])');
             const previousState = previousRoot ? getMathStepsRootState(previousRoot) : null;
             const incoming = normalizeMathStepsMessageState(opts.state || {});
             const state = previousState || {
@@ -743,20 +800,26 @@
                 simplified: Object.assign({}, incoming.simplified),
                 showOriginal: new Set(),
                 showAll: false,
-                streaming: !!opts.streaming
+                streaming: isStreaming
             };
             state.originalSteps = parsed.steps;
             state.expanded = state.expanded || {};
             state.steps = buildMathStepsDisplaySteps(state.originalSteps, state.expanded);
-            state.streaming = opts.streaming === true;
+            state.streaming = isStreaming;
             state.current = clampMathStepsIndex(state.current, state.steps.length - 1);
             state.maxReached = Math.max(state.maxReached, state.current);
+            const showPendingHere = isStreaming && pendingKind && state.current === state.steps.length - 1 && !state.showAll;
+            const pendingHtml = (showPendingHere && typeof window.buildMathStepsPendingPlaceholderHtml === 'function')
+                ? window.buildMathStepsPendingPlaceholderHtml(pendingKind)
+                : '';
+            const markdown = mathStepsStepMarkdown(state, state.current);
+            const renderSignature = `${markdown}\n__pending__:${showPendingHere ? pendingKind : ''}`;
             const previousMarkdown = previousRoot && previousState && !state.showAll && !previousState.renderedShowAll && previousState.renderedStep === state.current
                 ? previousState.renderedMarkdown : null;
-            const markdown = mathStepsStepMarkdown(state, state.current);
             const previousBody = previousRoot ? previousRoot.querySelector('.math-steps-body') : null;
-            const keepBody = !!previousBody && previousMarkdown !== null && previousMarkdown === markdown;
-            const html = buildMathStepsHtml(text, {
+            const prevBlockCount = previousBody ? previousBody.querySelectorAll('.math-steps-sec, .math-steps-plain > *, .math-steps-sec-body > *').length : 0;
+            const keepBody = !!previousBody && previousMarkdown !== null && previousMarkdown === renderSignature;
+            const html = buildMathStepsHtml(sourceForParse, {
                 state: { current: state.current, max_reached: state.maxReached, simplified: state.simplified, expanded: state.expanded },
                 messageId: opts.mathSteps && opts.mathSteps.messageId !== undefined ? opts.mathSteps.messageId : undefined,
                 jobId: opts.mathSteps && opts.mathSteps.jobId !== undefined ? opts.mathSteps.jobId : undefined,
@@ -770,7 +833,7 @@
             mathStepsRootState.set(root, state);
             mathStepsTextByRoot.set(root, String(text || ''));
             state.renderedStep = state.current;
-            state.renderedMarkdown = markdown;
+            state.renderedMarkdown = renderSignature;
             const body = root.querySelector('.math-steps-body');
             if (keepBody && previousBody && body) {
                 const oldSvg = new Map();
@@ -784,9 +847,19 @@
                 });
                 body.replaceWith(previousBody);
             } else if (body) {
+                if (pendingHtml) {
+                    const prose = body.querySelector('.math-steps-prose');
+                    if (prose) prose.insertAdjacentHTML('beforeend', pendingHtml);
+                }
+                if (isStreaming && !mathStepsReducedMotion()) {
+                    const blocks = body.querySelectorAll('.math-steps-sec, .math-steps-plain > *, .math-steps-sec-body > *');
+                    blocks.forEach((el, idx) => {
+                        if (idx >= prevBlockCount) el.classList.add('math-steps-stream-block-in');
+                    });
+                }
                 try { queueMessageDecorations(body, markdown); } catch (e) {}
             }
-            if (!opts.streaming && typeof window.setActiveMathStepFromRoot === 'function') {
+            if (!isStreaming && typeof window.setActiveMathStepFromRoot === 'function') {
                 window.setActiveMathStepFromRoot(root);
             }
             return true;

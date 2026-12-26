@@ -84,6 +84,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.minashin1120.aiplayground.MathStepsSimplifyStreamState
 import com.minashin1120.aiplayground.R
 import com.minashin1120.aiplayground.data.ActivityLog
 import com.minashin1120.aiplayground.data.ChatMessage
@@ -181,6 +182,11 @@ internal fun MessageBubble(
     mathSteps: Boolean = false,
     mathStepsActions: MathStepsActions = MathStepsActions(),
     mathStepsConfig: MathStepsConfig = MathStepsConfig(),
+    /** Non-null while `/api/math_steps/simplify` is running for this message (`true` for all steps). */
+    mathStepsSimplifying: Boolean? = null,
+    mathStepsExpected: Boolean = false,
+    mathStepsSimplifyStream: MathStepsSimplifyStreamState? = null,
+    mathStepsStateKey: String? = null,
     /** Tapping the attached math step preview jumps to the source answer bubble and switches to that step. */
     onMathStepJump: (() -> Unit)? = null,
     /** Step jump target applied when [mathStepJumpToken] increments. */
@@ -373,6 +379,11 @@ internal fun MessageBubble(
                                 }
                                 MathStepsContent(
                                     text = markup, message = message, actions = mathStepsActions, config = mathStepsConfig,
+                                    externalSimplifyingAll = mathStepsSimplifying,
+                                    streaming = streaming,
+                                    expectedMathSteps = mathStepsExpected,
+                                    simplifyStream = mathStepsSimplifyStream,
+                                    stateKeyOverride = mathStepsStateKey,
                                     loader = loader, onOpen = onFile, startCollapsed = true,
                                     canvasMode = LocalCanvasMode.current,
                                     flashToken = flashToken,

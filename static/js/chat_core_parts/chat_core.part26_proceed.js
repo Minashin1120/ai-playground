@@ -639,7 +639,7 @@
                         const now = Date.now();
                         if (now - lastRenderTime > 100) {
                             const collapseState = snapshotCodeCollapse(cEl);
-                            renderAiMarkdownInto(cEl, acc, { incrementalMath: true, streaming: true, mathSteps: { jobId: currentJobId, streaming: true } });
+                            renderAiMarkdownInto(cEl, acc, { incrementalMath: true, streaming: true, mathSteps: { jobId: currentJobId, streaming: true, expected: !!(typeof window.collectMathStepsSendOption === 'function' && window.collectMathStepsSendOption()) } });
                             applyCodeCollapse(cEl, collapseState, true);
                             lastRenderTime = now;
                         }

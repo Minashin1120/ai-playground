@@ -53,6 +53,7 @@
 | `app/src/main/java/com/minashin1120/aiplayground/ChatComposer.kt` | 送信準備：入力・引用、モデル選択と各モデルのオプション規則、PromptCache、Coding対象、添付名、数学ステップのオン／オフ | プロンプトバーの状態やモデル切替・オプションを変更するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ChatMathSteps.kt` | 数学ステップの進捗保存（`/api/math_steps/progress`）と「もっとやさしく」（`/api/math_steps/simplify`）、メッセージ状態の楽観更新 | ステップの進捗・簡易化の通信を変更するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/data/MathSteps.kt` | 数学ステップの設定（`math_steps_config`）、メッセージ進捗（`math_steps_state`）、見出しからのステップ分割 | ステップの解析・設定値・上限を変更するとき |
+| `app/src/main/java/com/minashin1120/aiplayground/data/MathStepsStream.kt` | 数学ステップのストリーミング完成部分抽出（`extractCompletedMathStepsStream`）・待機判定・「もっとやさしく」ストリームプレビュー抽出 | ストリーミング中の数学ステップ段階描写を変更するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ChatPreferences.kt` | 全般設定：設定の読込・保存、リッチ貼り付けプロンプト、ストレージ使用量、MCPサーバー、オフライン履歴キャッシュ（方式・モバイル通信・全件同期・削除） | 設定の保存読込・MCP・オフラインキャッシュを変更するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ChatDiagnostics.kt` | 管理者向け診断の送信（10秒ごと・停滞時のスレッドダンプ）と、端末の活動ログ（`ChatState` の変化の記録・所有者の切替） | 診断の送信・活動ログの記録項目を変更するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ChatBanState.kt` | BAN境界：BAN時の作業停止、理由・日時の表示（`/banned`）、異議申し立ての送信と解除後の復帰 | BAN画面や異議申し立てを変更するとき |
@@ -132,7 +133,8 @@
 | `app/src/main/java/com/minashin1120/aiplayground/data/ProgressText.kt` | Web `progress_spinner.js` の文言表と通信中の処理一覧（`PlaygroundApi.progress`） | 通信スピナーの文言や対象を変えるとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/AnswerBubbleMotion.kt` | プロンプト到着後の回答バブルの横スライド、回答待ちから保存済み回答への登場状態の引き継ぎ | 回答バブルの登場順序・アニメーションを変更するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/PromptSendMotion.kt` | 送信内容の移動・縮小・吹き出しへの切替、描画レイヤーと座標の一時管理、動きの削減・中断時の後始末 | プロンプト送信アニメーションを変更するとき |
-| `app/src/main/java/com/minashin1120/aiplayground/ui/Composer.kt` | Webのプロンプトバー（モデルボタン、Canvas／Coding／Batch／数学ステップ、無料枠／Flex、Skillsスイッチ、添付プレビュー、Skill表示、`/`・`@` 候補、入力シェル、送信・停止、トークン見積もり） | 入力欄の見た目や操作を編集するとき |
+| `app/src/main/java/com/minashin1120/aiplayground/ui/Composer.kt` | Webのプロンプトバー（モデルボタン、Canvas／Coding／Batch／数学ステップ、無料枠／Flex、Skillsスイッチ、添付プレビュー、Skill表示、`/`・`@` 候補、入力シェル、送信・停止） | 入力欄の見た目や操作を編集するとき |
+| `app/src/main/java/com/minashin1120/aiplayground/ui/ComposerIndicators.kt` | プロンプトバーの補助表示（入力トークン見積もり、スラッシュコマンド表示・アイコン、Xリンク確認バナー、録音波形、文字起こし中表示） | 入力見積もりやコマンド・録音バナーを編集するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/ComposerContextBars.kt` | プロンプトバー上部のコンテキストバー（表示中ステップ `MathStepContextBar`、引用 `QuoteBar`、Coding対象 `CodingTargetBar`、編集中 `EditBar`） | 引用・Coding対象・編集・表示中ステップのバーを編集するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/ComposerExpanded.kt` | プロンプト入力欄の右上端の拡大／縮小ボタン（`ExpandPromptButton`）と、ほぼフル画面の入力オーバーレイ（`ExpandedPromptDialog`） | プロンプト入力欄のフル画面拡大・縮小を変更するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/ComposerChips.kt` | Webのプロンプトバーのオプションチップ（詳細チップの表示切替、Thinking／SysPrompt／Safety／PromptCache／Compress／一時チャット、チップ内のセレクトとバジェット入力） | 詳細チップの中身や見た目を編集するとき |
@@ -229,6 +231,7 @@
 | `app/src/main/java/com/minashin1120/aiplayground/ui/MathSteps.kt` | 「数学ステップ解説」の1ステップ表示（見出し・本文・次へ／前へ／最初から／完了・もっとやさしく） | ステップの表示・操作を編集するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/MathStepsSections.kt` | 「数学ステップ解説」のステップ本文セクションカード（`MathStepsSectionBody`：説明／ノートに書く式／答え）とバッジ表示 | ステップ本文カードやバッジの見た目を編集するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/MathStepsTapEffect.kt` | 「数学ステップ解説」の本文ダブル／トリプルタップで「もっとやさしく」を起動した際の波紋・フローティングバッジ演出 | タップ時の「もっとやさしく」視覚演出を編集するとき |
+| `app/src/main/java/com/minashin1120/aiplayground/ui/MathStepsSimplifyReveal.kt` | 「数学ステップ解説」のストリーミング待機表示（`MathStepsStreamWaitingView`／`MathStepsStreamPendingBadge`）と「もっとやさしく」のぼかし＋上から下への解除演出（`MathStepsSimplifyRevealBox`） | ストリーミング待機UI・ぼかし解除アニメーションを変更するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/MathStepsSettings.kt` | 「数学ステップ解説」の設定5項目（`MathStepsConfigFields`）・プロンプトバーの歯車ダイアログ（`MathStepsSettingsDialog`）・歯車ボタン（`MathStepsGear`） | 数学ステップの設定画面を編集するとき |
 | `app/src/main/assets/mathjax/` | MathJax 3.2.2（`tex-svg.js`、TeX拡張、`LICENSE`）と実行用の `host.html` | MathJaxの版や設定を変えるとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/LatexText.kt` | LaTeXの読みやすい近似（MathJaxの読み込み中・組版できない式・コピー時の文字） | 近似表示を編集するとき |

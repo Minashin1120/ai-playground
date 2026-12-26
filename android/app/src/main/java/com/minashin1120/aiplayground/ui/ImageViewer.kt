@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.boundsInWindow
@@ -672,6 +673,14 @@ private fun ImagePreview(
     var pendingSingleTapJob by remember(reference) { mutableStateOf<Job?>(null) }
     var lastTapTimeMs by remember(reference) { mutableLongStateOf(0L) }
     var lastTapPosition by remember(reference) { mutableStateOf(Offset.Zero) }
+    DisposableEffect(reference) {
+        onDispose {
+            pendingSingleTapJob?.cancel()
+            pendingSingleTapJob = null
+            zoomAnimJob?.cancel()
+            zoomAnimJob = null
+        }
+    }
     LaunchedEffect(scale > 1f) { onZoomed(scale > 1f) }
     val effectiveScale = 1f + (scale - 1f) * closingProgress
     val effectiveOffset = offset * closingProgress
@@ -687,17 +696,21 @@ private fun ImagePreview(
                 val offsetAtStart = offset
                 val gestureStartedAt = SystemClock.elapsedRealtime()
                 val downPos = down.position
-                val isDoubleTapCandidate = (gestureStartedAt - lastTapTimeMs) <= viewConfiguration.doubleTapTimeoutMillis &&
-                    (downPos - lastTapPosition).getDistance() <= viewConfiguration.doubleTapMinTimeMillis.let {
-                        (viewConfiguration.touchSlop * 3f).coerceAtLeast(48f)
-                    }
+                val doubleTapSlop = (viewConfiguration.touchSlop * 3f).coerceAtLeast(48f)
+                val isDoubleTapCandidate = imageReady &&
+                    lastTapTimeMs > 0L &&
+                    (gestureStartedAt - lastTapTimeMs) <= viewConfiguration.doubleTapTimeoutMillis &&
+                    (downPos - lastTapPosition).getDistance() <= doubleTapSlop
                 if (isDoubleTapCandidate) {
                     pendingSingleTapJob?.cancel()
                     pendingSingleTapJob = null
+                    lastTapTimeMs = 0L
+                    down.consume()
                 }
                 var pinched = false
                 var verticalDragActive = false
                 var quickZoomActive = false
+                var quickZoomStartY = downPos.y
                 var movedBeyondTap = false
                 var handedToPager = false
                 var lastDx = 0f
@@ -705,13 +718,16 @@ private fun ImagePreview(
                 var lastY = downPos.y
                 var lastTimeMs = down.uptimeMillis
                 var velocityYPxPerMs = 0f
+                var lastUpEvent: PointerEvent? = null
                 val touchSlop = viewConfiguration.touchSlop.coerceAtLeast(10f)
                 val center = Offset(viewport.width / 2f, viewport.height / 2f)
-                val quickZoomAnchor = downPos - center
                 try {
                     while (true) {
                         val event = awaitPointerEvent()
-                        if (event.changes.none { it.pressed }) break
+                        if (event.changes.none { it.pressed }) {
+                            lastUpEvent = event
+                            break
+                        }
                         val pressedCount = event.changes.count { it.pressed }
                         if (pressedCount >= 2) {
                             pinched = true
@@ -723,13 +739,18 @@ private fun ImagePreview(
                         }
                         if (pressedCount == 1 && quickZoomActive) {
                             val change = event.changes.firstOrNull { it.pressed } ?: continue
-                            val dy = change.position.y - downPos.y
-                            val nextScale = (scaleAtStart * exp(dy * 0.006f)).coerceIn(1f, currentMaxZoom)
-                            val ratio = nextScale / scaleAtStart
-                            val nextOffset = offsetAtStart + (quickZoomAnchor - offsetAtStart) * (1f - ratio)
-                            scale = nextScale
-                            offset = if (nextScale <= 1.001f) Offset.Zero
-                            else clampImagePreviewOffset(nextOffset, nextScale, viewport)
+                            val dy = change.position.y - quickZoomStartY
+                            val next = computeQuickZoomTransform(
+                                startScale = scaleAtStart,
+                                startOffset = offsetAtStart,
+                                anchorPosition = downPos,
+                                dragDyPx = dy,
+                                density = density,
+                                viewport = viewport,
+                                maxZoom = currentMaxZoom,
+                            )
+                            scale = next.scale
+                            offset = next.offset
                             change.consume()
                             continue
                         }
@@ -739,17 +760,10 @@ private fun ImagePreview(
                             val dy = change.position.y - downPos.y
                             if (abs(dx) >= touchSlop || abs(dy) >= touchSlop) {
                                 movedBeyondTap = true
-                                if (imageReady) {
-                                    quickZoomActive = true
-                                    val nextScale = (scaleAtStart * exp(dy * 0.006f)).coerceIn(1f, currentMaxZoom)
-                                    val ratio = nextScale / scaleAtStart
-                                    val nextOffset = offsetAtStart + (quickZoomAnchor - offsetAtStart) * (1f - ratio)
-                                    scale = nextScale
-                                    offset = if (nextScale <= 1.001f) Offset.Zero
-                                    else clampImagePreviewOffset(nextOffset, nextScale, viewport)
-                                    change.consume()
-                                }
+                                quickZoomActive = true
+                                quickZoomStartY = change.position.y
                             }
+                            change.consume()
                             continue
                         }
                         if (pressedCount < 2 && scale <= 1f) {
@@ -798,41 +812,36 @@ private fun ImagePreview(
                         else clampImagePreviewOffset(nextOffset, nextScale, viewport)
                         event.changes.forEach { if (it.positionChanged()) it.consume() }
                     }
+                    if (!handedToPager) {
+                        lastUpEvent?.changes?.forEach { it.consume() }
+                    }
                     if (verticalDragActive) {
                         verticalDragActive = false
                         currentOnVerticalDragEnd(lastDx, lastDy, velocityYPxPerMs)
                     } else if (!movedBeyondTap && !pinched && (SystemClock.elapsedRealtime() - gestureStartedAt) < viewConfiguration.longPressTimeoutMillis) {
                         if (isDoubleTapCandidate) {
-                            lastTapTimeMs = 0L
-                            if (imageReady) {
-                                val targetScale = if (scale > 1.01f) 1f else 2.5f.coerceAtMost(currentMaxZoom)
-                                val targetOffset = if (targetScale == 1f) {
-                                    Offset.Zero
-                                } else {
-                                    val ratio = targetScale / scale
-                                    val focalPoint = downPos - center
-                                    clampImagePreviewOffset(
-                                        offset + (focalPoint - offset) * (1f - ratio),
-                                        targetScale,
-                                        viewport,
-                                    )
+                            val target = computeDoubleTapZoomTransform(
+                                currentScale = scale,
+                                currentOffset = offset,
+                                tapPosition = downPos,
+                                viewport = viewport,
+                                maxZoom = currentMaxZoom,
+                            )
+                            val startScale = scale
+                            val startOffset = offset
+                            zoomAnimJob = coroutineScope.launch {
+                                animate(0f, 1f, animationSpec = tween(220)) { p, _ ->
+                                    scale = startScale + (target.scale - startScale) * p
+                                    offset = startOffset + (target.offset - startOffset) * p
                                 }
-                                val startScale = scale
-                                val startOffset = offset
-                                zoomAnimJob = coroutineScope.launch {
-                                    animate(0f, 1f, animationSpec = tween(220)) { p, _ ->
-                                        scale = startScale + (targetScale - startScale) * p
-                                        offset = startOffset + (targetOffset - startOffset) * p
-                                    }
-                                    scale = targetScale
-                                    offset = targetOffset
-                                }
-                                ActivityLog.log("ui.viewer.zoom", "reference" to reference,
-                                    "from" to (scaleAtStart * 100).roundToInt() / 100f,
-                                    "to" to (targetScale * 100).roundToInt() / 100f,
-                                    "max" to (currentMaxZoom * 100).roundToInt() / 100f,
-                                    "ms" to (SystemClock.elapsedRealtime() - gestureStartedAt))
+                                scale = target.scale
+                                offset = target.offset
                             }
+                            ActivityLog.log("ui.viewer.zoom", "reference" to reference,
+                                "from" to (scaleAtStart * 100).roundToInt() / 100f,
+                                "to" to (target.scale * 100).roundToInt() / 100f,
+                                "max" to (currentMaxZoom * 100).roundToInt() / 100f,
+                                "ms" to (SystemClock.elapsedRealtime() - gestureStartedAt))
                         } else {
                             lastTapTimeMs = SystemClock.elapsedRealtime()
                             lastTapPosition = downPos
@@ -943,6 +952,60 @@ internal fun isOnFittedImage(tap: Offset, viewport: IntSize, image: IntSize?, sc
     val centerX = viewport.width / 2f + offset.x
     val centerY = viewport.height / 2f + offset.y
     return tap.x in (centerX - halfW)..(centerX + halfW) && tap.y in (centerY - halfH)..(centerY + halfH)
+}
+
+internal data class ImagePreviewTransform(
+    val scale: Float,
+    val offset: Offset,
+)
+
+internal fun computeDoubleTapZoomTransform(
+    currentScale: Float,
+    currentOffset: Offset,
+    tapPosition: Offset,
+    viewport: IntSize,
+    maxZoom: Float,
+    zoomInScale: Float = 2.5f,
+): ImagePreviewTransform {
+    if (currentScale > 1.01f) {
+        return ImagePreviewTransform(scale = 1f, offset = Offset.Zero)
+    }
+    val targetScale = zoomInScale.coerceIn(1f, maxZoom.coerceAtLeast(1f))
+    val ratio = targetScale / currentScale.coerceAtLeast(0.01f)
+    val center = Offset(viewport.width / 2f, viewport.height / 2f)
+    val focalPoint = tapPosition - center
+    val targetOffset = clampImagePreviewOffset(
+        currentOffset + (focalPoint - currentOffset) * (1f - ratio),
+        targetScale,
+        viewport,
+    )
+    return ImagePreviewTransform(scale = targetScale, offset = targetOffset)
+}
+
+internal fun computeQuickZoomTransform(
+    startScale: Float,
+    startOffset: Offset,
+    anchorPosition: Offset,
+    dragDyPx: Float,
+    density: Float,
+    viewport: IntSize,
+    maxZoom: Float,
+): ImagePreviewTransform {
+    val safeDensity = density.coerceAtLeast(1f)
+    val dyDp = dragDyPx / safeDensity
+    val nextScale = (startScale * exp(dyDp * 0.015f)).coerceIn(1f, maxZoom.coerceAtLeast(1f))
+    if (nextScale <= 1.001f) {
+        return ImagePreviewTransform(scale = 1f, offset = Offset.Zero)
+    }
+    val ratio = nextScale / startScale.coerceAtLeast(0.01f)
+    val center = Offset(viewport.width / 2f, viewport.height / 2f)
+    val focalPoint = anchorPosition - center
+    val nextOffset = clampImagePreviewOffset(
+        startOffset + (focalPoint - startOffset) * (1f - ratio),
+        nextScale,
+        viewport,
+    )
+    return ImagePreviewTransform(scale = nextScale, offset = nextOffset)
 }
 
 private fun clampImagePreviewOffset(offset: Offset, scale: Float, viewport: IntSize): Offset {

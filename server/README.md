@@ -89,7 +89,8 @@
 | `routes_batch.py` | Gemini／OpenAI／xAI／Z.AI Batchの状態取得・一覧・停止・履歴削除、Batchモデルの判定と状態ラベル | Batch状態更新、Batch履歴管理 |
 | `routes_browser_fast.py` | Browser fast mode（ブラウザから Gemini へ直接送信）の bootstrap・保存、プロンプト設定の記録 | Browser fast mode、`Message.prompt_options` の記録 |
 | `routes_stream.py` | `/chat_stream`（NDJSON ストリーム、SSE 購読・ハートビート・終了ジョブの再生、引用元の解決） | 通常のテキストチャット送信 |
-| `routes_math_steps.py` | 数学ステップの進捗保存（`/api/math_steps/progress`）と「もっとやさしく」の再生成（`/api/math_steps/simplify`）。所有者確認・上限・使用量の記録 | 数学ステップの進捗・簡略化API |
+| `routes_math_steps.py` | 数学ステップの進捗保存（`/api/math_steps/progress`）と共通の状態・モデル呼び出し・ストリーム補助 | 数学ステップの進捗API・共通補助 |
+| `routes_math_steps_simplify.py` | 数学ステップの「もっとやさしく」再生成API（`/api/math_steps/simplify`）。応答解析・重複除去・上限・使用量の記録 | 数学ステップの簡略化API |
 | `routes_math_steps_repair.py` | 数学ステップの図の個別修正API（`/api/math_steps/repair_diagram`）。対象図の抽出・SVG検証・差し替え・使用量の記録 | 数学ステップの図の個別修正API |
 | `routes_chat.py` | トークン見積、再開ストリームの受信ループ、停止、一時チャット heartbeat、タイトル生成、PromptCache のキー | 送信の補助 API、タイトル生成 |
 | `routes_realtime.py` | Lyria / Realtime の HTTP+SSE、Gemini STS 保存、`robots.txt` | リアルタイム API の HTTP 面 |

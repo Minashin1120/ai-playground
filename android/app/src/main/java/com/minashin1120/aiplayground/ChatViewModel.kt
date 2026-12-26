@@ -447,8 +447,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     ) = mathSteps.simplify(message, stepIndex, partIndex, done)
     fun simplifyAllMathSteps(
         message: ChatMessage,
+        focusStepIndex: Int? = null,
         done: (Map<Int, List<MathStepPart>>?, String?) -> Unit,
-    ) = mathSteps.simplifyAll(message, done)
+    ) = mathSteps.simplifyAll(message, focusStepIndex, done)
     fun repairMathStepDiagram(
         message: ChatMessage,
         stepIndex: Int,

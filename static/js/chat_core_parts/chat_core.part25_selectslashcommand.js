@@ -709,7 +709,7 @@
                                 contentEl.className = 'content-area prose prose-invert text-sm break-words';
                                 adiv.appendChild(contentEl);
                             }
-                            renderAiMarkdownInto(contentEl, content, { incrementalMath: true, streaming: true, mathSteps: { jobId: null, streaming: true } });
+                            renderAiMarkdownInto(contentEl, content, { incrementalMath: true, streaming: true, mathSteps: { jobId: null, streaming: true, expected: !!(typeof window.collectMathStepsSendOption === 'function' && window.collectMathStepsSendOption()) } });
                         }
                         scrollToBottom();
                     };

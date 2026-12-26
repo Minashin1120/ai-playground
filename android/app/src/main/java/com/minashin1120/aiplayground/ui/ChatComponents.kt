@@ -27,7 +27,9 @@ import com.minashin1120.aiplayground.R
 import com.minashin1120.aiplayground.data.CardKind
 import com.minashin1120.aiplayground.ChatState
 import com.minashin1120.aiplayground.data.ChatMessage
+import com.minashin1120.aiplayground.data.MathStepsConfig
 import com.minashin1120.aiplayground.data.StatusCard
+import com.minashin1120.aiplayground.data.parseMathSteps
 
 /** Web `.mcp-box`: running (spinner, 実行中...), done (✓, 実行しました) or failed (✕, 失敗) with the dashed note. */
 @Composable
@@ -138,7 +140,8 @@ fun CodingLiveDiff(edits: List<StatusCard>) {
  */
 @Composable
 fun LiveMessage(state: ChatState, onFile: (String) -> Unit, onQuote: (String) -> Unit,
-                loader: FileBytesLoader? = null, onMcpDecision: (Boolean) -> Unit = {}) {
+                loader: FileBytesLoader? = null, onMcpDecision: (Boolean) -> Unit = {},
+                liveKey: String = "live") {
     val live = state.live
     val hasTimelineThought = live.timeline.any { it is com.minashin1120.aiplayground.data.LiveTimelineEntry.Thought }
     val thought = when {
@@ -153,10 +156,15 @@ fun LiveMessage(state: ChatState, onFile: (String) -> Unit, onQuote: (String) ->
     val pending = live.pendingStatus
     val skeleton: (@Composable () -> Unit)? =
         if (pending != null) { { PendingSkeleton(live.model.ifBlank { state.model }, pending, live.pendingSub, live.pendingStartedAt) } } else null
+    val liveMathSteps = state.mathStepsMode || parseMathSteps(state.liveContent).isNotEmpty()
     MessageBubble(
-        ChatMessage("live", "assistant", state.liveContent, thought), onFile, loader,
+        ChatMessage("live", "assistant", state.liveContent, thought, conversationKey = liveKey), onFile, loader,
         MessageActions(), controlsVisible = false, onToggleControls = {}, streaming = true,
         thoughtCollapsed = !hasTimelineThought && state.liveThought.isBlank(),
+        mathSteps = liveMathSteps,
+        mathStepsConfig = state.preferences?.mathStepsConfig ?: MathStepsConfig(),
+        mathStepsExpected = state.mathStepsMode,
+        mathStepsStateKey = liveKey,
         liveTop = {
             if (live.search.isNotEmpty()) LiveSearchBox(live.search)
             if (live.timeline.isNotEmpty()) {

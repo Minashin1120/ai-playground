@@ -87,6 +87,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import kotlin.math.roundToInt
+import com.minashin1120.aiplayground.MathStepsSimplifyStreamState
 import com.minashin1120.aiplayground.R
 import com.minashin1120.aiplayground.data.ChatMessage
 import com.minashin1120.aiplayground.data.Diagnostics
@@ -95,11 +96,13 @@ import com.minashin1120.aiplayground.data.MathStepPart
 import com.minashin1120.aiplayground.data.MathStepsConfig
 import com.minashin1120.aiplayground.data.buildMathStepViews
 import com.minashin1120.aiplayground.data.clampMathStepDragOffset
+import com.minashin1120.aiplayground.data.extractCompletedMathStepsStream
 import com.minashin1120.aiplayground.data.mathStepBadgeText
 import com.minashin1120.aiplayground.data.mathStepSwipeDistanceThreshold
 import com.minashin1120.aiplayground.data.parseMathSteps
 import com.minashin1120.aiplayground.data.mathStepsCopyText
 import com.minashin1120.aiplayground.data.resolveMathStepSwipeDelta
+import com.minashin1120.aiplayground.data.shouldHoldMathStepsWaiting
 import kotlin.math.abs
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -145,8 +148,8 @@ internal class MathStepsActions(
     val onSimplify: (ChatMessage, Int, Int?, (List<MathStepPart>?, String?) -> Unit) -> Unit =
         { _, _, _, done -> done(null, null) },
     /** Calls `/api/math_steps/simplify` with `all_steps = true` for all original steps. */
-    val onSimplifyAll: (ChatMessage, (Map<Int, List<MathStepPart>>?, String?) -> Unit) -> Unit =
-        { _, done -> done(null, null) },
+    val onSimplifyAll: (ChatMessage, Int?, (Map<Int, List<MathStepPart>>?, String?) -> Unit) -> Unit =
+        { _, _, done -> done(null, null) },
     /** Removes the saved replacement (expanded step or legacy simplified body) on the server. */
     val onRestoreOriginal: (ChatMessage, Int, Int) -> Unit = { _, _, _ -> },
     /** Calls `/api/math_steps/repair_diagram` for a single mathsvg fence. */
@@ -175,6 +178,12 @@ internal fun MathStepsContent(
     message: ChatMessage,
     actions: MathStepsActions,
     config: MathStepsConfig,
+    /** Non-null while `/api/math_steps/simplify` is running for this message (`true` for all steps). */
+    externalSimplifyingAll: Boolean? = null,
+    streaming: Boolean = false,
+    expectedMathSteps: Boolean = false,
+    simplifyStream: MathStepsSimplifyStreamState? = null,
+    stateKeyOverride: String? = null,
     loader: FileBytesLoader?,
     onOpen: (String) -> Unit,
     startCollapsed: Boolean,
@@ -188,13 +197,22 @@ internal fun MathStepsContent(
     jumpStepIndex: Int? = null,
     jumpStepToken: Long = 0L,
 ) {
-    val original = remember(text) { parseMathSteps(text) }
+    val streamExtract = remember(text, streaming) {
+        if (streaming) extractCompletedMathStepsStream(text) else null
+    }
+    val effectiveText = streamExtract?.completedText ?: text
+    val streamPendingKind = streamExtract?.pendingKind.orEmpty()
+    val original = remember(effectiveText) { parseMathSteps(effectiveText) }
     if (original.isEmpty()) {
+        if (streaming && shouldHoldMathStepsWaiting(text, expectedMathSteps)) {
+            MathStepsStreamWaitingView()
+            return
+        }
         MarkdownText(text, loader, onOpen, startCollapsed, canvasMode, flashQuote, flashAlpha, onQuoteFlashLocated)
         return
     }
     val saved = message.mathStepsState
-    val stateKey = message.conversationKey ?: message.id
+    val stateKey = stateKeyOverride ?: message.conversationKey ?: message.id
     var expanded by remember(stateKey) { mutableStateOf(saved?.expanded.orEmpty()) }
     var simplified by remember(stateKey) { mutableStateOf(saved?.simplified.orEmpty()) }
     val steps = remember(original, expanded) { buildMathStepViews(original, expanded) }
@@ -204,6 +222,9 @@ internal fun MathStepsContent(
     var savedCurrent by remember(stateKey) { mutableIntStateOf(saved?.current ?: 0) }
     var simplifying by remember(stateKey) { mutableStateOf(false) }
     var simplifyingAll by remember(stateKey) { mutableStateOf(false) }
+    var simplifyOldBody by remember(stateKey) { mutableStateOf("") }
+    val isSimplifying = simplifying || externalSimplifyingAll != null
+    val isSimplifyingAll = if (externalSimplifyingAll != null) externalSimplifyingAll else simplifyingAll
     var simplifyError by remember(stateKey) { mutableStateOf<String?>(null) }
     var simplifyStatus by remember(stateKey) { mutableStateOf<String?>(null) }
     var showAll by remember(stateKey) { mutableStateOf(false) }
@@ -556,15 +577,16 @@ internal fun MathStepsContent(
     val latestExpandedState = rememberUpdatedState(expanded)
     val latestSimplifiedState = rememberUpdatedState(simplified)
     val latestMaxReachedState = rememberUpdatedState(maxReached)
-    val latestSimplifyingState = rememberUpdatedState(simplifying)
+    val latestSimplifyingState = rememberUpdatedState(isSimplifying)
     val latestActionsState = rememberUpdatedState(actions)
 
     fun triggerSimplify() {
         val msg = latestMessageState.value
-        if (latestSimplifyingState.value || msg.id.toIntOrNull() == null) return
+        if (streaming || latestSimplifyingState.value || msg.id.toIntOrNull() == null) return
         val target = latestViewState.value
         val actionSet = latestActionsState.value
         val targetBodyNorm = target.body.replace(Regex("\\s+"), " ").trim()
+        simplifyOldBody = if (target.expanded) target.body else (latestSimplifiedState.value[target.sourceIndex] ?: target.body)
         simplifying = true
         simplifyingAll = false
         simplifyError = null
@@ -599,16 +621,17 @@ internal fun MathStepsContent(
 
     fun triggerSimplifyAll() {
         val msg = latestMessageState.value
-        if (latestSimplifyingState.value || msg.id.toIntOrNull() == null) return
+        if (streaming || latestSimplifyingState.value || msg.id.toIntOrNull() == null) return
         val prevView = latestViewState.value
         val prevSourceIndex = prevView.sourceIndex
         val prevPartIndex = prevView.partIndex
         val actionSet = latestActionsState.value
+        simplifyOldBody = if (prevView.expanded) prevView.body else (latestSimplifiedState.value[prevSourceIndex] ?: prevView.body)
         simplifying = true
         simplifyingAll = true
         simplifyError = null
         simplifyStatus = null
-        actionSet.onSimplifyAll(msg) { nextExpanded, error ->
+        actionSet.onSimplifyAll(msg, prevSourceIndex) { nextExpanded, error ->
             simplifying = false
             simplifyingAll = false
             if (nextExpanded.isNullOrEmpty()) simplifyError = error ?: "やさしい説明を作れませんでした"
@@ -897,7 +920,7 @@ internal fun MathStepsContent(
             val currentBodyVersion = view.body.hashCode() * 31 + (simplified[view.sourceIndex]?.hashCode() ?: 0) + if (view.expanded) 1 else 0
             val renderKey = MathStepRenderKey(showAll = false, index = current, version = currentBodyVersion)
             val dragVisualPx = if (reduce) 0f else dragOffset.value
-            val simplifyGlowAlpha = if (simplifying && !reduce) {
+            val simplifyGlowAlpha = if (isSimplifying && !reduce) {
                 val pulseTransition = rememberInfiniteTransition(label = "math simplify pulse")
                 pulseTransition.animateFloat(
                     initialValue = 0.16f,
@@ -908,7 +931,7 @@ internal fun MathStepsContent(
                     ),
                     label = "math simplify glow alpha",
                 ).value
-            } else if (simplifying) {
+            } else if (isSimplifying) {
                 0.35f
             } else {
                 0f
@@ -922,7 +945,7 @@ internal fun MathStepsContent(
                         if (simplifyGlowAlpha > 0f) {
                             Modifier.border(
                                 1.5.dp,
-                                (if (simplifyingAll) Color(0xFFA855F7) else web.theme.rgb(1f)).copy(alpha = simplifyGlowAlpha),
+                                (if (isSimplifyingAll) Color(0xFFA855F7) else web.theme.rgb(1f)).copy(alpha = simplifyGlowAlpha),
                                 RoundedCornerShape(12.dp),
                             )
                         } else Modifier
@@ -936,7 +959,23 @@ internal fun MathStepsContent(
                         .fillMaxWidth()
                         .graphicsLayer { translationX = dragVisualPx },
                 ) {
-                    AnimatedContent(
+                    val activeSimplifyStream = simplifyStream?.takeIf {
+                        it.allSteps || it.targetSourceIndex == view.sourceIndex
+                    }
+                    if (activeSimplifyStream != null) {
+                        val curFinalBody = if (view.expanded) view.body else (simplified[view.sourceIndex] ?: view.body)
+                        CompositionLocalProvider(LocalSvgAnimation provides config.animation) {
+                            MathStepsSimplifyRevealBox(
+                                oldBody = simplifyOldBody.ifBlank { curFinalBody },
+                                finalBody = curFinalBody,
+                                stream = activeSimplifyStream,
+                                loader = loader,
+                                onOpen = onOpen,
+                                startCollapsed = startCollapsed,
+                                canvasMode = canvasMode,
+                            )
+                        }
+                    } else AnimatedContent(
                         targetState = renderKey,
                         transitionSpec = {
                             val skipAnim = reduce || (instantTransitionIndex >= 0 && targetState.index == instantTransitionIndex)
@@ -1028,10 +1067,15 @@ internal fun MathStepsContent(
                                     }
                                 }
                             } else {
-                                MathStepsSectionBody(
-                                    stepView.body, loader, onOpen, startCollapsed, canvasMode,
-                                    flashQuote = flashQuote, flashAlpha = flashAlpha, onQuoteFlashLocated = onQuoteFlashLocated,
-                                )
+                                Column(Modifier.fillMaxWidth()) {
+                                    MathStepsSectionBody(
+                                        stepView.body, loader, onOpen, startCollapsed, canvasMode,
+                                        flashQuote = flashQuote, flashAlpha = flashAlpha, onQuoteFlashLocated = onQuoteFlashLocated,
+                                    )
+                                    if (streaming && state.index == lastIndex && streamPendingKind.isNotEmpty()) {
+                                        MathStepsStreamPendingBadge(streamPendingKind)
+                                    }
+                                }
                             }
                         }
                     }
@@ -1064,7 +1108,7 @@ internal fun MathStepsContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // Web `.math-steps-actions`: the large next/finish button first, then the small actions.
+            val pendingNext = streaming && current >= lastIndex
             WebButton(
                 onClick = { if (current < lastIndex) goTo(current + 1, source = "next", scrollToTop = true) },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
@@ -1072,7 +1116,7 @@ internal fun MathStepsContent(
                 enabled = current < lastIndex,
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 22.dp, vertical = 12.dp),
                 fontSize = 14.sp,
-            ) { Text(if (current < lastIndex) "わかった、次へ" else "完了") }
+            ) { Text(if (current < lastIndex) "わかった、次へ" else if (pendingNext) "次のステップを準備中…" else "完了") }
         }
 
         Row(
@@ -1105,15 +1149,15 @@ internal fun MathStepsContent(
                     scaleY = btnScale
                 },
                 variant = WebButtonVariant.Gray,
-                enabled = !simplifying && message.id.toIntOrNull() != null,
+                enabled = !streaming && !isSimplifying && message.id.toIntOrNull() != null,
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 fontSize = 12.sp,
             ) {
                 FaIcon(R.drawable.fa_solid_wand_magic_sparkles, null, size = 12.dp)
                 Text(
                     when {
-                        simplifying && simplifyingAll -> "全ステップをやさしくしています…"
-                        simplifying -> "やさしくしています…"
+                        isSimplifying && isSimplifyingAll -> "全ステップをやさしくしています…"
+                        isSimplifying -> "やさしくしています…"
                         else -> "もっとやさしく"
                     }
                 )
@@ -1180,7 +1224,8 @@ internal fun MathStepsContent(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
-                        if (showAllActive) "全 ${steps.size} ステップ" else "ステップ ${current + 1} / ${steps.size}",
+                        if (showAllActive) "全 ${steps.size}${if (streaming) "+" else ""} ステップ"
+                        else "ステップ ${current + 1} / ${steps.size}${if (streaming) "+" else ""}",
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
                         fontWeight = FontWeight.Bold,

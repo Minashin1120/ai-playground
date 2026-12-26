@@ -7,6 +7,7 @@ import com.minashin1120.aiplayground.data.MathStepPart
 import com.minashin1120.aiplayground.data.MathStepsState
 import com.minashin1120.aiplayground.data.backend.ChatBackend
 import com.minashin1120.aiplayground.data.local.LocalChatStore
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -127,7 +128,7 @@ internal class ChatMathSteps(
         }
     }
 
-    /** Splits the current step (or one of its expanded parts) into easier smaller steps. */
+    /** Splits the current step (or one of its expanded parts) into easier smaller steps with streaming. */
     fun simplify(
         message: ChatMessage,
         stepIndex: Int,
@@ -137,96 +138,278 @@ internal class ChatMathSteps(
         val id = message.id.toIntOrNull()
         if (id == null) { done(null, "回答が保存された後に「もっとやさしく」を使えます"); return }
         val index = stepIndex.coerceIn(0, MathStepsState.MAX_STEP)
+        setSimplifying(id, allSteps = false)
+        setSimplifyStream(
+            id,
+            MathStepsSimplifyStreamState(
+                allSteps = false,
+                targetSourceIndex = index,
+                targetPartIndex = partIndex,
+            ),
+        )
         simplifyJob = scope.launch {
+            var resolvedId: Int? = null
+            var result: Pair<List<MathStepPart>?, String?>? = null
+            var finishedCleanly = false
             try {
                 val targetId = withContext(Dispatchers.IO) { resolveMessageId(id) }
-                if (LocalChatStore.isPendingId(targetId)) {
-                    Diagnostics.log("math_steps.simplify_error", "index" to index, "reason" to "pending_sync")
-                    done(null, "回答をサーバーへ同期した後に「もっとやさしく」を使えます")
-                    return@launch
-                }
-                Diagnostics.log("math_steps.simplify_start", "index" to index, "part" to (partIndex ?: -1))
-                val payload = JSONObject().put("message_id", targetId).put("step_index", index)
-                message.jobId?.takeIf { it.isNotBlank() }?.let { payload.put("job_id", it) }
-                if (partIndex != null) payload.put("part_index", partIndex)
-                val reply = backend().post("/api/math_steps/simplify", payload, token())
-                val fallbackDepth = reply.optInt("depth", if (partIndex != null) 2 else 1)
-                    .coerceIn(1, MathStepsState.MAX_SIMPLIFY_DEPTH)
-                val rows = reply.optJSONArray("steps")
-                val parts = ArrayList<MathStepPart>()
-                if (rows != null) {
-                    for (i in 0 until minOf(rows.length(), MathStepsState.MAX_EXPANDED_PER_STEP)) {
-                        val row = rows.optJSONObject(i) ?: continue
-                        val body = row.optString("body")
-                        if (body.isBlank() || body == "null") continue
-                        val partDepth = row.optInt("depth", fallbackDepth)
-                            .coerceIn(1, MathStepsState.MAX_SIMPLIFY_DEPTH)
-                        parts += MathStepPart(row.optString("title"), body, partDepth)
-                    }
-                }
-                if (parts.isEmpty()) { done(null, "やさしい説明を作れませんでした"); return@launch }
-                val saved = MathStepsState.parse(reply.opt("math_steps_state"))
-                updateState(id, targetId) { current ->
-                    val base = current ?: MathStepsState()
-                    val server = saved ?: base
-                    // The simplify call does not move the reader; keep this device's step.
-                    server.copy(
-                        current = base.current,
-                        maxReached = maxOf(base.maxReached, server.maxReached),
-                        simplified = server.simplified - index,
-                        expanded = server.expanded + (index to parts.toList()),
+                resolvedId = targetId
+                if (targetId != id) {
+                    setSimplifying(targetId, allSteps = false)
+                    setSimplifyStream(
+                        targetId,
+                        MathStepsSimplifyStreamState(
+                            allSteps = false,
+                            targetSourceIndex = index,
+                            targetPartIndex = partIndex,
+                        ),
                     )
                 }
-                Diagnostics.log("math_steps.simplify_done", "index" to index, "parts" to parts.size)
-                done(parts, null)
+                if (LocalChatStore.isPendingId(targetId)) {
+                    Diagnostics.log("math_steps.simplify_error", "index" to index, "reason" to "pending_sync")
+                    result = null to "回答をサーバーへ同期した後に「もっとやさしく」を使えます"
+                } else {
+                    Diagnostics.log("math_steps.simplify_start", "index" to index, "part" to (partIndex ?: -1))
+                    val payload = JSONObject()
+                        .put("message_id", targetId)
+                        .put("step_index", index)
+                        .put("stream", true)
+                    message.jobId?.takeIf { it.isNotBlank() }?.let { payload.put("job_id", it) }
+                    if (partIndex != null) payload.put("part_index", partIndex)
+                    val acc = StringBuilder()
+                    var lastEmitMs = 0L
+                    var reply: JSONObject? = null
+                    try {
+                        backend().stream("/api/math_steps/simplify", payload, token()) { event ->
+                            when (event.optString("type")) {
+                                "delta" -> {
+                                    val chunk = event.optString("content")
+                                    if (chunk.isNotEmpty()) {
+                                        acc.append(chunk)
+                                        val now = android.os.SystemClock.uptimeMillis()
+                                        if (now - lastEmitMs >= 55L) {
+                                            lastEmitMs = now
+                                            val snapshot = acc.toString()
+                                            updateSimplifyStream(id, targetId) { it.copy(rawText = snapshot) }
+                                        }
+                                    }
+                                }
+                                "done" -> reply = event
+                                "error" -> {
+                                    val status = event.optInt("status", 502)
+                                    throw ApiException(status, event)
+                                }
+                            }
+                        }
+                    } catch (e: IOException) {
+                        // Fallback for older servers that still respond with plain application/json.
+                        if (acc.isEmpty() && reply == null) {
+                            payload.remove("stream")
+                            reply = backend().post("/api/math_steps/simplify", payload, token())
+                        } else {
+                            throw e
+                        }
+                    }
+                    if (acc.isNotEmpty()) {
+                        val snapshot = acc.toString()
+                        updateSimplifyStream(id, targetId) { it.copy(rawText = snapshot) }
+                    }
+                    val finalReply = reply
+                    if (finalReply == null) {
+                        result = null to "やさしい説明を作れませんでした"
+                    } else {
+                        val fallbackDepth = finalReply.optInt("depth", if (partIndex != null) 2 else 1)
+                            .coerceIn(1, MathStepsState.MAX_SIMPLIFY_DEPTH)
+                        val rows = finalReply.optJSONArray("steps")
+                        val parts = ArrayList<MathStepPart>()
+                        if (rows != null) {
+                            for (i in 0 until minOf(rows.length(), MathStepsState.MAX_EXPANDED_PER_STEP)) {
+                                val row = rows.optJSONObject(i) ?: continue
+                                val body = row.optString("body")
+                                if (body.isBlank() || body == "null") continue
+                                val partDepth = row.optInt("depth", fallbackDepth)
+                                    .coerceIn(1, MathStepsState.MAX_SIMPLIFY_DEPTH)
+                                parts += MathStepPart(row.optString("title"), body, partDepth)
+                            }
+                        }
+                        if (parts.isEmpty()) {
+                            result = null to "やさしい説明を作れませんでした"
+                        } else {
+                            val saved = MathStepsState.parse(finalReply.opt("math_steps_state"))
+                            updateState(id, targetId) { current ->
+                                val base = current ?: MathStepsState()
+                                val server = saved ?: base
+                                server.copy(
+                                    current = base.current,
+                                    maxReached = maxOf(base.maxReached, server.maxReached),
+                                    simplified = server.simplified - index,
+                                    expanded = server.expanded + (index to parts.toList()),
+                                )
+                            }
+                            Diagnostics.log("math_steps.simplify_done", "index" to index, "parts" to parts.size)
+                            result = parts to null
+                            finishedCleanly = true
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 val apiStatus = (e as? ApiException)?.status ?: -1
                 val apiCode = (e as? ApiException)?.payload?.optString("error").orEmpty()
                 Diagnostics.log("math_steps.simplify_error", "index" to index, "status" to apiStatus, "error" to apiCode)
-                done(null, simplifyErrorMessage(e))
+                result = null to simplifyErrorMessage(e)
+            } finally {
+                clearSimplifying(id, resolvedId)
+                if (finishedCleanly) {
+                    updateSimplifyStream(id, resolvedId) { it.copy(finishing = true) }
+                } else {
+                    clearSimplifyStream(id, resolvedId)
+                }
+            }
+            result?.let { (parts, error) -> done(parts, error) }
+            if (finishedCleanly) {
+                delay(320L)
+                clearSimplifyStream(id, resolvedId)
             }
         }
     }
 
-    /** Splits every original step in the message into easier smaller steps. */
+    /** Splits every original step in the message into easier smaller steps with streaming. */
     fun simplifyAll(
         message: ChatMessage,
+        focusStepIndex: Int? = null,
         done: (Map<Int, List<MathStepPart>>?, String?) -> Unit,
     ) {
         val id = message.id.toIntOrNull()
         if (id == null) { done(null, "回答が保存された後に「もっとやさしく」を使えます"); return }
+        val focusIdx = (focusStepIndex ?: 0).coerceIn(0, MathStepsState.MAX_STEP)
+        setSimplifying(id, allSteps = true)
+        setSimplifyStream(
+            id,
+            MathStepsSimplifyStreamState(
+                allSteps = true,
+                targetSourceIndex = focusIdx,
+                targetPartIndex = null,
+            ),
+        )
         simplifyJob = scope.launch {
+            var resolvedId: Int? = null
+            var result: Pair<Map<Int, List<MathStepPart>>?, String?>? = null
+            var finishedCleanly = false
             try {
                 val targetId = withContext(Dispatchers.IO) { resolveMessageId(id) }
-                if (LocalChatStore.isPendingId(targetId)) {
-                    Diagnostics.log("math_steps.simplify_error", "index" to -1, "reason" to "pending_sync")
-                    done(null, "回答をサーバーへ同期した後に「もっとやさしく」を使えます")
-                    return@launch
-                }
-                Diagnostics.log("math_steps.simplify_start", "index" to -1, "part" to -1)
-                val payload = JSONObject().put("message_id", targetId).put("all_steps", true)
-                message.jobId?.takeIf { it.isNotBlank() }?.let { payload.put("job_id", it) }
-                val reply = backend().post("/api/math_steps/simplify", payload, token())
-                val saved = MathStepsState.parse(reply.opt("math_steps_state"))
-                if (saved == null || saved.expanded.isEmpty()) {
-                    done(null, "やさしい説明を作れませんでした")
-                    return@launch
-                }
-                updateState(id, targetId) { current ->
-                    val base = current ?: MathStepsState()
-                    saved.copy(
-                        current = base.current,
-                        maxReached = maxOf(base.maxReached, saved.maxReached),
-                        simplified = emptyMap(),
+                resolvedId = targetId
+                if (targetId != id) {
+                    setSimplifying(targetId, allSteps = true)
+                    setSimplifyStream(
+                        targetId,
+                        MathStepsSimplifyStreamState(
+                            allSteps = true,
+                            targetSourceIndex = focusIdx,
+                            targetPartIndex = null,
+                        ),
                     )
                 }
-                Diagnostics.log("math_steps.simplify_done", "index" to -1, "parts" to saved.expanded.size)
-                done(saved.expanded, null)
+                if (LocalChatStore.isPendingId(targetId)) {
+                    Diagnostics.log("math_steps.simplify_error", "index" to -1, "reason" to "pending_sync")
+                    result = null to "回答をサーバーへ同期した後に「もっとやさしく」を使えます"
+                } else {
+                    Diagnostics.log("math_steps.simplify_start", "index" to -1, "part" to -1)
+                    val payload = JSONObject()
+                        .put("message_id", targetId)
+                        .put("all_steps", true)
+                        .put("stream", true)
+                        .put("focus_step_index", focusIdx)
+                    message.jobId?.takeIf { it.isNotBlank() }?.let { payload.put("job_id", it) }
+                    val acc = StringBuilder()
+                    var lastEmitMs = 0L
+                    var reply: JSONObject? = null
+                    try {
+                        backend().stream("/api/math_steps/simplify", payload, token()) { event ->
+                            when (event.optString("type")) {
+                                "start" -> {
+                                    val total = event.optInt("total_steps", 0)
+                                    val resolvedFocus = event.optInt("focus_step_index", focusIdx)
+                                    updateSimplifyStream(id, targetId) {
+                                        it.copy(totalSteps = total, targetSourceIndex = resolvedFocus)
+                                    }
+                                }
+                                "delta" -> {
+                                    val chunk = event.optString("content")
+                                    if (chunk.isNotEmpty()) {
+                                        acc.append(chunk)
+                                        val now = android.os.SystemClock.uptimeMillis()
+                                        if (now - lastEmitMs >= 55L) {
+                                            lastEmitMs = now
+                                            val snapshot = acc.toString()
+                                            updateSimplifyStream(id, targetId) { it.copy(rawText = snapshot) }
+                                        }
+                                    }
+                                }
+                                "step_done" -> {
+                                    val comp = event.optInt("completed", 0)
+                                    val tot = event.optInt("total", 0)
+                                    updateSimplifyStream(id, targetId) {
+                                        it.copy(completedSteps = comp, totalSteps = if (tot > 0) tot else it.totalSteps)
+                                    }
+                                }
+                                "done" -> reply = event
+                                "error" -> {
+                                    val status = event.optInt("status", 502)
+                                    throw ApiException(status, event)
+                                }
+                            }
+                        }
+                    } catch (e: IOException) {
+                        if (acc.isEmpty() && reply == null) {
+                            payload.remove("stream")
+                            payload.remove("focus_step_index")
+                            reply = backend().post("/api/math_steps/simplify", payload, token())
+                        } else {
+                            throw e
+                        }
+                    }
+                    if (acc.isNotEmpty()) {
+                        val snapshot = acc.toString()
+                        updateSimplifyStream(id, targetId) { it.copy(rawText = snapshot) }
+                    }
+                    val saved = reply?.let { MathStepsState.parse(it.opt("math_steps_state")) }
+                    if (saved == null || saved.expanded.isEmpty()) {
+                        result = null to "やさしい説明を作れませんでした"
+                    } else {
+                        updateState(id, targetId) { current ->
+                            val base = current ?: MathStepsState()
+                            saved.copy(
+                                current = base.current,
+                                maxReached = maxOf(base.maxReached, saved.maxReached),
+                                simplified = emptyMap(),
+                            )
+                        }
+                        Diagnostics.log("math_steps.simplify_done", "index" to -1, "parts" to saved.expanded.size)
+                        result = saved.expanded to null
+                        finishedCleanly = true
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 val apiStatus = (e as? ApiException)?.status ?: -1
                 val apiCode = (e as? ApiException)?.payload?.optString("error").orEmpty()
                 Diagnostics.log("math_steps.simplify_error", "index" to -1, "status" to apiStatus, "error" to apiCode)
-                done(null, simplifyErrorMessage(e))
+                result = null to simplifyErrorMessage(e)
+            } finally {
+                clearSimplifying(id, resolvedId)
+                if (finishedCleanly) {
+                    updateSimplifyStream(id, resolvedId) { it.copy(finishing = true) }
+                } else {
+                    clearSimplifyStream(id, resolvedId)
+                }
+            }
+            result?.let { (expanded, error) -> done(expanded, error) }
+            if (finishedCleanly) {
+                delay(320L)
+                clearSimplifyStream(id, resolvedId)
             }
         }
     }
@@ -319,6 +502,58 @@ internal class ChatMathSteps(
             }
         }
         return "やさしい説明を作れませんでした"
+    }
+
+    private fun setSimplifying(messageId: Int, allSteps: Boolean) {
+        mutable.update { current ->
+            if (current.mathStepsSimplifying[messageId] == allSteps) current
+            else current.copy(mathStepsSimplifying = current.mathStepsSimplifying + (messageId to allSteps))
+        }
+    }
+
+    private fun clearSimplifying(vararg messageIds: Int?) {
+        val ids = messageIds.filterNotNull()
+        if (ids.isEmpty()) return
+        mutable.update { current ->
+            if (ids.none { it in current.mathStepsSimplifying }) current
+            else current.copy(mathStepsSimplifying = current.mathStepsSimplifying - ids.toSet())
+        }
+    }
+
+    private fun setSimplifyStream(messageId: Int, streamState: MathStepsSimplifyStreamState) {
+        mutable.update { current ->
+            current.copy(mathStepsSimplifyStream = current.mathStepsSimplifyStream + (messageId to streamState))
+        }
+    }
+
+    private fun updateSimplifyStream(
+        vararg messageIds: Int?,
+        transform: (MathStepsSimplifyStreamState) -> MathStepsSimplifyStreamState,
+    ) {
+        val ids = messageIds.filterNotNull()
+        if (ids.isEmpty()) return
+        mutable.update { current ->
+            var nextMap = current.mathStepsSimplifyStream
+            var changed = false
+            for (mid in ids) {
+                val existing = nextMap[mid] ?: continue
+                val updated = transform(existing)
+                if (updated != existing) {
+                    nextMap = nextMap + (mid to updated)
+                    changed = true
+                }
+            }
+            if (changed) current.copy(mathStepsSimplifyStream = nextMap) else current
+        }
+    }
+
+    private fun clearSimplifyStream(vararg messageIds: Int?) {
+        val ids = messageIds.filterNotNull()
+        if (ids.isEmpty()) return
+        mutable.update { current ->
+            if (ids.none { it in current.mathStepsSimplifyStream }) current
+            else current.copy(mathStepsSimplifyStream = current.mathStepsSimplifyStream - ids.toSet())
+        }
     }
 
     private fun updateState(messageId: Int, resolvedId: Int = messageId, transform: (MathStepsState?) -> MathStepsState) {

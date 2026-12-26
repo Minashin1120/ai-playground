@@ -417,6 +417,8 @@ class LocalChatBackend(
                 val hold = if (needsKeepAlive(mode)) keepAlive.begin(mode) else null
                 try { generate(payload, token, onAccepted, onEvent) } finally { hold?.close() }
             }
+            path == "/api/math_steps/simplify" && fallback != null ->
+                fallback.stream(path, payload, token, onAccepted, onEvent)
             // An answer running on the server (started on the Web) can be rejoined; device answers never outlive the app.
             fallback != null && !onDevice(store.resolveAlias(payload.optString("thread_id"))) ->
                 fallback.stream(path, payload, token, onAccepted, onEvent)

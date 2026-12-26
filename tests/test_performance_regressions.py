@@ -327,10 +327,11 @@ class PerformanceRegressionTests(unittest.TestCase):
         # `//! @chat-core-bundle-split`). Each file and the total keep a hard cap; when a
         # file nears its cap, move a split line (static/js/chat_core_parts/README.md).
         # The total cap moves in 50 KB steps as the chat grows (Gemini 4 Helium / GPT-Live 1.1・1.2
-        # 追加で増えた分を含めて 1,250,000 → 1,300,000).
+        # 追加で増えた分を含めて 1,250,000 → 1,300,000、数学ステップ簡略化等の追加分を含めて
+        # 1,300,000 → 1,350,000).
         for path in min_js_files:
             self.assertLess(path.stat().st_size, 400_000, path.name)
-        self.assertLess(total_min, 1_300_000)
+        self.assertLess(total_min, 1_350_000)
         self.assertIn("{% for bundle in chat_core_bundles %}", template)
         self.assertNotIn("filename='js/chat_core.'", template)
         self.assertIn("chat.custom.min.", template)

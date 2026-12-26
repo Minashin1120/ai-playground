@@ -257,4 +257,94 @@ class FileViewerTest {
         assertNotSame(ExitTransition.None, animated.initialContentExit)
         assertNotNull(animated.sizeTransform)
     }
+
+    @Test fun doubleTapZoomsAroundTapPointAndResetsWhenZoomed() {
+        val viewport = IntSize(1000, 2000)
+        // At 1×, double-tapping zooms in to 2.5× centered around the tapped point (top-left quadrant).
+        val zoomedIn = computeDoubleTapZoomTransform(
+            currentScale = 1f,
+            currentOffset = Offset.Zero,
+            tapPosition = Offset(300f, 700f),
+            viewport = viewport,
+            maxZoom = 6f,
+        )
+        assertEquals(2.5f, zoomedIn.scale, 0.001f)
+        assertEquals(300f, zoomedIn.offset.x, 0.01f)
+        assertEquals(450f, zoomedIn.offset.y, 0.01f)
+
+        // When already zoomed (from double-tap, pinch, or quick-zoom), double-tapping resets to 1×.
+        val reset = computeDoubleTapZoomTransform(
+            currentScale = 2.5f,
+            currentOffset = zoomedIn.offset,
+            tapPosition = Offset(500f, 1000f),
+            viewport = viewport,
+            maxZoom = 6f,
+        )
+        assertEquals(1f, reset.scale, 0.001f)
+        assertEquals(Offset.Zero, reset.offset)
+
+        val resetFromQuickZoom = computeDoubleTapZoomTransform(
+            currentScale = 1.6f,
+            currentOffset = Offset(120f, -80f),
+            tapPosition = Offset(400f, 900f),
+            viewport = viewport,
+            maxZoom = 6f,
+        )
+        assertEquals(1f, resetFromQuickZoom.scale, 0.001f)
+        assertEquals(Offset.Zero, resetFromQuickZoom.offset)
+    }
+
+    @Test fun quickZoomScalesContinuouslyWithVerticalDragAndClamps() {
+        val viewport = IntSize(1000, 2000)
+        // Downward drag zooms in around the anchor without jumping at 0 drag.
+        val start = computeQuickZoomTransform(
+            startScale = 1f,
+            startOffset = Offset.Zero,
+            anchorPosition = Offset(600f, 1100f),
+            dragDyPx = 0f,
+            density = 2f,
+            viewport = viewport,
+            maxZoom = 6f,
+        )
+        assertEquals(1f, start.scale, 0.001f)
+        assertEquals(Offset.Zero, start.offset)
+
+        val zoomedIn = computeQuickZoomTransform(
+            startScale = 1f,
+            startOffset = Offset.Zero,
+            anchorPosition = Offset(600f, 1100f),
+            dragDyPx = 120f, // 60dp -> exp(0.9) ~= 2.46×
+            density = 2f,
+            viewport = viewport,
+            maxZoom = 6f,
+        )
+        assertTrue(zoomedIn.scale > 2.4f && zoomedIn.scale < 2.55f)
+        assertTrue(zoomedIn.offset.x < 0f)
+        assertTrue(zoomedIn.offset.y < 0f)
+
+        // Upward drag from zoomed state zooms out smoothly down to 1×.
+        val zoomedOut = computeQuickZoomTransform(
+            startScale = 3f,
+            startOffset = Offset(100f, -100f),
+            anchorPosition = Offset(500f, 1000f),
+            dragDyPx = -400f,
+            density = 2f,
+            viewport = viewport,
+            maxZoom = 6f,
+        )
+        assertEquals(1f, zoomedOut.scale, 0.001f)
+        assertEquals(Offset.Zero, zoomedOut.offset)
+
+        // Extreme downward drag respects maxZoom.
+        val capped = computeQuickZoomTransform(
+            startScale = 1f,
+            startOffset = Offset.Zero,
+            anchorPosition = Offset(500f, 1000f),
+            dragDyPx = 2000f,
+            density = 2f,
+            viewport = viewport,
+            maxZoom = 6f,
+        )
+        assertEquals(6f, capped.scale, 0.001f)
+    }
 }

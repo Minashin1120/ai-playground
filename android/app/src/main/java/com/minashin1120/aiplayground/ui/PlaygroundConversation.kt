@@ -704,7 +704,7 @@ private fun ConversationContent(
                                     mathStepsActions = MathStepsActions(
                                         onProgress = { target, step, max -> model.saveMathStepProgress(target, step, max) },
                                         onSimplify = { target, step, part, done -> model.simplifyMathStep(target, step, part, done) },
-                                        onSimplifyAll = { target, done -> model.simplifyAllMathSteps(target, done) },
+                                        onSimplifyAll = { target, focusIdx, done -> model.simplifyAllMathSteps(target, focusIdx, done) },
                                         onRestoreOriginal = { target, step, current -> model.clearMathStepSimplified(target, step, current) },
                                         onRepairDiagram = { target, step, part, diagramIdx, done ->
                                             model.repairMathStepDiagram(target, step, part, diagramIdx, done)
@@ -740,6 +740,9 @@ private fun ConversationContent(
                                         },
                                     ),
                                     mathStepsConfig = state.preferences?.mathStepsConfig ?: MathStepsConfig(),
+                                    mathStepsSimplifying = message.id.toIntOrNull()?.let { state.mathStepsSimplifying[it] },
+                                    mathStepsSimplifyStream = message.id.toIntOrNull()?.let { state.mathStepsSimplifyStream[it] },
+                                    mathStepsStateKey = rowKey,
                                 )
                                     }
                                 }
@@ -791,7 +794,7 @@ private fun ConversationContent(
                     val entering = remember { keys.consumeFresh(keys.liveKey) }
                     Box(Modifier.padding(top = topGap)) {
                         ConversationMessageEntry(keys.liveKey, answer = true, animate = entering, answers = answerMotions) {
-                            LiveMessage(state, onFile, { quoted -> model.quoteMessage(quoted, null, keys.liveKey) }, loader, model::resolveMcpDecision)
+                            LiveMessage(state, onFile, { quoted -> model.quoteMessage(quoted, null, keys.liveKey) }, loader, model::resolveMcpDecision, liveKey = keys.liveKey)
                         }
                     }
                 }

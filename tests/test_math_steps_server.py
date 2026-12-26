@@ -910,6 +910,111 @@ class MathStepsServerTests(unittest.TestCase):
         ):
             self.assertIn(event, schema["events"])
 
+    def test_simplify_single_step_ndjson_stream(self):
+        client = self.client()
+        chunks = [
+            "## ステップ 1 やさしく整理\n",
+            "### 説明\nまず、ゆっくり確認します。\n\n",
+            "## ステップ 2 やさしく計算\n",
+            "### ノートに書く式\n$$1 + 1 = 2$$\n",
+        ]
+
+        def fake_iter(user, model_key, prompt, gemini_free_tier=False, usage_box=None):
+            call = target.ModelUsageCall(model_key, "gemini")
+            call.finished = True
+            if isinstance(usage_box, dict):
+                usage_box["call"] = call
+            for piece in chunks:
+                yield piece
+
+        with mock.patch.object(target, "_iter_math_steps_simplify_model", side_effect=fake_iter):
+            resp = self.call(
+                client,
+                "POST",
+                "/api/math_steps/simplify",
+                json={"message_id": self.message_id, "step_index": 0, "stream": True},
+            )
+            raw_body = resp.get_data(as_text=True)
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("application/x-ndjson", resp.content_type)
+        self.assertEqual(resp.headers.get("X-Accel-Buffering"), "no")
+        events = [json.loads(line) for line in raw_body.splitlines() if line.strip()]
+        types = [ev["type"] for ev in events]
+        self.assertEqual(types[0], "start")
+        self.assertIn("delta", types)
+        self.assertEqual(types[-1], "done")
+        joined_deltas = "".join(ev["content"] for ev in events if ev["type"] == "delta")
+        self.assertEqual(joined_deltas, "".join(chunks))
+        done_ev = events[-1]
+        self.assertEqual(done_ev["status"], "ok")
+        self.assertEqual(len(done_ev["steps"]), 2)
+        self.assertEqual(done_ev["steps"][0]["title"], "やさしく整理")
+        with target.app.app_context():
+            refreshed = target.db.session.get(target.Message, self.message_id)
+            saved_state = target._read_math_steps_state(refreshed)
+            self.assertEqual(len(saved_state["expanded"]["0"]), 2)
+
+    def test_simplify_all_steps_ndjson_stream(self):
+        client = self.client()
+
+        def fake_stream(user, model_key, prompt, gemini_free_tier=False, on_delta=None):
+            text = "## ステップ 1 焦点整理\n### 説明\nていねいに解説します。"
+            for piece in ("## ステップ 1 焦点整理\n", "### 説明\nていねいに解説します。"):
+                if on_delta:
+                    on_delta(piece)
+            return text, target.ModelUsageCall(model_key, "gemini")
+
+        def fake_call(user, model_key, prompt, gemini_free_tier=False):
+            return "## ステップ 1 次の整理\n### 説明\n別のステップもやさしく。", target.ModelUsageCall(model_key, "gemini")
+
+        with mock.patch.object(target, "_resolve_chat_model_auth", return_value={"provider": "gemini", "api_key": "k"}), \
+             mock.patch.object(target, "_stream_math_steps_simplify_model", side_effect=fake_stream), \
+             mock.patch.object(target, "_call_math_steps_simplify_model", side_effect=fake_call):
+            resp = self.call(
+                client,
+                "POST",
+                "/api/math_steps/simplify",
+                json={"message_id": self.message_id, "all_steps": True, "stream": True, "focus_step_index": 0},
+            )
+            raw_body = resp.get_data(as_text=True)
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("application/x-ndjson", resp.content_type)
+        events = [json.loads(line) for line in raw_body.splitlines() if line.strip()]
+        types = [ev["type"] for ev in events]
+        self.assertEqual(types[0], "start")
+        self.assertIn("delta", types)
+        self.assertIn("step_done", types)
+        self.assertEqual(types[-1], "done")
+        done_ev = events[-1]
+        self.assertTrue(done_ev["all_steps"])
+        self.assertIn("0", done_ev["math_steps_state"]["expanded"])
+        self.assertIn("1", done_ev["math_steps_state"]["expanded"])
+        with target.app.app_context():
+            refreshed = target.db.session.get(target.Message, self.message_id)
+            saved_state = target._read_math_steps_state(refreshed)
+            self.assertIn("0", saved_state["expanded"])
+            self.assertIn("1", saved_state["expanded"])
+
+    def test_simplify_stream_error_event(self):
+        client = self.client()
+
+        def fake_iter_error(user, model_key, prompt, gemini_free_tier=False, usage_box=None):
+            raise RuntimeError("boom")
+            yield ""  # pragma: no cover
+
+        with mock.patch.object(target, "_iter_math_steps_simplify_model", side_effect=fake_iter_error):
+            resp = self.call(
+                client,
+                "POST",
+                "/api/math_steps/simplify",
+                json={"message_id": self.message_id, "step_index": 0, "stream": True},
+            )
+            raw_body = resp.get_data(as_text=True)
+        self.assertEqual(resp.status_code, 200)
+        events = [json.loads(line) for line in raw_body.splitlines() if line.strip()]
+        self.assertEqual(events[-1]["type"], "error")
+        self.assertEqual(events[-1]["error"], "simplify_failed")
+
 
 if __name__ == "__main__":
     unittest.main()

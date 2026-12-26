@@ -40,6 +40,17 @@ enum class ChatTransitionKind { NONE, OPEN_THREAD, NEW_CHAT }
 
 data class ImportSettingChange(val field: String, val current: String, val incoming: String)
 
+/** Live streaming state of `/api/math_steps/simplify` for blur + top-down reveal UI. */
+data class MathStepsSimplifyStreamState(
+    val allSteps: Boolean = false,
+    val targetSourceIndex: Int = 0,
+    val targetPartIndex: Int? = null,
+    val rawText: String = "",
+    val completedSteps: Int = 0,
+    val totalSteps: Int = 0,
+    val finishing: Boolean = false,
+)
+
 data class ChatState(
     val starting: Boolean = true, val account: Account? = null,
     val pairing: Boolean = false, val userCode: String = "", val busy: Boolean = false,
@@ -117,6 +128,10 @@ data class ChatState(
     val dismissedMathStepKey: String? = null,
     val editingMathStepContext: MathStepContext? = null,
     val editingMathStepSuppressed: Boolean = false,
+    /** Message IDs with an active `/api/math_steps/simplify` request; value is `true` for all-steps simplify. */
+    val mathStepsSimplifying: Map<Int, Boolean> = emptyMap(),
+    /** Live streaming preview state for an active `/api/math_steps/simplify` request per message ID. */
+    val mathStepsSimplifyStream: Map<Int, MathStepsSimplifyStreamState> = emptyMap(),
     val composerFocused: Boolean = false,
     val codingTarget: CodingTarget? = null,
     val imageMask: String? = null,

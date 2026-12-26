@@ -289,4 +289,40 @@ class MathStepsTest {
         )
         assertEquals("normal drag inside bounds should follow finger", -80f, normalDrag)
     }
+
+    @Test
+    fun streamingCompletedPrefixHoldsIncompleteBlocksAndRendersClosedOnes() {
+        val partialHeading = extractCompletedMathStepsStream("## ステ")
+        assertEquals("", partialHeading.completedText)
+        assertEquals("heading", partialHeading.pendingKind)
+        assertTrue(shouldHoldMathStepsWaiting("## ステ", expected = true))
+
+        val unclosedSvg = """
+            ## ステップ 1 整理する
+            ### 説明
+            まず、条件を確認します。
+            ```mathsvg
+            <svg viewBox="0 0 100 60"><rect x="0"
+        """.trimIndent()
+        val svgHeld = extractCompletedMathStepsStream(unclosedSvg)
+        assertTrue(svgHeld.completedText.contains("まず、条件を確認します。"))
+        assertFalse(svgHeld.completedText.contains("<svg"))
+        assertEquals("mathsvg", svgHeld.pendingKind)
+
+        val closedSvg = "$unclosedSvg width=\"40\" height=\"40\"/></svg>\n```\n"
+        val svgDone = extractCompletedMathStepsStream(closedSvg)
+        assertTrue(svgDone.completedText.contains("<svg"))
+        assertEquals("", svgDone.pendingKind)
+
+        val unclosedDisplayMath = "## ステップ 1 計算\n### ノートに書く式\n$$\nx^2 + 2x"
+        val mathHeld = extractCompletedMathStepsStream(unclosedDisplayMath)
+        assertFalse(mathHeld.completedText.contains("x^2 + 2x"))
+        assertEquals("math", mathHeld.pendingKind)
+
+        val simplifyPreview = extractMathStepsSimplifyPreview(
+            "## ステップ 1 やさしく整理\n### 説明\nゆっくり確認します。\n## ステップ 2 次へ\n### 説明\n次です。"
+        )
+        assertEquals(2, simplifyPreview.partCount)
+        assertTrue(simplifyPreview.body.contains("ゆっくり確認します。"))
+    }
 }

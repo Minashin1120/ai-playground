@@ -783,6 +783,93 @@ class MathStepsBrowserTests(unittest.TestCase):
         self.assertIn('【大問1（1）】', pdf_html)
         self.assertNoPageErrors(errors)
 
+    def test_streaming_completed_prefix_holds_incomplete_blocks_and_renders_progressively(self):
+        page, errors = self.open_page()
+        page.evaluate(
+            "() => {"
+            "  let host = document.getElementById('math-steps-test-host');"
+            "  if (!host) {"
+            "    host = document.createElement('div');"
+            "    host.id = 'math-steps-test-host';"
+            "    document.body.appendChild(host);"
+            "  }"
+            "  host.innerHTML = '';"
+            "}"
+        )
+        # 1. Partial first heading should hold the waiting Math Steps frame, not raw `## ステ`.
+        page.evaluate(
+            "() => window.renderMathStepsInto(document.getElementById('math-steps-test-host'), '## ステ', { streaming: true, mathSteps: { streaming: true, expected: true } })"
+        )
+        self.assertEqual(page.locator('#math-steps-test-host .math-steps[data-math-steps-waiting="1"]').count(), 1)
+        self.assertNotIn('## ステ', page.inner_text('#math-steps-test-host'))
+
+        # 2. Completed heading + completed clause + unclosed mathsvg -> renders completed text and diagram pending badge.
+        partial_svg = (
+            '## ステップ 1 整理する\n'
+            '### 説明\n'
+            'まず、条件を確認します。\n'
+            '```mathsvg\n'
+            '<svg viewBox="0 0 100 60"><rect x="0" y="0" width="50"'
+        )
+        page.evaluate(
+            "(t) => window.renderMathStepsInto(document.getElementById('math-steps-test-host'), t, { streaming: true, mathSteps: { streaming: true, expected: true } })",
+            partial_svg,
+        )
+        self.assertIn('1 / 1+', page.inner_text('#math-steps-test-host .math-steps-counter'))
+        self.assertIn('まず、条件を確認します。', page.inner_text('#math-steps-test-host .math-steps-prose'))
+        self.assertEqual(page.locator('#math-steps-test-host .mathsvg-render').count(), 0)
+        self.assertIn('図を描いています', page.inner_text('#math-steps-test-host .math-steps-stream-pending'))
+
+        # 3. Once the fence closes, the completed SVG renders immediately.
+        closed_svg = partial_svg + ' height="40"/></svg>\n```\n'
+        page.evaluate(
+            "(t) => window.renderMathStepsInto(document.getElementById('math-steps-test-host'), t, { streaming: true, mathSteps: { streaming: true, expected: true } })",
+            closed_svg,
+        )
+        self.assertEqual(page.locator('#math-steps-test-host .mathsvg-render').count(), 1)
+        self.assertEqual(page.locator('#math-steps-test-host .math-steps-stream-pending').count(), 0)
+        self.assertNoPageErrors(errors)
+
+    def test_simplify_ndjson_stream_blurs_and_reveals_progressively(self):
+        context = self.browser.new_context(service_workers='block')
+        self.addCleanup(context.close)
+        page = context.new_page()
+        errors = []
+        page.on('pageerror', lambda error: errors.append(str(error).splitlines()[0]))
+
+        ndjson_lines = '\n'.join([
+            '{"type":"start","step_index":0,"part_index":null,"depth":1}',
+            '{"type":"delta","step_index":0,"content":"## ステップ 1 やさしく整理\\n### 説明\\n"}',
+            '{"type":"delta","step_index":0,"content":"ゆっくり確認します。\\n"}',
+            '{"type":"done","status":"ok","text":"### 説明\\nゆっくり確認します。","steps":[{"title":"やさしく整理","body":"### 説明\\nゆっくり確認します。","depth":1}],"step_index":0,"depth":1,"math_steps_state":{"current":0,"max_reached":0,"simplified":{},"expanded":{"0":[{"title":"やさしく整理","body":"### 説明\\nゆっくり確認します。","depth":1}]}}}',
+        ]) + '\n'
+
+        def handle(route):
+            url = urlparse(route.request.url)
+            if f'{url.scheme}://{url.netloc}' != ORIGIN:
+                return route.abort()
+            if url.path == '/':
+                return route.fulfill(status=200, content_type='text/html', body=self.html)
+            if url.path.startswith('/static/'):
+                path = (APP_ROOT / url.path.lstrip('/')).resolve()
+                if path.is_file() and (APP_ROOT / 'static') in path.parents:
+                    return route.fulfill(status=200, path=str(path))
+                return route.fulfill(status=404, body='')
+            if url.path == '/api/math_steps/simplify':
+                return route.fulfill(status=200, content_type='application/x-ndjson', body=ndjson_lines)
+            return route.fulfill(status=200, content_type='application/json', body='{}')
+
+        page.route('**/*', handle)
+        page.goto(ORIGIN + '/', wait_until='domcontentloaded')
+        page.wait_for_function("() => typeof window.renderMathStepsInto === 'function'")
+        self.render(page, STEP_TEXT, streaming=False)
+        page.click('#math-steps-test-host .math-steps-simplify')
+        page.wait_for_timeout(450)
+        self.assertIn('ゆっくり確認します。', page.inner_text('#math-steps-test-host .math-steps-prose'))
+        self.assertEqual(page.locator('#math-steps-test-host .math-steps-sec-explain').count(), 1)
+        self.assertEqual(page.locator('#math-steps-test-host .math-steps-restore').count(), 1)
+        self.assertNoPageErrors(errors)
+
 
 if __name__ == '__main__':
     unittest.main()

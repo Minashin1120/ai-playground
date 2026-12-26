@@ -90,8 +90,11 @@
 | フィールド名 | 型 | 必須 | 説明 |
 |---|---|---|---|
 | `message_id` | 整数 / 文字列 | 必須 | 対象のアシスタントメッセージID |
-| `step_index` | 整数 | 必須 | 対象の元ステップのインデックス（0始まり、`expanded` のキー） |
+| `step_index` | 整数 | 条件付き | 対象の元ステップのインデックス（0始まり、`expanded` のキー。`all_steps: true` 時は省略） |
 | `part_index` | 整数 | 任意 | 分割済みステップのうち、さらに分割したい小ステップの位置。省略すると元ステップ全体を分割 |
+| `all_steps` | 真偽値 | 任意 | `true` のとき全ステップを並列でやさしく分割 |
+| `stream` | 真偽値 | 任意 | `true`（または `Accept: application/x-ndjson`）のとき、NDJSON ストリーミング（`start` / `delta` / `step_done` / `done` / `error`）で逐次配信 |
+| `focus_step_index` | 整数 | 任意 | `all_steps: true` かつ `stream: true` のときに優先して `delta` を流すステップインデックス |
 
 #### 処理の流れ
 1. **検証**: ユーザーのメッセージ所有権、メッセージロール（`assistant`）、本文の有無、ステップ／`part_index` の範囲を検証。

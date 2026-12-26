@@ -916,7 +916,7 @@ private fun collectTaskIndices(blocks: List<MarkdownBlock>): Map<ListItem, Int> 
                         visitBlocks(item.blocks)
                     }
                 }
-                is MarkdownBlock.Blockquote -> visitBlocks(b.blocks)
+                is MarkdownBlock.Quote -> visitBlocks(b.blocks)
                 is MarkdownBlock.Details -> visitBlocks(b.blocks)
                 else -> Unit
             }

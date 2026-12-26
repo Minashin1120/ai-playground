@@ -212,6 +212,27 @@ internal fun TokenDetailDialog(detail: TokenDetail, onDismiss: () -> Unit) {
                     color = LocalWebPalette.current.twText(Tw.slate200), fontSize = 12.sp
                 )
                 Text("集計したAPI呼び出し: ${cost.requests}回", color = LocalWebPalette.current.twText(Tw.slate200), fontSize = 12.sp)
+                val breakdownRows = cost.breakdown.rows()
+                if (breakdownRows.isNotEmpty()) {
+                    val web = LocalWebPalette.current
+                    Column(
+                        Modifier.fillMaxWidth().padding(top = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text("費用の内訳", color = web.twText(Tw.slate200), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        breakdownRows.forEach { (label, part) ->
+                            val partItem = com.minashin1120.aiplayground.data.CostItem(
+                                low = part.low, high = part.high, priced = true
+                            )
+                            val jpyText = jpyRate?.let { com.minashin1120.aiplayground.data.jpyItemLabel(partItem, it) } ?: ""
+                            val amountText = if (jpyText.isNotEmpty()) "${partItem.amountText()} ($jpyText)" else partItem.amountText()
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(label, color = web.twText(Tw.slate200), fontSize = 11.sp)
+                                Text(amountText, color = web.twText(Tw.slate200), fontSize = 11.sp, fontFamily = WebFonts.mono)
+                            }
+                        }
+                    }
+                }
                 if (cost.items.isNotEmpty()) {
                     val web = LocalWebPalette.current
                     var expanded by remember(cost) { mutableStateOf(false) }
@@ -227,7 +248,7 @@ internal fun TokenDetailDialog(detail: TokenDetail, onDismiss: () -> Unit) {
                                             color = web.twText(Tw.slate200), fontSize = 11.sp, fontFamily = WebFonts.mono)
                                         Text(item.amountText(), color = web.twText(Tw.slate200), fontSize = 11.sp, fontFamily = WebFonts.mono)
                                     }
-                                    val parts = listOf(item.tokenText(), item.date, item.flagsText(),
+                                    val parts = listOf(item.tokenText(), item.breakdownInlineText(), item.date, item.flagsText(),
                                         jpyRate?.let { com.minashin1120.aiplayground.data.jpyItemLabel(item, it) } ?: "")
                                         .filter { it.isNotEmpty() }
                                     if (parts.isNotEmpty()) Text(parts.joinToString(" · "),

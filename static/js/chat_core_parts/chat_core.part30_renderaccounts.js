@@ -974,7 +974,9 @@
         function addRequestCost(result, request, pricing, date, batch = false, flex = false, freeTier = false) {
             result.requests++;
             if (String(request.model).startsWith('grok-') && Number.isSafeInteger(request.cost_in_usd_ticks) && request.cost_in_usd_ticks >= 0) {
-                result.low += request.cost_in_usd_ticks / 1e10; result.high += request.cost_in_usd_ticks / 1e10;
+                const tickUsd = request.cost_in_usd_ticks / 1e10;
+                result.low += tickUsd; result.high += tickUsd;
+                if (result.breakdown) addBreakdownPart(result.breakdown, 'other', tickUsd, tickUsd);
                 result.priced++;
                 if (request.complete === false) result.unpriced++;
                 return;
@@ -998,6 +1000,7 @@
                 if (rate.cache_storage_per_hour != null) {
                     const storageCost = storageTok * rate.cache_storage_per_hour * (storageTtl / 3600) / 1e6;
                     result.low += storageCost; result.high += storageCost;
+                    if (result.breakdown) addBreakdownPart(result.breakdown, 'cache_storage', storageCost, storageCost);
                     result.priced++;
                     if (request.complete === false) result.unpriced++;
                 } else {
@@ -1012,6 +1015,7 @@
             if (long) result.long++;
             const cost = requestTokenCost(request, rate, long, batch, flex);
             result.low += cost.low; result.high += cost.high;
+            if (result.breakdown && cost.breakdown) mergeCostBreakdown(result.breakdown, cost.breakdown);
             if (cost.lowerBound) result.lowerBound = true;
             result.priced++;
             const missingTok = (input === null || output === null) && !cost.derived;

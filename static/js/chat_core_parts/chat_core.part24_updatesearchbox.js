@@ -573,6 +573,7 @@
                     jpy.id = 'token-detail-cost-jpy';
                     costDetail.append(usd, jpy);
                     fillCostEstimateJpy(jpy, msgCost);
+                    appendCostBreakdownSummary(costDetail, msgCost?.breakdown, costJpyRate);
                     const items = Array.isArray(msgCost?.items) ? msgCost.items : [];
                     if (items.length) {
                         const details = document.createElement('details');

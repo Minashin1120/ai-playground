@@ -29,7 +29,50 @@ internal object ModelCostPricing {
         return true
     }
 
-    data class Amount(val low: Double, val high: Double, val incomplete: Boolean, val lowerBound: Boolean, val derived: Boolean = false)
+    data class BreakdownPart(val low: Double = 0.0, val high: Double = 0.0) {
+        val priced: Boolean get() = low > 0.0 || high > 0.0
+        operator fun plus(other: BreakdownPart) = BreakdownPart(low + other.low, high + other.high)
+        operator fun minus(other: BreakdownPart) = BreakdownPart((low - other.low).coerceAtLeast(0.0), (high - other.high).coerceAtLeast(0.0))
+    }
+
+    data class CostBreakdown(
+        val input: BreakdownPart = BreakdownPart(),
+        val output: BreakdownPart = BreakdownPart(),
+        val cacheRead: BreakdownPart = BreakdownPart(),
+        val cacheWrite: BreakdownPart = BreakdownPart(),
+        val cacheStorage: BreakdownPart = BreakdownPart(),
+        val tools: BreakdownPart = BreakdownPart(),
+        val other: BreakdownPart = BreakdownPart()
+    ) {
+        fun rows(): List<Pair<String, BreakdownPart>> = listOf(
+            "入力" to input,
+            "出力" to output,
+            "キャッシュ読込" to cacheRead,
+            "キャッシュ書込" to cacheWrite,
+            "キャッシュ保存" to cacheStorage,
+            "ツール・検索" to tools,
+            "その他" to other
+        ).filter { it.second.priced }
+
+        operator fun plus(o: CostBreakdown) = CostBreakdown(
+            input + o.input, output + o.output, cacheRead + o.cacheRead,
+            cacheWrite + o.cacheWrite, cacheStorage + o.cacheStorage, tools + o.tools, other + o.other
+        )
+
+        operator fun minus(o: CostBreakdown) = CostBreakdown(
+            input - o.input, output - o.output, cacheRead - o.cacheRead,
+            cacheWrite - o.cacheWrite, cacheStorage - o.cacheStorage, tools - o.tools, other - o.other
+        )
+    }
+
+    data class Amount(
+        val low: Double,
+        val high: Double,
+        val incomplete: Boolean,
+        val lowerBound: Boolean,
+        val derived: Boolean = false,
+        val breakdown: CostBreakdown = CostBreakdown()
+    )
     fun amount(call: JSONObject, rate: JSONObject, long: Boolean, batch: Boolean, flex: Boolean = false): Amount {
         fun n(key: String) = ModelUsagePricing.count(call, key) ?: 0
         fun nOpt(key: String) = ModelUsagePricing.count(call, key)
@@ -78,8 +121,12 @@ internal object ModelCostPricing {
         val audioInTok = nOpt("audio_input_tokens")
         val textInTok = nOpt("text_input_tokens")
         val imgInTok = nOpt("image_input_tokens")
-        var lowInput = 0.0
-        var highInput = 0.0
+        var lowInOnly = 0.0
+        var highInOnly = 0.0
+        var lowCacheRead = 0.0
+        var highCacheRead = 0.0
+        var lowCacheWrite = 0.0
+        var highCacheWrite = 0.0
         if (audioInTok != null || textInTok != null || imgInTok != null) {
             val cText = n("cached_text_tokens"); val cImg = n("cached_image_tokens"); val cAudio = n("cached_audio_tokens")
             val hasModCache = !call.isNull("cached_text_tokens") || !call.isNull("cached_image_tokens") || !call.isNull("cached_audio_tokens")
@@ -95,36 +142,38 @@ internal object ModelCostPricing {
             val remOrd = (ordinary - ordText - ordImg - ordAudio).coerceAtLeast(0)
             val imgInRate = price("image_input", inRate)
             val audInRate = price("audio_input", inRate)
-            lowInput = ordText * inRate + ordImg * imgInRate + ordAudio * audInRate + remOrd * inRate
-            highInput = ordText * maxInput + ordImg * imgInRate + ordAudio * audInRate + remOrd * maxInput
+            lowInOnly = ordText * inRate + ordImg * imgInRate + ordAudio * audInRate + remOrd * inRate
+            highInOnly = ordText * maxInput + ordImg * imgInRate + ordAudio * audInRate + remOrd * maxInput
             if (hasModCache) {
                 val cachedImgRate = if (!rate.isNull("cached_image_input")) rate.optDouble("cached_image_input", cached) else if (!rate.isNull("cached_input")) cached else imgInRate
                 val cachedAudRate = if (!rate.isNull("cached_audio_input")) rate.optDouble("cached_audio_input", cached) else if (!rate.isNull("cached_input")) cached else audInRate
                 val modCache = (cText * cached + cImg * cachedImgRate + cAudio * cachedAudRate) * cachedFactor
-                lowInput += modCache; highInput += modCache
+                lowCacheRead += modCache; highCacheRead += modCache
             } else {
-                lowInput += read * cached * cachedFactor
-                highInput += read * maxCached * cachedFactor
+                lowCacheRead += read * cached * cachedFactor
+                highCacheRead += read * maxCached * cachedFactor
             }
         } else if (estAudioIn != null) {
             val v = estAudioIn * price("audio_input", inRate)
-            lowInput = v; highInput = v
+            lowInOnly = v; highInOnly = v
         } else {
             val modInMax = if (rate.optString("unit") == "image" && !rate.isNull("image_input")) maxOf(maxInput, rate.optDouble("image_input")) else maxInput
-            lowInput = ordinary * inRate + read * cached * cachedFactor
-            highInput = ordinary * (if (long) inRate else modInMax) + read * maxCached * cachedFactor
+            lowInOnly = ordinary * inRate
+            highInOnly = ordinary * (if (long) inRate else modInMax)
+            lowCacheRead = read * cached * cachedFactor
+            highCacheRead = read * maxCached * cachedFactor
         }
         for ((i, ttl) in lifetimes.withIndex()) {
             if (portions[i] > 0 && writes.isNull(ttl)) incomplete = true
-            lowInput += portions[i] * inRate * writes.optDouble(ttl, 1.0)
-            highInput += portions[i] * maxInput * writes.optDouble(ttl, 1.0)
+            lowCacheWrite += portions[i] * inRate * writes.optDouble(ttl, 1.0)
+            highCacheWrite += portions[i] * maxInput * writes.optDouble(ttl, 1.0)
         }
         val unknown = (written - portions.sum()).coerceAtLeast(0)
         if (unknown > 0) {
             incomplete = true
             val possible = writes.keys().asSequence().map { writes.getDouble(it) }.toList()
-            lowInput += unknown * inRate * (possible.minOrNull() ?: 1.0)
-            highInput += unknown * maxInput * (possible.maxOrNull() ?: 1.0)
+            lowCacheWrite += unknown * inRate * (possible.minOrNull() ?: 1.0)
+            highCacheWrite += unknown * maxInput * (possible.maxOrNull() ?: 1.0)
         }
         val imgOutTok = nOpt("image_output_tokens")
         val audOutTok = nOpt("audio_output_tokens")
@@ -173,11 +222,20 @@ internal object ModelCostPricing {
                 highOut = output * maxOut
             }
         }
-        var low = ((lowInput + lowOut) / 1e6 + perImageExtra) * mul
-        var high = if (isDefinitelyDeepSeekOffPeak(call, rate)) low else ((highInput + highOut) / 1e6 + perImageExtra) * mul
+        val offPeak = isDefinitelyDeepSeekOffPeak(call, rate)
+        val inPart = BreakdownPart((lowInOnly / 1e6) * mul, ((if (offPeak) lowInOnly else highInOnly) / 1e6) * mul)
+        val cacheReadPart = BreakdownPart((lowCacheRead / 1e6) * mul, ((if (offPeak) lowCacheRead else highCacheRead) / 1e6) * mul)
+        val cacheWritePart = BreakdownPart((lowCacheWrite / 1e6) * mul, ((if (offPeak) lowCacheWrite else highCacheWrite) / 1e6) * mul)
+        val outPart = BreakdownPart(((lowOut / 1e6) + perImageExtra) * mul, (((if (offPeak) lowOut else highOut) / 1e6) + perImageExtra) * mul)
+        var storagePart = BreakdownPart()
+        var toolsLow = 0.0
+        var toolsHigh = 0.0
+        var low = inPart.low + cacheReadPart.low + cacheWritePart.low + outPart.low
+        var high = inPart.high + cacheReadPart.high + cacheWritePart.high + outPart.high
         if (hasPricedStorage) {
             val storageUsd = storageTok!! * rate.getDouble("cache_storage_per_hour") * (storageTtl!! / 3600.0) / 1e6
             low += storageUsd; high += storageUsd
+            storagePart = BreakdownPart(storageUsd, storageUsd)
         }
         var lowerBound = false
         val tools = rate.optJSONObject("tool_rates") ?: JSONObject()
@@ -186,12 +244,14 @@ internal object ModelCostPricing {
             if (tools.isNull(key)) { incomplete = true; return }
             val cost = count * tools.getDouble(key)
             low += cost; high += cost
+            toolsLow += cost; toolsHigh += cost
         }
         val searches = n("web_search_calls")
         add(searches, if (call.optBoolean("search_preview")) "web_search_preview" else "web_search")
         if (searches > 0 && !call.optBoolean("search_preview") && rate.has("search_content_tokens")) {
             val cost = searches * rate.getDouble("search_content_tokens") * inRate / 1e6
             low += cost; high += cost
+            toolsLow += cost; toolsHigh += cost
         }
         add(n("file_search_calls"), "file_search")
         val queries = n("grounding_queries")
@@ -203,8 +263,10 @@ internal object ModelCostPricing {
                     val units = (ModelUsagePricing.count(call, "container_sessions") ?: 1) * maxOf(1, n("container_memory_gb"))
                     // Containers bill per minute with a 5-minute minimum; usage omits runtime, so 5 min..20-min block.
                     if (units > 0 && !tools.isNull("container_session") && !tools.isNull("container_session_minimum")) {
-                        low += units * tools.getDouble("container_session_minimum")
-                        high += units * tools.getDouble("container_session")
+                        val loC = units * tools.getDouble("container_session_minimum")
+                        val hiC = units * tools.getDouble("container_session")
+                        low += loC; high += hiC
+                        toolsLow += loC; toolsHigh += hiC
                     } else add(units, "container_session")
                     incomplete = true
                 }
@@ -212,6 +274,14 @@ internal object ModelCostPricing {
                 else -> add(code, "code_execution")
             }
         }
-        return Amount(low, high, incomplete, lowerBound, derived)
+        val breakdown = CostBreakdown(
+            input = inPart,
+            output = outPart,
+            cacheRead = cacheReadPart,
+            cacheWrite = cacheWritePart,
+            cacheStorage = storagePart,
+            tools = BreakdownPart(toolsLow, toolsHigh)
+        )
+        return Amount(low, high, incomplete, lowerBound, derived, breakdown)
     }
 }

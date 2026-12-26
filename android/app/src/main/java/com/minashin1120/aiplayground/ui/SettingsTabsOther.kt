@@ -362,7 +362,10 @@ internal fun usageCards(state: ChatState, model: ChatViewModel): List<SettingsCa
                 UsageModelRow(name, items.sumOf { it.low }, items.sumOf { it.high },
                     items.count { it.priced }, items.count { !it.priced })
             }?.sortedByDescending { it.high } ?: emptyList()
-            listOf("APIキー別" to keyRows, "モデル別" to modelRows).forEach { (heading, rows) ->
+            val categoryRows = cost?.breakdown?.rows()?.map { (label, part) ->
+                UsageModelRow(label, part.low, part.high, 1, 0)
+            } ?: emptyList()
+            listOf("項目別" to categoryRows, "APIキー別" to keyRows, "モデル別" to modelRows).forEach { (heading, rows) ->
                 if (rows.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(heading, fontSize = 11.sp, fontWeight = FontWeight.Bold,
@@ -376,10 +379,19 @@ internal fun usageCards(state: ChatState, model: ChatViewModel): List<SettingsCa
                                         fontSize = 11.sp, fontFamily = FontFamily.Monospace,
                                         color = if (web.isLight) web.text else Tw.gray300)
                                 }
-                                Text(
+                                val detailText = if (heading == "項目別") {
+                                    val partItem = com.minashin1120.aiplayground.data.CostItem(
+                                        low = row.low, high = row.high, priced = true
+                                    )
+                                    val jpy = jpyRate?.let { com.minashin1120.aiplayground.data.jpyItemLabel(partItem, it) } ?: ""
+                                    jpy.ifEmpty { "費用内訳" }
+                                } else {
                                     "API ${row.priced + row.unpriced}回 · 算定 ${row.priced}回" +
                                         (if (row.unpriced > 0) " · 未算入 ${row.unpriced}回" else "") +
-                                        if (row.inferred > 0) " · 一部現在の設定から推定" else "",
+                                        if (row.inferred > 0) " · 一部現在の設定から推定" else ""
+                                }
+                                Text(
+                                    detailText,
                                     fontSize = 10.sp, color = if (web.isLight) web.muted else Tw.gray400,
                                 )
                             }

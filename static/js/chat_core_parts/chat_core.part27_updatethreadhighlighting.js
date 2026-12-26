@@ -534,7 +534,12 @@
             }
             if (!silent) playChatTransition('history');
             const nextThreadId = tid !== null && tid !== undefined ? String(tid) : tid;
-            if (nextThreadId !== currentThreadId) modelChosenManually = false;
+            if (nextThreadId !== currentThreadId) {
+                modelChosenManually = false;
+                if (typeof window.resetPromptCacheAutoStateForChat === 'function') {
+                    window.resetPromptCacheAutoStateForChat(false);
+                }
+            }
             if (nextThreadId !== currentThreadId && typeof resetPromptBubbleCollapseState === 'function') {
                 resetPromptBubbleCollapseState();
             }

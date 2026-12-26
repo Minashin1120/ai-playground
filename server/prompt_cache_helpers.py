@@ -4,6 +4,47 @@ _PROMPT_CACHE_ALLOWED_TTLS = (
     '30m', '12h', 'in_memory', '24h', '5m', '15m', '1h', 'implicit',
 )
 
+PROMPT_CACHE_AUTO_THRESHOLD_MIN = 1
+PROMPT_CACHE_AUTO_THRESHOLD_MAX = 10_000_000
+PROMPT_CACHE_CONFIG_DEFAULTS = {
+    'auto_enable_enabled': False,
+    'auto_enable_threshold': 10000,
+}
+
+
+def normalize_prompt_cache_config(value):
+    """Return the clamped per-user PromptCache settings (always a full dict)."""
+    raw = value
+    if isinstance(value, str):
+        try:
+            raw = json.loads(value)
+        except (TypeError, ValueError):
+            raw = None
+    if not isinstance(raw, dict):
+        raw = {}
+    enabled_raw = raw.get('auto_enable_enabled', PROMPT_CACHE_CONFIG_DEFAULTS['auto_enable_enabled'])
+    if isinstance(enabled_raw, str):
+        enabled = enabled_raw.strip().lower() in ('1', 'true', 'yes', 'on')
+    else:
+        enabled = bool(enabled_raw)
+    thresh_raw = raw.get('auto_enable_threshold', PROMPT_CACHE_CONFIG_DEFAULTS['auto_enable_threshold'])
+    try:
+        if isinstance(thresh_raw, bool):
+            raise ValueError('bool')
+        threshold = int(float(thresh_raw))
+    except (TypeError, ValueError):
+        threshold = PROMPT_CACHE_CONFIG_DEFAULTS['auto_enable_threshold']
+    threshold = max(PROMPT_CACHE_AUTO_THRESHOLD_MIN, min(PROMPT_CACHE_AUTO_THRESHOLD_MAX, threshold))
+    return {
+        'auto_enable_enabled': enabled,
+        'auto_enable_threshold': threshold,
+    }
+
+
+def dump_prompt_cache_config(value):
+    """Serialize a normalized PromptCache config for storage in the TEXT column."""
+    return json.dumps(normalize_prompt_cache_config(value), ensure_ascii=False, separators=(",", ":"))
+
 _OPENAI_24H_ONLY_PREFIXES = (
     'gpt-5.5',
 )

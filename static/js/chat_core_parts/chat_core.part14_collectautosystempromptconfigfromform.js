@@ -162,6 +162,7 @@
             updateMinashinLinkUI(d);
             if(get('set-enter-to-send')) get('set-enter-to-send').checked = !!d.enter_to_send;
             if (typeof window.applyMathStepsSettings === 'function') window.applyMathStepsSettings(d);
+            if (typeof window.applyPromptCacheSettings === 'function') window.applyPromptCacheSettings(d);
             if(get('set-math-steps-enabled')) get('set-math-steps-enabled').checked = d.math_steps_enabled === true;
             if(get('set-default-math-steps')) get('set-default-math-steps').checked = d.default_math_steps === true;
             writePromptBarModeToForm(!!d.compact_prompt_mode, !!d.minimal_prompt_mode);

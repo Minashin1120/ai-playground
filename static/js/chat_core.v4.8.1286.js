@@ -4608,6 +4608,9 @@
             }
             refreshCostBar(details?.cost_messages || []);
             syncTokenBarVisibility();
+            if (typeof window.onConversationTotalTokensUpdated === 'function') {
+                window.onConversationTotalTokensUpdated(val);
+            }
         }
         const PROMPT_TOKEN_ESTIMATE_DEBOUNCE_MS = 700;
         let promptTokenEstimateTimer = null;
@@ -4989,7 +4992,7 @@
             { key: 'sysprompt', icon: 'fa-terminal', label: 'SysPrompt', checkboxId: 'enable-sys-prompt', containerId: 'sys-prompt-option', gear: true, gearAction: () => { if (window.openThreadModal) window.openThreadModal(); } },
             { key: 'thinking', icon: 'fa-brain', label: 'Thinking', checkboxId: 'enable-thinking', containerId: 'thinking-options', special: 'thinking' },
             { key: 'safety', icon: 'fa-shield-halved', label: 'Safety', selectId: 'safety-setting' },
-            { key: 'promptcache', icon: 'fa-database', label: 'PromptCache', checkboxId: 'enable-prompt-cache', containerId: 'prompt-cache-container' },
+            { key: 'promptcache', icon: 'fa-database', label: 'PromptCache', checkboxId: 'enable-prompt-cache', containerId: 'prompt-cache-container', gear: true, gearAction: () => { if (window.openPromptCacheModal) window.openPromptCacheModal(); } },
             { key: 'compress', icon: 'fa-compress-alt', label: 'Compress', checkboxId: 'enable-compression', containerId: 'compression-option', gear: true, gearAction: () => { if (window.openCompressionModal) window.openCompressionModal(); } },
             { key: 'tempchat', icon: 'fa-hourglass-half', label: '一時チャット', checkboxId: 'enable-temporary-chat', containerId: 'temporary-chat-container', gear: true, gearAction: () => openTemporaryChatSettings() }
         ];
@@ -5668,6 +5671,7 @@
             // toggleOptions は DOMContentLoaded 内（part08）で定義され、window 経由で公開される。
             if (typeof window.toggleOptions === 'function') window.toggleOptions();
             if (typeof window.applyMathStepsChatDefaults === 'function') window.applyMathStepsChatDefaults(d, useLast);
+            if (typeof window.applyPromptCacheSettings === 'function') window.applyPromptCacheSettings(d);
             applyMcpPromptChipUi();
         }
         function setEditUi(active) {
@@ -8753,9 +8757,14 @@
         };
         const getSelectedPromptCacheTtl = () => {
             const cacheChk = get('enable-prompt-cache');
+            if (!cacheChk || !cacheChk.checked || cacheChk.disabled) return '';
+            const modelVal = get('model-select') ? get('model-select').value : '';
+            const freeTier = !!(get('enable-gemini-free-tier') && get('enable-gemini-free-tier').checked);
+            const spec = getPromptCacheTtlSpec(modelVal, freeTier);
+            if (!spec || !spec.options.length) return '';
             const ttlSel = get('prompt-cache-ttl');
-            if (!cacheChk || !cacheChk.checked || !ttlSel || ttlSel.classList.contains('hidden')) return '';
-            return String(ttlSel.value || '').trim();
+            const val = ttlSel ? String(ttlSel.value || '').trim() : '';
+            return spec.options.some(o => o.value === val) ? val : spec.defaultValue;
         };
         const updatePromptCacheUi = () => {
             const cacheCont = get('prompt-cache-container');
@@ -8773,7 +8782,7 @@
             if (ttlSel) {
                 const modelVal = get('model-select') ? get('model-select').value : '';
                 const freeTier = !!(get('enable-gemini-free-tier') && get('enable-gemini-free-tier').checked);
-                const spec = enabled ? getPromptCacheTtlSpec(modelVal, freeTier) : null;
+                const spec = getPromptCacheTtlSpec(modelVal, freeTier);
                 if (spec && spec.options.length) {
                     const prev = String(ttlSel.value || '');
                     const sig = spec.options.map(o => o.value).join(',');
@@ -8788,9 +8797,11 @@
                         ttlSel.dataset.optionsSig = sig;
                     }
                     ttlSel.value = spec.options.some(o => o.value === prev) ? prev : spec.defaultValue;
-                    ttlSel.classList.remove('hidden');
+                    ttlSel.disabled = false;
                 } else {
-                    ttlSel.classList.add('hidden');
+                    ttlSel.innerHTML = '';
+                    ttlSel.dataset.optionsSig = '';
+                    ttlSel.disabled = true;
                 }
             }
             if (modelBtn) {
@@ -8807,6 +8818,7 @@
             const cacheChk = get('enable-prompt-cache');
             const wasOn = restoreOnFailure || !!(cacheChk && cacheChk.checked);
             if (cacheChk) cacheChk.checked = false;
+            if (typeof window.markPromptCacheAutoSuppressed === 'function') window.markPromptCacheAutoSuppressed();
             updatePromptCacheUi();
             if (typeof currentThreadId !== 'undefined' && currentThreadId) {
                 try {
@@ -8834,6 +8846,7 @@
                 cacheChk.addEventListener('change', () => {
                     updatePromptCacheUi();
                     if (cacheChk.checked) {
+                        if (typeof window.clearPromptCacheAutoSuppressed === 'function') window.clearPromptCacheAutoSuppressed();
                         const prov = getModelApiProvider(get('model-select') ? get('model-select').value : '');
                         const label = PROVIDER_LABELS[prov] || prov || '現在のAPI';
                         showToast(`PromptCache を有効化しました。以降は ${label} 以外のモデルに変更できません。`, 'info', true);
@@ -10780,6 +10793,7 @@
                 if (get('set-llm-transcribe-prompt')) get('set-llm-transcribe-prompt').value = d.llm_transcribe_prompt || '';
                 if (get('set-enter-to-send')) get('set-enter-to-send').checked = !!d.enter_to_send;
                 if (typeof window.applyMathStepsSettings === 'function') window.applyMathStepsSettings(d);
+                if (typeof window.applyPromptCacheSettings === 'function') window.applyPromptCacheSettings(d);
                 if (get('set-math-steps-enabled')) get('set-math-steps-enabled').checked = d.math_steps_enabled === true;
                 if (get('set-default-math-steps')) get('set-default-math-steps').checked = d.default_math_steps === true;
                 if (get('set-compact-prompt-mode') || get('set-minimal-prompt-mode') || get('set-prompt-bar-mode-normal')) {
@@ -11768,16 +11782,21 @@
                 const isGeminiCyber = modelLower === 'gemini-3.8-flash-cyber';
                 // DeepSeek KV cache and Z.AI context caching are automatic; neither uses an app-supplied prompt_cache_key.
                 const promptCacheSupported = isLlmModel() && !isDeepSeek && !isTts && !modelLower.includes('realtime') && !modelLower.includes('native-audio') && !modelLower.includes('live');
+                const cacheLabel = get('prompt-cache-label');
                 if (cacheCont) {
                     if (promptCacheSupported) {
                         cacheCont.classList.remove('hidden', 'opacity-50', 'pointer-events-none');
+                        if (cacheLabel) cacheLabel.classList.remove('pointer-events-none');
                         if (cacheChk) cacheChk.disabled = false;
                     } else {
                         if (cacheChk) { cacheChk.checked = false; cacheChk.disabled = true; }
-                        cacheCont.classList.add('opacity-50', 'pointer-events-none');
+                        cacheCont.classList.remove('pointer-events-none');
+                        cacheCont.classList.add('opacity-50');
+                        if (cacheLabel) cacheLabel.classList.add('pointer-events-none');
                     }
                 }
                 updatePromptCacheUi();
+                if (typeof window.evaluateAutoPromptCache === 'function') window.evaluateAutoPromptCache();
 
                 if (thinkOpts) thinkOpts.classList.add('hidden');
                 if (reasonOpts) reasonOpts.classList.add('hidden');
@@ -12859,6 +12878,7 @@
                 use_last_chat_settings: '直前のチャット設定を使用', branch_include_project: '分岐チャットをプロジェクトに含める', voice_studio_ui: '音声スタジオUI',
                 math_steps_enabled: '数学ステップ解説', math_steps_config: '数学ステップの設定',
                 default_math_steps: '既定: 数学ステップ',
+                prompt_cache_config: 'PromptCacheの設定',
                 temp_chat_timeout_seconds: '一時チャットの有効時間（秒）', default_model: '既定のモデル',
                 default_enable_search: '既定: Search', default_gemini_free_tier: '既定: Gemini無料枠', default_gemini_flex: '既定: Gemini Flex', default_enable_url_context: '既定: URLコンテキスト',
                 default_enable_maps: '既定: Maps', default_enable_python: '既定: Python',
@@ -13926,6 +13946,7 @@
             updateMinashinLinkUI(d);
             if(get('set-enter-to-send')) get('set-enter-to-send').checked = !!d.enter_to_send;
             if (typeof window.applyMathStepsSettings === 'function') window.applyMathStepsSettings(d);
+            if (typeof window.applyPromptCacheSettings === 'function') window.applyPromptCacheSettings(d);
             if(get('set-math-steps-enabled')) get('set-math-steps-enabled').checked = d.math_steps_enabled === true;
             if(get('set-default-math-steps')) get('set-default-math-steps').checked = d.default_math_steps === true;
             writePromptBarModeToForm(!!d.compact_prompt_mode, !!d.minimal_prompt_mode);
@@ -14929,6 +14950,7 @@
                 '/project': { id: 'project-modal', open: () => { if (typeof window.openProjectModal === 'function') window.openProjectModal(null); } },
                 '/compression': { id: 'compression-modal', open: () => window.openCompressionModal() },
                 '/math-steps': { id: 'math-steps-config-modal', open: () => window.openMathStepsModal() },
+                '/prompt-cache': { id: 'prompt-cache-modal', open: () => window.openPromptCacheModal() },
                 '/admin-bots': { id: 'bot-admin-modal', open: () => openBotAdminModal() },
                 '/admin-bot-logs': { id: 'bot-log-modal', open: () => openBotLogModal() }
             };
@@ -14958,6 +14980,7 @@
                     case 'move-thread-project-modal': if (window.closeMoveThreadProjectModal) window.closeMoveThreadProjectModal(); else hideModal(id); break;
                     case 'compression-modal': if (window.closeCompressionModal) window.closeCompressionModal(skipHistory); break;
                     case 'math-steps-config-modal': if (window.closeMathStepsModal) window.closeMathStepsModal(skipHistory); else hideModal(id); break;
+                    case 'prompt-cache-modal': if (window.closePromptCacheModal) window.closePromptCacheModal(skipHistory); else hideModal(id); break;
                     case 'bot-admin-modal': if (window.closeBotAdminModal) window.closeBotAdminModal(skipHistory); break;
                     case 'bot-log-modal': if (window.closeBotLogModal) window.closeBotLogModal(skipHistory); break;
                     case 'mcp-decision-modal':
@@ -24215,7 +24238,8 @@
             skip_2fa_on_google_login: { label: 'Googleログイン時の2FA', tab: '2fa', control: 'set-skip-2fa-google' },
             default_2fa_method: { label: '既定の2FA方式', tab: '2fa', control: 'set-default-2fa-method' },
             rich_paste_prompt_default: { label: 'リッチ貼り付けプロンプト', modal: 'rich-paste', control: 'rich-paste-prompt' },
-            rich_paste_prompt_use_custom_default: { label: 'リッチ貼り付けの既定値', modal: 'rich-paste', control: 'rich-paste-use-default' }
+            rich_paste_prompt_use_custom_default: { label: 'リッチ貼り付けの既定値', modal: 'rich-paste', control: 'rich-paste-use-default' },
+            prompt_cache_config: { label: 'PromptCacheの設定', modal: 'prompt-cache', control: 'prompt-cache-cfg-auto-enable' }
         };
 
         function formatAiSettingValue(value) {
@@ -24243,8 +24267,9 @@
                 if (typeof window.openSettingsModal === 'function') window.openSettingsModal();
                 return;
             }
-            if (target.modal === 'rich-paste') {
-                openRichPasteModal();
+            if (target.modal === 'rich-paste' || target.modal === 'prompt-cache') {
+                if (target.modal === 'rich-paste') openRichPasteModal();
+                else if (typeof window.openPromptCacheModal === 'function') window.openPromptCacheModal();
                 setTimeout(() => {
                     const control = get(target.control);
                     if (control) {
@@ -26886,7 +26911,12 @@
             }
             if (!silent) playChatTransition('history');
             const nextThreadId = tid !== null && tid !== undefined ? String(tid) : tid;
-            if (nextThreadId !== currentThreadId) modelChosenManually = false;
+            if (nextThreadId !== currentThreadId) {
+                modelChosenManually = false;
+                if (typeof window.resetPromptCacheAutoStateForChat === 'function') {
+                    window.resetPromptCacheAutoStateForChat(false);
+                }
+            }
             if (nextThreadId !== currentThreadId && typeof resetPromptBubbleCollapseState === 'function') {
                 resetPromptBubbleCollapseState();
             }
@@ -27545,6 +27575,9 @@
             currentLeafId = null;
             currentParentId = null;
             currentThreadPending = null;
+            if (typeof window.resetPromptCacheAutoStateForChat === 'function') {
+                window.resetPromptCacheAutoStateForChat(true);
+            }
             updateTotalTokenBar(0);
             if (typeof window.__refreshAdminThreadEncState === 'function') {
                 try { window.__refreshAdminThreadEncState(); } catch (_) {}
@@ -37965,3 +37998,292 @@
                 }, allSteps ? 650 : 520);
             } catch (e) {}
         }
+        // region: PromptCache settings modal & auto-enable by total tokens
+        const PROMPT_CACHE_AUTO_THRESHOLD_MIN = 1;
+        const PROMPT_CACHE_AUTO_THRESHOLD_MAX = 10000000;
+        const PROMPT_CACHE_CONFIG_DEFAULTS = Object.freeze({
+            auto_enable_enabled: false,
+            auto_enable_threshold: 10000
+        });
+        const promptCacheUiState = {
+            config: { ...PROMPT_CACHE_CONFIG_DEFAULTS },
+            loaded: false,
+            modalBusy: false,
+            initialTtl: '',
+            totalTokens: 0,
+            suppressedThreads: new Set()
+        };
+
+        function normalizePromptCacheConfig(raw) {
+            const src = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+            const enabled = src.auto_enable_enabled === true
+                || (typeof src.auto_enable_enabled === 'string' && ['1', 'true', 'yes', 'on'].includes(src.auto_enable_enabled.trim().toLowerCase()));
+            const parsed = Number(src.auto_enable_threshold);
+            const rawThreshold = (Number.isFinite(parsed) && typeof src.auto_enable_threshold !== 'boolean')
+                ? Math.trunc(parsed)
+                : PROMPT_CACHE_CONFIG_DEFAULTS.auto_enable_threshold;
+            const threshold = Math.max(
+                PROMPT_CACHE_AUTO_THRESHOLD_MIN,
+                Math.min(PROMPT_CACHE_AUTO_THRESHOLD_MAX, rawThreshold)
+            );
+            return {
+                auto_enable_enabled: enabled,
+                auto_enable_threshold: threshold
+            };
+        }
+
+        function getPromptCacheThreadKey() {
+            return (typeof currentThreadId !== 'undefined' && currentThreadId !== null && currentThreadId !== '')
+                ? String(currentThreadId)
+                : '__new__';
+        }
+
+        function isPromptCacheSupportedForCurrentModel() {
+            const cacheChk = get('enable-prompt-cache');
+            if (!cacheChk) return false;
+            return !cacheChk.disabled;
+        }
+
+        function markPromptCacheAutoSuppressed() {
+            promptCacheUiState.suppressedThreads.add(getPromptCacheThreadKey());
+        }
+        window.markPromptCacheAutoSuppressed = markPromptCacheAutoSuppressed;
+
+        function clearPromptCacheAutoSuppressed() {
+            promptCacheUiState.suppressedThreads.delete(getPromptCacheThreadKey());
+        }
+        window.clearPromptCacheAutoSuppressed = clearPromptCacheAutoSuppressed;
+
+        function resetPromptCacheAutoStateForChat(isNewChat = false) {
+            promptCacheUiState.totalTokens = 0;
+            if (isNewChat) {
+                promptCacheUiState.suppressedThreads.delete('__new__');
+            }
+        }
+        window.resetPromptCacheAutoStateForChat = resetPromptCacheAutoStateForChat;
+
+        function evaluateAutoPromptCache(overrideTotal = null) {
+            if (overrideTotal !== null && overrideTotal !== undefined) {
+                const n = Number(overrideTotal);
+                promptCacheUiState.totalTokens = Number.isFinite(n) && n > 0 ? Math.trunc(n) : 0;
+            }
+            const cfg = normalizePromptCacheConfig(promptCacheUiState.config);
+            if (!cfg.auto_enable_enabled) return false;
+            if (promptCacheUiState.totalTokens < cfg.auto_enable_threshold) return false;
+            const cacheChk = get('enable-prompt-cache');
+            if (!cacheChk || cacheChk.checked || cacheChk.disabled) return false;
+            if (promptCacheUiState.suppressedThreads.has(getPromptCacheThreadKey())) return false;
+            cacheChk.checked = true;
+            if (typeof updatePromptCacheUi === 'function') updatePromptCacheUi();
+            if (typeof refreshMinimalOptionItems === 'function') refreshMinimalOptionItems();
+            if (typeof showToast === 'function') {
+                showToast(
+                    `トータルトークンが ${cfg.auto_enable_threshold.toLocaleString('en-US')} 以上に達したため、PromptCache を自動で有効化しました。`,
+                    'info',
+                    true
+                );
+            }
+            return true;
+        }
+        window.evaluateAutoPromptCache = evaluateAutoPromptCache;
+
+        function onConversationTotalTokensUpdated(total) {
+            evaluateAutoPromptCache(total);
+        }
+        window.onConversationTotalTokensUpdated = onConversationTotalTokensUpdated;
+
+        function applyPromptCacheSettings(data) {
+            if (!data || typeof data !== 'object') return;
+            if (Object.prototype.hasOwnProperty.call(data, 'prompt_cache_config')) {
+                promptCacheUiState.config = normalizePromptCacheConfig(data.prompt_cache_config);
+            }
+            promptCacheUiState.loaded = true;
+            evaluateAutoPromptCache();
+        }
+        window.applyPromptCacheSettings = applyPromptCacheSettings;
+
+        function syncPromptCacheModalUi() {
+            const modelVal = get('model-select') ? String(get('model-select').value || '') : '';
+            const modelEl = get('prompt-cache-modal-model');
+            if (modelEl) modelEl.textContent = modelVal || '未選択';
+            const freeTier = !!(get('enable-gemini-free-tier') && get('enable-gemini-free-tier').checked);
+            const supported = isPromptCacheSupportedForCurrentModel();
+            const spec = (supported && typeof getPromptCacheTtlSpec === 'function')
+                ? getPromptCacheTtlSpec(modelVal, freeTier)
+                : null;
+            const ttlWrap = get('prompt-cache-ttl-wrap');
+            const ttlUnavailable = get('prompt-cache-ttl-unavailable');
+            const ttlNote = get('prompt-cache-ttl-note');
+            if (typeof updatePromptCacheUi === 'function') updatePromptCacheUi();
+            if (spec && Array.isArray(spec.options) && spec.options.length > 0) {
+                if (ttlWrap) ttlWrap.classList.remove('hidden');
+                if (ttlUnavailable) ttlUnavailable.classList.add('hidden');
+                if (ttlNote) {
+                    const enabled = !!(get('enable-prompt-cache') && get('enable-prompt-cache').checked);
+                    ttlNote.textContent = enabled
+                        ? '※ 選択した保持期間は次回の送信から適用されます。'
+                        : '※ PromptCache をオンにすると、選択した保持期間が次回の送信から適用されます。';
+                }
+            } else {
+                if (ttlWrap) ttlWrap.classList.add('hidden');
+                if (ttlUnavailable) {
+                    ttlUnavailable.classList.remove('hidden');
+                    const m = modelVal.trim().toLowerCase();
+                    const isGeminiExplicit = (m.startsWith('gemini-3') || m.startsWith('gemini-2.5'))
+                        && !m.startsWith('gemini-4')
+                        && !['image', 'tts', 'transcribe', 'live', 'audio', 'embedding', 'nano-banana'].some(tok => m.includes(tok));
+                    if (!supported) {
+                        ttlUnavailable.textContent = `現在のモデル（${modelVal || '未選択'}）は PromptCache に対応していません。`;
+                    } else if (isGeminiExplicit && freeTier) {
+                        ttlUnavailable.textContent = 'Gemini 無料枠では明示的な保持期間（TTL）を選択できません（有料枠にすると選択可能になります）。';
+                    } else {
+                        ttlUnavailable.textContent = `現在のモデル（${modelVal || '未選択'}）は保持期間の個別指定に対応していません（モデルの既定値が適用されます）。`;
+                    }
+                }
+            }
+            const autoChk = get('prompt-cache-cfg-auto-enable');
+            const thresholdWrap = get('prompt-cache-cfg-auto-threshold-wrap');
+            if (thresholdWrap && autoChk) {
+                thresholdWrap.classList.toggle('opacity-60', !autoChk.checked);
+            }
+        }
+
+        function openPromptCacheModal() {
+            const modal = get('prompt-cache-modal');
+            if (!modal) return;
+            const cfg = normalizePromptCacheConfig(promptCacheUiState.config);
+            const autoChk = get('prompt-cache-cfg-auto-enable');
+            const thresholdInput = get('prompt-cache-cfg-auto-threshold');
+            if (autoChk) autoChk.checked = cfg.auto_enable_enabled;
+            if (thresholdInput) thresholdInput.value = String(cfg.auto_enable_threshold);
+            syncPromptCacheModalUi();
+            const ttlSel = get('prompt-cache-ttl');
+            promptCacheUiState.initialTtl = ttlSel ? String(ttlSel.value || '') : '';
+            const status = get('prompt-cache-config-status');
+            if (status) status.textContent = '';
+            if (typeof showModal === 'function') showModal('prompt-cache-modal');
+            else modal.classList.remove('hidden');
+            if (location.pathname !== '/prompt-cache') {
+                try { history.pushState({ modal: 'prompt-cache' }, '', '/prompt-cache'); } catch (e) {}
+            }
+        }
+        window.openPromptCacheModal = openPromptCacheModal;
+
+        function closePromptCacheModal(skipHistory = false, committed = false) {
+            if (!committed) {
+                const ttlSel = get('prompt-cache-ttl');
+                if (ttlSel && promptCacheUiState.initialTtl) {
+                    const hasOpt = Array.from(ttlSel.options || []).some(o => o.value === promptCacheUiState.initialTtl);
+                    if (hasOpt) ttlSel.value = promptCacheUiState.initialTtl;
+                }
+            }
+            const modal = get('prompt-cache-modal');
+            if (modal) {
+                if (typeof hideModal === 'function') hideModal('prompt-cache-modal');
+                else modal.classList.add('hidden');
+            }
+            if (!skipHistory && location.pathname === '/prompt-cache') {
+                try { history.back(); } catch (e) {}
+            }
+        }
+        window.closePromptCacheModal = closePromptCacheModal;
+
+        async function savePromptCacheSettings() {
+            if (promptCacheUiState.modalBusy) return;
+            const autoChk = get('prompt-cache-cfg-auto-enable');
+            const thresholdInput = get('prompt-cache-cfg-auto-threshold');
+            const rawVal = thresholdInput ? String(thresholdInput.value || '').trim() : '';
+            const parsedNum = Number(rawVal);
+            if (autoChk && autoChk.checked && (!rawVal || !Number.isFinite(parsedNum) || parsedNum < PROMPT_CACHE_AUTO_THRESHOLD_MIN)) {
+                if (typeof showToast === 'function') showToast('しきい値は 1 以上の数値で入力してください。', 'error', true);
+                if (thresholdInput) thresholdInput.focus();
+                return;
+            }
+            const nextConfig = normalizePromptCacheConfig({
+                auto_enable_enabled: !!(autoChk && autoChk.checked),
+                auto_enable_threshold: rawVal ? parsedNum : promptCacheUiState.config.auto_enable_threshold
+            });
+            const prevConfig = normalizePromptCacheConfig(promptCacheUiState.config);
+            const configChanged = prevConfig.auto_enable_enabled !== nextConfig.auto_enable_enabled
+                || prevConfig.auto_enable_threshold !== nextConfig.auto_enable_threshold;
+            const ttlSel = get('prompt-cache-ttl');
+            if (ttlSel) promptCacheUiState.initialTtl = String(ttlSel.value || '');
+
+            if (!configChanged) {
+                if (typeof updatePromptCacheUi === 'function') updatePromptCacheUi();
+                closePromptCacheModal(false, true);
+                if (typeof showToast === 'function') showToast('PromptCache の設定を保存しました', 'success', false);
+                return;
+            }
+
+            promptCacheUiState.modalBusy = true;
+            const saveBtn = get('prompt-cache-config-save');
+            if (saveBtn) saveBtn.disabled = true;
+            const status = get('prompt-cache-config-status');
+            if (status) status.textContent = '保存しています…';
+            try {
+                const res = await apiFetch(CHAT_CONFIG.urls.handleSettings, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ prompt_cache_config: nextConfig })
+                });
+                if (!res.ok) throw new Error('設定を保存できませんでした');
+                promptCacheUiState.config = nextConfig;
+                if (typeof userSettingsSnapshot === 'object' && userSettingsSnapshot) {
+                    userSettingsSnapshot.prompt_cache_config = nextConfig;
+                }
+                clearPromptCacheAutoSuppressed();
+                if (typeof updatePromptCacheUi === 'function') updatePromptCacheUi();
+                if (status) status.textContent = '保存しました';
+                closePromptCacheModal(false, true);
+                const triggered = evaluateAutoPromptCache();
+                if (!triggered && typeof showToast === 'function') {
+                    showToast('PromptCache の設定を保存しました', 'success', false);
+                }
+            } catch (error) {
+                if (status) status.textContent = '';
+                if (typeof showToast === 'function') {
+                    showToast(error && error.message ? error.message : '設定を保存できませんでした', 'error', true);
+                }
+            } finally {
+                promptCacheUiState.modalBusy = false;
+                if (saveBtn) saveBtn.disabled = false;
+            }
+        }
+        window.savePromptCacheSettings = savePromptCacheSettings;
+
+        (function bindPromptCacheModalEvents() {
+            const init = () => {
+                const modal = get('prompt-cache-modal');
+                if (!modal || modal.dataset.promptCacheBound === '1') return;
+                modal.dataset.promptCacheBound = '1';
+                const autoChk = get('prompt-cache-cfg-auto-enable');
+                if (autoChk) {
+                    autoChk.addEventListener('change', () => {
+                        const wrap = get('prompt-cache-cfg-auto-threshold-wrap');
+                        if (wrap) wrap.classList.toggle('opacity-60', !autoChk.checked);
+                    });
+                }
+                modal.querySelectorAll('[data-prompt-cache-threshold]').forEach((btn) => {
+                    btn.addEventListener('click', () => {
+                        const input = get('prompt-cache-cfg-auto-threshold');
+                        if (input) input.value = btn.getAttribute('data-prompt-cache-threshold') || '10000';
+                        if (autoChk && !autoChk.checked) {
+                            autoChk.checked = true;
+                            autoChk.dispatchEvent(new Event('change'));
+                        }
+                    });
+                });
+                modal.addEventListener('click', (event) => {
+                    if (event.target === modal) closePromptCacheModal();
+                });
+                document.addEventListener('keydown', (event) => {
+                    if (event.key === 'Escape' && get('prompt-cache-modal')?.classList.contains('modal-open')) {
+                        closePromptCacheModal();
+                    }
+                });
+            };
+            if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+            else init();
+        })();
+        // endregion

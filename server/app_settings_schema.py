@@ -565,6 +565,11 @@ def ensure_user_math_steps_columns():
         ("default_math_steps", "ALTER TABLE user ADD COLUMN default_math_steps BOOLEAN DEFAULT 0"),
     ])
 
+def ensure_user_prompt_cache_config_column():
+    _ensure_table_columns('user', [
+        ("prompt_cache_config", "ALTER TABLE user ADD COLUMN prompt_cache_config TEXT"),
+    ])
+
 def ensure_message_math_steps_state_column():
     _ensure_table_columns('message', [
         ("math_steps_state", "ALTER TABLE message ADD COLUMN math_steps_state TEXT"),

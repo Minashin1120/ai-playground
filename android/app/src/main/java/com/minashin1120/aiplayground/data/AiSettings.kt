@@ -28,6 +28,7 @@ val AI_SETTING_JUMP_TARGETS = mapOf(
     "math_steps_enabled" to AiSettingTarget("数学ステップ解説を有効にする"),
     "default_math_steps" to AiSettingTarget("既定の数学ステップ"),
     "math_steps_config" to AiSettingTarget("数学ステップの設定"),
+    "prompt_cache_config" to AiSettingTarget("PromptCacheの設定"),
     "auto_search_on_links" to AiSettingTarget("Xリンクの自動検索"),
     "mic_transcribe_mode" to AiSettingTarget("マイク文字起こし方式"),
     "stt_model" to AiSettingTarget("STTモデル"),

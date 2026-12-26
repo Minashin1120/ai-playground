@@ -191,6 +191,10 @@ with app.app_context():
     except Exception:
         pass
     try:
+        ensure_user_prompt_cache_config_column()
+    except Exception:
+        pass
+    try:
         ensure_message_math_steps_state_column()
     except Exception:
         pass

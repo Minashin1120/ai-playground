@@ -51,6 +51,8 @@ class User(UserMixin, db.Model):
     math_steps_enabled = db.Column(db.Boolean, default=False)
     math_steps_config = db.Column(db.Text, nullable=True)
     default_math_steps = db.Column(db.Boolean, default=False)
+    # PromptCache: 自動有効化などの詳細設定JSON
+    prompt_cache_config = db.Column(db.Text, nullable=True)
     temp_chat_timeout_seconds = db.Column(db.Integer, default=_TEMP_CHAT_DEFAULT_TIMEOUT_SECONDS)
     default_model = db.Column(db.String(64), default="gemini-3.6-flash")
     default_enable_search = db.Column(db.Boolean, default=False)

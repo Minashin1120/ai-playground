@@ -296,6 +296,7 @@ def _mobile_preferences_payload():
         'math_steps_enabled': bool(getattr(user, 'math_steps_enabled', False)),
         'math_steps_config': normalize_math_steps_config(getattr(user, 'math_steps_config', None)),
         'default_math_steps': bool(getattr(user, 'default_math_steps', False)),
+        'prompt_cache_config': normalize_prompt_cache_config(getattr(user, 'prompt_cache_config', None)),
         'compact_prompt_mode': bool(getattr(user, 'compact_prompt_mode', False)),
         'minimal_prompt_mode': bool(getattr(user, 'minimal_prompt_mode', False)),
         'prompt_bar_mode': _mobile_prompt_bar_mode(user),
@@ -437,6 +438,8 @@ def mobile_preferences():
             setattr(current_user, key, bool(data[key]))
     if 'math_steps_config' in data:
         current_user.math_steps_config = dump_math_steps_config(data.get('math_steps_config'))
+    if 'prompt_cache_config' in data:
+        current_user.prompt_cache_config = dump_prompt_cache_config(data.get('prompt_cache_config'))
     if 'prompt_bar_mode' in data:
         mode = str(data.get('prompt_bar_mode') or '').strip()
         if mode not in _MOBILE_PROMPT_BAR_MODES:

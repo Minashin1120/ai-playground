@@ -19,6 +19,7 @@ AI_SAFE_EDITABLE_FIELDS = {
     'enter_to_send', 'use_sw_cache', 'compact_prompt_mode', 'minimal_prompt_mode', 'auto_search_on_links',
     'use_last_chat_settings', 'branch_include_project', 'voice_studio_ui', 'temp_chat_timeout_seconds', 'theme_color', 'liquid_glass_enabled', 'light_mode_enabled',
     'math_steps_enabled', 'math_steps_config', 'default_math_steps',
+    'prompt_cache_config',
     # Rich paste custom prompt
     'rich_paste_prompt_default', 'rich_paste_prompt_use_custom_default',
     # Debug / metrics (user opt-in)
@@ -79,6 +80,7 @@ def _get_ai_safe_settings_snapshot(user):
         'math_steps_enabled': bool(getattr(user, 'math_steps_enabled', False)),
         'math_steps_config': normalize_math_steps_config(getattr(user, 'math_steps_config', None)),
         'default_math_steps': bool(getattr(user, 'default_math_steps', False)),
+        'prompt_cache_config': normalize_prompt_cache_config(getattr(user, 'prompt_cache_config', None)),
         'enable_latency_metrics': bool(getattr(user, 'enable_latency_metrics', False)),
         'enable_client_debug_log': bool(getattr(user, 'enable_client_debug_log', False)),
         'show_header_feedback_button': bool(getattr(user, 'show_header_feedback_button', False)),
@@ -188,6 +190,9 @@ def _apply_ai_settings_update(current_user, delta):
                 applied[key] = current_user.math_steps_enabled
             elif key == 'math_steps_config':
                 current_user.math_steps_config = dump_math_steps_config(val)
+                applied[key] = "(更新)"
+            elif key == 'prompt_cache_config':
+                current_user.prompt_cache_config = dump_prompt_cache_config(val)
                 applied[key] = "(更新)"
             elif key == 'default_math_steps':
                 current_user.default_math_steps = bool(val)

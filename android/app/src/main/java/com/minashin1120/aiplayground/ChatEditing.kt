@@ -127,6 +127,7 @@ internal class ChatEditing(
         val leaf = latestLeafId(all, targetMessageId)
         // Web keeps ‹ › choices for this visit only; reopening shows the pinned or the latest branch.
         mutable.update { withLatestPromptOptions(it.copy(leafId = leaf, messages = activeBranchPath(all, leaf))) }
+        composer.maybeAutoEnablePromptCache()
     }
 
     fun switchBranchByIndex(siblings: List<ChatMessage>, index: Int) {

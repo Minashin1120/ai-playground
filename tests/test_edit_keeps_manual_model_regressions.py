@@ -40,7 +40,8 @@ class WebEditKeepsManualModelTests(unittest.TestCase):
     def test_flag_resets_only_for_another_or_new_chat(self):
         part16 = _part()
         load = _between(part16, "async function loadMessages(tid, opts = {}) {", "async function loadSkills()")
-        self.assertIn("if (nextThreadId !== currentThreadId) modelChosenManually = false;", load)
+        reset_block = _between(load, "if (nextThreadId !== currentThreadId) {", "}")
+        self.assertIn("modelChosenManually = false;", reset_block)
         self.assertIn("if (threadData.last_model && !modelChosenManually) {", load)
         new_chat = _between(part16, "function startNewChat(opts = {}) {", "restoreLatestPromptOptions();")
         self.assertIn("modelChosenManually = false;", new_chat)

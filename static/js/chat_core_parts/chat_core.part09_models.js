@@ -846,9 +846,14 @@
         };
         const getSelectedPromptCacheTtl = () => {
             const cacheChk = get('enable-prompt-cache');
+            if (!cacheChk || !cacheChk.checked || cacheChk.disabled) return '';
+            const modelVal = get('model-select') ? get('model-select').value : '';
+            const freeTier = !!(get('enable-gemini-free-tier') && get('enable-gemini-free-tier').checked);
+            const spec = getPromptCacheTtlSpec(modelVal, freeTier);
+            if (!spec || !spec.options.length) return '';
             const ttlSel = get('prompt-cache-ttl');
-            if (!cacheChk || !cacheChk.checked || !ttlSel || ttlSel.classList.contains('hidden')) return '';
-            return String(ttlSel.value || '').trim();
+            const val = ttlSel ? String(ttlSel.value || '').trim() : '';
+            return spec.options.some(o => o.value === val) ? val : spec.defaultValue;
         };
         const updatePromptCacheUi = () => {
             const cacheCont = get('prompt-cache-container');
@@ -866,7 +871,7 @@
             if (ttlSel) {
                 const modelVal = get('model-select') ? get('model-select').value : '';
                 const freeTier = !!(get('enable-gemini-free-tier') && get('enable-gemini-free-tier').checked);
-                const spec = enabled ? getPromptCacheTtlSpec(modelVal, freeTier) : null;
+                const spec = getPromptCacheTtlSpec(modelVal, freeTier);
                 if (spec && spec.options.length) {
                     const prev = String(ttlSel.value || '');
                     const sig = spec.options.map(o => o.value).join(',');
@@ -881,9 +886,11 @@
                         ttlSel.dataset.optionsSig = sig;
                     }
                     ttlSel.value = spec.options.some(o => o.value === prev) ? prev : spec.defaultValue;
-                    ttlSel.classList.remove('hidden');
+                    ttlSel.disabled = false;
                 } else {
-                    ttlSel.classList.add('hidden');
+                    ttlSel.innerHTML = '';
+                    ttlSel.dataset.optionsSig = '';
+                    ttlSel.disabled = true;
                 }
             }
             if (modelBtn) {
@@ -900,6 +907,7 @@
             const cacheChk = get('enable-prompt-cache');
             const wasOn = restoreOnFailure || !!(cacheChk && cacheChk.checked);
             if (cacheChk) cacheChk.checked = false;
+            if (typeof window.markPromptCacheAutoSuppressed === 'function') window.markPromptCacheAutoSuppressed();
             updatePromptCacheUi();
             if (typeof currentThreadId !== 'undefined' && currentThreadId) {
                 try {
@@ -927,6 +935,7 @@
                 cacheChk.addEventListener('change', () => {
                     updatePromptCacheUi();
                     if (cacheChk.checked) {
+                        if (typeof window.clearPromptCacheAutoSuppressed === 'function') window.clearPromptCacheAutoSuppressed();
                         const prov = getModelApiProvider(get('model-select') ? get('model-select').value : '');
                         const label = PROVIDER_LABELS[prov] || prov || '現在のAPI';
                         showToast(`PromptCache を有効化しました。以降は ${label} 以外のモデルに変更できません。`, 'info', true);

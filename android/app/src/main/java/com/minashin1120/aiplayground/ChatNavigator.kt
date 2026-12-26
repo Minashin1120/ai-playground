@@ -65,6 +65,7 @@ internal class ChatNavigator(
         cancelHeartbeat()
         pendingSend.clearEdit()
         composer.modelChosenManually = false
+        composer.resetAutoPromptCacheForNewChat()
         val transition = nextTransition(ChatTransitionKind.NEW_CHAT)
         mutable.update { current -> withModelRules(withNewChatDefaults(withLatestPromptOptions(current).copy(selected = null, messages = emptyList(), allMessages = emptyList(), leafId = null, settingsBubbles = emptyList(),
             editingMessageId = null, editingMathStepContext = null, editingMathStepSuppressed = false, jobId = null, streaming = false,

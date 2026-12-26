@@ -197,6 +197,60 @@
         </div>
     </div>
 
+    <!-- PromptCache 設定モーダル（プロンプトバーの歯車から開く） -->
+    <div id="prompt-cache-modal" role="dialog" aria-modal="true" aria-labelledby="prompt-cache-modal-heading" class="fixed inset-0 bg-gray-900/95 z-[200] hidden items-center justify-center backdrop-blur-sm modal-overlay app-modal-overlay overflow-y-auto">
+        <div class="app-modal-panel app-modal-panel--md modal-panel">
+            <div class="app-modal-header">
+                <div class="app-modal-title-wrap">
+                    <div class="app-modal-title-icon app-modal-title-icon--info"><i class="fas fa-database"></i></div>
+                    <div class="app-modal-title-text">
+                        <h2 id="prompt-cache-modal-heading" class="app-modal-title">PromptCache 設定</h2>
+                        <p class="app-modal-subtitle">キャッシュ保持期間と自動有効化を設定</p>
+                    </div>
+                </div>
+                <button type="button" class="app-modal-close" aria-label="閉じる" data-progress-no-spinner="true" onclick="closePromptCacheModal()"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="app-modal-body space-y-5">
+                <div class="space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <h3 class="text-xs font-bold text-teal-300">キャッシュ保持期間（TTL / Retention）</h3>
+                        <span id="prompt-cache-modal-model" class="text-[11px] text-gray-400 truncate max-w-[55%]"></span>
+                    </div>
+                    <div id="prompt-cache-ttl-wrap" class="space-y-1.5">
+                        <label for="prompt-cache-ttl" class="text-xs text-gray-400 block">保持期間</label>
+                        <select id="prompt-cache-ttl" class="w-full bg-gray-900 border border-gray-600 rounded px-3 py-2 text-sm text-white outline-none" title="キャッシュ保持期間（TTL / Retention）"></select>
+                        <p id="prompt-cache-ttl-note" class="text-[10px] text-gray-400"></p>
+                    </div>
+                    <div id="prompt-cache-ttl-unavailable" class="hidden text-xs text-gray-400 bg-gray-900/60 border border-gray-700/70 rounded-lg px-3 py-2.5"></div>
+                </div>
+
+                <div class="border-t border-gray-700/80 pt-4 space-y-3">
+                    <h3 class="text-xs font-bold text-teal-300">トータルトークンによる自動有効化</h3>
+                    <label class="flex items-start gap-2 text-xs text-gray-200 cursor-pointer">
+                        <input type="checkbox" id="prompt-cache-cfg-auto-enable" class="accent-teal-400 w-4 h-4 mt-0.5 shrink-0">
+                        <span>トータルトークンがしきい値に達したら自動でオンにする<div class="text-[10px] text-gray-500 mt-0.5">現在のチャットのトータルトークンが指定した値に達すると、対応モデル使用時に PromptCache を自動でオンにします。</div></span>
+                    </label>
+                    <div id="prompt-cache-cfg-auto-threshold-wrap" class="space-y-2">
+                        <label for="prompt-cache-cfg-auto-threshold" class="text-xs text-gray-400 block">しきい値（tokens）</label>
+                        <input type="number" id="prompt-cache-cfg-auto-threshold" min="1" max="10000000" step="1000" value="10000" inputmode="numeric" class="w-full bg-gray-900 border border-gray-600 rounded px-3 py-2 text-sm text-white outline-none">
+                        <div class="flex flex-wrap gap-1.5">
+                            <button type="button" data-prompt-cache-threshold="10000" class="px-2 py-1 rounded border border-gray-600 bg-gray-800/80 hover:bg-gray-700 text-[11px] text-gray-200 transition">10,000</button>
+                            <button type="button" data-prompt-cache-threshold="20000" class="px-2 py-1 rounded border border-gray-600 bg-gray-800/80 hover:bg-gray-700 text-[11px] text-gray-200 transition">20,000</button>
+                            <button type="button" data-prompt-cache-threshold="50000" class="px-2 py-1 rounded border border-gray-600 bg-gray-800/80 hover:bg-gray-700 text-[11px] text-gray-200 transition">50,000</button>
+                            <button type="button" data-prompt-cache-threshold="100000" class="px-2 py-1 rounded border border-gray-600 bg-gray-800/80 hover:bg-gray-700 text-[11px] text-gray-200 transition">100,000</button>
+                        </div>
+                        <p class="text-[10px] text-gray-500">※ 同じチャットで手動で PromptCache をオフにした場合は、そのチャットでは自動有効化しません。</p>
+                    </div>
+                </div>
+                <div id="prompt-cache-config-status" role="status" aria-live="polite" class="text-[11px] text-teal-300 min-h-[1em]"></div>
+            </div>
+            <div class="app-modal-footer">
+                <button type="button" id="prompt-cache-config-cancel" data-progress-no-spinner="true" class="app-modal-btn app-modal-btn--ghost" onclick="closePromptCacheModal()">キャンセル</button>
+                <button type="button" id="prompt-cache-config-save" data-progress-no-spinner="true" class="app-modal-btn app-modal-btn--primary" onclick="savePromptCacheSettings()">保存</button>
+            </div>
+        </div>
+    </div>
+
     <!-- 設定プリセット管理モーダル -->
     <div id="prompt-preset-modal" role="dialog" aria-modal="true" aria-labelledby="prompt-preset-modal-heading" class="fixed inset-0 bg-gray-900/95 z-[200] hidden items-center justify-center backdrop-blur-sm modal-overlay app-modal-overlay overflow-y-auto">
         <div class="app-modal-panel app-modal-panel--lg modal-panel">

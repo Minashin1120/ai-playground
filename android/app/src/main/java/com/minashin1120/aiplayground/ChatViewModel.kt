@@ -502,6 +502,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
     fun saveMathStepsConfig(config: MathStepsConfig) = preferences.saveMathStepsConfig(config)
+    fun savePromptCacheSettings(ttl: String?, config: PromptCacheConfig, configChanged: Boolean) =
+        preferences.savePromptCacheSettings(ttl, config, configChanged)
     fun toggleTemporaryChat() = threadActions.toggleTemporaryChat()
     fun selectCodingTarget(target: CodingTarget?) = composer.selectCodingTarget(target)
     fun setImageMask(reference: String?) = composer.setImageMask(reference)

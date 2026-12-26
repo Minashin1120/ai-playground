@@ -92,7 +92,8 @@
             skip_2fa_on_google_login: { label: 'Googleログイン時の2FA', tab: '2fa', control: 'set-skip-2fa-google' },
             default_2fa_method: { label: '既定の2FA方式', tab: '2fa', control: 'set-default-2fa-method' },
             rich_paste_prompt_default: { label: 'リッチ貼り付けプロンプト', modal: 'rich-paste', control: 'rich-paste-prompt' },
-            rich_paste_prompt_use_custom_default: { label: 'リッチ貼り付けの既定値', modal: 'rich-paste', control: 'rich-paste-use-default' }
+            rich_paste_prompt_use_custom_default: { label: 'リッチ貼り付けの既定値', modal: 'rich-paste', control: 'rich-paste-use-default' },
+            prompt_cache_config: { label: 'PromptCacheの設定', modal: 'prompt-cache', control: 'prompt-cache-cfg-auto-enable' }
         };
 
         function formatAiSettingValue(value) {
@@ -120,8 +121,9 @@
                 if (typeof window.openSettingsModal === 'function') window.openSettingsModal();
                 return;
             }
-            if (target.modal === 'rich-paste') {
-                openRichPasteModal();
+            if (target.modal === 'rich-paste' || target.modal === 'prompt-cache') {
+                if (target.modal === 'rich-paste') openRichPasteModal();
+                else if (typeof window.openPromptCacheModal === 'function') window.openPromptCacheModal();
                 setTimeout(() => {
                     const control = get(target.control);
                     if (control) {

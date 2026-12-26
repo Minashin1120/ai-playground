@@ -75,10 +75,12 @@ internal class ChatPreferences(
         }
         if (!applyDefaults || state.value.chatTransitionId != transitionId || state.value.selected != null || state.value.streaming) {
             mutable.update { it.copy(preferences = preferences) }
+            composer.maybeAutoEnablePromptCache()
             return
         }
         mutable.update { it.copy(preferences = preferences)
             .withNewChatDefaults(preserveSelectedModel = composer.modelChosenManually).let(composer::applyModelRules) }
+        composer.maybeAutoEnablePromptCache()
     }
 
     fun loadPreferences() {
@@ -116,6 +118,30 @@ internal class ChatPreferences(
                 val reply = backend().put("/api/mobile/v1/preferences",
                     JSONObject().put("math_steps_config", config.toJson()), token())
                 mutable.update { it.copy(preferences = parsePreferences(reply)) }
+            }.onFailure { report(it) }
+        }
+    }
+
+    /** Web `savePromptCacheSettings`: updates selected TTL immediately and persists auto-enable settings when changed. */
+    fun savePromptCacheSettings(ttl: String?, config: PromptCacheConfig, configChanged: Boolean) {
+        if (ttl != null) composer.generationOption("prompt_cache_ttl", ttl)
+        if (!configChanged) {
+            notify("PromptCache の設定を保存しました")
+            return
+        }
+        scope.launch {
+            if (notifyOffline("オフライン中は設定を保存できません。")) return@launch
+            runCatching {
+                val reply = backend().put(
+                    "/api/mobile/v1/preferences",
+                    JSONObject().put("prompt_cache_config", config.normalized().toJson()),
+                    token(),
+                )
+                mutable.update { it.copy(preferences = parsePreferences(reply)) }
+                composer.clearAutoPromptCacheSuppression()
+                if (!composer.maybeAutoEnablePromptCache()) {
+                    notify("PromptCache の設定を保存しました")
+                }
             }.onFailure { report(it) }
         }
     }

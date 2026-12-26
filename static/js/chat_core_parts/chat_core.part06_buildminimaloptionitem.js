@@ -580,6 +580,7 @@
             // toggleOptions は DOMContentLoaded 内（part08）で定義され、window 経由で公開される。
             if (typeof window.toggleOptions === 'function') window.toggleOptions();
             if (typeof window.applyMathStepsChatDefaults === 'function') window.applyMathStepsChatDefaults(d, useLast);
+            if (typeof window.applyPromptCacheSettings === 'function') window.applyPromptCacheSettings(d);
             applyMcpPromptChipUi();
         }
         function setEditUi(active) {

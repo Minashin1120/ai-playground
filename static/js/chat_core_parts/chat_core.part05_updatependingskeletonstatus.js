@@ -509,6 +509,9 @@
             }
             refreshCostBar(details?.cost_messages || []);
             syncTokenBarVisibility();
+            if (typeof window.onConversationTotalTokensUpdated === 'function') {
+                window.onConversationTotalTokensUpdated(val);
+            }
         }
         const PROMPT_TOKEN_ESTIMATE_DEBOUNCE_MS = 700;
         let promptTokenEstimateTimer = null;
@@ -890,7 +893,7 @@
             { key: 'sysprompt', icon: 'fa-terminal', label: 'SysPrompt', checkboxId: 'enable-sys-prompt', containerId: 'sys-prompt-option', gear: true, gearAction: () => { if (window.openThreadModal) window.openThreadModal(); } },
             { key: 'thinking', icon: 'fa-brain', label: 'Thinking', checkboxId: 'enable-thinking', containerId: 'thinking-options', special: 'thinking' },
             { key: 'safety', icon: 'fa-shield-halved', label: 'Safety', selectId: 'safety-setting' },
-            { key: 'promptcache', icon: 'fa-database', label: 'PromptCache', checkboxId: 'enable-prompt-cache', containerId: 'prompt-cache-container' },
+            { key: 'promptcache', icon: 'fa-database', label: 'PromptCache', checkboxId: 'enable-prompt-cache', containerId: 'prompt-cache-container', gear: true, gearAction: () => { if (window.openPromptCacheModal) window.openPromptCacheModal(); } },
             { key: 'compress', icon: 'fa-compress-alt', label: 'Compress', checkboxId: 'enable-compression', containerId: 'compression-option', gear: true, gearAction: () => { if (window.openCompressionModal) window.openCompressionModal(); } },
             { key: 'tempchat', icon: 'fa-hourglass-half', label: '一時チャット', checkboxId: 'enable-temporary-chat', containerId: 'temporary-chat-container', gear: true, gearAction: () => openTemporaryChatSettings() }
         ];

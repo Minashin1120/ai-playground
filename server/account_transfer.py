@@ -17,6 +17,7 @@ ACCOUNT_SETTING_FIELDS = (
     "theme_color", "liquid_glass_enabled", "light_mode_enabled", "auto_search_on_links", "compact_prompt_mode",
     "minimal_prompt_mode",
     "math_steps_enabled", "math_steps_config", "default_math_steps",
+    "prompt_cache_config",
     "use_last_chat_settings", "branch_include_project", "voice_studio_ui", "temp_chat_timeout_seconds", "default_model",
     "default_enable_search", "default_gemini_free_tier", "default_gemini_flex", "default_enable_url_context", "default_enable_maps",
     "default_enable_python", "default_enable_file_creation", "default_enable_thinking", "default_thinking_level",
@@ -58,6 +59,7 @@ ACCOUNT_TEXT_SETTING_LIMITS = {
     "llm_transcribe_prompt": 100_000,
     "rich_paste_prompt_default": 100_000,
     "math_steps_config": 20_000,
+    "prompt_cache_config": 20_000,
 }
 ACCOUNT_TRANSFER_JOB_RE = re.compile(r"^[a-f0-9]{32}$")
 ACCOUNT_EXPORT_RETENTION_SECONDS = 3600
@@ -938,6 +940,10 @@ def _normalize_imported_account_settings(user, values):
             if value is None or value == "":
                 continue
             value = dump_math_steps_config(value)
+        elif field == "prompt_cache_config":
+            if value is None or value == "":
+                continue
+            value = dump_prompt_cache_config(value)
         else:
             value = _safe_account_import_text(value, ACCOUNT_TEXT_SETTING_LIMITS.get(field, 4096))
         if field in {"default_model", "default_vision_model", "last_model"} and value not in ALL_VALID_MODEL_IDS:

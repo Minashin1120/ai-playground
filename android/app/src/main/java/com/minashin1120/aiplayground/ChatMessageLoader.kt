@@ -38,6 +38,7 @@ internal class ChatMessageLoader(
     private val latestPromptOptions: (ChatState) -> ChatState,
     private val syncHeartbeat: () -> Unit,
     private val resume: () -> Unit,
+    private val onMessagesLoaded: () -> Unit = {},
 ) {
     private var generation = 0L
     /** Web `suppressedPendingJobIds`: jobs the user stopped are not rejoined while the server winds them down. */
@@ -179,6 +180,7 @@ internal class ChatMessageLoader(
             if (!inPlace && !manualModelChosen()) reply.nullableString("last_model").takeIf { it.isNotBlank() && it != state.value.model }?.let(chooseModel)
             if (!inPlace && autoResume) mutable.update { latestPromptOptions(it) }
         }
+        onMessagesLoaded()
         if (!deviceChat(id)) state.value.account?.let { account ->
             withContext(Dispatchers.IO) {
                 offlineCache.saveThread(
@@ -239,6 +241,7 @@ internal class ChatMessageLoader(
             offline = if (cachedPayload != null) true else it.offline,
         ) }
         if (!older) mutable.update { latestPromptOptions(it) }
+        onMessagesLoaded()
         generations.restore(mutable, id, finished = streamFinished)
     }
 }

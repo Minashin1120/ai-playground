@@ -137,6 +137,9 @@
             currentLeafId = null;
             currentParentId = null;
             currentThreadPending = null;
+            if (typeof window.resetPromptCacheAutoStateForChat === 'function') {
+                window.resetPromptCacheAutoStateForChat(true);
+            }
             updateTotalTokenBar(0);
             if (typeof window.__refreshAdminThreadEncState === 'function') {
                 try { window.__refreshAdminThreadEncState(); } catch (_) {}

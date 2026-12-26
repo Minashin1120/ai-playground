@@ -475,6 +475,7 @@ internal class ChatGraph(
         latestPromptOptions = { current -> current.withLatestPromptOptions() },
         syncHeartbeat = { syncHeartbeat() },
         resume = { resume() },
+        onMessagesLoaded = { composer.maybeAutoEnablePromptCache() },
     )
 
     /** 端末プロフィール・オフライン可否・接続先 ([ChatProfiles])。 */

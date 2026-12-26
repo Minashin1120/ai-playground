@@ -124,6 +124,7 @@ internal fun MinimalOptionsPopup(
     onTemporarySettings: () -> Unit,
     onLyria: () -> Unit,
     onMathStepsSettings: () -> Unit = {},
+    onPromptCacheSettings: () -> Unit = {},
 ) {
     val web = LocalWebPalette.current
     val reduce = LocalReduceMotion.current
@@ -186,7 +187,8 @@ internal fun MinimalOptionsPopup(
             state.chipValues["safety_setting"].orEmpty(), listOf(WebOption("default", "Default"), WebOption("none", "None")),
         ) { model.generationOption("safety_setting", it) }))
         if (rules.promptCache.visible) add(MinimalItem("promptcache", R.drawable.fa_solid_database, "PromptCache",
-            MinimalAction.Toggle(rules.promptCache, on(state.enablePromptCache, rules.promptCache), model::togglePromptCache)))
+            MinimalAction.Toggle(rules.promptCache, on(state.enablePromptCache, rules.promptCache), model::togglePromptCache),
+            gear = onPromptCacheSettings))
         add(MinimalItem("compress", R.drawable.fa_solid_compress_alt, "Compress", MinimalAction.Toggle(null, state.compression.enabled) {
             model.saveCompressionSettings(state.compression.copy(enabled = !state.compression.enabled))
         }, gear = onCompressionSettings))

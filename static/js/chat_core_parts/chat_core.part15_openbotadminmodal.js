@@ -120,6 +120,7 @@
                 '/project': { id: 'project-modal', open: () => { if (typeof window.openProjectModal === 'function') window.openProjectModal(null); } },
                 '/compression': { id: 'compression-modal', open: () => window.openCompressionModal() },
                 '/math-steps': { id: 'math-steps-config-modal', open: () => window.openMathStepsModal() },
+                '/prompt-cache': { id: 'prompt-cache-modal', open: () => window.openPromptCacheModal() },
                 '/admin-bots': { id: 'bot-admin-modal', open: () => openBotAdminModal() },
                 '/admin-bot-logs': { id: 'bot-log-modal', open: () => openBotLogModal() }
             };
@@ -149,6 +150,7 @@
                     case 'move-thread-project-modal': if (window.closeMoveThreadProjectModal) window.closeMoveThreadProjectModal(); else hideModal(id); break;
                     case 'compression-modal': if (window.closeCompressionModal) window.closeCompressionModal(skipHistory); break;
                     case 'math-steps-config-modal': if (window.closeMathStepsModal) window.closeMathStepsModal(skipHistory); else hideModal(id); break;
+                    case 'prompt-cache-modal': if (window.closePromptCacheModal) window.closePromptCacheModal(skipHistory); else hideModal(id); break;
                     case 'bot-admin-modal': if (window.closeBotAdminModal) window.closeBotAdminModal(skipHistory); break;
                     case 'bot-log-modal': if (window.closeBotLogModal) window.closeBotLogModal(skipHistory); break;
                     case 'mcp-decision-modal':

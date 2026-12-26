@@ -138,10 +138,12 @@
 | `app/src/main/java/com/minashin1120/aiplayground/ui/ComposerContextBars.kt` | プロンプトバー上部のコンテキストバー（表示中ステップ `MathStepContextBar`、引用 `QuoteBar`、Coding対象 `CodingTargetBar`、編集中 `EditBar`） | 引用・Coding対象・編集・表示中ステップのバーを編集するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/ComposerExpanded.kt` | プロンプト入力欄の右上端の拡大／縮小ボタン（`ExpandPromptButton`）と、ほぼフル画面の入力オーバーレイ（`ExpandedPromptDialog`） | プロンプト入力欄のフル画面拡大・縮小を変更するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/ComposerChips.kt` | Webのプロンプトバーのオプションチップ（詳細チップの表示切替、Thinking／SysPrompt／Safety／PromptCache／Compress／一時チャット、チップ内のセレクトとバジェット入力） | 詳細チップの中身や見た目を編集するとき |
+| `app/src/main/java/com/minashin1120/aiplayground/ui/PromptCacheSettings.kt` | Webの `#prompt-cache-modal`（PromptCache の TTL / Retention 選択と、トータルトークンしきい値による自動有効化設定ダイアログ） | PromptCache 設定モーダルのUIや操作を編集するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/InteractionDiagnostics.kt` | 選択・数式操作の受動的なログ観測（ランダムID、フォーカス、メニュー、400ms後の状態、横スクロール・描画状態） | 選択や数式操作のログを変更するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/QuoteSelection.kt` | 会話の範囲選択に「Quote」を加える選択ツールバー | 引用の操作を変更するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/QuoteNavigation.kt` | 引用バーの「引用元へ移動」の位置決め：引用の上余白、引用元の行の解決（安定した行キーを優先し数値IDは予備、生成中の回答は進行中の行）、必要なスクロール量 | 引用元へ移動するときの位置を変更するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/data/ComposerRules.kt` | Webの `toggleOptions()` 相当（モデル別のチップ表示・強制値・Thinking levelの候補。EffortのモデルはThinkingボタン内にEffortを表示）、PromptCacheの提供元、トークン見積もりの文言 | モデル追加でチップの表示条件を変えるとき |
+| `app/src/main/java/com/minashin1120/aiplayground/data/PromptCacheConfig.kt` | ユーザー単位の PromptCache 設定（`prompt_cache_config`：自動有効化のON/OFF・トークンしきい値の正規化とJSON変換） | PromptCache 自動有効化設定のデータ形式・上限を変更するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/data/CodingTargets.kt` | Coding Modeの対象候補の抽出、対象バーの文言、送信時の候補と上限 | Coding Modeの送信内容を変えるとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/Sidebar.kt` | Webの `#sidebar` 相当（ツールバー、検索、Skills、スレッド一覧、引っ張って更新、フッター） | サイドバーを編集するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/ChatHeader.kt` | スマートフォン用の上部バー（Webの `header.main-chrome-header`） | 上部バーを編集するとき |

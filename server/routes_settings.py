@@ -115,6 +115,7 @@ def handle_settings():
             'math_steps_enabled': bool(getattr(current_user, 'math_steps_enabled', False)),
             'math_steps_config': normalize_math_steps_config(getattr(current_user, 'math_steps_config', None)),
             'default_math_steps': bool(getattr(current_user, 'default_math_steps', False)),
+            'prompt_cache_config': normalize_prompt_cache_config(getattr(current_user, 'prompt_cache_config', None)),
             'temp_chat_timeout_seconds': _get_user_temp_chat_timeout_seconds(current_user),
             'default_model': current_user.default_model or "gemini-3.6-flash",
             'default_enable_search': current_user.default_enable_search,
@@ -262,6 +263,8 @@ def handle_settings():
     if 'math_steps_config' in d:
         current_user.math_steps_config = dump_math_steps_config(d.get('math_steps_config'))
     if 'default_math_steps' in d: current_user.default_math_steps = bool(d['default_math_steps'])
+    if 'prompt_cache_config' in d:
+        current_user.prompt_cache_config = dump_prompt_cache_config(d.get('prompt_cache_config'))
     if 'default_model' in d: current_user.default_model = d['default_model']
     if 'last_skill_uuid' in d or 'last_gem_uuid' in d:
         val = d.get('last_skill_uuid', d.get('last_gem_uuid'))

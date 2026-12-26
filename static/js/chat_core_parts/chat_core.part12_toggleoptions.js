@@ -80,16 +80,21 @@
                 const isGeminiCyber = modelLower === 'gemini-3.8-flash-cyber';
                 // DeepSeek KV cache and Z.AI context caching are automatic; neither uses an app-supplied prompt_cache_key.
                 const promptCacheSupported = isLlmModel() && !isDeepSeek && !isTts && !modelLower.includes('realtime') && !modelLower.includes('native-audio') && !modelLower.includes('live');
+                const cacheLabel = get('prompt-cache-label');
                 if (cacheCont) {
                     if (promptCacheSupported) {
                         cacheCont.classList.remove('hidden', 'opacity-50', 'pointer-events-none');
+                        if (cacheLabel) cacheLabel.classList.remove('pointer-events-none');
                         if (cacheChk) cacheChk.disabled = false;
                     } else {
                         if (cacheChk) { cacheChk.checked = false; cacheChk.disabled = true; }
-                        cacheCont.classList.add('opacity-50', 'pointer-events-none');
+                        cacheCont.classList.remove('pointer-events-none');
+                        cacheCont.classList.add('opacity-50');
+                        if (cacheLabel) cacheLabel.classList.add('pointer-events-none');
                     }
                 }
                 updatePromptCacheUi();
+                if (typeof window.evaluateAutoPromptCache === 'function') window.evaluateAutoPromptCache();
 
                 if (thinkOpts) thinkOpts.classList.add('hidden');
                 if (reasonOpts) reasonOpts.classList.add('hidden');

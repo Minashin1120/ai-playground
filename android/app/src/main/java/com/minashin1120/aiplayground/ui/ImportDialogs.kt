@@ -54,6 +54,7 @@ internal val ACCOUNT_SETTING_LABELS = mapOf(
     "show_header_feedback_button" to "ヘッダーにフィードバックボタンを表示",
     "math_steps_enabled" to "数学ステップ解説", "math_steps_config" to "数学ステップの設定",
     "default_math_steps" to "既定: 数学ステップ",
+    "prompt_cache_config" to "PromptCacheの設定",
 )
 
 /** Web `importFormatBytes`. */

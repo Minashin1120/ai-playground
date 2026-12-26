@@ -260,6 +260,7 @@ data class Preferences(
     /** 「数学ステップ解説」master switch, prompt-bar default and the gear options (`math_steps_*`). */
     val mathStepsEnabled: Boolean = false,
     val mathStepsConfig: MathStepsConfig = MathStepsConfig(),
+    val promptCacheConfig: PromptCacheConfig = PromptCacheConfig(),
     val promptPresets: List<PromptPreset> = emptyList(),
     val defaultMathSteps: Boolean = false,
 ) {
@@ -446,6 +447,7 @@ fun parsePreferences(json: JSONObject): Preferences = Preferences(
     lastGeminiFlex = json.optBoolean("last_gemini_flex"),
     mathStepsEnabled = json.optBoolean("math_steps_enabled"),
     mathStepsConfig = json.mathStepsConfig(),
+    promptCacheConfig = json.promptCacheConfig(),
     defaultMathSteps = json.optBoolean("default_math_steps"),
     promptPresets = parsePresetRows(json.optJSONArray("prompt_presets")),
 )

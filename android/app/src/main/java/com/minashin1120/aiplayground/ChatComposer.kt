@@ -30,6 +30,38 @@ internal class ChatComposer(
 ) {
     /** Web `modelChosenManually`: a model the user picked in this chat survives edit/regenerate/branch restores. */
     var modelChosenManually = false
+    private val autoPromptCacheSuppressedKeys = mutableSetOf<String>()
+
+    private fun promptCacheThreadKey(current: ChatState = state.value): String =
+        current.selected?.id ?: "__new__"
+
+    fun clearAutoPromptCacheSuppression() {
+        autoPromptCacheSuppressedKeys.remove(promptCacheThreadKey())
+    }
+
+    fun resetAutoPromptCacheForNewChat() {
+        autoPromptCacheSuppressedKeys.remove("__new__")
+    }
+
+    /** Web `evaluateAutoPromptCache`: turns PromptCache ON once total tokens reach the user's threshold. */
+    fun maybeAutoEnablePromptCache(): Boolean {
+        val current = state.value
+        val cfg = current.preferences?.promptCacheConfig?.normalized() ?: return false
+        if (!cfg.autoEnableEnabled) return false
+        if (current.enablePromptCache) return false
+        if (promptCacheThreadKey(current) in autoPromptCacheSuppressedKeys) return false
+        val rules = composerRules(
+            current.model,
+            current.mcpServers.any { it.enabled },
+            current.preferences.geminiBackend,
+        )
+        if (rules.promptCache.forced == false || rules.promptCache.disabled || rules.promptCache.dimmed) return false
+        val totalTokens = buildTokenTotals(current.messages).total
+        if (totalTokens < cfg.autoEnableThreshold) return false
+        mutable.update { it.copy(enablePromptCache = true) }
+        notify("トータルトークンが %,d 以上に達したため、PromptCache を自動で有効化しました。".format(cfg.autoEnableThreshold))
+        return true
+    }
 
     fun draft(text: String) { mutable.update { it.copy(draft = text) } }
     /**
@@ -143,6 +175,7 @@ internal class ChatComposer(
             codingTarget = if (ocr) null else it.codingTarget,
             imageMask = if (info.id.contains("gpt-image") || isIdeogramObjectRemoval(info.id, it.generationValues) || isNanoBanana3MaskEnabled(info.id, it.generationValues)) it.imageMask else null).let { next -> applyModelRules(next) } }
         state.value.account?.let { prefs.edit().putString("model_${it.id}", model).apply() }
+        maybeAutoEnablePromptCache()
     }
 
     /** Web `selectModelByUser`: a pick from the model list or welcome screen; PromptCache may refuse it. */
@@ -177,6 +210,7 @@ internal class ChatComposer(
             return
         }
         mutable.update { it.copy(enablePromptCache = true) }
+        clearAutoPromptCacheSuppression()
         val provider = modelApiProvider(state.value.model)
         val label = PROVIDER_LABELS[provider] ?: provider ?: "現在のAPI"
         notify("PromptCache を有効化しました。以降は $label 以外のモデルに変更できません。")
@@ -186,6 +220,7 @@ internal class ChatComposer(
     fun clearPromptCache() {
         val thread = state.value.selected
         val wasOn = state.value.enablePromptCache
+        autoPromptCacheSuppressedKeys.add(promptCacheThreadKey())
         mutable.update { it.copy(enablePromptCache = false) }
         scope.launch {
             if (thread != null && notifyChatOffline(thread.id, "オフライン中はチャット設定を変更できません。")) {

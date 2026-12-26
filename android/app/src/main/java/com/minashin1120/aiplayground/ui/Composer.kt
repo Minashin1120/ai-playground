@@ -79,6 +79,7 @@ import com.minashin1120.aiplayground.ChatViewModel
 import com.minashin1120.aiplayground.R
 import com.minashin1120.aiplayground.data.ComposerRules
 import com.minashin1120.aiplayground.data.MathStepsConfig
+import com.minashin1120.aiplayground.data.PromptCacheConfig
 import com.minashin1120.aiplayground.data.isGptImageModel
 import com.minashin1120.aiplayground.data.isIdeogramBackgroundRemoval
 import com.minashin1120.aiplayground.data.isIdeogramObjectRemoval
@@ -176,6 +177,7 @@ fun Composer(
     // Web minimal mode: ＋ opens `#minimal-options-popup`; Thinking opens `#thinking-slide-bar`.
     var minimalOptionsOpen by remember { mutableStateOf(false) }
     var mathStepsConfigOpen by remember { mutableStateOf(false) }
+    var promptCacheConfigOpen by remember { mutableStateOf(false) }
     var thinkingSliderOpen by remember { mutableStateOf(false) }
     var audioSettingsOpen by remember { mutableStateOf(false) }
     var promptExpanded by rememberSaveable { mutableStateOf(false) }
@@ -348,12 +350,27 @@ fun Composer(
             onChatInstructions = onChatInstructions, onCompressionSettings = onCompressionSettings,
             onTemporarySettings = onTemporarySettings, onLyria = onLyria,
             onMathStepsSettings = { mathStepsConfigOpen = true },
+            onPromptCacheSettings = { promptCacheConfigOpen = true },
         )
         ModalHost(mathStepsConfigOpen) {
             MathStepsSettingsDialog(
                 config = state.preferences?.mathStepsConfig ?: MathStepsConfig(),
                 onDismiss = { mathStepsConfigOpen = false },
                 onSave = { model.saveMathStepsConfig(it.withAllowedValues()) },
+            )
+        }
+        ModalHost(promptCacheConfigOpen) {
+            PromptCacheSettingsDialog(
+                modelId = state.model,
+                promptCacheEnabled = state.enablePromptCache,
+                promptCacheSupported = rules.promptCache.forced != false && !rules.promptCache.disabled && !rules.promptCache.dimmed,
+                geminiFreeTier = state.geminiFreeTier,
+                currentTtl = state.chipValues["prompt_cache_ttl"].orEmpty(),
+                config = state.preferences?.promptCacheConfig ?: PromptCacheConfig(),
+                onDismiss = { promptCacheConfigOpen = false },
+                onSave = { ttl, config, configChanged ->
+                    model.savePromptCacheSettings(ttl, config, configChanged)
+                },
             )
         }
         if (thinkingSliderOpen && minimal) ThinkingSlideBar(state, model, rules, onDismiss = { thinkingSliderOpen = false })
@@ -418,6 +435,7 @@ fun Composer(
                 pickModel = pickModel, onChatInstructions = onChatInstructions,
                 onCompressionSettings = onCompressionSettings, onTemporarySettings = onTemporarySettings,
                 onMathStepsSettings = { mathStepsConfigOpen = true },
+                onPromptCacheSettings = { promptCacheConfigOpen = true },
             )
             AttachmentPreview(state, model, loader, onOpenFile, onEdit = pickFiles)
             // Web `#file-preview` while a recording is transcribed.
@@ -558,6 +576,7 @@ private fun ControlsRow(
     onCompressionSettings: () -> Unit,
     onTemporarySettings: () -> Unit,
     onMathStepsSettings: () -> Unit,
+    onPromptCacheSettings: () -> Unit = {},
 ) {
     val web = LocalWebPalette.current
     val reduce = LocalReduceMotion.current
@@ -600,7 +619,7 @@ private fun ControlsRow(
                     }
                     .padding(top = if (minimal) 0.dp else 6.72.dp),
             ) {
-                DetailChips(state, model, rules, onChatInstructions, onCompressionSettings, onTemporarySettings)
+                DetailChips(state, model, rules, onChatInstructions, onCompressionSettings, onTemporarySettings, onPromptCacheSettings)
             }
         }
     }

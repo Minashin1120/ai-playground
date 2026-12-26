@@ -207,3 +207,115 @@ console.log(JSON.stringify({{
     assert '5m $3.75' in out['claude'] and '1h $6.00' in out['claude']
     assert 'Peak $0.006' in out['deepseek']
     assert out['tts'] == 'Cache: —'
+
+
+def test_prompt_cache_config_normalization_and_serialization():
+    h = _load_prompt_cache_helpers()
+    norm = h['normalize_prompt_cache_config']
+    dump = h['dump_prompt_cache_config']
+
+    assert norm(None) == {'auto_enable_enabled': False, 'auto_enable_threshold': 10000}
+    assert norm('invalid-json') == {'auto_enable_enabled': False, 'auto_enable_threshold': 10000}
+    assert norm({'auto_enable_enabled': True, 'auto_enable_threshold': 25000}) == {
+        'auto_enable_enabled': True,
+        'auto_enable_threshold': 25000,
+    }
+    assert norm({'auto_enable_enabled': 'true', 'auto_enable_threshold': 0}) == {
+        'auto_enable_enabled': True,
+        'auto_enable_threshold': 1,
+    }
+    assert norm({'auto_enable_enabled': True, 'auto_enable_threshold': 99_999_999}) == {
+        'auto_enable_enabled': True,
+        'auto_enable_threshold': 10_000_000,
+    }
+    assert norm({'auto_enable_enabled': True, 'auto_enable_threshold': True}) == {
+        'auto_enable_enabled': True,
+        'auto_enable_threshold': 10000,
+    }
+    dumped = dump({'auto_enable_enabled': True, 'auto_enable_threshold': 32000})
+    assert norm(dumped) == {'auto_enable_enabled': True, 'auto_enable_threshold': 32000}
+
+
+def test_web_and_android_prompt_cache_gear_ui_and_auto_enable_logic():
+    composer_html = (ROOT / 'templates/chat/composer_controls.html').read_text(encoding='utf-8')
+    dialogs_html = (ROOT / 'templates/chat/overlay_dialogs.html').read_text(encoding='utf-8')
+    part05 = (ROOT / 'static/js/chat_core_parts/chat_core.part05_updatependingskeletonstatus.js').read_text(encoding='utf-8')
+    part44 = (ROOT / 'static/js/chat_core_parts/chat_core.part44_prompt_cache_settings.js').read_text(encoding='utf-8')
+
+    assert 'id="prompt-cache-settings-btn"' in composer_html
+    assert 'onclick="openPromptCacheModal()"' in composer_html
+    assert 'id="prompt-cache-modal"' in dialogs_html
+    assert 'id="prompt-cache-ttl"' in dialogs_html
+    assert 'id="prompt-cache-cfg-auto-enable"' in dialogs_html
+    assert 'id="prompt-cache-cfg-auto-threshold"' in dialogs_html
+    assert "key: 'promptcache'" in part05 and 'openPromptCacheModal' in part05
+
+    # Android parity checks
+    chips_kt = (ROOT / 'android/app/src/main/java/com/minashin1120/aiplayground/ui/ComposerChips.kt').read_text(encoding='utf-8')
+    minimal_kt = (ROOT / 'android/app/src/main/java/com/minashin1120/aiplayground/ui/MinimalOptions.kt').read_text(encoding='utf-8')
+    composer_kt = (ROOT / 'android/app/src/main/java/com/minashin1120/aiplayground/ui/Composer.kt').read_text(encoding='utf-8')
+    assert 'GearButton("PromptCache Settings", onPromptCacheSettings)' in chips_kt
+    assert 'gear = onPromptCacheSettings' in minimal_kt
+    assert 'PromptCacheSettingsDialog(' in composer_kt
+
+    # Verify JS auto-enable behavior in Node
+    script = f"""
+const window = {{}};
+const document = {{ readyState: 'complete', addEventListener: () => {{}} }};
+const location = {{ pathname: '/' }};
+const history = {{ pushState: () => {{}}, back: () => {{}} }};
+const toasts = [];
+let currentThreadId = 'thread-1';
+const cacheChk = {{ checked: false, disabled: false }};
+const elems = {{ 'enable-prompt-cache': cacheChk }};
+const get = (id) => elems[id] || null;
+const showToast = (msg) => toasts.push(msg);
+const updatePromptCacheUi = () => {{}};
+const refreshMinimalOptionItems = () => {{}};
+{part44}
+
+// Disabled by default
+window.applyPromptCacheSettings({{ prompt_cache_config: {{ auto_enable_enabled: false, auto_enable_threshold: 10000 }} }});
+window.onConversationTotalTokensUpdated(50000);
+if (cacheChk.checked) throw new Error('Should not auto-enable when disabled');
+
+// Enabling auto-enable on a chat that is already above threshold turns it ON immediately
+window.applyPromptCacheSettings({{ prompt_cache_config: {{ auto_enable_enabled: true, auto_enable_threshold: 15000 }} }});
+if (!cacheChk.checked) throw new Error('Should auto-enable immediately when already above threshold');
+if (toasts.length !== 1) throw new Error('Expected 1 toast, got ' + toasts.length);
+
+// Reset for a fresh chat below threshold
+currentThreadId = 'thread-1b';
+cacheChk.checked = false;
+window.resetPromptCacheAutoStateForChat(false);
+window.onConversationTotalTokensUpdated(14999);
+if (cacheChk.checked) throw new Error('Should not auto-enable below threshold');
+
+// Reaches threshold
+window.onConversationTotalTokensUpdated(15000);
+if (!cacheChk.checked) throw new Error('Should auto-enable at threshold');
+if (toasts.length !== 2) throw new Error('Expected 2 toasts, got ' + toasts.length);
+
+// Manual disable suppresses auto-enable for the same chat
+cacheChk.checked = false;
+window.markPromptCacheAutoSuppressed();
+window.onConversationTotalTokensUpdated(30000);
+if (cacheChk.checked) throw new Error('Should stay OFF after manual disable in same chat');
+
+// Different chat is not suppressed
+currentThreadId = 'thread-2';
+window.resetPromptCacheAutoStateForChat(false);
+window.onConversationTotalTokensUpdated(16000);
+if (!cacheChk.checked) throw new Error('Should auto-enable in a different chat');
+
+// Unsupported model (disabled checkbox) does not auto-enable
+currentThreadId = 'thread-3';
+cacheChk.checked = false;
+cacheChk.disabled = true;
+window.resetPromptCacheAutoStateForChat(false);
+window.onConversationTotalTokensUpdated(50000);
+if (cacheChk.checked) throw new Error('Should not auto-enable when model does not support PromptCache');
+console.log('OK');
+"""
+    proc = subprocess.run(['node', '-e', script], capture_output=True, text=True, check=True)
+    assert proc.stdout.strip() == 'OK'

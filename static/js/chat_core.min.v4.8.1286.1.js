@@ -1499,19 +1499,19 @@ total",model:"Conversation"},i.onclick=()=>openTokenDetail("__total__")):(i.clas
 -pointer","underline","decoration-dotted"),i.onclick=null,delete messageMeta.__total__)):(n.dataset.
 hasTotals="false",i.innerText="Total: 0 tokens",i.classList.remove("cursor-pointer","underline","dec\
 oration-dotted"),i.onclick=null,delete messageMeta.__total__),refreshCostBar((t==null?void 0:t.cost_messages)||
-[]),syncTokenBarVisibility()}l(updateTotalTokenBar,"updateTotalTokenBar");const PROMPT_TOKEN_ESTIMATE_DEBOUNCE_MS=700;
-let promptTokenEstimateTimer=null,promptTokenEstimateAbort=null,promptTokenEstimateSeq=0,promptTokenEstimateLastKey="",
-promptTokenEstimateLastData=null,promptTokenEstimateVisible=null,promptTokenDetailAbort=null,promptTokenDetailSeq=0,
-promptTokenDetailSnapshot=null;function cancelPromptTokenDetail(){++promptTokenDetailSeq,promptTokenDetailAbort&&
-promptTokenDetailAbort.abort(),promptTokenDetailAbort=null}l(cancelPromptTokenDetail,"cancelPromptTo\
-kenDetail");function setPromptTokenEstimateText(e,t="text-gray-400"){const n=get("prompt-token-estim\
-ate");if(n){if(n.disabled=!0,promptTokenEstimateVisible=null,!e){n.classList.add("hidden"),n.innerText=
-"",syncTokenBarVisibility();return}n.className=`text-left text-xs rounded ${t}`,n.classList.remove("\
-hidden"),n.innerText=e,syncTokenBarVisibility()}}l(setPromptTokenEstimateText,"setPromptTokenEstimat\
-eText");function buildPromptTokenEstimatePayload(){return{model:get("model-select")&&get("model-sele\
-ct").value?get("model-select").value:"",message:get("prompt-input")&&get("prompt-input").value?get("\
-prompt-input").value:"",quote_text:currentQuote||"",image_urls:collectImageUrlsForSend(),gemini_free_tier:!!(get(
-"enable-gemini-free-tier")&&get("enable-gemini-free-tier").checked)}}l(buildPromptTokenEstimatePayload,
+[]),syncTokenBarVisibility(),typeof window.onConversationTotalTokensUpdated=="function"&&window.onConversationTotalTokensUpdated(
+a)}l(updateTotalTokenBar,"updateTotalTokenBar");const PROMPT_TOKEN_ESTIMATE_DEBOUNCE_MS=700;let promptTokenEstimateTimer=null,
+promptTokenEstimateAbort=null,promptTokenEstimateSeq=0,promptTokenEstimateLastKey="",promptTokenEstimateLastData=null,
+promptTokenEstimateVisible=null,promptTokenDetailAbort=null,promptTokenDetailSeq=0,promptTokenDetailSnapshot=null;
+function cancelPromptTokenDetail(){++promptTokenDetailSeq,promptTokenDetailAbort&&promptTokenDetailAbort.
+abort(),promptTokenDetailAbort=null}l(cancelPromptTokenDetail,"cancelPromptTokenDetail");function setPromptTokenEstimateText(e,t="\
+text-gray-400"){const n=get("prompt-token-estimate");if(n){if(n.disabled=!0,promptTokenEstimateVisible=
+null,!e){n.classList.add("hidden"),n.innerText="",syncTokenBarVisibility();return}n.className=`text-\
+left text-xs rounded ${t}`,n.classList.remove("hidden"),n.innerText=e,syncTokenBarVisibility()}}l(setPromptTokenEstimateText,
+"setPromptTokenEstimateText");function buildPromptTokenEstimatePayload(){return{model:get("model-sel\
+ect")&&get("model-select").value?get("model-select").value:"",message:get("prompt-input")&&get("prom\
+pt-input").value?get("prompt-input").value:"",quote_text:currentQuote||"",image_urls:collectImageUrlsForSend(),
+gemini_free_tier:!!(get("enable-gemini-free-tier")&&get("enable-gemini-free-tier").checked)}}l(buildPromptTokenEstimatePayload,
 "buildPromptTokenEstimatePayload");function renderPromptTokenEstimate(e,t=null){const n=t||buildPromptTokenEstimatePayload(),
 i=!!((n.message||"").trim()||(n.quote_text||"").trim()),a=Array.isArray(n.image_urls)&&n.image_urls.
 length>0;if(!i&&!a){setPromptTokenEstimateText("");return}if(e&&e.pending){setPromptTokenEstimateText(
@@ -1651,17 +1651,18 @@ able-sys-prompt",containerId:"sys-prompt-option",gear:!0,gearAction:l(()=>{windo
 openThreadModal()},"gearAction")},{key:"thinking",icon:"fa-brain",label:"Thinking",checkboxId:"enabl\
 e-thinking",containerId:"thinking-options",special:"thinking"},{key:"safety",icon:"fa-shield-halved",
 label:"Safety",selectId:"safety-setting"},{key:"promptcache",icon:"fa-database",label:"PromptCache",
-checkboxId:"enable-prompt-cache",containerId:"prompt-cache-container"},{key:"compress",icon:"fa-comp\
-ress-alt",label:"Compress",checkboxId:"enable-compression",containerId:"compression-option",gear:!0,
-gearAction:l(()=>{window.openCompressionModal&&window.openCompressionModal()},"gearAction")},{key:"t\
-empchat",icon:"fa-hourglass-half",label:"\u4E00\u6642\u30C1\u30E3\u30C3\u30C8",checkboxId:"enable-te\
-mporary-chat",containerId:"temporary-chat-container",gear:!0,gearAction:l(()=>openTemporaryChatSettings(),
-"gearAction")}];let minimalOptionsOpen=!1,thinkingSliderOpen=!1,thinkingSliderTimer=null,thinkingSliderStartY=0,
-thinkingSliderStartX=0,thinkingSliderDragging=!1,thinkingSliderAxis=null,popupSwipeStartY=0,popupSwipeStartX=0,
-popupSwipeDragging=!1,popupSwipeAtTop=!1,popupSwipeAxis=null;const minimalPanelOrigins=new Map;function minimalOptionVisible(e){
-if(e.requiresMask){const t=get(e.buttonId);if(!t||t.classList.contains("hidden"))return!1}if(e.containerId){
-const t=get(e.containerId);if(!t||t.classList.contains("hidden"))return!1}return!0}l(minimalOptionVisible,
-"minimalOptionVisible");function minimalOptionDisabled(e){if(e.special==="thinking"){const t=get(e.containerId);
+checkboxId:"enable-prompt-cache",containerId:"prompt-cache-container",gear:!0,gearAction:l(()=>{window.
+openPromptCacheModal&&window.openPromptCacheModal()},"gearAction")},{key:"compress",icon:"fa-compres\
+s-alt",label:"Compress",checkboxId:"enable-compression",containerId:"compression-option",gear:!0,gearAction:l(
+()=>{window.openCompressionModal&&window.openCompressionModal()},"gearAction")},{key:"tempchat",icon:"\
+fa-hourglass-half",label:"\u4E00\u6642\u30C1\u30E3\u30C3\u30C8",checkboxId:"enable-temporary-chat",containerId:"\
+temporary-chat-container",gear:!0,gearAction:l(()=>openTemporaryChatSettings(),"gearAction")}];let minimalOptionsOpen=!1,
+thinkingSliderOpen=!1,thinkingSliderTimer=null,thinkingSliderStartY=0,thinkingSliderStartX=0,thinkingSliderDragging=!1,
+thinkingSliderAxis=null,popupSwipeStartY=0,popupSwipeStartX=0,popupSwipeDragging=!1,popupSwipeAtTop=!1,
+popupSwipeAxis=null;const minimalPanelOrigins=new Map;function minimalOptionVisible(e){if(e.requiresMask){
+const t=get(e.buttonId);if(!t||t.classList.contains("hidden"))return!1}if(e.containerId){const t=get(
+e.containerId);if(!t||t.classList.contains("hidden"))return!1}return!0}l(minimalOptionVisible,"minim\
+alOptionVisible");function minimalOptionDisabled(e){if(e.special==="thinking"){const t=get(e.containerId);
 return!!(t&&t.classList.contains("pointer-events-none"))}if(e.checkboxId){const t=get(e.checkboxId);
 if(t&&t.disabled)return!0}if(e.containerId){const t=get(e.containerId);if(t&&t.classList.contains("p\
 ointer-events-none"))return!0}return!1}l(minimalOptionDisabled,"minimalOptionDisabled");function minimalOptionChecked(e){
@@ -1836,15 +1837,16 @@ ys-prompt")&&(get("enable-sys-prompt").checked=!!i(n.enable_system_prompt,get("e
 get("enable-mcp")&&(get("enable-mcp").checked=!!i(n.enable_mcp,get("enable-mcp").checked)),get("safe\
 ty-setting")&&(get("safety-setting").value=i(n.safety_setting,get("safety-setting").value||"default")),
 chatDefaultsLoaded=!0,typeof window.toggleOptions=="function"&&window.toggleOptions(),typeof window.
-applyMathStepsChatDefaults=="function"&&window.applyMathStepsChatDefaults(e,t),applyMcpPromptChipUi()}
-l(applyChatDefaults,"applyChatDefaults");function setEditUi(e){const t=get("edit-bar");t&&(e?(t.classList.
-remove("hidden"),t.classList.add("flex")):(t.classList.add("hidden"),t.classList.remove("flex")),updatePromptPlaceholder(),
-syncCodingModeUi(codingModeEnabled,{persist:!1}))}l(setEditUi,"setEditUi");const PROMPT_OPTION_INPUT_IDS={
-enable_search:"enable-search",gemini_free_tier:"enable-gemini-free-tier",gemini_flex:"enable-gemini-\
-flex",enable_url_context:"enable-url-context",enable_maps:"enable-maps",enable_python:"enable-python",
-enable_file_creation:"enable-file-creation",enable_mcp:"enable-mcp",enable_skills:"enable-skills",enable_thinking:"\
-enable-thinking",thinking_level:"thinking-level",thinking_budget:"thinking-budget",reasoning_effort:"\
-reasoning-effort",safety_setting:"safety-setting",enable_prompt_caching:"enable-prompt-cache",prompt_cache_ttl:"\
+applyMathStepsChatDefaults=="function"&&window.applyMathStepsChatDefaults(e,t),typeof window.applyPromptCacheSettings==
+"function"&&window.applyPromptCacheSettings(e),applyMcpPromptChipUi()}l(applyChatDefaults,"applyChat\
+Defaults");function setEditUi(e){const t=get("edit-bar");t&&(e?(t.classList.remove("hidden"),t.classList.
+add("flex")):(t.classList.add("hidden"),t.classList.remove("flex")),updatePromptPlaceholder(),syncCodingModeUi(
+codingModeEnabled,{persist:!1}))}l(setEditUi,"setEditUi");const PROMPT_OPTION_INPUT_IDS={enable_search:"\
+enable-search",gemini_free_tier:"enable-gemini-free-tier",gemini_flex:"enable-gemini-flex",enable_url_context:"\
+enable-url-context",enable_maps:"enable-maps",enable_python:"enable-python",enable_file_creation:"en\
+able-file-creation",enable_mcp:"enable-mcp",enable_skills:"enable-skills",enable_thinking:"enable-th\
+inking",thinking_level:"thinking-level",thinking_budget:"thinking-budget",reasoning_effort:"reasonin\
+g-effort",safety_setting:"safety-setting",enable_prompt_caching:"enable-prompt-cache",prompt_cache_ttl:"\
 prompt-cache-ttl",image_vision_model:"image-vision-model",tts_voice:"tts-voice",tts_voice_custom:"tt\
 s-voice-custom",tts_language:"tts-language",tts_speed:"tts-speed",image_size:"gpt-image-size",image_quality:"\
 gpt-image-quality",image_complexity:"gpt-image-complexity",image_format:"gpt-image-format",image_compression:"\
@@ -3047,27 +3049,31 @@ transcribe","live","audio","embedding","nano-banana"].some(o=>n.includes(o))&&!t
 icit",options:[{value:"implicit",label:"Auto (\u7121\u6599)"},{value:"5m",label:"5m (\u4FDD\u7BA1\u8AB2\u91D1)"},
 {value:"15m",label:"15m (\u4FDD\u7BA1\u8AB2\u91D1)"},{value:"1h",label:"1h (\u4FDD\u7BA1\u8AB2\u91D1)"}]}:
 null:null},"getPromptCacheTtlSpec"),getSelectedPromptCacheTtl=l(()=>{const e=get("enable-prompt-cach\
-e"),t=get("prompt-cache-ttl");return!e||!e.checked||!t||t.classList.contains("hidden")?"":String(t.value||
-"").trim()},"getSelectedPromptCacheTtl"),updatePromptCacheUi=l(()=>{const e=get("prompt-cache-contai\
-ner"),t=get("enable-prompt-cache"),n=get("prompt-cache-ttl"),i=get("model-selector-btn");if(!t)return;
-const a=!!t.checked;if(e&&(e.classList.toggle("ring-1",a),e.classList.toggle("ring-teal-500/50",a),e.
-classList.toggle("rounded",a),e.classList.toggle("px-1",a)),n){const o=get("model-select")?get("mode\
-l-select").value:"",r=!!(get("enable-gemini-free-tier")&&get("enable-gemini-free-tier").checked),c=a?
-getPromptCacheTtlSpec(o,r):null;if(c&&c.options.length){const d=String(n.value||""),u=c.options.map(
-m=>m.value).join(",");n.dataset.optionsSig!==u&&(n.innerHTML="",c.options.forEach(m=>{const b=document.
-createElement("option");b.value=m.value,b.textContent=m.label,n.appendChild(b)}),n.dataset.optionsSig=
-u),n.value=c.options.some(m=>m.value===d)?d:c.defaultValue,n.classList.remove("hidden")}else n.classList.
-add("hidden")}i&&(a?(i.title="PromptCache\u6709\u52B9: \u540C\u4E00API\u30D7\u30ED\u30D0\u30A4\u30C0\u306E\u30E2\u30C7\u30EB\u306E\u307F\u9078\u629E\u53EF\u80FD",
+e");if(!e||!e.checked||e.disabled)return"";const t=get("model-select")?get("model-select").value:"",
+n=!!(get("enable-gemini-free-tier")&&get("enable-gemini-free-tier").checked),i=getPromptCacheTtlSpec(
+t,n);if(!i||!i.options.length)return"";const a=get("prompt-cache-ttl"),o=a?String(a.value||"").trim():
+"";return i.options.some(r=>r.value===o)?o:i.defaultValue},"getSelectedPromptCacheTtl"),updatePromptCacheUi=l(
+()=>{const e=get("prompt-cache-container"),t=get("enable-prompt-cache"),n=get("prompt-cache-ttl"),i=get(
+"model-selector-btn");if(!t)return;const a=!!t.checked;if(e&&(e.classList.toggle("ring-1",a),e.classList.
+toggle("ring-teal-500/50",a),e.classList.toggle("rounded",a),e.classList.toggle("px-1",a)),n){const o=get(
+"model-select")?get("model-select").value:"",r=!!(get("enable-gemini-free-tier")&&get("enable-gemini\
+-free-tier").checked),c=getPromptCacheTtlSpec(o,r);if(c&&c.options.length){const d=String(n.value||""),
+u=c.options.map(m=>m.value).join(",");n.dataset.optionsSig!==u&&(n.innerHTML="",c.options.forEach(m=>{
+const b=document.createElement("option");b.value=m.value,b.textContent=m.label,n.appendChild(b)}),n.
+dataset.optionsSig=u),n.value=c.options.some(m=>m.value===d)?d:c.defaultValue,n.disabled=!1}else n.innerHTML=
+"",n.dataset.optionsSig="",n.disabled=!0}i&&(a?(i.title="PromptCache\u6709\u52B9: \u540C\u4E00API\u30D7\u30ED\u30D0\u30A4\u30C0\u306E\u30E2\u30C7\u30EB\u306E\u307F\u9078\u629E\u53EF\u80FD",
 i.classList.add("border-teal-500/60")):(i.title="",i.classList.remove("border-teal-500/60")))},"upda\
 tePromptCacheUi"),clearPromptCache=l(async(e=!1)=>{const t=get("enable-prompt-cache"),n=e||!!(t&&t.checked);
-if(t&&(t.checked=!1),updatePromptCacheUi(),typeof currentThreadId!="undefined"&&currentThreadId)try{
-if(!(await apiFetch("/api/threads/"+encodeURIComponent(currentThreadId)+"/settings",{method:"PUT",headers:{
-"Content-Type":"application/json"},body:JSON.stringify({enable_prompt_caching:!1})})).ok)throw new Error(
-"failed")}catch{n&&t&&(t.checked=!0,updatePromptCacheUi()),showToast("\u30D7\u30ED\u30F3\u30D7\u30C8\u30AD\u30E3\u30C3\u30B7\u30E5\u3092\u89E3\u9664\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F",
+if(t&&(t.checked=!1),typeof window.markPromptCacheAutoSuppressed=="function"&&window.markPromptCacheAutoSuppressed(),
+updatePromptCacheUi(),typeof currentThreadId!="undefined"&&currentThreadId)try{if(!(await apiFetch("\
+/api/threads/"+encodeURIComponent(currentThreadId)+"/settings",{method:"PUT",headers:{"Content-Type":"\
+application/json"},body:JSON.stringify({enable_prompt_caching:!1})})).ok)throw new Error("failed")}catch{
+n&&t&&(t.checked=!0,updatePromptCacheUi()),showToast("\u30D7\u30ED\u30F3\u30D7\u30C8\u30AD\u30E3\u30C3\u30B7\u30E5\u3092\u89E3\u9664\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F",
 "error",!0);return}showToast("\u30D7\u30ED\u30F3\u30D7\u30C8\u30AD\u30E3\u30C3\u30B7\u30E5\u3092\u89E3\u9664\u3057\u307E\u3057\u305F\u3002",
 "info",!0)},"clearPromptCache"),bindPromptCacheControls=l(()=>{const e=get("enable-prompt-cache");e&&
 e.dataset.bound!=="1"&&(e.dataset.bound="1",e.addEventListener("change",()=>{if(updatePromptCacheUi(),
-e.checked){const n=getModelApiProvider(get("model-select")?get("model-select").value:""),i=PROVIDER_LABELS[n]||
+e.checked){typeof window.clearPromptCacheAutoSuppressed=="function"&&window.clearPromptCacheAutoSuppressed();
+const n=getModelApiProvider(get("model-select")?get("model-select").value:""),i=PROVIDER_LABELS[n]||
 n||"\u73FE\u5728\u306EAPI";showToast(`PromptCache \u3092\u6709\u52B9\u5316\u3057\u307E\u3057\u305F\u3002\u4EE5\u964D\u306F ${i}\
  \u4EE5\u5916\u306E\u30E2\u30C7\u30EB\u306B\u5909\u66F4\u3067\u304D\u307E\u305B\u3093\u3002`,"info",
 !0)}else clearPromptCache(!0)}));const t=get("clear-prompt-cache-btn");t&&t.dataset.bound!=="1"&&(t.

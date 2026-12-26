@@ -38,6 +38,7 @@ def index():
 @app.route('/project')
 @app.route('/compression')
 @app.route('/math-steps')
+@app.route('/prompt-cache')
 @app.route('/admin-bots')
 @app.route('/admin-bot-logs')
 @login_required

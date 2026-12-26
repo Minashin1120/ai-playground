@@ -35,6 +35,7 @@ def _build_ai_settings_tool_schema():
         "math_steps_enabled": {"type": "boolean", "description": "数学ステップ解説を有効にする (全体スイッチ、既定OFF)"},
         "math_steps_config": {"type": "object", "description": "数学ステップの詳細設定 (basics / level / step_size / diagrams / animation)"},
         "default_math_steps": {"type": "boolean", "description": "プロンプトバーで数学ステップを既定でONにするか"},
+        "prompt_cache_config": {"type": "object", "description": "PromptCacheの詳細設定 (auto_enable_enabled: boolean / auto_enable_threshold: integer)"},
         "auto_search_on_links": {"type": "boolean", "description": "リンク検出時の自動検索"},
         "use_last_chat_settings": {"type": "boolean", "description": "前回の送信設定を継続使用"},
         "branch_include_project": {"type": "boolean", "description": "プロジェクト内のチャットを分岐したとき、新しいチャットを同じプロジェクトに含める"},

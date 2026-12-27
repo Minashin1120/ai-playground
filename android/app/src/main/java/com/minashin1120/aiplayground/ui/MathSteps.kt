@@ -1,55 +1,19 @@
 package com.minashin1120.aiplayground.ui
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -61,51 +25,27 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
-import kotlin.math.roundToInt
 import com.minashin1120.aiplayground.MathStepsSimplifyStreamState
-import com.minashin1120.aiplayground.R
 import com.minashin1120.aiplayground.data.ChatMessage
 import com.minashin1120.aiplayground.data.Diagnostics
+import com.minashin1120.aiplayground.data.MathStep
 import com.minashin1120.aiplayground.data.MathStepContext
 import com.minashin1120.aiplayground.data.MathStepPart
 import com.minashin1120.aiplayground.data.MathStepsConfig
 import com.minashin1120.aiplayground.data.buildMathStepViews
-import com.minashin1120.aiplayground.data.clampMathStepDragOffset
 import com.minashin1120.aiplayground.data.extractCompletedMathStepsStream
 import com.minashin1120.aiplayground.data.mathStepBadgeText
-import com.minashin1120.aiplayground.data.mathStepSwipeDistanceThreshold
-import com.minashin1120.aiplayground.data.parseMathSteps
 import com.minashin1120.aiplayground.data.mathStepsCopyText
-import com.minashin1120.aiplayground.data.resolveMathStepSwipeDelta
+import com.minashin1120.aiplayground.data.parseMathSteps
 import com.minashin1120.aiplayground.data.shouldHoldMathStepsWaiting
-import kotlin.math.abs
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
@@ -169,12 +109,6 @@ internal class MathStepsActions(
     val onScrollToTop: () -> Unit = {},
 )
 
-private data class MathStepRenderKey(
-    val navTick: Int,
-    val navDir: Int,
-    val stepIndex: Int,
-)
-
 /** One answer rendered as steps. Falls back to the normal Markdown when no heading is found. */
 @Composable
 internal fun MathStepsContent(
@@ -215,6 +149,47 @@ internal fun MathStepsContent(
         MarkdownText(text, loader, onOpen, startCollapsed, canvasMode, flashQuote, flashAlpha, onQuoteFlashLocated)
         return
     }
+    val display = MathStepsDisplayParams(
+        externalSimplifying = externalSimplifyingAll != null,
+        externalSimplifyingAllValue = externalSimplifyingAll == true,
+        loader = loader,
+        onOpen = onOpen,
+        startCollapsed = startCollapsed,
+        canvasMode = canvasMode,
+        flashToken = flashToken,
+        flashQuote = flashQuote,
+        flashAlpha = flashAlpha,
+        onQuoteFlashLocated = onQuoteFlashLocated,
+        stickyControlsTopOffsetPx = stickyControlsTopOffsetPx,
+        stickyMetrics = stickyMetrics,
+        jumpStepIndex = jumpStepIndex,
+        jumpStepToken = jumpStepToken,
+    )
+    MathStepsBody(
+        original = original,
+        streamPendingKind = streamPendingKind,
+        message = message,
+        actions = actions,
+        config = config,
+        streaming = streaming,
+        simplifyStream = simplifyStream,
+        stateKeyOverride = stateKeyOverride,
+        display = display,
+    )
+}
+
+@Composable
+private fun MathStepsBody(
+    original: List<MathStep>,
+    streamPendingKind: String,
+    message: ChatMessage,
+    actions: MathStepsActions,
+    config: MathStepsConfig,
+    streaming: Boolean,
+    simplifyStream: MathStepsSimplifyStreamState?,
+    stateKeyOverride: String?,
+    display: MathStepsDisplayParams,
+) {
     val saved = message.mathStepsState
     val stateKey = stateKeyOverride ?: message.conversationKey ?: message.id
     var expanded by remember(stateKey) { mutableStateOf(saved?.expanded.orEmpty()) }
@@ -232,8 +207,8 @@ internal fun MathStepsContent(
     var simplifying by remember(stateKey) { mutableStateOf(false) }
     var simplifyingAll by remember(stateKey) { mutableStateOf(false) }
     var simplifyOldBody by remember(stateKey) { mutableStateOf("") }
-    val isSimplifying = simplifying || externalSimplifyingAll != null
-    val isSimplifyingAll = if (externalSimplifyingAll != null) externalSimplifyingAll else simplifyingAll
+    val isSimplifying = simplifying || display.externalSimplifying
+    val isSimplifyingAll = if (display.externalSimplifying) display.externalSimplifyingAllValue else simplifyingAll
     var simplifyError by remember(stateKey) { mutableStateOf<String?>(null) }
     var simplifyStatus by remember(stateKey) { mutableStateOf<String?>(null) }
     var showAll by remember(stateKey) { mutableStateOf(false) }
@@ -245,8 +220,10 @@ internal fun MathStepsContent(
     var instantTransitionIndex by remember(stateKey) { mutableIntStateOf(-1) }
     var quoteRevealIndex by remember(stateKey) { mutableIntStateOf(-1) }
     var quoteRevealOriginal by remember(stateKey) { mutableStateOf(false) }
-    if (jumpStepToken != 0L && jumpStepToken != appliedJumpToken && jumpStepIndex != null) {
-        appliedJumpToken = jumpStepToken
+
+    val jumpStepIndex = display.jumpStepIndex
+    if (display.jumpStepToken != 0L && display.jumpStepToken != appliedJumpToken && jumpStepIndex != null) {
+        appliedJumpToken = display.jumpStepToken
         val targetIndex = jumpStepIndex.coerceIn(0, lastIndex)
         showAll = false
         pendingScrollToAllIndex = -1
@@ -263,9 +240,9 @@ internal fun MathStepsContent(
         savedCurrent = targetIndex
         Diagnostics.log("math_steps.attachment_jump", "index" to targetIndex, "steps" to steps.size)
     }
-    val incomingFlash = flashQuote?.takeIf { it.isNotBlank() }
-    if (flashToken != 0L && flashToken != appliedFlashToken && incomingFlash != null) {
-        appliedFlashToken = flashToken
+    val incomingFlash = display.flashQuote?.takeIf { it.isNotBlank() }
+    if (display.flashToken != 0L && display.flashToken != appliedFlashToken && incomingFlash != null) {
+        appliedFlashToken = display.flashToken
         val target = findMathQuoteTarget(steps, simplified, incomingFlash, current)
         if (target != null) {
             quoteRevealIndex = target.index
@@ -360,24 +337,12 @@ internal fun MathStepsContent(
         }
     }
 
-    val nestedAccumX = remember(stateKey) { floatArrayOf(0f) }
-    val nestedAccumY = remember(stateKey) { floatArrayOf(0f) }
-    val nestedLockStartX = remember(stateKey) { floatArrayOf(0f) }
-    val nestedLocked = remember(stateKey) { intArrayOf(0) } // 0=undecided, 1=horizontal, -1=vertical
     var stageWidthPx by remember(stateKey) { mutableIntStateOf(0) }
     var containerHeightPx by remember(stateKey) { mutableIntStateOf(0) }
     var containerOffsetInItemPx by remember(stateKey) { mutableFloatStateOf(Float.NaN) }
     val itemCoordsRef = LocalMessageItemCoordsRef.current
     var headerHeightPx by remember(stateKey) { mutableIntStateOf(0) }
     val viewportBounds = LocalConversationViewportBounds.current
-    val swipeLockPx = with(density) { 16.dp.toPx() }
-    val swipeVertCancelPx = with(density) { 22.dp.toPx() }
-    val swipeRatio = 1.5f
-    val swipeMinThresholdPx = with(density) { 64.dp.toPx() }
-    val swipeMaxThresholdPx = with(density) { 108.dp.toPx() }
-    val swipeFlickMinPx = with(density) { 32.dp.toPx() }
-    val swipeFlickVelocityPx = with(density) { 420.dp.toPx() }
-    val swipeBoundaryMaxPx = with(density) { 28.dp.toPx() }
     val stepGapPx = with(density) { 16.dp.roundToPx() }
     val titleSlidePx = with(density) { 16.dp.roundToPx() }
     val stepEase = PlaygroundMotion.WebEaseOut
@@ -402,13 +367,13 @@ internal fun MathStepsContent(
             )
         }
     }
-    LaunchedEffect(stateKey, currentStepContext, viewportBounds, stickyControlsTopOffsetPx) {
+    LaunchedEffect(stateKey, currentStepContext, viewportBounds, display.stickyControlsTopOffsetPx) {
         if (currentStepContext == null) {
             actions.onActiveStepVisibility(stateKey, null, 0f)
             return@LaunchedEffect
         }
         snapshotFlow {
-            val info = stickyControlsTopOffsetPx?.invoke()
+            val info = display.stickyControlsTopOffsetPx?.invoke()
             val itemTop = info?.first
             val offsetInItem = containerOffsetInItemPx
             val h = containerHeightPx
@@ -433,178 +398,20 @@ internal fun MathStepsContent(
             actions.onActiveStepVisibility(stateKey, null, 0f)
         }
     }
-    val latestCurrentState = rememberUpdatedState(current)
-    val latestLastIndexState = rememberUpdatedState(lastIndex)
-    val latestShowAllState = rememberUpdatedState(showAllActive)
-    val latestStageWidthState = rememberUpdatedState(stageWidthPx)
-    val latestGoToState = rememberUpdatedState<(Int, String, Boolean) -> Unit> { idx, src, scroll ->
-        goTo(idx, src, scroll)
-    }
-    val latestReduceState = rememberUpdatedState(reduce)
 
-    fun applySwipeDrag(rawEffectiveDrag: Float) {
-        val width = latestStageWidthState.value.toFloat()
-        val maxDrag = if (width > 0f) (width * 0.65f).coerceAtLeast(swipeMinThresholdPx) else swipeMaxThresholdPx
-        val clamped = clampMathStepDragOffset(
-            rawDragPx = rawEffectiveDrag,
-            current = latestCurrentState.value,
-            lastIndex = latestLastIndexState.value,
-            maxDragPx = maxDrag,
-            boundaryMaxPx = swipeBoundaryMaxPx,
-        )
-        if (!latestReduceState.value) {
-            swipeScope.launch { dragOffset.snapTo(clamped) }
-        }
-    }
-
-    fun settleSwipe(rawEffectiveDrag: Float, velocityX: Float) {
-        val cur = latestCurrentState.value
-        val thresholdPx = mathStepSwipeDistanceThreshold(
-            containerWidthPx = latestStageWidthState.value.toFloat(),
-            minThresholdPx = swipeMinThresholdPx,
-            maxThresholdPx = swipeMaxThresholdPx,
-        )
-        val delta = resolveMathStepSwipeDelta(
-            dragPx = rawEffectiveDrag,
-            velocityPxPerSec = velocityX,
-            current = cur,
-            lastIndex = latestLastIndexState.value,
-            thresholdPx = thresholdPx,
-            flickMinPx = swipeFlickMinPx,
-            flickVelocityPxPerSec = swipeFlickVelocityPx,
-        )
-        if (delta != 0) {
-            // Keep the released dragOffset and animate it smoothly to 0 in lockstep with
-            // AnimatedContent's full-width slide so outgoing & incoming steps move as one strip.
-            latestGoToState.value(cur + delta, "swipe", true)
-            swipeScope.launch {
-                if (latestReduceState.value) dragOffset.snapTo(0f)
-                else dragOffset.animateTo(0f, tween(stepDurationMs, easing = stepEase))
-            }
-        } else {
-            swipeScope.launch {
-                if (latestReduceState.value) dragOffset.snapTo(0f)
-                else dragOffset.animateTo(0f, tween(220, easing = stepEase))
-            }
-        }
-    }
-
-    val swipeNestedConnection = remember(stateKey) {
-        object : NestedScrollConnection {
-            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (source != NestedScrollSource.UserInput) return Offset.Zero
-                if (latestShowAllState.value || latestLastIndexState.value <= 0) return Offset.Zero
-                if (nestedLocked[0] == -1) return Offset.Zero
-                nestedAccumX[0] += available.x
-                nestedAccumY[0] += available.y
-                if (nestedLocked[0] == 0) {
-                    if (abs(nestedAccumY[0]) >= swipeVertCancelPx && abs(nestedAccumX[0]) < abs(nestedAccumY[0]) * swipeRatio) {
-                        nestedLocked[0] = -1
-                        return Offset.Zero
-                    }
-                    if (abs(nestedAccumX[0]) < swipeLockPx) return Offset.Zero
-                    if (abs(nestedAccumX[0]) < abs(nestedAccumY[0]) * swipeRatio) {
-                        nestedLocked[0] = -1
-                        return Offset.Zero
-                    }
-                    nestedLocked[0] = 1
-                    nestedLockStartX[0] = nestedAccumX[0]
-                    return Offset(available.x, 0f)
-                }
-                if (available.x == 0f) return Offset.Zero
-                applySwipeDrag(nestedAccumX[0] - nestedLockStartX[0])
-                return Offset(available.x, 0f)
-            }
-
-            override suspend fun onPreFling(available: Velocity): Velocity {
-                val locked = nestedLocked[0]
-                val effective = nestedAccumX[0] - nestedLockStartX[0]
-                nestedAccumX[0] = 0f
-                nestedAccumY[0] = 0f
-                nestedLockStartX[0] = 0f
-                nestedLocked[0] = 0
-                if (locked != 1) return Velocity.Zero
-                settleSwipe(effective, available.x)
-                return Velocity(available.x, 0f)
-            }
-        }
-    }
-
-    val swipeModifier = Modifier
-        .nestedScroll(swipeNestedConnection)
-        .pointerInput(stateKey) {
-            val minLockPx = maxOf(viewConfiguration.touchSlop, swipeLockPx)
-            awaitEachGesture {
-                val down = awaitFirstDown(requireUnconsumed = false)
-                var accumX = 0f
-                var accumY = 0f
-                var lockStartX = 0f
-                var lockedH = false
-                var aborted = false
-                var lockMs = down.uptimeMillis
-                var prevMs = down.uptimeMillis
-                var prevX = 0f
-                var lastMs = down.uptimeMillis
-                var lastX = 0f
-                while (true) {
-                    val event = awaitPointerEvent(PointerEventPass.Main)
-                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                    if (!change.pressed) break
-                    if (change.isConsumed) {
-                        aborted = true
-                        break
-                    }
-                    val delta = change.position - change.previousPosition
-                    accumX += delta.x
-                    accumY += delta.y
-                    val nowMs = change.uptimeMillis
-                    if (!lockedH) {
-                        if (abs(accumY) >= swipeVertCancelPx && abs(accumX) < abs(accumY) * swipeRatio) {
-                            aborted = true
-                            break
-                        }
-                        if (abs(accumX) < minLockPx) continue
-                        if (abs(accumX) < abs(accumY) * swipeRatio || latestShowAllState.value || latestLastIndexState.value <= 0) {
-                            aborted = true
-                            break
-                        }
-                        lockedH = true
-                        lockStartX = accumX
-                        lockMs = nowMs
-                        prevMs = nowMs
-                        prevX = accumX
-                        lastMs = nowMs
-                        lastX = accumX
-                        change.consume()
-                        continue
-                    }
-                    if (nowMs - prevMs >= 16L) {
-                        prevMs = lastMs
-                        prevX = lastX
-                    }
-                    lastMs = nowMs
-                    lastX = accumX
-                    change.consume()
-                    applySwipeDrag(accumX - lockStartX)
-                }
-                if (lockedH) {
-                    if (aborted) {
-                        swipeScope.launch {
-                            if (latestReduceState.value) dragOffset.snapTo(0f)
-                            else dragOffset.animateTo(0f, tween(220, easing = stepEase))
-                        }
-                    } else {
-                        val effectiveDrag = accumX - lockStartX
-                        val totalSec = ((lastMs - lockMs).coerceAtLeast(1L)) / 1000f
-                        val recentSec = ((lastMs - prevMs).coerceAtLeast(1L)) / 1000f
-                        val avgVel = effectiveDrag / totalSec
-                        val instVel = (lastX - prevX) / recentSec
-                        val vel = if (abs(instVel) > abs(avgVel)) instVel else avgVel
-                        settleSwipe(effectiveDrag, vel)
-                    }
-                }
-            }
-        }
+    val swipeModifier = rememberMathStepsSwipeModifier(
+        stateKey = stateKey,
+        current = current,
+        lastIndex = lastIndex,
+        showAllActive = showAllActive,
+        stageWidthPx = stageWidthPx,
+        reduce = reduce,
+        stepDurationMs = stepDurationMs,
+        stepEase = stepEase,
+        dragOffset = dragOffset,
+        swipeScope = swipeScope,
+        onGoTo = { idx, src, scroll -> goTo(idx, src, scroll) },
+    )
 
     fun toggleShowAll() {
         if (steps.size > 1) {
@@ -616,6 +423,7 @@ internal fun MathStepsContent(
         }
     }
 
+    val latestCurrentState = rememberUpdatedState(current)
     val latestViewState = rememberUpdatedState(view)
     val latestMessageState = rememberUpdatedState(message)
     val latestOriginalState = rememberUpdatedState(original)
@@ -706,111 +514,15 @@ internal fun MathStepsContent(
         }
     }
 
-    var tapEffectToken by remember(stateKey) { mutableLongStateOf(0L) }
-    var tapEffectPos by remember(stateKey) { mutableStateOf(Offset.Unspecified) }
-    var tapEffectAll by remember(stateKey) { mutableStateOf(false) }
-    val tapRippleProgress = remember(stateKey) { Animatable(1f) }
-    val tapBadgeProgress = remember(stateKey) { Animatable(1f) }
-    val simplifyBtnScale = remember(stateKey) { Animatable(1f) }
-    LaunchedEffect(tapEffectToken) {
-        if (tapEffectToken == 0L) return@LaunchedEffect
-        launch {
-            if (reduce) {
-                tapRippleProgress.snapTo(1f)
-            } else {
-                tapRippleProgress.snapTo(0f)
-                val duration = if (tapEffectAll) 1080 else 900
-                tapRippleProgress.animateTo(1f, tween(duration, easing = LinearEasing))
-            }
-        }
-        launch {
-            tapBadgeProgress.snapTo(0f)
-            tapBadgeProgress.animateTo(1f, tween(if (reduce) 750 else 1120, easing = LinearEasing))
-        }
-        launch {
-            if (!reduce) {
-                simplifyBtnScale.snapTo(1f)
-                simplifyBtnScale.animateTo(0.92f, tween(110, easing = FastOutSlowInEasing))
-                simplifyBtnScale.animateTo(1.06f, tween(140, easing = FastOutSlowInEasing))
-                simplifyBtnScale.animateTo(1f, tween(150, easing = FastOutSlowInEasing))
-            }
-        }
-    }
-    val latestTriggerSimplify = rememberUpdatedState<(Offset?) -> Unit>({ pos ->
-        if (pos != null && !latestSimplifyingState.value && latestMessageState.value.id.toIntOrNull() != null) {
-            tapEffectPos = pos
-            tapEffectAll = false
-            tapEffectToken += 1
-        }
-        triggerSimplify()
-    })
-    val latestTriggerSimplifyAll = rememberUpdatedState<(Offset?) -> Unit>({ pos ->
-        if (pos != null && !latestSimplifyingState.value && latestMessageState.value.id.toIntOrNull() != null) {
-            tapEffectPos = pos
-            tapEffectAll = true
-            tapEffectToken += 1
-        }
-        triggerSimplifyAll()
-    })
-    val tapJobRef = remember(stateKey) { arrayOfNulls<Job>(1) }
-    val tapCountRef = remember(stateKey) { intArrayOf(0) }
-    val tapLastMsRef = remember(stateKey) { longArrayOf(0L) }
-    DisposableEffect(stateKey) {
-        onDispose {
-            tapJobRef[0]?.cancel()
-            tapJobRef[0] = null
-        }
-    }
-    val bodyMultiTapModifier = Modifier.pointerInput(stateKey) {
-        val slop = viewConfiguration.touchSlop
-        awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
-            val downMs = down.uptimeMillis
-            val startPos = down.position
-            var moved = false
-            var upMs = downMs
-            while (true) {
-                val event = awaitPointerEvent(PointerEventPass.Final)
-                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                if ((change.position - startPos).getDistance() > slop) moved = true
-                if (!change.pressed) {
-                    upMs = change.uptimeMillis
-                    break
-                }
-            }
-            if (!moved && (upMs - downMs) <= 350L) {
-                if (latestShowAllState.value) {
-                    tapJobRef[0]?.cancel()
-                    tapJobRef[0] = null
-                    tapCountRef[0] = 0
-                } else {
-                    val now = upMs
-                    if (now - tapLastMsRef[0] <= 400L) {
-                        tapCountRef[0] += 1
-                    } else {
-                        tapJobRef[0]?.cancel()
-                        tapJobRef[0] = null
-                        tapCountRef[0] = 1
-                    }
-                    tapLastMsRef[0] = now
-                    tapJobRef[0]?.cancel()
-                    tapJobRef[0] = null
-                    if (tapCountRef[0] == 2) {
-                        tapJobRef[0] = swipeScope.launch {
-                            delay(320L)
-                            tapCountRef[0] = 0
-                            if (!latestShowAllState.value) {
-                                latestTriggerSimplify.value(startPos)
-                            }
-                        }
-                    } else if (tapCountRef[0] >= 3) {
-                        tapCountRef[0] = 0
-                        latestTriggerSimplifyAll.value(startPos)
-                    }
-                }
-            }
-        }
-    }
+    val tapEffect = rememberMathStepsTapEffect(
+        stateKey = stateKey,
+        showAllActive = showAllActive,
+        canTriggerTapEffect = !isSimplifying && message.id.toIntOrNull() != null,
+        reduce = reduce,
+        swipeScope = swipeScope,
+        onTriggerSimplify = { triggerSimplify() },
+        onTriggerSimplifyAll = { triggerSimplifyAll() },
+    )
 
     val stickySurfaceBg = if (web.isLight) Color(0xFAF8FAFC) else Color(0xF80F172A)
     val accentColor = if (web.isLight) web.theme.t700 else web.theme200
@@ -831,12 +543,12 @@ internal fun MathStepsContent(
             .fillMaxWidth()
             .onGloballyPositioned { coords ->
                 containerHeightPx = coords.size.height
-                stickyMetrics?.containerHeightPx = coords.size.height
+                display.stickyMetrics?.containerHeightPx = coords.size.height
                 val itemCoords = itemCoordsRef?.coords
                 if (itemCoords != null && itemCoords.isAttached && coords.isAttached) {
                     val offsetInItem = itemCoords.localPositionOf(coords, Offset.Zero).y
                     containerOffsetInItemPx = offsetInItem
-                    stickyMetrics?.containerOffsetInItemPx = offsetInItem
+                    display.stickyMetrics?.containerOffsetInItemPx = offsetInItem
                 }
             }
             .semantics { contentDescription = "数学ステップ解説" },
@@ -847,437 +559,160 @@ internal fun MathStepsContent(
                 .padding(top = stickyHeaderHeightDp + 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-        fun jumpFromShowAll(idx: Int) {
-            if (!showAll) return
-            showAll = false
-            goTo(idx, source = "card_jump", scrollToTop = true)
-        }
-
-        if (showAllActive) {
-            // Render all-steps directly outside AnimatedContent / SizeTransform(clip=true) /
-            // graphicsLayer / clipToBounds and disable nested SelectionContainer so tapping any
-            // step card or 「ここから」 reliably switches back to single-step mode.
-            CompositionLocalProvider(
-                LocalSvgAnimation provides config.animation,
-                LocalMessageSelectionEnabled provides false,
-            ) {
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    steps.forEachIndexed { idx, stepItem ->
-                        key(stepItem.index, stepItem.sourceIndex, stepItem.partIndex) {
-                            val isCurrent = idx == current
-                            val stepBody = if (stepItem.expanded) stepItem.body else (simplified[stepItem.sourceIndex] ?: stepItem.body)
-                            Column(
-                                Modifier.fillMaxWidth()
-                                    .onGloballyPositioned { coords ->
-                                        if (pendingScrollToAllIndex == idx) {
-                                            pendingScrollToAllIndex = -1
-                                            val targetTop = coords.positionInRoot().y
-                                            val guard = headerBottomRootYRef[0] + with(density) { 10.dp.toPx() }
-                                            val delta = targetTop - guard
-                                            if (abs(delta) > 4f) {
-                                                actions.onScrollByPx(delta)
-                                            }
-                                        }
-                                    }
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .border(
-                                        1.dp,
-                                        if (isCurrent) web.theme.rgb(0.45f) else web.lineSoft,
-                                        RoundedCornerShape(10.dp),
-                                    )
-                                    .background(
-                                        if (isCurrent) web.theme.rgb(if (web.isLight) 0.07f else 0.10f)
-                                        else Color.Transparent
-                                    )
-                                    .clickable(role = Role.Button) { jumpFromShowAll(idx) }
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Row(
-                                    Modifier.fillMaxWidth()
-                                        .heightIn(min = 32.dp)
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .clickable(role = Role.Button) { jumpFromShowAll(idx) }
-                                        .padding(vertical = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Text(
-                                        "ステップ ${idx + 1}",
-                                        fontSize = 11.sp,
-                                        lineHeight = 15.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = accentColor,
-                                    )
-                                    if (stepItem.problemLabel.isNotBlank()) {
-                                        MathStepProblemBadge(stepItem.problemLabel)
-                                    }
-                                    val itemBadge = mathStepBadgeText(stepItem)
-                                    if (itemBadge.isNotEmpty()) {
-                                        MathStepBadge(itemBadge, accentColor)
-                                    }
-                                    if (stepItem.title.isNotBlank()) {
-                                        Text(
-                                            stepItem.title,
-                                            fontSize = 11.sp,
-                                            lineHeight = 15.sp,
-                                            color = web.muted,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                    } else {
-                                        Spacer(Modifier.weight(1f))
-                                    }
-                                    Text(
-                                        "ここから",
-                                        fontSize = 10.sp,
-                                        lineHeight = 14.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = accentColor,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(999.dp))
-                                            .border(1.dp, web.theme.rgb(if (web.isLight) 0.30f else 0.38f), RoundedCornerShape(999.dp))
-                                            .background(web.theme.rgb(if (web.isLight) 0.08f else 0.14f))
-                                            .clickable(role = Role.Button) { jumpFromShowAll(idx) }
-                                            .padding(horizontal = 8.dp, vertical = 3.dp),
-                                    )
-                                }
-                                val itemRepair = remember(message.id, stepItem.sourceIndex, stepItem.partIndex) {
-                                    MathSvgRepairHandler { diagramIndex, done ->
-                                        actions.onRepairDiagram(message, stepItem.sourceIndex, stepItem.partIndex, diagramIndex, done)
-                                    }
-                                }
-                                val itemSvgCounter = remember(stepItem.index, stepBody) { intArrayOf(0) }
-                                CompositionLocalProvider(
-                                    LocalMathSvgRepair provides itemRepair,
-                                    LocalMathSvgIndexCounter provides itemSvgCounter,
-                                ) {
-                                    MathStepsSectionBody(
-                                        stepBody, loader, onOpen, startCollapsed, canvasMode,
-                                        flashQuote = null, flashAlpha = 0f, onQuoteFlashLocated = null,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        } else {
-            val renderKey = MathStepRenderKey(navTick = navTick, navDir = navDir, stepIndex = navStepIndex)
-            val dragVisualPx = if (reduce) 0f else dragOffset.value
-            val activeSimplifyStream = simplifyStream?.takeIf {
-                it.allSteps || it.targetSourceIndex == view.sourceIndex
-            }
-            val simplifyGlowAlpha = if (isSimplifying && activeSimplifyStream == null && !reduce) {
-                val pulseTransition = rememberInfiniteTransition(label = "math simplify pulse")
-                pulseTransition.animateFloat(
-                    initialValue = 0.16f,
-                    targetValue = 0.56f,
-                    animationSpec = infiniteRepeatable(
-                        animation = tween(680, easing = FastOutSlowInEasing),
-                        repeatMode = RepeatMode.Reverse,
-                    ),
-                    label = "math simplify glow alpha",
-                ).value
-            } else if (isSimplifying && activeSimplifyStream == null) {
-                0.35f
-            } else {
-                0f
+            fun jumpFromShowAll(idx: Int) {
+                if (!showAll) return
+                showAll = false
+                goTo(idx, source = "card_jump", scrollToTop = true)
             }
 
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .onSizeChanged { stageWidthPx = it.width }
-                    .then(
-                        if (simplifyGlowAlpha > 0f) {
-                            Modifier.border(
-                                1.5.dp,
-                                (if (isSimplifyingAll) Color(0xFFA855F7) else web.theme.rgb(1f)).copy(alpha = simplifyGlowAlpha),
-                                RoundedCornerShape(12.dp),
-                            )
-                        } else Modifier
-                    )
-                    .clipToBounds()
-                    .then(swipeModifier)
-                    .then(bodyMultiTapModifier),
-            ) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .graphicsLayer { translationX = dragVisualPx },
-                ) {
-                    AnimatedContent(
-                        targetState = renderKey,
-                        transitionSpec = {
-                            val skipAnim = reduce || (instantTransitionIndex >= 0 && targetState.stepIndex == instantTransitionIndex)
-                            val sizeTransform = SizeTransform(clip = true) { _, _ ->
-                                if (skipAnim) snap<IntSize>() else tween<IntSize>(stepDurationMs, easing = stepEase)
-                            }
-                            if (skipAnim) {
-                                ContentTransform(
-                                    targetContentEnter = EnterTransition.None,
-                                    initialContentExit = ExitTransition.None,
-                                    sizeTransform = sizeTransform,
-                                )
-                            } else if (targetState.navDir == 0) {
-                                ContentTransform(
-                                    targetContentEnter = fadeIn(tween(220, easing = stepEase)),
-                                    initialContentExit = fadeOut(tween(150, easing = stepEase)),
-                                    sizeTransform = sizeTransform,
-                                )
-                            } else {
-                                val forward = targetState.navDir > 0
-                                ContentTransform(
-                                    targetContentEnter = slideInHorizontally(tween(stepDurationMs, easing = stepEase)) { fullWidth ->
-                                        if (forward) fullWidth + stepGapPx else -(fullWidth + stepGapPx)
-                                    },
-                                    initialContentExit = slideOutHorizontally(tween(stepDurationMs, easing = stepEase)) { fullWidth ->
-                                        if (forward) -(fullWidth + stepGapPx) else fullWidth + stepGapPx
-                                    },
-                                    sizeTransform = sizeTransform,
-                                )
-                            }
-                        },
-                        label = "math step content",
-                    ) { state ->
-                        val paneIdx = if (state.navTick == navTick) current else state.stepIndex
-                        if (instantTransitionIndex == paneIdx) {
-                            LaunchedEffect(paneIdx, appliedFlashToken, appliedJumpToken) {
-                                instantTransitionIndex = -1
-                            }
-                        }
-                        val stepView = steps.getOrNull(paneIdx) ?: view
-                        val storedBody = if (stepView.expanded) stepView.body else simplified[stepView.sourceIndex]
-                        val revealOriginal = quoteRevealOriginal && quoteRevealIndex == paneIdx && !stepView.expanded
-                        val displayBody = (if (revealOriginal) null else storedBody) ?: stepView.body
-                        val singleRepair = remember(message.id, stepView.sourceIndex, stepView.partIndex) {
-                            MathSvgRepairHandler { diagramIndex, done ->
-                                actions.onRepairDiagram(message, stepView.sourceIndex, stepView.partIndex, diagramIndex, done)
-                            }
-                        }
-                        val singleSvgCounter = remember(stepView.index, displayBody) { intArrayOf(0) }
-                        CompositionLocalProvider(
-                            LocalSvgAnimation provides config.animation,
-                            LocalMathSvgRepair provides singleRepair,
-                            LocalMathSvgIndexCounter provides singleSvgCounter,
-                        ) {
-                            MathStepsSimplifyRevealHost(
-                                body = displayBody,
-                                oldBody = simplifyOldBody.ifBlank { displayBody },
-                                stream = if (state.navTick == navTick) activeSimplifyStream else null,
-                                streamPendingKind = if (streaming && paneIdx == lastIndex) streamPendingKind else "",
-                                loader = loader,
-                                onOpen = onOpen,
-                                startCollapsed = startCollapsed,
-                                canvasMode = canvasMode,
-                                flashQuote = flashQuote,
-                                flashAlpha = flashAlpha,
-                                onQuoteFlashLocated = onQuoteFlashLocated,
-                            )
-                        }
-                    }
-                }
-                // Tap-triggered simplify ripple & floating badge overlay (double/triple tap).
-                MathStepsTapEffectOverlay(
-                    token = tapEffectToken,
-                    tapPos = tapEffectPos,
-                    allSteps = tapEffectAll,
-                    rippleProgress = tapRippleProgress.value,
-                    badgeProgress = tapBadgeProgress.value,
-                    reduce = reduce,
+            if (showAllActive) {
+                MathStepsAllStepsList(
+                    steps = steps,
+                    current = current,
+                    simplified = simplified,
+                    message = message,
+                    actions = actions,
+                    config = config,
                     accentColor = accentColor,
+                    display = display,
+                    pendingScrollToAllIndex = pendingScrollToAllIndex,
+                    headerBottomRootYRef = headerBottomRootYRef,
+                    onClearPendingScroll = { pendingScrollToAllIndex = -1 },
+                    onJumpFromShowAll = { idx -> jumpFromShowAll(idx) },
+                )
+            } else {
+                val renderKey = MathStepRenderKey(navTick = navTick, navDir = navDir, stepIndex = navStepIndex)
+                val dragVisualPx = if (reduce) 0f else dragOffset.value
+                val activeSimplifyStream = simplifyStream?.takeIf {
+                    it.allSteps || it.targetSourceIndex == view.sourceIndex
+                }
+                MathStepsSingleStepStage(
+                    params = MathStepsSingleStepParams(
+                        steps = steps,
+                        current = current,
+                        lastIndex = lastIndex,
+                        view = view,
+                        simplified = simplified,
+                        message = message,
+                        actions = actions,
+                        config = config,
+                        streaming = streaming,
+                        streamPendingKind = streamPendingKind,
+                        isSimplifying = isSimplifying,
+                        isSimplifyingAll = isSimplifyingAll,
+                        simplifyOldBody = simplifyOldBody,
+                        activeSimplifyStream = activeSimplifyStream,
+                        renderKey = renderKey,
+                        navTick = navTick,
+                        instantTransitionIndex = instantTransitionIndex,
+                        appliedFlashToken = appliedFlashToken,
+                        appliedJumpToken = appliedJumpToken,
+                        quoteRevealIndex = quoteRevealIndex,
+                        quoteRevealOriginal = quoteRevealOriginal,
+                        dragVisualPx = dragVisualPx,
+                        reduce = reduce,
+                        stepDurationMs = stepDurationMs,
+                        stepEase = stepEase,
+                        stepGapPx = stepGapPx,
+                        accentColor = accentColor,
+                    ),
+                    swipeModifier = swipeModifier,
+                    tapEffect = tapEffect,
+                    display = display,
+                    onStageWidthChanged = { stageWidthPx = it },
+                    onClearInstantTransition = { instantTransitionIndex = -1 },
+                )
+
+                // 「元の説明に戻す」 lives outside AnimatedContent/reveal so adding it never remounts the step body.
+                val storedForView = if (view.expanded) view.body else simplified[view.sourceIndex]
+                val revealOriginalForView = quoteRevealOriginal && quoteRevealIndex == current && !view.expanded
+                val isSimplifiedBranch = saved?.simplifySourceId != null
+                val canRestore = isSimplifiedBranch || view.expanded || (!revealOriginalForView && storedForView != null)
+                MathStepsRestoreBar(
+                    visible = canRestore,
+                    isSimplifiedBranch = isSimplifiedBranch,
+                    busy = restoringBranch || isSimplifying,
+                    hasDescendants = isSimplifiedBranch && actions.hasBranchDescendants(message),
+                    onRestoreBranch = {
+                        restoringBranch = true
+                        simplifyError = null
+                        actions.onRestoreBranch(message) { ok, err ->
+                            restoringBranch = false
+                            if (!ok) simplifyError = err ?: "元の説明に戻せませんでした"
+                        }
+                    },
+                    onRestoreLegacy = {
+                        val sourceIndex = view.sourceIndex
+                        var restoredIndex = current
+                        if (view.expanded) {
+                            val without = expanded - sourceIndex
+                            val nextSteps = buildMathStepViews(original, without)
+                            val first = nextSteps.indexOfFirst { it.sourceIndex == sourceIndex }
+                                .takeIf { it >= 0 } ?: 0
+                            expanded = without
+                            simplified = simplified - sourceIndex
+                            current = first.coerceIn(0, nextSteps.lastIndex)
+                            if (maxReached > nextSteps.lastIndex) maxReached = nextSteps.lastIndex
+                            restoredIndex = current
+                        } else {
+                            simplified = simplified - sourceIndex
+                        }
+                        navDir = 0
+                        navStepIndex = restoredIndex
+                        navTick += 1
+                        savedCurrent = restoredIndex
+                        simplifyStatus = "元の説明に戻しました"
+                        actions.onRestoreOriginal(message, sourceIndex, restoredIndex)
+                    },
                 )
             }
 
-            // 「元の説明に戻す」 lives outside AnimatedContent/reveal so adding it never remounts the step body.
-            val storedForView = if (view.expanded) view.body else simplified[view.sourceIndex]
-            val revealOriginalForView = quoteRevealOriginal && quoteRevealIndex == current && !view.expanded
-            val isSimplifiedBranch = saved?.simplifySourceId != null
-            val canRestore = isSimplifiedBranch || view.expanded || (!revealOriginalForView && storedForView != null)
-            MathStepsRestoreBar(
-                visible = canRestore,
-                isSimplifiedBranch = isSimplifiedBranch,
-                busy = restoringBranch || isSimplifying,
-                hasDescendants = isSimplifiedBranch && actions.hasBranchDescendants(message),
-                onRestoreBranch = {
-                    restoringBranch = true
-                    simplifyError = null
-                    actions.onRestoreBranch(message) { ok, err ->
-                        restoringBranch = false
-                        if (!ok) simplifyError = err ?: "元の説明に戻せませんでした"
-                    }
-                },
-                onRestoreLegacy = {
-                    val sourceIndex = view.sourceIndex
-                    var restoredIndex = current
-                    if (view.expanded) {
-                        val without = expanded - sourceIndex
-                        val nextSteps = buildMathStepViews(original, without)
-                        val first = nextSteps.indexOfFirst { it.sourceIndex == sourceIndex }
-                            .takeIf { it >= 0 } ?: 0
-                        expanded = without
-                        simplified = simplified - sourceIndex
-                        current = first.coerceIn(0, nextSteps.lastIndex)
-                        if (maxReached > nextSteps.lastIndex) maxReached = nextSteps.lastIndex
-                        restoredIndex = current
-                    } else {
-                        simplified = simplified - sourceIndex
-                    }
-                    navDir = 0
-                    navStepIndex = restoredIndex
-                    navTick += 1
-                    savedCurrent = restoredIndex
-                    simplifyStatus = "元の説明に戻しました"
-                    actions.onRestoreOriginal(message, sourceIndex, restoredIndex)
-                },
-            )
-        }
-
-        if (!showAllActive) {
-            MathStepsBottomActions(
-                current = current,
-                lastIndex = lastIndex,
-                streaming = streaming,
-                isSimplifying = isSimplifying,
-                isSimplifyingAll = isSimplifyingAll,
-                canSimplify = !streaming && !isSimplifying && message.id.toIntOrNull() != null,
-                simplifyBtnScale = simplifyBtnScale.value,
-                simplifyError = simplifyError,
-                simplifyStatus = simplifyStatus,
-                onNext = { if (current < lastIndex) goTo(current + 1, source = "next", scrollToTop = true) },
-                onPrev = { goTo(current - 1, source = "prev", scrollToTop = true) },
-                onRestart = { goTo(0, source = "restart", scrollToTop = true) },
-                onSimplify = { triggerSimplify() },
-                onSimplifyAll = { triggerSimplifyAll() },
-            )
-        }
+            if (!showAllActive) {
+                MathStepsBottomActions(
+                    current = current,
+                    lastIndex = lastIndex,
+                    streaming = streaming,
+                    isSimplifying = isSimplifying,
+                    isSimplifyingAll = isSimplifyingAll,
+                    canSimplify = !streaming && !isSimplifying && message.id.toIntOrNull() != null,
+                    simplifyBtnScale = tapEffect.simplifyBtnScale,
+                    simplifyError = simplifyError,
+                    simplifyStatus = simplifyStatus,
+                    onNext = { if (current < lastIndex) goTo(current + 1, source = "next", scrollToTop = true) },
+                    onPrev = { goTo(current - 1, source = "prev", scrollToTop = true) },
+                    onRestart = { goTo(0, source = "restart", scrollToTop = true) },
+                    onSimplify = { triggerSimplify() },
+                    onSimplifyAll = { triggerSimplifyAll() },
+                )
+            }
         }
 
         // Sticky header placed last in the Box so it stays above all step cards for both drawing and hit-testing.
-        Column(
-            Modifier
-                .align(Alignment.TopStart)
-                .fillMaxWidth()
-                .offset {
-                    val maxShift = (containerHeightPx - headerHeightPx).coerceAtLeast(0)
-                    val info = stickyControlsTopOffsetPx?.invoke()
-                    val itemTopFromViewportTop = info?.first
-                    val offsetInItem = containerOffsetInItemPx
-                    val shiftPx = if (itemTopFromViewportTop != null && !offsetInItem.isNaN()) {
-                        val mathTopFromViewportTop = itemTopFromViewportTop + offsetInItem
-                        (-mathTopFromViewportTop).roundToInt().coerceIn(0, maxShift)
-                    } else if (itemTopFromViewportTop != null) {
-                        (-itemTopFromViewportTop).coerceIn(0, maxShift)
-                    } else {
-                        0
-                    }
-                    IntOffset(0, shiftPx)
-                }
-                .zIndex(4f)
-                .onSizeChanged {
-                    headerHeightPx = it.height
-                    stickyMetrics?.headerHeightPx = it.height
-                }
-                .onGloballyPositioned { coords ->
-                    headerBottomRootYRef[0] = coords.positionInRoot().y + coords.size.height.toFloat()
-                }
-                .backdropGlassSurface(
-                    web = web,
-                    fallbackColor = stickySurfaceBg,
-                    glassTint = if (web.isLight) Color(0x99F8FAFC) else Color(0x8A0F172A),
-                    shape = RoundedCornerShape(8.dp),
-                    cornerRadius = 8.dp,
-                    blurRadius = 18.dp,
-                )
-                .clip(RoundedCornerShape(8.dp))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {},
-                ),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-                .background(web.theme.rgb(if (web.isLight) 0.06f else 0.10f))
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            FaIcon(R.drawable.fa_solid_lightbulb, null, size = 12.dp, tint = web.theme300)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        if (showAllActive) "全 ${steps.size}${if (streaming) "+" else ""} ステップ"
-                        else "ステップ ${current + 1} / ${steps.size}${if (streaming) "+" else ""}",
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = accentColor,
-                    )
-                    if (!showAllActive && view.problemLabel.isNotBlank()) {
-                        MathStepProblemBadge(view.problemLabel)
-                    }
-                    if (headerBadge.isNotEmpty()) {
-                        MathStepBadge(headerBadge, accentColor)
-                    }
-                }
-                if (!showAllActive && title.isNotBlank()) {
-                    AnimatedContent(
-                        targetState = current to title,
-                        transitionSpec = {
-                            if (reduce || targetState.first == initialState.first) {
-                                EnterTransition.None togetherWith ExitTransition.None
-                            } else {
-                                val forward = targetState.first > initialState.first
-                                (fadeIn(tween(240, easing = stepEase)) +
-                                    slideInHorizontally(tween(280, easing = stepEase)) { if (forward) titleSlidePx else -titleSlidePx }) togetherWith
-                                    (fadeOut(tween(140, easing = stepEase)) +
-                                        slideOutHorizontally(tween(200, easing = stepEase)) { if (forward) -titleSlidePx else titleSlidePx })
-                            }
-                        },
-                        label = "math step title",
-                    ) { (_, stepTitle) ->
-                        Text(stepTitle, fontSize = 11.sp, lineHeight = 16.sp, color = web.muted)
-                    }
-                }
-            }
-            if (steps.size > 1) {
-                Box(
-                    Modifier
-                        .heightIn(min = 32.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .clickable(role = Role.Button) { toggleShowAll() }
-                        .padding(vertical = 2.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        if (showAllActive) "1つずつ" else "すべて表示",
-                        fontSize = 11.sp,
-                        lineHeight = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = accentColor,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .border(1.dp, web.lineStrong, RoundedCornerShape(999.dp))
-                            .background(web.theme.rgb(if (web.isLight) 0.06f else 0.12f))
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                    )
-                }
-            }
-        }
-        Box(
-            Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(999.dp))
-                .background(if (web.isLight) Color(0x140F172A) else Color(0x2994A3B8)),
-        ) {
-            Box(
-                Modifier.fillMaxWidth(animatedProgress).fillMaxHeight().clip(RoundedCornerShape(999.dp))
-                    .background(if (web.isLight) web.theme.t700 else web.theme300),
-            )
-        }
-        }
+        MathStepsStickyHeader(
+            modifier = Modifier.align(Alignment.TopStart),
+            params = MathStepsStickyHeaderParams(
+                stepsCount = steps.size,
+                current = current,
+                streaming = streaming,
+                showAllActive = showAllActive,
+                problemLabel = view.problemLabel,
+                headerBadge = headerBadge,
+                title = title,
+                animatedProgress = animatedProgress,
+                reduce = reduce,
+                stepEase = stepEase,
+                titleSlidePx = titleSlidePx,
+                accentColor = accentColor,
+                stickySurfaceBg = stickySurfaceBg,
+                containerHeightPx = containerHeightPx,
+                headerHeightPx = headerHeightPx,
+                containerOffsetInItemPx = containerOffsetInItemPx,
+                stickyControlsTopOffsetPx = display.stickyControlsTopOffsetPx,
+                stickyMetrics = display.stickyMetrics,
+            ),
+            onHeaderHeightChanged = { headerHeightPx = it },
+            onHeaderBottomRootYChanged = { headerBottomRootYRef[0] = it },
+            onToggleShowAll = { toggleShowAll() },
+        )
     }
 }

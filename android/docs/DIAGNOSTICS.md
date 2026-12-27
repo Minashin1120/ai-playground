@@ -142,3 +142,10 @@ Thinking内容、回答本文、プロンプト、API応答の断片、任意の
 - `waifu2x.start`／`waifu2x.done` には、モデル種別（`arch`／`style`／`scale`／`noise`／`compute_mode`）、実行バックエンド（`backend`）、画像寸法とバイト数、メモリ状況（`vulkan_heap_mb`、`sys_avail_mb`、`java_avail_mb`、`java_max_mb`、`max_storage_buf_mb`）、GPUベンダーの固定分類（`gpu_vendor`: `qualcomm`／`arm`／`imagination`／`intel`／`amd`／`nvidia`／`apple`／`other`）、タイル決定（`tile_size`、`max_safe_tile`、`applied_tile`、`tiles`、`batch`）を記録します。
 - ONNX WebGPU 実行時の `waifu2x.done` には、Graph Capture の有効状態（`graph_capture`）、最適化後グラフのノード統計（`graph_nodes`、`cpu_memcpy_nodes`、`fused_gelu_nodes`、`scatter_nodes`）、Dawn シェーダーキャッシュの増分（`dawn_cache_hits`、`dawn_cache_misses`）、および段階別の所要時間（`decode_ms`、`model_ms`、`fp16_convert_ms`、`init_ms`、`infer_ms`、`first_tile_ms`、`run_ms`、`pack_ms`、`readback_ms`、`blend_ms`、`encode_ms`、`tile_avg_ms`、`ms`）を記録します。
 - 収集の同意・保存期限・フィードバックへの明示添付の条件は既存の操作ログと同じで、管理者診断への自動送信は追加しません。
+
+## 起動前クラッシュチェックとクラッシュ自動報告ログ
+
+Android版は、起動時にメイン画面・スプラッシュアニメーションへ入る前に `StartupCrashGuard` でクラッシュチェックを実行し、次のイベントを `LogPolicy` の許可項目だけで記録します（`app.startup_check`・`app.startup_ready`・`app.crash_report`、`app.crash`）。例外の自由文メッセージ、本文、タイトル、ファイル名、認証情報は記録しません。
+
+- **事前クラス検証と起動マーカー**: 主要UIクラス（`MathStepsKt`・`MathStepsViewsKt`・`StartupSplashKt`・`PlaygroundScreenKt`・`PlaygroundConversationKt` 等）の事前検証（`class_verify`）と、前回起動がスプラッシュ完了前に終了していないかの確認を行います。`VerifyError`／`LinkageError` 等のエラー種別は許可リストへ正規化し、アプリ内のファイル名・行番号のみを保持します。
+- **クラッシュ検知時のフィードバック自動送信**: 起動前チェック失敗や連続起動失敗を検知した場合は復旧画面（`StartupCrashRecoveryScreen`）を表示し、ログイン済みトークンを用いて `POST /api/feedback` へクラッシュ概要と構造化起動・クラッシュログ（`LogPolicy` 通過済みの直近ブレッドクラム、操作ログがオンの場合は直近の操作ログも含む）を自動送信します。同一クラッシュの重複連投は `crash_id` と署名クールダウンで抑止します。

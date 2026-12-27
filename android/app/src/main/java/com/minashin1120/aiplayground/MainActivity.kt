@@ -16,9 +16,14 @@ import androidx.activity.viewModels
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import com.minashin1120.aiplayground.data.ActivityLog
+import com.minashin1120.aiplayground.data.StartupCrashGuard
+import com.minashin1120.aiplayground.data.StartupCrashReporter
 import com.minashin1120.aiplayground.ui.PlaygroundScreen
+import com.minashin1120.aiplayground.ui.StartupCrashRecoveryScreen
 import com.minashin1120.aiplayground.ui.shouldPlayStartupAnimation
+import kotlinx.coroutines.launch
 
 /** `<activity-alias>` in the manifest: the 「画像を分割」 entry of the system share sheet. */
 private const val IMAGE_SPLIT_SHARE_ALIAS = "com.minashin1120.aiplayground.ImageSplitShareActivity"
@@ -47,59 +52,89 @@ open class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        handleBubbleIntent(intent)
-        handleAuthIntent(intent)
-        handleShareIntent(intent)
-        handleUpdateIntent(intent)
-        handleSettingsIntent(intent)
-        // A fresh launch asks GitHub for a new version. Returning to the app (another app, a picker,
-        // a browser sign-in) or a rotation does not, nor does opening a bubble. A restored process
-        // has a new ViewModel whose phase is still Checking and no request in flight, so ask again
-        // instead of leaving 「確認中…」 on the disabled button.
-        if (this !is ChatBubbleActivity && (savedInstanceState == null ||
-                updateModel.state.value.phase == AppUpdatePhase.Checking)) {
-            updateModel.check(BuildConfig.VERSION_NAME)
+        val preflight = StartupCrashGuard.runPreflightChecks(applicationContext, restored = savedInstanceState != null)
+        if (preflight.shouldShowRecovery && preflight.pendingReport != null) {
+            showCrashRecoveryContent(preflight.pendingReport, savedInstanceState)
+            return
         }
-        val startupAnimationKey = javaClass.name
-        val playStartupAnimation = shouldPlayStartupAnimation(
-            hasSavedState = savedInstanceState != null,
-            shownInProcess = startupAnimationKey in startupAnimationShownActivities,
-        )
-        startupAnimationShownActivities.add(startupAnimationKey)
+        if (preflight.pendingReport != null) {
+            // Previous launch crashed, but this launch passed preflight: auto-send crash report in background.
+            lifecycleScope.launch { StartupCrashReporter.sendPending(applicationContext) }
+        }
+        enterMainContent(savedInstanceState)
+    }
+
+    private fun showCrashRecoveryContent(report: StartupCrashGuard.CrashReport, savedInstanceState: Bundle?) {
         setContent {
-            val updateState = updateModel.state.collectAsStateWithLifecycle().value
-            val changelogState = changelogModel.state.collectAsStateWithLifecycle().value
-            PlaygroundScreen(model, appUpdate = updateState,
-                appChangelog = changelogState,
-                playStartupAnimation = playStartupAnimation,
-                onDismissUpdate = updateModel::dismiss,
-                onDownloadUpdate = ::startUpdateDownload,
-                onCancelDownload = updateModel::cancelDownload,
-                onHideUpdate = updateModel::hideDialog,
-                onShowUpdate = updateModel::showDialog,
-                onRetryUpdate = ::startUpdateDownload,
-                onInstallUpdate = ::installUpdate,
-                onCheckForUpdate = {
-                    // A kept APK is installed from the dialog; only otherwise ask the server again.
-                    if (updateModel.state.value.phase == AppUpdatePhase.Ready) updateModel.showDialog()
-                    else updateModel.check(BuildConfig.VERSION_NAME)
-                },
-                onOpenChangelog = changelogModel::load,
-                onRetryChangelog = changelogModel::load,
-                onOpenBubble = { openBubble() },
-                onWeb = { path ->
-                val safePath = path.takeIf { it.startsWith('/') && !it.startsWith("//") } ?: "/"
-                val url = com.minashin1120.aiplayground.data.ServerOrigin.base + safePath
-                openExternalUrl(url)
-            }, onFile = { reference ->
-                model.openFile(reference) { file, mime ->
-                    val uri = FileProvider.getUriForFile(this, "$packageName.files", file)
-                    val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime)
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    try { startActivity(Intent.createChooser(intent, "添付を開く")) }
-                    catch (ignored: Exception) { model.notify("この添付を開けるアプリが見つかりません。") }
-                }
-            })
+            StartupCrashRecoveryScreen(
+                report = report,
+                onContinueAnyway = { enterMainContent(savedInstanceState) },
+                onExit = { finishAffinity() },
+            )
+        }
+    }
+
+    private fun enterMainContent(savedInstanceState: Bundle?) {
+        try {
+            StartupCrashGuard.recordStage("main_activity", phase = "start")
+            handleBubbleIntent(intent)
+            handleAuthIntent(intent)
+            handleShareIntent(intent)
+            handleUpdateIntent(intent)
+            handleSettingsIntent(intent)
+            // A fresh launch asks GitHub for a new version. Returning to the app (another app, a picker,
+            // a browser sign-in) or a rotation does not, nor does opening a bubble. A restored process
+            // has a new ViewModel whose phase is still Checking and no request in flight, so ask again
+            // instead of leaving 「確認中…」 on the disabled button.
+            if (this !is ChatBubbleActivity && (savedInstanceState == null ||
+                    updateModel.state.value.phase == AppUpdatePhase.Checking)) {
+                updateModel.check(BuildConfig.VERSION_NAME)
+            }
+            val startupAnimationKey = javaClass.name
+            val playStartupAnimation = shouldPlayStartupAnimation(
+                hasSavedState = savedInstanceState != null,
+                shownInProcess = startupAnimationKey in startupAnimationShownActivities,
+            )
+            startupAnimationShownActivities.add(startupAnimationKey)
+            StartupCrashGuard.recordStage("set_content", phase = "start")
+            setContent {
+                val updateState = updateModel.state.collectAsStateWithLifecycle().value
+                val changelogState = changelogModel.state.collectAsStateWithLifecycle().value
+                PlaygroundScreen(model, appUpdate = updateState,
+                    appChangelog = changelogState,
+                    playStartupAnimation = playStartupAnimation,
+                    onDismissUpdate = updateModel::dismiss,
+                    onDownloadUpdate = ::startUpdateDownload,
+                    onCancelDownload = updateModel::cancelDownload,
+                    onHideUpdate = updateModel::hideDialog,
+                    onShowUpdate = updateModel::showDialog,
+                    onRetryUpdate = ::startUpdateDownload,
+                    onInstallUpdate = ::installUpdate,
+                    onCheckForUpdate = {
+                        // A kept APK is installed from the dialog; only otherwise ask the server again.
+                        if (updateModel.state.value.phase == AppUpdatePhase.Ready) updateModel.showDialog()
+                        else updateModel.check(BuildConfig.VERSION_NAME)
+                    },
+                    onOpenChangelog = changelogModel::load,
+                    onRetryChangelog = changelogModel::load,
+                    onOpenBubble = { openBubble() },
+                    onWeb = { path ->
+                    val safePath = path.takeIf { it.startsWith('/') && !it.startsWith("//") } ?: "/"
+                    val url = com.minashin1120.aiplayground.data.ServerOrigin.base + safePath
+                    openExternalUrl(url)
+                }, onFile = { reference ->
+                    model.openFile(reference) { file, mime ->
+                        val uri = FileProvider.getUriForFile(this, "$packageName.files", file)
+                        val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime)
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        try { startActivity(Intent.createChooser(intent, "添付を開く")) }
+                        catch (ignored: Exception) { model.notify("この添付を開けるアプリが見つかりません。") }
+                    }
+                })
+            }
+        } catch (error: Throwable) {
+            val report = StartupCrashGuard.recordMainContentFailure(error)
+            showCrashRecoveryContent(report, savedInstanceState)
         }
     }
 

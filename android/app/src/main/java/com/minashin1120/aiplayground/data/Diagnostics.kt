@@ -47,6 +47,7 @@ object Diagnostics {
         enabled = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("admin", false)
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            runCatching { StartupCrashGuard.recordUncaughtCrash(thread, error) }
             runCatching { failure("app.crash", error, "thread" to thread.name, "memory" to memory()) }
             ActivityLog.drain()
             previous?.uncaughtException(thread, error)
@@ -93,9 +94,62 @@ object Diagnostics {
 
     /** An exception category and the app's own source locations; never its message. */
     fun failure(event: String, error: Throwable, vararg fields: Pair<String, Any?>) {
-        log(event, *fields, "error" to error.javaClass.simpleName, "failed" to true,
-            "stack" to frames(error.stackTrace))
+        log(event, *fields, "error" to classifyError(error), "failed" to true,
+            "stack" to safeFrames(error.stackTrace))
     }
+
+    /** Maps any Throwable to an allowlisted fixed exception/error category; never returns free text. */
+    internal fun classifyError(error: Throwable): String {
+        val simple = error.javaClass.simpleName
+        if (simple in ALLOWED_ERRORS) return simple
+        return when (error) {
+            is VerifyError -> "VerifyError"
+            is NoClassDefFoundError -> "NoClassDefFoundError"
+            is NoSuchMethodError -> "NoSuchMethodError"
+            is NoSuchFieldError -> "NoSuchFieldError"
+            is IncompatibleClassChangeError -> "IncompatibleClassChangeError"
+            is UnsatisfiedLinkError -> "UnsatisfiedLinkError"
+            is ExceptionInInitializerError -> "ExceptionInInitializerError"
+            is AbstractMethodError -> "AbstractMethodError"
+            is LinkageError -> "LinkageError"
+            is OutOfMemoryError -> "OutOfMemoryError"
+            is StackOverflowError -> "StackOverflowError"
+            is AssertionError -> "AssertionError"
+            is java.lang.Error -> "Error"
+            is java.net.SocketTimeoutException -> "SocketTimeoutException"
+            is java.net.SocketException -> "SocketException"
+            is java.io.IOException -> "IOException"
+            is java.util.concurrent.TimeoutException -> "TimeoutException"
+            is java.util.concurrent.CancellationException -> "CancellationException"
+            is NullPointerException -> "NullPointerException"
+            is ClassCastException -> "ClassCastException"
+            is ArrayIndexOutOfBoundsException -> "ArrayIndexOutOfBoundsException"
+            is IndexOutOfBoundsException -> "IndexOutOfBoundsException"
+            is ConcurrentModificationException -> "ConcurrentModificationException"
+            is IllegalStateException -> "IllegalStateException"
+            is IllegalArgumentException -> "IllegalArgumentException"
+            is SecurityException -> "SecurityException"
+            is UnsupportedOperationException -> "UnsupportedOperationException"
+            is ClassNotFoundException -> "ClassNotFoundException"
+            is org.json.JSONException -> "JSONException"
+            is RuntimeException -> "RuntimeException"
+            else -> "Error"
+        }
+    }
+
+    private val ALLOWED_ERRORS = setOf(
+        "IOException", "SocketException", "SocketTimeoutException", "TimeoutException",
+        "CancellationException", "IllegalStateException", "IllegalArgumentException",
+        "RuntimeException", "OutOfMemoryError", "TypeError", "ReferenceError",
+        "SyntaxError", "AbortError", "NetworkError", "Error", "Waifu2xException",
+        "VerifyError", "LinkageError", "NoClassDefFoundError", "NoSuchMethodError",
+        "NoSuchFieldError", "IncompatibleClassChangeError", "UnsatisfiedLinkError",
+        "ExceptionInInitializerError", "ClassNotFoundException", "AbstractMethodError",
+        "StackOverflowError", "AssertionError", "NullPointerException", "ClassCastException",
+        "IndexOutOfBoundsException", "ArrayIndexOutOfBoundsException",
+        "ConcurrentModificationException", "SecurityException",
+        "UnsupportedOperationException", "NumberFormatException", "JSONException",
+    )
 
     /** Stacks of the app's threads (and blocked ones), for work that stopped moving. */
     fun stacks(reason: String, vararg fields: Pair<String, Any?>) {
@@ -155,6 +209,8 @@ object Diagnostics {
         return JSONObject().put("used_mb", (runtime.totalMemory() - runtime.freeMemory()) / (1024 * 1024))
             .put("max_mb", runtime.maxMemory() / (1024 * 1024))
     }
+
+    internal fun safeFrames(trace: Array<StackTraceElement>): JSONArray = frames(trace)
 
     private fun frames(trace: Array<StackTraceElement>): JSONArray {
         val out = JSONArray()

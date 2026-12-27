@@ -6,6 +6,7 @@ import android.os.Bundle
 import com.minashin1120.aiplayground.data.ActivityLog
 import com.minashin1120.aiplayground.data.AppUpdateDownloader
 import com.minashin1120.aiplayground.data.Diagnostics
+import com.minashin1120.aiplayground.data.StartupCrashGuard
 import com.minashin1120.aiplayground.ui.useQuoteSelectionToolbar
 
 class PlaygroundApplication : Application() {
@@ -25,6 +26,7 @@ class PlaygroundApplication : Application() {
         super.onCreate()
         ActivityLog.init(this)
         Diagnostics.init(this)
+        StartupCrashGuard.init(this)
         useQuoteSelectionToolbar()
         createBatchNotificationChannel(this)
         createAppUpdateNotificationChannel(this)

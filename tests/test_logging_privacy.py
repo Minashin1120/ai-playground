@@ -189,6 +189,37 @@ def test_waifu2x_diagnostics_keep_perf_metrics_and_strip_arbitrary_text():
     assert safe_entry(dict(ev='waifu2x.fallback', backend=SECRET, stage=SECRET, error=SECRET)) == {'ev': 'waifu2x.fallback'}
 
 
+def test_startup_crash_check_and_report_events_strip_secrets():
+    raw_check = dict(
+        ev='app.startup_check', stage='class_verify', phase='error', ok=False, failed=True,
+        error='VerifyError', reason_code=1, index=0, count=2, ms=14,
+        version='1.74.91', version_code=585, sdk=36,
+        stack=[{'code_file': 'MathSteps.kt', 'line': 42, 'message': SECRET}],
+        message=SECRET, title=SECRET, prompt=SECRET, token=SECRET,
+    )
+    safe_check = safe_entry(raw_check)
+    assert safe_check['ev'] == 'app.startup_check'
+    assert safe_check['stage'] == 'class_verify'
+    assert safe_check['error'] == 'VerifyError'
+    assert safe_check['stack'] == [{'code_file': 'MathSteps.kt', 'line': 42}]
+    assert SECRET not in json.dumps(safe_check)
+
+    raw_report = dict(
+        ev='app.crash_report', stage='crash_report', phase='done', ok=True, ms=320, count=12,
+        message=SECRET, filename=SECRET, path='/' + SECRET,
+    )
+    safe_report = safe_entry(raw_report)
+    assert safe_report == {
+        'ev': 'app.crash_report', 'stage': 'crash_report', 'phase': 'done',
+        'ok': True, 'ms': 320, 'count': 12,
+    }
+    assert SECRET not in json.dumps(safe_report)
+
+    raw_ready = dict(ev='app.startup_ready', stage='splash', phase='done', ms=850, restored=False, ok=True, text=SECRET)
+    safe_ready = safe_entry(raw_ready)
+    assert safe_ready == {'ev': 'app.startup_ready', 'stage': 'splash', 'phase': 'done', 'ms': 850, 'restored': False, 'ok': True}
+
+
 def test_web_configurable_retention_expires_and_persists_without_resurrecting():
     _run_node(r"""
 load();

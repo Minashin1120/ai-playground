@@ -61,6 +61,7 @@ import com.minashin1120.aiplayground.data.IMAGE_SPLIT_MAX_IMAGES
 import com.minashin1120.aiplayground.data.ImageSplitOptions
 import com.minashin1120.aiplayground.data.ActivityLog
 import com.minashin1120.aiplayground.data.Diagnostics
+import com.minashin1120.aiplayground.data.StartupCrashGuard
 import com.minashin1120.aiplayground.data.AI_SETTING_JUMP_TARGETS
 
 import com.minashin1120.aiplayground.data.PasskeyClient
@@ -968,7 +969,13 @@ fun PlaygroundScreen(
                 // ANDROID_ONLY.md: a hidden update download stays visible as a bar over the top edge.
                 AppUpdateProgressBar(update, onShowUpdate, Modifier.align(Alignment.TopCenter))
             }
-            StartupSplash(startupSplashEnabled, ready = !state.starting, onFinished = { startupSplashFinished = true })
+            LaunchedEffect(Unit) {
+                StartupCrashGuard.recordStage("splash", phase = "start")
+            }
+            StartupSplash(startupSplashEnabled, ready = !state.starting, onFinished = {
+                startupSplashFinished = true
+                StartupCrashGuard.markLaunchHealthy(restored = !playStartupAnimation)
+            })
             // endregion
             }
             }

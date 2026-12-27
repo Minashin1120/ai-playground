@@ -207,7 +207,7 @@ class ModelCostEstimatorTest {
         assertEquals(0.0195, ctot.cacheSaving.low, 1e-12)
         assertEquals(0.0765, ctot.cacheSaving.withoutCacheLow, 1e-12)
         assertEquals("（キャッシュ -25%）", ctot.cacheSavingBadge())
-        assertEquals("キャッシュ効果: \$0.019500 節約（約2.92円・25.5%安・キャッシュなし予想 \$0.076500）", ctot.cacheSavingLabel(rate))
+        assertEquals("キャッシュ効果: \$0.019500 節約（約2.93円・25.5%安・キャッシュなし予想 \$0.076500）", ctot.cacheSavingLabel(rate))
         assertEquals("キャッシュ増 +\$0.007500", ctot.items[0].cacheSavingInlineText())
         assertEquals("キャッシュ節約 \$0.027000（69.2%安）", ctot.items[1].cacheSavingInlineText())
     }

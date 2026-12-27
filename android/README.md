@@ -130,6 +130,8 @@
 | `app/src/main/java/com/minashin1120/aiplayground/data/LogPolicy.kt` | 共通スキーマによる機密除外・ルート正規化・処理段階の記録 | 許可イベント・項目、処理の記録方法を変更するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/data/ActivityLog.kt` | 「ログの収集を強化」の操作ログ（通信・画面・状態の変化・タップ・エラーと診断ログの各段階。入力した本文・回答・ファイルの中身は含めない）をアプリのデータ領域に直近1時間ぶん記録し、フィードバック送信時に渡す | 操作ログの記録項目・保存・送信を変えるとき |
 | `app/src/main/java/com/minashin1120/aiplayground/data/Diagnostics.kt` | 管理者アカウントだけの診断ログ（処理の段階・所要時間・サイズ・固定エラー分類・停滞時のアプリコード位置。入力した本文・ファイルの中身は含めない）の端末への記録 | サーバー不使用モードの不具合調査で記録する項目を変えるとき |
+| `app/src/main/java/com/minashin1120/aiplayground/data/StartupCrashGuard.kt` | 起動前の主要UIクラス検証（`VerifyError` / `LinkageError` 検出）、前回起動の未完了・未捕捉例外の永続記録と重複抑止 | 起動クラッシュ検出や保護対象クラスを変更するとき |
+| `app/src/main/java/com/minashin1120/aiplayground/data/StartupCrashReporter.kt` | `StartupCrashGuard` が検出した未送信クラッシュ情報をプライバシー除外ログ付きで `/api/feedback` へ送信 | 起動クラッシュ報告の送信処理を変更するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/data/ProgressText.kt` | Web `progress_spinner.js` の文言表と通信中の処理一覧（`PlaygroundApi.progress`） | 通信スピナーの文言や対象を変えるとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/AnswerBubbleMotion.kt` | プロンプト到着後の回答バブルの横スライド、回答待ちから保存済み回答への登場状態の引き継ぎ | 回答バブルの登場順序・アニメーションを変更するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/PromptSendMotion.kt` | 送信内容の移動・縮小・吹き出しへの切替、描画レイヤーと座標の一時管理、動きの削減・中断時の後始末 | プロンプト送信アニメーションを変更するとき |
@@ -150,6 +152,7 @@
 | `app/src/main/java/com/minashin1120/aiplayground/ui/WebDialogs.kt` | チャット名の変更、Webの `confirm()`／`prompt()` 相当、チャット履歴・アルファ版・利用規約のモーダル、共通オーバーレイ | 確認ダイアログや小さなモーダルを編集するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/data/LowBandwidth.kt` | Web相当の低速回線モードの判定・設定の切り替え・表示文言 | 低速回線モードを変更するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/StartupSplash.kt`, `app/src/main/java/com/minashin1120/aiplayground/ui/StartupSplashPolicy.kt`, `app/src/main/res/drawable/ic_playground_mark.xml` | 起動時のぼかし・光・ロゴと「AI Playground」の表示、起動完了後のロゴのズームによる画面リビールとアクセシビリティ対応（ロゴはベクターのパスで描画。図形は `ic_playground_mark.xml` と同じ）。`StartupSplashPolicy.kt` は、画面回転などの同一プロセス内の再生成では再生せず、プロセス終了後のタスク復元では再生する判定 | 起動アニメーション・ロゴ素材を編集するとき |
+| `app/src/main/java/com/minashin1120/aiplayground/ui/StartupCrashRecoveryScreen.kt` | 起動クラッシュやクラス検証失敗を検出した際にメインUIの代わりに表示する復旧画面（クラッシュレポート送信・再試行操作） | 起動クラッシュ時の復旧UIを変更するとき |
 | `app/src/main/res/mipmap-anydpi-v26/ic_launcher*.xml`, `app/src/main/res/drawable/ic_launcher_{background,foreground,monochrome}.xml` | ランチャーアイコン（ベクターのアダプティブアイコン。テーマアイコン用の単色版を含む）。通知の小アイコンは `ic_playground.xml` | ランチャーアイコンを編集するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/SettingsDialog.kt` | Web設定モーダルの枠（見出し、検索と結果一覧、10タブ、キャンセル／保存） | 設定画面の枠や検索を変えるとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/SettingsTabs.kt` | 設定のタブ定義と一般・APIキー・プロンプト・表示タブのカード | これらのタブの項目を変えるとき |
@@ -231,6 +234,7 @@
 | `app/src/main/java/com/minashin1120/aiplayground/ui/MathCalcRenderer.kt` | 筆算・縦書き計算図（`mathcalc`：整式の割り算の筆算・数の割り算の筆算・共通パーサー）を宣言記法からSVG描画する専用レンダラー | 筆算・縦書き計算図の解析や割り算描画を変更するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/MathCalcLayouts.kt` | `MathCalcRenderer` の四則筆算（足し算・引き算・掛け算）・組立除法・すだれ算・たすき掛けSVG描画 | 四則筆算・組立除法・すだれ算・たすき掛けの描画を変更するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/MathSteps.kt` | 「数学ステップ解説」の1ステップ表示（見出し・本文・次へ／前へ／最初から／完了・もっとやさしく） | ステップの表示・操作を編集するとき |
+| `app/src/main/java/com/minashin1120/aiplayground/ui/MathStepsViews.kt` | 「数学ステップ解説」の全ステップ一覧・単一ステップ表示・スティッキー見出し・スワイプ／タップ演出フック | 数学ステップの一覧・切替表示・操作演出を編集するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/MathStepsSections.kt` | 「数学ステップ解説」のステップ本文セクションカード（`MathStepsSectionBody`：説明／ノートに書く式／答え）とバッジ表示 | ステップ本文カードやバッジの見た目を編集するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/MathStepsTapEffect.kt` | 「数学ステップ解説」の本文ダブル／トリプルタップで「もっとやさしく」を起動した際の波紋・フローティングバッジ演出 | タップ時の「もっとやさしく」視覚演出を編集するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/MathStepsSimplifyReveal.kt` | 「数学ステップ解説」のストリーミング待機表示（`MathStepsStreamWaitingView`／`MathStepsStreamPendingBadge`）と「もっとやさしく」のぼかし＋上から下への解除演出（`MathStepsSimplifyRevealBox`） | ストリーミング待機UI・ぼかし解除アニメーションを変更するとき |

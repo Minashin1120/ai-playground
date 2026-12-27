@@ -573,6 +573,12 @@
                     jpy.id = 'token-detail-cost-jpy';
                     costDetail.append(usd, jpy);
                     fillCostEstimateJpy(jpy, msgCost);
+                    if (msgCost?.cache_saving?.active) {
+                        const cacheSavingEl = document.createElement('p');
+                        cacheSavingEl.id = 'token-detail-cost-cache-saving';
+                        costDetail.appendChild(cacheSavingEl);
+                        fillCostCacheSaving(cacheSavingEl, msgCost);
+                    }
                     appendCostBreakdownSummary(costDetail, msgCost?.breakdown, costJpyRate);
                     const items = Array.isArray(msgCost?.items) ? msgCost.items : [];
                     if (items.length) {

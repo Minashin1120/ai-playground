@@ -71,6 +71,7 @@ import com.minashin1120.aiplayground.ChatTransitionKind
 import java.util.LinkedHashMap
 import java.util.UUID
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -519,18 +520,30 @@ private fun ConversationContent(
         val focusManager = LocalFocusManager.current
         var viewportBounds by remember { mutableStateOf<ConversationViewportBounds?>(null) }
         var listWindowBounds by remember { mutableStateOf<Rect?>(null) }
+        var listRootTop by remember { mutableFloatStateOf(Float.NaN) }
+        var listRootHeight by remember { mutableFloatStateOf(0f) }
         val topOverlayPx = with(LocalDensity.current) { effectiveTopOverlay.toPx() }
         val bottomOverlayPx = with(LocalDensity.current) { bottomOverlay.toPx() }
+        val topOverlayPxState = rememberUpdatedState(topOverlayPx.roundToInt())
         fun updateSendViewport(bounds: Rect) {
             val adjusted = promptSendViewport(bounds, topOverlayPx, bottomOverlayPx)
             val old = sendMotion?.viewport
             if (old != null && old.width != adjusted.width) sendMotion?.finish()
             sendMotion?.viewport = adjusted
         }
+        fun updateViewportBounds(rootY: Float, height: Float) {
+            val rootTop = rootY + topOverlayPx
+            val rootBottom = (rootY + height - bottomOverlayPx).coerceAtLeast(rootTop)
+            val updatedBounds = ConversationViewportBounds(topRootY = rootTop, bottomRootY = rootBottom)
+            if (viewportBounds != updatedBounds) viewportBounds = updatedBounds
+        }
         SideEffect {
             listWindowBounds?.let { bounds ->
                 updateSendViewport(bounds)
                 listTopWindow = bounds.top + topOverlayPx
+            }
+            if (!listRootTop.isNaN()) {
+                updateViewportBounds(listRootTop, listRootHeight)
             }
         }
         Box(Modifier.weight(1f).fillMaxHeight().onBackgroundTap(onTap = { focusManager.clearFocus() }, onUnhandledTap = { activeMessageId = null },
@@ -545,10 +558,9 @@ private fun ConversationContent(
                         updateSendViewport(next)
                         // Quote jumps align the flashed range under this viewport's top edge (below any frosted header).
                         listTopWindow = coordinates.positionInWindow().y + topOverlayPx
-                        val rootTop = coordinates.positionInRoot().y + topOverlayPx
-                        val rootBottom = (coordinates.positionInRoot().y + coordinates.size.height.toFloat() - bottomOverlayPx).coerceAtLeast(rootTop)
-                        val updatedBounds = ConversationViewportBounds(topRootY = rootTop, bottomRootY = rootBottom)
-                        if (viewportBounds != updatedBounds) viewportBounds = updatedBounds
+                        listRootTop = coordinates.positionInRoot().y
+                        listRootHeight = coordinates.size.height.toFloat()
+                        updateViewportBounds(listRootTop, listRootHeight)
                     },
                 // `#chat-container`: 12px padding on phones, 20px between message groups.
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp + effectiveTopOverlay, bottom = 12.dp + bottomOverlay),
@@ -703,7 +715,13 @@ private fun ConversationContent(
                                     controlsTopOffsetPx = {
                                         val info = scroll.layoutInfo
                                         val item = info.visibleItemsInfo.firstOrNull { it.key == rowKey }
-                                        if (item == null) null else (item.offset - info.viewportStartOffset) to item.size
+                                        if (item == null) null else {
+                                            visibleItemTopFromVisibleViewport(
+                                                itemOffset = item.offset,
+                                                viewportStartOffset = info.viewportStartOffset,
+                                                topOverlayPx = topOverlayPxState.value,
+                                            ) to item.size
+                                        }
                                     },
                                     promptCollapsedOverride = promptCollapsedOverrides[message.id],
                                     onTogglePromptCollapsed = { nextCollapsed -> promptCollapsedOverrides[message.id] = nextCollapsed },
@@ -868,7 +886,8 @@ private fun ConversationContent(
                 }
                 if (anySegmentVisible) {
                     BoxWithConstraints(
-                        Modifier.fillMaxSize().widthIn(max = 832.dp).align(Alignment.TopCenter).padding(horizontal = 12.dp, vertical = 12.dp),
+                        Modifier.fillMaxSize().widthIn(max = 832.dp).align(Alignment.TopCenter)
+                            .padding(start = 12.dp, end = 12.dp, top = 12.dp + effectiveTopOverlay, bottom = 12.dp + bottomOverlay),
                         contentAlignment = Alignment.TopStart,
                     ) {
                         val maxBubble = maxWidth * (if (maxWidth >= PlaygroundDimens.breakpoint) 0.8f else 0.9f)
@@ -879,8 +898,16 @@ private fun ConversationContent(
                                     val info = scroll.layoutInfo
                                     val visible = info.visibleItemsInfo.filter { (it.key as? String)?.startsWith(prefix) == true }
                                     if (visible.isEmpty()) null else {
-                                        val top = visible.first().offset - info.viewportStartOffset
-                                        val bottom = visible.last().let { it.offset + it.size } - info.viewportStartOffset
+                                        val top = visibleItemTopFromVisibleViewport(
+                                            itemOffset = visible.first().offset,
+                                            viewportStartOffset = info.viewportStartOffset,
+                                            topOverlayPx = topOverlayPxState.value,
+                                        )
+                                        val bottom = visibleItemTopFromVisibleViewport(
+                                            itemOffset = visible.last().let { it.offset + it.size },
+                                            viewportStartOffset = info.viewportStartOffset,
+                                            topOverlayPx = topOverlayPxState.value,
+                                        )
                                         top to (bottom - top)
                                     }
                                 },
@@ -1133,4 +1160,14 @@ private fun Modifier.onBackgroundTap(onTap: () -> Unit, onUnhandledTap: () -> Un
 
 /** Long enough after release for Compose to show the selection toolbar, which follows the handles. */
 private const val SELECTION_WINDOWS_DELAY_MS = 400L
+
+/**
+ * Converts a [LazyColumn] item's `offset` into pixels from the top of the visible conversation
+ * viewport (immediately below any floating frosted-glass header/chrome of height [topOverlayPx]).
+ */
+internal fun visibleItemTopFromVisibleViewport(
+    itemOffset: Int,
+    viewportStartOffset: Int,
+    topOverlayPx: Int,
+): Int = itemOffset - viewportStartOffset - topOverlayPx.coerceAtLeast(0)
 // endregion

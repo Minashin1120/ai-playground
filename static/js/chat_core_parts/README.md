@@ -57,6 +57,7 @@
 | `chat_core.part43_mathsteps_progress_simplify.js` | 数学ステップ解説のストリーミング完成部分抽出（`extractCompletedMathStepsStreamText`）、進捗保存（`postMathStepsProgress` / `bindMathStepsMessageId` / `forgetMathStepsVariants`）、「もっとやさしく」ぼかし解除演出・プレビューパッチ（`startMathStepsSimplifyReveal` / `patchMathStepsSimplifyNewLayer` / `updateMathStepsSimplifyReveal` / `finishMathStepsSimplifyReveal`） | 数学ステップのストリーミング段階描写・進捗同期・簡易化演出を変更するとき |
 | `chat_core.part44_prompt_cache_settings.js` | PromptCache 設定モーダル（保持期間 TTL / Retention 選択、トータルトークンによる自動有効化の保存と判定） | PromptCache 設定モーダルや自動有効化を変更するとき |
 | `chat_core.part45_mathsteps_simplify_branch.js` | 数学ステップ解説「もっとやさしく」のブランチ昇格・元ブランチ復元（`promoteMathStepsSimplifyBranch` / `restoreMathStepsSimplifyBranch`）、NDJSONストリーミング要求（`requestMathStepsSimplify`）、タップ演出（`playMathStepsSimplifyTapEffect`） | 数学ステップの簡易化ブランチ操作・要求・タップ演出を変更するとき |
+| `chat_core.part46_cost_cache_saving.js` | プロンプトキャッシュ効果（キャッシュなし予想との差額・節約額・増加額）の集計補助と表示整形（`emptyCacheSaving` / `addCacheSavingPart` / `mergeCacheSaving` / `diffCacheSaving` / `costCacheSavingBadge` / `costCacheSavingLabel` / `costCacheSavingToneClass` / `fillCostCacheSaving` / `costItemCacheSavingText`） | 費用予想のキャッシュ節約・増加計算や表示文言を変更するとき |
 | `../../../scripts/build_frontend.sh` | 部品を番号順に連結し、トップレベルの `//! @chat-core-bundle-split` で配信用JSを分割・圧縮する | JS部品の編集後にビルドするとき。結合ソース・圧縮ファイルは手で編集しない |
 
 ## 再分割が必要になったら

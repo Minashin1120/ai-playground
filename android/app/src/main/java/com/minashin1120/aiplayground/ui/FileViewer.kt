@@ -75,6 +75,7 @@ internal class ImageViewerActions(
     val onReuse: (String) -> Boolean = { false },
     val onEdit: ((String) -> Unit)? = null,
     val onDenoise: ((String) -> Unit)? = null,
+    val onDelete: ((String) -> Unit)? = null,
 )
 
 internal fun fileViewerTitle(reference: String, displayName: String = ""): String {

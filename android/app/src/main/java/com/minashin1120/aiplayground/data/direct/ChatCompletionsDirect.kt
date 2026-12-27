@@ -238,6 +238,14 @@ class ChatCompletionsDirect(
         val payload = JSONObject().put("model", apiModelId(request.model)).put("messages", messages).put("stream", true)
         if (!openAiSearch && !request.model.startsWith("glm-")) payload.put("stream_options", JSONObject().put("include_usage", true))
         if (openAiSearch) payload.put("web_search_options", JSONObject())
+        if (request.model.lowercase().startsWith("kimi") && request.options.flag("enable_prompt_caching")) {
+            val cacheKey = request.options.optString("prompt_cache_key").trim().takeIf { it.isNotEmpty() && it != "null" }.orEmpty()
+            if (cacheKey.isNotEmpty()) {
+                val ttl = if (request.options.optString("prompt_cache_ttl").trim().lowercase() == "1h") "1h" else "5m"
+                payload.put("prompt_cache_key", cacheKey)
+                payload.put("prompt_cache_options", JSONObject().put("mode", "implicit").put("ttl", ttl))
+            }
+        }
         return payload
     }
 

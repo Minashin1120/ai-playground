@@ -15,12 +15,93 @@ window.MathJax = {
   }
 };
 var aipChain = null;
+function aipNormalizeSvg(svg) {
+  if (!svg || svg.getAttribute('viewBox')) return;
+  try {
+    var font = window.MathJax && MathJax.startup && MathJax.startup.output && MathJax.startup.output.font;
+    var xHeight = (font && font.params && font.params.x_height) || 0.442;
+    var minWidthStr = svg.style && svg.style.minWidth ? svg.style.minWidth : '';
+    var widthEx = parseFloat(minWidthStr);
+    var heightEx = parseFloat(svg.getAttribute('height') || '');
+    if (!(widthEx > 0) || !(heightEx > 0)) return;
+    var widthUnits = widthEx * xHeight * 1000;
+    var heightUnits = heightEx * xHeight * 1000;
+    var rootGroup = null;
+    for (var i = 0; i < svg.childNodes.length; i++) {
+      var child = svg.childNodes[i];
+      if (child.nodeType === 1 && child.tagName && child.tagName.toLowerCase() === 'g') {
+        rootGroup = child;
+        break;
+      }
+    }
+    var minY = NaN;
+    if (rootGroup) {
+      var tr = rootGroup.getAttribute('transform') || '';
+      var tm = /translate\(\s*[-+\d.eE]+\s*[,\s]\s*([-+\d.eE]+)\s*\)/.exec(tr);
+      if (tm) minY = parseFloat(tm[1]);
+    }
+    if (!isFinite(minY)) {
+      var vaEx = parseFloat((svg.style && svg.style.verticalAlign) || '0');
+      var depthUnits = isFinite(vaEx) ? -vaEx * xHeight * 1000 : 0;
+      minY = -(heightUnits - depthUnits);
+    }
+    svg.setAttribute('viewBox', '0 ' + minY.toFixed(1) + ' ' + widthUnits.toFixed(1) + ' ' + heightUnits.toFixed(1));
+    svg.setAttribute('width', minWidthStr);
+    if (svg.style) svg.style.minWidth = '';
+    if (rootGroup) rootGroup.setAttribute('transform', 'scale(1,-1)');
+    // Flatten MathJax topTable nested <svg data-table>/<svg data-labels> (which rely on width=1 viewBox + overflow:visible CSS).
+    var nested = svg.querySelectorAll('svg[data-table], svg[data-labels]');
+    var wrappers = [];
+    for (var j = 0; j < nested.length; j++) {
+      var parent = nested[j].parentNode;
+      if (parent && parent.nodeType === 1 && wrappers.indexOf(parent) === -1) {
+        wrappers.push(parent);
+      }
+    }
+    for (var k = 0; k < wrappers.length; k++) {
+      var wrapper = wrappers[k];
+      var mtable = wrapper.parentNode;
+      if (!mtable) continue;
+      var parts = wrapper.querySelectorAll('svg[data-table], svg[data-labels]');
+      for (var p = 0; p < parts.length; p++) {
+        var part = parts[p];
+        var vb = (part.getAttribute('viewBox') || '').trim().split(/\s+/);
+        var vbMinX = vb.length >= 1 ? parseFloat(vb[0]) : 0;
+        if (!isFinite(vbMinX)) vbMinX = 0;
+        var par = part.getAttribute('preserveAspectRatio') || '';
+        var offsetX = 0;
+        if (part.hasAttribute('data-labels')) {
+          offsetX = par.indexOf('xMin') === 0 ? -vbMinX : widthUnits - vbMinX;
+        } else if (par.indexOf('xMin') === 0) {
+          offsetX = -vbMinX;
+        } else if (par.indexOf('xMax') === 0) {
+          offsetX = widthUnits - vbMinX;
+        } else {
+          offsetX = widthUnits / 2 - vbMinX;
+        }
+        var inner = null;
+        for (var c = 0; c < part.childNodes.length; c++) {
+          if (part.childNodes[c].nodeType === 1 && part.childNodes[c].tagName.toLowerCase() === 'g') {
+            inner = part.childNodes[c];
+            break;
+          }
+        }
+        if (inner) {
+          inner.setAttribute('transform', 'translate(' + offsetX.toFixed(1) + ',0)');
+          mtable.insertBefore(inner, wrapper);
+        }
+      }
+      mtable.removeChild(wrapper);
+    }
+  } catch (e) {}
+}
 function aipRender(id, tex, display) {
   aipChain = (aipChain || MathJax.startup.promise).then(function () {
     MathJax.texReset();
     return MathJax.tex2svgPromise(tex, { display: display });
   }).then(function (node) {
     var svg = node.querySelector('svg');
+    if (svg) aipNormalizeSvg(svg);
     AndroidMathJax.done(id, svg ? MathJax.startup.adaptor.outerHTML(svg) : '');
   }, function () {
     AndroidMathJax.done(id, '');

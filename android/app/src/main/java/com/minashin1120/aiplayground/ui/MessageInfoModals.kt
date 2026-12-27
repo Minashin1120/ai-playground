@@ -160,7 +160,7 @@ internal fun TotalTokenBar(path: TokenTotals, showEstimate: Boolean = false, est
                 val style = TextStyle(color = text, fontSize = 12.sp, lineHeight = 16.sp, fontFamily = WebFonts.sans)
                 Text("Total: ${path.total} tokens", style = style,
                     modifier = Modifier.dottedUnderline(text).clickable(role = Role.Button) { onDetail(path.detail(false, pathCost, pricing)) })
-                pathCost?.let { cost -> Text(cost.label(), style = style,
+                pathCost?.let { cost -> Text(cost.label() + cost.cacheSavingBadge(), style = style,
                     modifier = Modifier.dottedUnderline(text).clickable(role = Role.Button) { onDetail(path.detail(false, cost, pricing)) }) }
                 if (showEstimate) estimate()
             }
@@ -211,6 +211,15 @@ internal fun TokenDetailDialog(detail: TokenDetail, onDismiss: () -> Unit) {
                     },
                     color = LocalWebPalette.current.twText(Tw.slate200), fontSize = 12.sp
                 )
+                if (cost.priced > 0 && cost.cacheSaving.active) {
+                    val web = LocalWebPalette.current
+                    val csColor = when {
+                        cost.cacheSaving.low > 1e-12 -> web.twText(Tw.emerald300)
+                        cost.cacheSaving.high < -1e-12 -> web.twText(Tw.amber300)
+                        else -> web.twText(Tw.slate200)
+                    }
+                    Text(cost.cacheSavingLabel(jpyRate), color = csColor, fontSize = 12.sp)
+                }
                 Text("集計したAPI呼び出し: ${cost.requests}回", color = LocalWebPalette.current.twText(Tw.slate200), fontSize = 12.sp)
                 val breakdownRows = cost.breakdown.rows()
                 if (breakdownRows.isNotEmpty()) {
@@ -248,7 +257,7 @@ internal fun TokenDetailDialog(detail: TokenDetail, onDismiss: () -> Unit) {
                                             color = web.twText(Tw.slate200), fontSize = 11.sp, fontFamily = WebFonts.mono)
                                         Text(item.amountText(), color = web.twText(Tw.slate200), fontSize = 11.sp, fontFamily = WebFonts.mono)
                                     }
-                                    val parts = listOf(item.tokenText(), item.breakdownInlineText(), item.date, item.flagsText(),
+                                    val parts = listOf(item.tokenText(), item.breakdownInlineText(), item.cacheSavingInlineText(), item.date, item.flagsText(),
                                         jpyRate?.let { com.minashin1120.aiplayground.data.jpyItemLabel(item, it) } ?: "")
                                         .filter { it.isNotEmpty() }
                                     if (parts.isNotEmpty()) Text(parts.joinToString(" · "),

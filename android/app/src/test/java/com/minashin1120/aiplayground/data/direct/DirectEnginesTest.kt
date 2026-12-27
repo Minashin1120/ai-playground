@@ -651,4 +651,70 @@ class DirectEnginesTest {
         assertNull(OpenAiResponsesDirect.decodeInterpreterImage("data:image/png;base64,%%%"))
         assertNull(OpenAiResponsesDirect.decodeInterpreterImage("data:text/html;base64,AQID"))
     }
+
+    @Test fun openAiAndKimiPromptCachingMatchServerRules() {
+        val openai = OpenAiResponsesDirect(http, baseUrl = "https://api.openai.com")
+        // GPT-5.6+ / GPT-6.x with PromptCache OFF must send explicit mode to prevent automatic 1.25x cache writes.
+        for (model in listOf("gpt-6-luna", "gpt-5.6-sol", "gpt-6.3-astra")) {
+            val req = DirectRequest(model, "sk-test", "", listOf(DirectTurn("user", "hi")),
+                JSONObject().put("enable_prompt_caching", false).put("prompt_cache_key", "thread-1"))
+            val body = openai.buildPayload(req)
+            assertFalse(body.has("prompt_cache_key"))
+            assertFalse(body.has("prompt_cache_retention"))
+            val pc = body.getJSONObject("prompt_cache_options")
+            assertEquals("explicit", pc.getString("mode"))
+            assertFalse(pc.has("ttl"))
+        }
+        // Pre-5.6 models send nothing when PromptCache is OFF.
+        for (model in listOf("gpt-5.5", "gpt-5.4", "gpt-4.1")) {
+            val req = DirectRequest(model, "sk-test", "", listOf(DirectTurn("user", "hi")),
+                JSONObject().put("enable_prompt_caching", false).put("prompt_cache_key", "thread-1"))
+            val body = openai.buildPayload(req)
+            assertFalse(body.has("prompt_cache_key"))
+            assertFalse(body.has("prompt_cache_retention"))
+            assertFalse(body.has("prompt_cache_options"))
+        }
+        // GPT-5.6+ / GPT-6.x with PromptCache ON send key + implicit mode with 30m/12h TTL.
+        val luna12h = openai.buildPayload(DirectRequest("gpt-6-luna", "sk-test", "", listOf(DirectTurn("user", "hi")),
+            JSONObject().put("enable_prompt_caching", true).put("prompt_cache_key", "thread-abc").put("prompt_cache_ttl", "12h")))
+        assertEquals("thread-abc", luna12h.getString("prompt_cache_key"))
+        assertEquals("implicit", luna12h.getJSONObject("prompt_cache_options").getString("mode"))
+        assertEquals("12h", luna12h.getJSONObject("prompt_cache_options").getString("ttl"))
+
+        val solDefault = openai.buildPayload(DirectRequest("gpt-5.6-sol", "sk-test", "", listOf(DirectTurn("user", "hi")),
+            JSONObject().put("enable_prompt_caching", true).put("prompt_cache_key", "thread-abc")))
+        assertEquals("30m", solDefault.getJSONObject("prompt_cache_options").getString("ttl"))
+
+        // Extended retention models (GPT-5.5 / 5.4 / 4.1).
+        val gpt55 = openai.buildPayload(DirectRequest("gpt-5.5", "sk-test", "", listOf(DirectTurn("user", "hi")),
+            JSONObject().put("enable_prompt_caching", true).put("prompt_cache_key", "thread-55").put("prompt_cache_ttl", "in_memory")))
+        assertEquals("24h", gpt55.getString("prompt_cache_retention"))
+        val gpt54 = openai.buildPayload(DirectRequest("gpt-5.4", "sk-test", "", listOf(DirectTurn("user", "hi")),
+            JSONObject().put("enable_prompt_caching", true).put("prompt_cache_key", "thread-54").put("prompt_cache_ttl", "in_memory")))
+        assertEquals("in_memory", gpt54.getString("prompt_cache_retention"))
+
+        // xAI Grok never receives OpenAI-only caching options.
+        val xai = OpenAiResponsesDirect(http, xai = true, baseUrl = "https://api.x.ai")
+        val grokOn = xai.buildPayload(DirectRequest("grok-4.7", "sk-test", "", listOf(DirectTurn("user", "hi")),
+            JSONObject().put("enable_prompt_caching", true).put("prompt_cache_key", "thread-g").put("prompt_cache_ttl", "12h")))
+        assertEquals("thread-g", grokOn.getString("prompt_cache_key"))
+        assertFalse(grokOn.has("prompt_cache_options"))
+        assertFalse(grokOn.has("prompt_cache_retention"))
+        val grokOff = xai.buildPayload(DirectRequest("grok-4.7", "sk-test", "", listOf(DirectTurn("user", "hi")),
+            JSONObject().put("enable_prompt_caching", false).put("prompt_cache_key", "thread-g")))
+        assertFalse(grokOff.has("prompt_cache_key"))
+        assertFalse(grokOff.has("prompt_cache_options"))
+
+        // Kimi Chat Completions prompt caching.
+        val kimi = ChatCompletionsDirect(http, "https://api.moonshot.ai/v1", acceptsImages = false)
+        val kimiOff = kimi.buildPayload(DirectRequest("kimi-k3", "sk-test", "", listOf(DirectTurn("user", "hi")),
+            JSONObject().put("enable_prompt_caching", false).put("prompt_cache_key", "thread-k")))
+        assertFalse(kimiOff.has("prompt_cache_key"))
+        assertFalse(kimiOff.has("prompt_cache_options"))
+        val kimiOn = kimi.buildPayload(DirectRequest("kimi-k3", "sk-test", "", listOf(DirectTurn("user", "hi")),
+            JSONObject().put("enable_prompt_caching", true).put("prompt_cache_key", "thread-k").put("prompt_cache_ttl", "1h")))
+        assertEquals("thread-k", kimiOn.getString("prompt_cache_key"))
+        assertEquals("implicit", kimiOn.getJSONObject("prompt_cache_options").getString("mode"))
+        assertEquals("1h", kimiOn.getJSONObject("prompt_cache_options").getString("ttl"))
+    }
 }

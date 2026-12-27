@@ -169,4 +169,46 @@ class ModelCostEstimatorTest {
         assertEquals(0.02, callEst("""{"model":"grok-4-1-fast-reasoning","input_tokens":100000,"output_tokens":0,"complete":true}""", "2026-05-14").low, 1e-12)
         assertEquals(0.125, callEst("""{"model":"grok-4-1-fast-reasoning","input_tokens":100000,"output_tokens":0,"complete":true}""", "2026-05-15").low, 1e-12)
     }
+
+    @Test fun promptCacheSavingsAndLabelsMatchWeb() {
+        val turn1 = answer("claude-sonnet-4-6", 10000, 500).copy(
+            id = "2",
+            thought = """{"pricing_calls":[{"model":"claude-sonnet-4-6","input_tokens":10000,"cache_write_5m_tokens":10000,"output_tokens":500,"complete":true}]}""",
+        )
+        val turn2 = answer("claude-sonnet-4-6", 10500, 500).copy(
+            id = "3",
+            thought = """{"pricing_calls":[{"model":"claude-sonnet-4-6","input_tokens":10500,"cache_read_tokens":10000,"output_tokens":500,"complete":true}]}""",
+        )
+        val noCache = answer("claude-sonnet-4-6", 1000, 200).copy(
+            id = "4",
+            thought = """{"pricing_calls":[{"model":"claude-sonnet-4-6","input_tokens":1000,"output_tokens":200,"complete":true}]}""",
+        )
+        val c0 = estimator.estimate(listOf(noCache))
+        val c1 = estimator.estimate(listOf(turn1))
+        val c2 = estimator.estimate(listOf(turn2))
+        val ctot = estimator.estimate(listOf(turn1, turn2))
+        val rate = JpyExchangeRate(150.0, "2026-12-27", "ECB")
+
+        assertFalse(c0.cacheSaving.active)
+        assertEquals("", c0.cacheSavingBadge())
+        assertTrue(c1.cacheSaving.active)
+        assertEquals(-0.0075, c1.cacheSaving.low, 1e-12)
+        assertEquals(0.0375, c1.cacheSaving.withoutCacheLow, 1e-12)
+        assertEquals("（キャッシュ +20%）", c1.cacheSavingBadge())
+        assertEquals("キャッシュ効果: +\$0.007500 増加（約1.13円増・+20.0%・書込/保存コスト・キャッシュなし予想 \$0.037500）", c1.cacheSavingLabel(rate))
+
+        assertTrue(c2.cacheSaving.active)
+        assertEquals(0.027, c2.cacheSaving.low, 1e-12)
+        assertEquals(0.039, c2.cacheSaving.withoutCacheLow, 1e-12)
+        assertEquals("（キャッシュ -69%）", c2.cacheSavingBadge())
+        assertEquals("キャッシュ効果: \$0.027000 節約（約4.05円・69.2%安・キャッシュなし予想 \$0.039000）", c2.cacheSavingLabel(rate))
+
+        assertTrue(ctot.cacheSaving.active)
+        assertEquals(0.0195, ctot.cacheSaving.low, 1e-12)
+        assertEquals(0.0765, ctot.cacheSaving.withoutCacheLow, 1e-12)
+        assertEquals("（キャッシュ -25%）", ctot.cacheSavingBadge())
+        assertEquals("キャッシュ効果: \$0.019500 節約（約2.92円・25.5%安・キャッシュなし予想 \$0.076500）", ctot.cacheSavingLabel(rate))
+        assertEquals("キャッシュ増 +\$0.007500", ctot.items[0].cacheSavingInlineText())
+        assertEquals("キャッシュ節約 \$0.027000（69.2%安）", ctot.items[1].cacheSavingInlineText())
+    }
 }

@@ -196,6 +196,7 @@ class OpenAiResponsesDirect(
                 .put("stream", true).put("store", false)
             payload.optJSONArray("tools")?.let { activePayload.put("tools", it) }
             payload.optString("instructions").takeIf { it.isNotBlank() }?.let { activePayload.put("instructions", it) }
+            applyPromptCacheOptions(activePayload, request.model.lowercase(), request.options, xai)
         }
         val savedRemote = HashMap<String, String?>()
         fun resolveCitation(remote: RemoteImage, saved: String) {
@@ -334,6 +335,7 @@ class OpenAiResponsesDirect(
         } else if (xai && reasoningRequested && effortOption.isNotEmpty() && effortOption != "none") {
             payload.put("reasoning", JSONObject().put("effort", effortOption))
         }
+        applyPromptCacheOptions(payload, model, options, xai)
         return payload
     }
 
@@ -406,6 +408,69 @@ class OpenAiResponsesDirect(
 
         private val CONTAINER_ID = Regex("cntr_[A-Za-z0-9]+")
         private val CONTAINER_FILE_ID = Regex("cfile_[A-Za-z0-9]+")
+        private val GPT55_DATED = Regex("^gpt-5\\.5(?:-pro)?-\\d{4}-\\d{2}-\\d{2}$")
+        private val OPENAI_EXTENDED_RETENTION_BASES = listOf(
+            "gpt-5.4",
+            "gpt-5.2",
+            "gpt-5.1",
+            "gpt-5.1-codex",
+            "gpt-5.1-codex-max",
+            "gpt-5.1-codex-mini",
+            "gpt-5.1-chat-latest",
+            "gpt-5",
+            "gpt-5-codex",
+            "gpt-4.1",
+        )
+
+        internal fun isOpenAiGpt56OrLater(modelKeyL: String): Boolean {
+            val m = modelKeyL.trim().lowercase()
+            return m == "gpt-5.6" || m.startsWith("gpt-5.6-") || m == "gpt-6" || m.startsWith("gpt-6.") || m.startsWith("gpt-6-")
+        }
+
+        internal fun openAiPromptCacheRetentionMode(modelKeyL: String): String? {
+            val m = modelKeyL.trim().lowercase()
+            if (m.isEmpty() || isOpenAiGpt56OrLater(m)) return null
+            if (m == "gpt-5.5" || m == "gpt-5.5-pro" || GPT55_DATED.matches(m)) return "24h_only"
+            for (base in OPENAI_EXTENDED_RETENTION_BASES) {
+                if (m == base || Regex("^${Regex.escape(base)}-\\d{4}-\\d{2}-\\d{2}$").matches(m)) {
+                    return "in_memory_or_24h"
+                }
+            }
+            return null
+        }
+
+        /**
+         * Matches server `_apply_openai_prompt_cache_kwargs`:
+         * - On OpenAI GPT-5.6+ / 6.x with PromptCache OFF, send `prompt_cache_options: {"mode": "explicit"}`
+         *   to prevent unintended automatic 1.25x cache writes.
+         * - When ON, send the thread-scoped `prompt_cache_key` and model-specific TTL / retention.
+         * - Never leak OpenAI-only caching options into xAI Grok requests.
+         */
+        internal fun applyPromptCacheOptions(payload: JSONObject, modelKeyL: String, options: JSONObject, isGrok: Boolean) {
+            val enabled = options.flag("enable_prompt_caching")
+            val cacheKey = options.optString("prompt_cache_key").trim().takeIf { it.isNotEmpty() && it != "null" }.orEmpty()
+            val ttl = options.optString("prompt_cache_ttl").trim().lowercase()
+            if (isGrok) {
+                if (enabled && cacheKey.isNotEmpty()) payload.put("prompt_cache_key", cacheKey)
+                return
+            }
+            if (!enabled) {
+                if (isOpenAiGpt56OrLater(modelKeyL)) {
+                    payload.put("prompt_cache_options", JSONObject().put("mode", "explicit"))
+                }
+                return
+            }
+            if (cacheKey.isNotEmpty()) payload.put("prompt_cache_key", cacheKey)
+            if (isOpenAiGpt56OrLater(modelKeyL)) {
+                val chosenTtl = if (ttl == "12h") "12h" else "30m"
+                payload.put("prompt_cache_options", JSONObject().put("mode", "implicit").put("ttl", chosenTtl))
+            } else {
+                when (openAiPromptCacheRetentionMode(modelKeyL)) {
+                    "24h_only" -> payload.put("prompt_cache_retention", "24h")
+                    "in_memory_or_24h" -> payload.put("prompt_cache_retention", if (ttl == "in_memory") "in_memory" else "24h")
+                }
+            }
+        }
 
         private fun collectContainerCitation(annotation: JSONObject, containerId: String, into: MutableList<RemoteImage>): Boolean {
             if (annotation.optString("type") != "container_file_citation") return false

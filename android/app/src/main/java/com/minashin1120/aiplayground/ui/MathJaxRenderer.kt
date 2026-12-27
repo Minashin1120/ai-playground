@@ -66,12 +66,16 @@ internal data class MathSvg(val markup: String, val widthEm: Float, val ascentEm
     val heightEm: Float get() = ascentEm + depthEm
 }
 
+private val ROOT_SVG_TAG = Regex("""^\s*<svg\b[^>]*>""")
+private val ROOT_SIZE_ATTRIBUTE = Regex("""\s(?:width|height)="[^"]*"""")
 private val VIEW_BOX = Regex("""viewBox="(-?[\d.eE+-]+)\s+(-?[\d.eE+-]+)\s+(-?[\d.eE+-]+)\s+(-?[\d.eE+-]+)"""")
 
 /** Reads the size and baseline of a MathJax `<svg>`, or null when it is not a usable drawing. */
 internal fun parseMathSvg(markup: String): MathSvg? {
     if (markup.isBlank() || markup.length > MAX_SVG_LENGTH) return null
-    val box = VIEW_BOX.find(markup)?.groupValues ?: return null
+    // Read viewBox only from the root <svg>; nested <svg data-table> elements use width="1" viewBoxes for CSS overflow.
+    val rootTag = ROOT_SVG_TAG.find(markup)?.value ?: return null
+    val box = VIEW_BOX.find(rootTag)?.groupValues ?: return null
     val minY = box[2].toFloatOrNull() ?: return null
     val width = box[3].toFloatOrNull() ?: return null
     val height = box[4].toFloatOrNull() ?: return null
@@ -293,9 +297,6 @@ internal fun rememberMathState(tex: String, display: Boolean): MathState {
     }
     return state
 }
-
-private val ROOT_SVG_TAG = Regex("""^\s*<svg\b[^>]*>""")
-private val ROOT_SIZE_ATTRIBUTE = Regex("""\s(?:width|height)="[^"]*"""")
 
 /**
  * The markup AndroidSVG draws: MathJax's `currentColor` becomes the text color, and the root `width`/`height`

@@ -590,6 +590,27 @@ internal fun ImageViewer(request: FileViewRequest, loader: FileBytesLoader, onDi
                     ) { FaIcon(icon, if (step < 0) "前へ" else "次へ", size = 16.dp, tint = androidx.compose.ui.graphics.Color.White) }
                 }
             }
+            val toolbarActions = listOfNotNull<Triple<Int, String, () -> Unit>>(
+                actions.onEdit?.takeIf { request.editAttachment }?.let { edit ->
+                    Triple(R.drawable.fa_solid_pen, "画像編集", { dismissAnimated(immediate = true); edit(current) })
+                },
+                actions.onDenoise?.takeIf { isDenoisableStaticImageReference(current) }?.let { denoise ->
+                    Triple(R.drawable.fa_solid_wand_magic_sparkles, "ノイズ除去", { dismissAnimated(immediate = true); denoise(current) })
+                },
+            ) + listOfNotNull<Triple<Int, String, () -> Unit>>(
+                Triple(R.drawable.fa_solid_download, "Download", { actions.onDownload(current) }),
+                Triple(R.drawable.fa_solid_link, "Copy URL", { actions.onCopyUrl(current) }),
+                Triple(R.drawable.fa_solid_reply, "Reuse as Attachment", { if (actions.onReuse(current)) dismissOnce() }),
+                actions.onDelete?.takeIf { request.editAttachment }?.let { delete ->
+                    Triple(R.drawable.fa_solid_trash, "添付を削除", {
+                        ActivityLog.log("ui.viewer", "state" to "delete", "images" to items.size, "index" to (index + 1))
+                        dismissAnimated(immediate = true, reason = "delete")
+                        delete(current)
+                    })
+                },
+                Triple(R.drawable.fa_solid_times, "Close", dismissOnce),
+            )
+            val compactToolbar = toolbarActions.size >= 7
             Row(
                 Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp)
                     .graphicsLayer { alpha = chromeAlpha }
@@ -604,22 +625,10 @@ internal fun ImageViewer(request: FileViewRequest, loader: FileBytesLoader, onDi
                         highlightAlpha = 0.16f,
                     )
                     .clip(CircleShape).border(1.dp, edge, CircleShape)
-                    .padding(horizontal = 20.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(horizontal = if (compactToolbar) 12.dp else 20.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (compactToolbar) 6.dp else 12.dp),
             ) {
-                (listOfNotNull<Triple<Int, String, () -> Unit>>(
-                    actions.onEdit?.takeIf { request.editAttachment }?.let { edit ->
-                        Triple(R.drawable.fa_solid_pen, "画像編集", { dismissAnimated(immediate = true); edit(current) })
-                    },
-                    actions.onDenoise?.takeIf { isDenoisableStaticImageReference(current) }?.let { denoise ->
-                        Triple(R.drawable.fa_solid_wand_magic_sparkles, "ノイズ除去", { dismissAnimated(immediate = true); denoise(current) })
-                    },
-                ) + listOf<Triple<Int, String, () -> Unit>>(
-                    Triple(R.drawable.fa_solid_download, "Download", { actions.onDownload(current) }),
-                    Triple(R.drawable.fa_solid_link, "Copy URL", { actions.onCopyUrl(current) }),
-                    Triple(R.drawable.fa_solid_reply, "Reuse as Attachment", { if (actions.onReuse(current)) dismissOnce() }),
-                    Triple(R.drawable.fa_solid_times, "Close", dismissOnce),
-                )).forEach { (icon, label, action) ->
+                toolbarActions.forEach { (icon, label, action) ->
                     Box(Modifier.size(40.dp).clip(CircleShape).clickable(enabled = !closing, role = Role.Button, onClickLabel = label, onClick = action),
                         contentAlignment = Alignment.Center) { FaIcon(icon, label, size = 16.dp, tint = androidx.compose.ui.graphics.Color(0xFFF1F5F9)) }
                 }

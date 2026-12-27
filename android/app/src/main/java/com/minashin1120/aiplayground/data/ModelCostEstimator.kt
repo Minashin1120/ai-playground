@@ -13,7 +13,8 @@ data class CostItem(val model: String = "", val date: String = "", val input: In
                     val flex: Boolean = false, val apiKeyId: String = "", val apiKeyLabel: String = "",
                     val apiKeyInferred: Boolean = false, val pages: Int? = null, val characters: Int? = null,
                     val songs: Int? = null, val durationMs: Int? = null,
-                    val breakdown: CostBreakdown = CostBreakdown()) {
+                    val breakdown: CostBreakdown = CostBreakdown(),
+                    val cacheSaving: CostCacheSaving = CostCacheSaving()) {
     fun money(n: Double): String = if (n > 0 && n < 0.000001) "<\$0.000001" else String.format(Locale.US, "\$%.6f", n)
 
     /** Same wording as Web's `costAmountText`. */
@@ -26,6 +27,36 @@ data class CostItem(val model: String = "", val date: String = "", val input: In
     fun breakdownInlineText(): String = breakdown.rows().joinToString(" · ") { (label, part) ->
         val amt = if (part.high - part.low > 1e-12) "${money(part.low)}〜${money(part.high)}" else money(part.low)
         "$label $amt"
+    }
+
+    /** Same wording as Web's `costItemCacheSavingText`. */
+    fun cacheSavingInlineText(): String {
+        if (!priced || !cacheSaving.active) return ""
+        val eps = 1e-12
+        val lo = cacheSaving.low
+        val hi = cacheSaving.high
+        val baseLo = cacheSaving.withoutCacheLow
+        val baseHi = cacheSaving.withoutCacheHigh
+        if (kotlin.math.abs(lo) <= eps && kotlin.math.abs(hi) <= eps) return "キャッシュ差額なし"
+        if (lo > eps) {
+            val usd = if (hi - lo > eps) "${money(lo)}〜${money(hi)}" else money(lo)
+            val p1 = if (baseLo > eps) (lo / baseLo) * 100.0 else null
+            val p2 = if (baseHi > eps) (hi / baseHi) * 100.0 else null
+            val pct = when {
+                p1 != null && p2 != null && kotlin.math.abs(p1 - p2) >= 0.1 ->
+                    "（${String.format(Locale.US, "%.1f", minOf(p1, p2))}〜${String.format(Locale.US, "%.1f", maxOf(p1, p2))}%安）"
+                p1 != null || p2 != null -> "（${String.format(Locale.US, "%.1f", p1 ?: p2!!)}%安）"
+                else -> ""
+            }
+            return "キャッシュ節約 $usd$pct"
+        }
+        if (hi < -eps) {
+            val extraLo = -hi
+            val extraHi = -lo
+            val usd = if (extraHi - extraLo > eps) "+${money(extraLo)}〜+${money(extraHi)}" else "+${money(extraLo)}"
+            return "キャッシュ増 $usd"
+        }
+        return "キャッシュ差額 +${money(-lo)}〜-${money(hi)}"
     }
 
     /** Same wording as Web's `costItemTokenText`. */
@@ -52,12 +83,93 @@ data class CostItem(val model: String = "", val date: String = "", val input: In
 data class CostEstimate(val low: Double = 0.0, val high: Double = 0.0, val priced: Int = 0,
                         val unpriced: Int = 0, val inferred: Int = 0, val long: Int = 0, val requests: Int = 0, val lowerBound: Boolean = false,
                         val items: List<CostItem> = emptyList(),
-                        val breakdown: CostBreakdown = CostBreakdown()) {
+                        val breakdown: CostBreakdown = CostBreakdown(),
+                        val cacheSaving: CostCacheSaving = CostCacheSaving()) {
+    private fun money(n: Double): String = if (n > 0 && n < 0.000001) "<\$0.000001" else String.format(Locale.US, "\$%.6f", n)
+
     fun label(prefix: String = "費用予想"): String {
         if (priced == 0) return "$prefix: 算出不可"
-        fun money(n: Double): String = if (n > 0 && n < 0.000001) "<\$0.000001" else String.format(Locale.US, "\$%.6f", n)
         val amount = if (lowerBound) "${money(low)}以上" else if (high - low > 1e-12) "${money(low)}〜${money(high)}" else money(low)
         return "$prefix: $amount${if (unpriced > 0) "（一部未算入）" else ""}"
+    }
+
+    /** Same wording as Web's `costCacheSavingBadge`. */
+    fun cacheSavingBadge(): String {
+        if (priced == 0 || !cacheSaving.active) return ""
+        val eps = 1e-12
+        val lo = cacheSaving.low
+        val hi = cacheSaving.high
+        val baseLo = cacheSaving.withoutCacheLow
+        val baseHi = cacheSaving.withoutCacheHigh
+        if (kotlin.math.abs(lo) <= eps && kotlin.math.abs(hi) <= eps) return ""
+        if (lo > eps) {
+            val p1 = if (baseLo > eps) kotlin.math.round((lo / baseLo) * 100.0).toInt() else 0
+            val p2 = if (baseHi > eps) kotlin.math.round((hi / baseHi) * 100.0).toInt() else 0
+            val minP = minOf(p1, p2)
+            val maxP = maxOf(p1, p2)
+            if (maxP > 0) return if (minP != maxP) "（キャッシュ -${minP}〜${maxP}%）" else "（キャッシュ -${minP}%）"
+            return "（キャッシュ -${money(lo)}）"
+        }
+        if (hi < -eps) {
+            val extraLo = -hi
+            val extraHi = -lo
+            val p1 = if (baseHi > eps) kotlin.math.round((extraLo / baseHi) * 100.0).toInt() else 0
+            val p2 = if (baseLo > eps) kotlin.math.round((extraHi / baseLo) * 100.0).toInt() else 0
+            val minP = minOf(p1, p2)
+            val maxP = maxOf(p1, p2)
+            if (maxP > 0) return if (minP != maxP) "（キャッシュ +${minP}〜${maxP}%）" else "（キャッシュ +${minP}%）"
+            return "（キャッシュ +${money(extraLo)}）"
+        }
+        return "（キャッシュ差額あり）"
+    }
+
+    /** Same wording as Web's `costCacheSavingLabel`. */
+    fun cacheSavingLabel(rate: JpyExchangeRate? = null): String {
+        if (priced == 0 || !cacheSaving.active) return ""
+        val eps = 1e-12
+        val lo = cacheSaving.low
+        val hi = cacheSaving.high
+        val baseLo = cacheSaving.withoutCacheLow
+        val baseHi = cacheSaving.withoutCacheHigh
+        val baseText = if (baseHi - baseLo > eps) "${money(baseLo)}〜${money(baseHi)}" else money(baseLo)
+        if (kotlin.math.abs(lo) <= eps && kotlin.math.abs(hi) <= eps) {
+            return "キャッシュ効果: 差額なし（キャッシュなし予想と同額）"
+        }
+        if (lo > eps) {
+            val usd = if (hi - lo > eps) "${money(lo)}〜${money(hi)}" else money(lo)
+            val jpy = rate?.let { r ->
+                if (hi - lo > eps) "約${jpyAmountText(lo * r.rate)}〜${jpyAmountText(hi * r.rate)}" else "約${jpyAmountText(lo * r.rate)}"
+            }.orEmpty()
+            val p1 = if (baseLo > eps) (lo / baseLo) * 100.0 else null
+            val p2 = if (baseHi > eps) (hi / baseHi) * 100.0 else null
+            val pct = when {
+                p1 != null && p2 != null && kotlin.math.abs(p1 - p2) >= 0.1 ->
+                    "${String.format(Locale.US, "%.1f", minOf(p1, p2))}〜${String.format(Locale.US, "%.1f", maxOf(p1, p2))}%安"
+                p1 != null || p2 != null -> "${String.format(Locale.US, "%.1f", p1 ?: p2!!)}%安"
+                else -> ""
+            }
+            val details = listOf(jpy, pct, "キャッシュなし予想 $baseText").filter { it.isNotEmpty() }.joinToString("・")
+            return "キャッシュ効果: $usd 節約（$details）"
+        }
+        if (hi < -eps) {
+            val extraLo = -hi
+            val extraHi = -lo
+            val usd = if (extraHi - extraLo > eps) "+${money(extraLo)}〜+${money(extraHi)}" else "+${money(extraLo)}"
+            val jpy = rate?.let { r ->
+                if (extraHi - extraLo > eps) "約${jpyAmountText(extraLo * r.rate)}〜${jpyAmountText(extraHi * r.rate)}増" else "約${jpyAmountText(extraLo * r.rate)}増"
+            }.orEmpty()
+            val p1 = if (baseHi > eps) (extraLo / baseHi) * 100.0 else null
+            val p2 = if (baseLo > eps) (extraHi / baseLo) * 100.0 else null
+            val pct = when {
+                p1 != null && p2 != null && kotlin.math.abs(p1 - p2) >= 0.1 ->
+                    "+${String.format(Locale.US, "%.1f", minOf(p1, p2))}〜${String.format(Locale.US, "%.1f", maxOf(p1, p2))}%"
+                p1 != null || p2 != null -> "+${String.format(Locale.US, "%.1f", p1 ?: p2!!)}%"
+                else -> ""
+            }
+            val details = listOf(jpy, pct, "書込/保存コスト", "キャッシュなし予想 $baseText").filter { it.isNotEmpty() }.joinToString("・")
+            return "キャッシュ効果: $usd 増加（$details）"
+        }
+        return "キャッシュ効果: +${money(-lo)}増〜${money(hi)}節約（キャッシュなし予想 $baseText）"
     }
 }
 
@@ -72,8 +184,9 @@ class ModelCostEstimator(json: String) {
     private class Total {
         var low = 0.0; var high = 0.0; var priced = 0; var unpriced = 0; var inferred = 0; var long = 0; var requests = 0; var lowerBound = false
         var breakdown = CostBreakdown()
+        var cacheSaving = CostCacheSaving()
         val items = mutableListOf<CostItem>()
-        fun result() = CostEstimate(low, high, priced, unpriced, inferred, long, requests, lowerBound, items.toList(), breakdown)
+        fun result() = CostEstimate(low, high, priced, unpriced, inferred, long, requests, lowerBound, items.toList(), breakdown, cacheSaving)
     }
 
     private fun rate(model: String, date: String): JSONObject? {
@@ -174,6 +287,7 @@ class ModelCostEstimator(json: String) {
             val tickUsd = ticks.toDouble() / 1e10
             total.low += tickUsd; total.high += tickUsd; total.priced++
             total.breakdown += CostBreakdown(other = CostBreakdownPart(tickUsd, tickUsd))
+            total.cacheSaving += CostCacheSaving(0.0, 0.0, tickUsd, tickUsd, false, 0)
             if (call.has("complete") && !call.optBoolean("complete")) total.unpriced++
             return
         }
@@ -199,6 +313,7 @@ class ModelCostEstimator(json: String) {
                 val storageCost = storageTok * rate.getDouble("cache_storage_per_hour") * (storageTtl / 3600.0) / 1e6
                 total.low += storageCost; total.high += storageCost
                 total.breakdown += CostBreakdown(cacheStorage = CostBreakdownPart(storageCost, storageCost))
+                total.cacheSaving += CostCacheSaving(-storageCost, -storageCost, 0.0, 0.0, true, 1)
                 total.priced++
                 if (call.has("complete") && !call.optBoolean("complete")) total.unpriced++
             } else {
@@ -215,6 +330,7 @@ class ModelCostEstimator(json: String) {
         val amount = ModelCostPricing.amount(call, rate, long, batch, flex)
         total.low += amount.low; total.high += amount.high
         total.breakdown += amount.breakdown
+        total.cacheSaving += amount.cacheSaving
         if (amount.lowerBound) total.lowerBound = true
         total.priced++
         val missingTok = (input == null || output == null) && !amount.derived
@@ -230,6 +346,7 @@ class ModelCostEstimator(json: String) {
             val amount = ModelCostPricing.amount(call, rate, false, batch, flex)
             total.low += amount.low; total.high += amount.high
             total.breakdown += amount.breakdown
+            total.cacheSaving += amount.cacheSaving
             if (amount.lowerBound) total.lowerBound = true
             total.priced++
             if (amount.incomplete || (call.has("complete") && !call.optBoolean("complete"))) total.unpriced++
@@ -307,6 +424,7 @@ class ModelCostEstimator(json: String) {
             input = CostBreakdownPart(extraIn, extraIn),
             other = CostBreakdownPart(low ?: 0.0, high ?: 0.0)
         )
+        total.cacheSaving += CostCacheSaving(0.0, 0.0, (low ?: 0.0) + extraIn, (high ?: 0.0) + extraIn, false, 0)
         total.priced++
         if (lowerBound) total.lowerBound = true
         if (lowerBound || incomplete || (call.has("complete") && !call.optBoolean("complete"))) total.unpriced++
@@ -376,6 +494,7 @@ class ModelCostEstimator(json: String) {
         }
         total.low += low * flexMul; total.high += high * flexMul; total.priced++
         total.breakdown += CostBreakdown(other = CostBreakdownPart(low * flexMul, high * flexMul))
+        total.cacheSaving += CostCacheSaving(0.0, 0.0, low * flexMul, high * flexMul, false, 0)
         if (incomplete) total.unpriced++
     }
 
@@ -384,6 +503,7 @@ class ModelCostEstimator(json: String) {
         val low = total.low; val high = total.high; val priced = total.priced
         val unpriced = total.unpriced; val long = total.long
         val beforeBreakdown = total.breakdown
+        val beforeCacheSaving = total.cacheSaving
         add(total, call, date, batch, flex, freeTier)
         fun count(key: String) = call.nullableInt(key)?.takeIf { it >= 0 }
         var writes = count("cache_write_tokens") ?: 0
@@ -410,6 +530,7 @@ class ModelCostEstimator(json: String) {
             apiKeyInferred = call.optBoolean("api_key_inferred"),
             pages = count("pages"), characters = count("characters"), songs = count("songs"), durationMs = count("duration_ms"),
             breakdown = total.breakdown - beforeBreakdown,
+            cacheSaving = total.cacheSaving - beforeCacheSaving,
         ))
     }
 

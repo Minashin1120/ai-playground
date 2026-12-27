@@ -694,6 +694,13 @@ class LocalChatBackend(
                     }
                 }
             }
+            if (!body.has("prompt_cache_key") || body.optString("prompt_cache_key").isBlank() || body.optString("prompt_cache_key") == "null") {
+                val cacheId = chat.serverId ?: chat.outboxId
+                val cacheNonce = chat.settings.optString("prompt_cache_nonce").takeIf { it.isNotBlank() && it != "null" }
+                    ?: cachedThreadMeta?.optString("prompt_cache_nonce")?.takeIf { it.isNotBlank() && it != "null" }
+                val cacheKey = if (cacheNonce != null) "thread-$cacheId-$cacheNonce" else "thread-$cacheId"
+                body.put("prompt_cache_key", cacheKey)
+            }
             val result = withContext(com.minashin1120.aiplayground.data.direct.UsageContext(generationUsage, model)) {
             route.engine.run(DirectRequest(model, apiKey, system, turns, body, maskImage = maskImage, saveOutput = { file ->
                 val ref = store.saveFile(file.name, file.mime, file.bytes.inputStream(), file.bytes.size.toLong())

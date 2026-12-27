@@ -500,6 +500,48 @@ fun Composer(
                 if (state.micMode == "preparing" || state.micMode == "recording") MicRecordingIndicator(state.micMode, state.micLevels, phone)
             }
         }
+        if (state.micMode != "preparing" && state.micMode != "recording") {
+            // Extend the send/stop button's hit target into the outer right and bottom padding
+            // (13.28dp right / 16.48dp bottom) without altering its visual position or overlapping
+            // the expand button above it.
+            val sendBtnSize = if (phone) 36.48.dp else 40.8.dp
+            val edgeRight = 13.28.dp
+            val edgeBottom = 16.48.dp
+            val hitEnabled = state.streaming || !state.uploading
+            val hitAction: () -> Unit = { if (state.streaming) model.stop() else sendOrSlash() }
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .widthIn(max = 832.dp)
+                    .fillMaxWidth()
+                    .navigationBarsPadding(),
+            ) {
+                Box(
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .width(edgeRight)
+                        .height(sendBtnSize + edgeBottom)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            enabled = hitEnabled,
+                            onClick = hitAction,
+                        ),
+                )
+                Box(
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .width(sendBtnSize + edgeRight)
+                        .height(edgeBottom)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            enabled = hitEnabled,
+                            onClick = hitAction,
+                        ),
+                )
+            }
+        }
         ModalHost(promptExpanded && !voiceOnly) {
             ExpandedPromptDialog(phone = phone, onDismiss = { promptExpanded = false }) { expandedInteraction, expandedFocusRequester ->
                 if (state.quote.isNotBlank()) QuoteBar(state.quote, canNavigate = true, onNavigate = { promptExpanded = false; model.navigateToQuote() }, onClear = model::clearQuote)

@@ -769,6 +769,22 @@ internal fun MathStepsSingleStepStage(
     }
 }
 
+internal fun mathStepsStickyHeaderShiftPx(
+    itemTopFromViewportTop: Int?,
+    containerOffsetInItemPx: Float,
+    containerHeightPx: Int,
+    headerHeightPx: Int,
+): Int {
+    val maxShift = (containerHeightPx - headerHeightPx).coerceAtLeast(0)
+    if (itemTopFromViewportTop == null) return 0
+    return if (!containerOffsetInItemPx.isNaN()) {
+        val mathTopFromViewportTop = itemTopFromViewportTop + containerOffsetInItemPx
+        (-mathTopFromViewportTop).roundToInt().coerceIn(0, maxShift)
+    } else {
+        (-itemTopFromViewportTop).coerceIn(0, maxShift)
+    }
+}
+
 @Composable
 internal fun MathStepsStickyHeader(
     modifier: Modifier,
@@ -782,18 +798,13 @@ internal fun MathStepsStickyHeader(
         modifier
             .fillMaxWidth()
             .offset {
-                val maxShift = (params.containerHeightPx - params.headerHeightPx).coerceAtLeast(0)
                 val info = params.stickyControlsTopOffsetPx?.invoke()
-                val itemTopFromViewportTop = info?.first
-                val offsetInItem = params.containerOffsetInItemPx
-                val shiftPx = if (itemTopFromViewportTop != null && !offsetInItem.isNaN()) {
-                    val mathTopFromViewportTop = itemTopFromViewportTop + offsetInItem
-                    (-mathTopFromViewportTop).roundToInt().coerceIn(0, maxShift)
-                } else if (itemTopFromViewportTop != null) {
-                    (-itemTopFromViewportTop).coerceIn(0, maxShift)
-                } else {
-                    0
-                }
+                val shiftPx = mathStepsStickyHeaderShiftPx(
+                    itemTopFromViewportTop = info?.first,
+                    containerOffsetInItemPx = params.containerOffsetInItemPx,
+                    containerHeightPx = params.containerHeightPx,
+                    headerHeightPx = params.headerHeightPx,
+                )
                 IntOffset(0, shiftPx)
             }
             .zIndex(4f)

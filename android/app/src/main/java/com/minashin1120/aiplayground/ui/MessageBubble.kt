@@ -921,7 +921,7 @@ internal fun MessageFooter(message: ChatMessage, user: Boolean, actions: Message
     if (!user && cost != null) {
         parts += {
             Text(
-                cost.label(), style = style.copy(color = if (web.isLight) web.text else color),
+                cost.label() + cost.cacheSavingBadge(), style = style.copy(color = if (web.isLight) web.text else color),
                 modifier = Modifier
                     .dottedUnderline(if (web.isLight) web.text else color)
                     .clickable(onClickLabel = "費用の詳細", role = Role.Button) { actions.onTokenDetail(message.tokenDetail(cost, pricing)) },

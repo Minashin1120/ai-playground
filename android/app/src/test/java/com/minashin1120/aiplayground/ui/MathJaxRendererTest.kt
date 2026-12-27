@@ -30,6 +30,18 @@ class MathJaxRendererTest {
         assertNull(parseMathSvg("<svg></svg>"))
         assertNull(parseMathSvg("""<svg viewBox="0 0 0 10"></svg>"""))
         assertNull(parseMathSvg("""<svg viewBox="0 -10 10 x"></svg>"""))
+        // Unnormalized MathJax labeled-equation SVG has no root viewBox and width=1 nested <svg data-table>:
+        // must not read the nested viewBox (which would render as a 0px-wide blank box).
+        val unnormalizedTagged = """<svg style="min-width: 30ex; vertical-align: -1.5ex;" xmlns="http://www.w3.org/2000/svg" width="100%" height="5.2ex"><g transform="scale(0.018,-0.018) translate(0, -1400)"><g data-mml-node="mtable"><g transform="translate(0 1400) matrix(1 0 0 -1 0 0) scale(55)"><svg data-table="true" preserveAspectRatio="xMidYMid" viewBox="-5000 -1400 1 2500"><g></g></svg></g></g></g></svg>"""
+        assertNull(parseMathSvg(unnormalizedTagged))
+    }
+
+    @Test fun normalizedTaggedEquationParsesRootViewBox() {
+        val normalized = """<svg style="vertical-align: -1.5ex;" xmlns="http://www.w3.org/2000/svg" width="35.294ex" height="5.656ex" viewBox="0 -1400.0 15600.0 2500.0"><g stroke="currentColor" fill="currentColor" stroke-width="0" transform="scale(1,-1)"><g data-mml-node="mtable"><g transform="translate(2800.0,0)"></g><g data-labels="true" transform="translate(13600.0,0)"></g></g></g></svg>"""
+        val svg = parseMathSvg(normalized)!!
+        assertEquals(15.6f, svg.widthEm, 1e-4f)
+        assertEquals(1.4f, svg.ascentEm, 1e-4f)
+        assertEquals(1.1f, svg.depthEm, 1e-4f)
     }
 
     @Test fun formulasMatchTheTextXHeightLikeWebMathJax() {

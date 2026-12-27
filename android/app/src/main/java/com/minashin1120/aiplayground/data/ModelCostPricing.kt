@@ -40,6 +40,40 @@ data class CostBreakdown(
     )
 }
 
+data class CostCacheSaving(
+    val low: Double = 0.0,
+    val high: Double = 0.0,
+    val withoutCacheLow: Double = 0.0,
+    val withoutCacheHigh: Double = 0.0,
+    val active: Boolean = false,
+    val calls: Int = 0
+) {
+    operator fun plus(o: CostCacheSaving): CostCacheSaving {
+        val addedCalls = if (o.active) maxOf(1, o.calls) else 0
+        val totalCalls = calls + addedCalls
+        return CostCacheSaving(
+            low = low + o.low,
+            high = high + o.high,
+            withoutCacheLow = withoutCacheLow + o.withoutCacheLow.coerceAtLeast(0.0),
+            withoutCacheHigh = withoutCacheHigh + o.withoutCacheHigh.coerceAtLeast(0.0),
+            active = active || o.active,
+            calls = totalCalls
+        )
+    }
+
+    operator fun minus(o: CostCacheSaving): CostCacheSaving {
+        val diffCalls = (calls - o.calls).coerceAtLeast(0)
+        return CostCacheSaving(
+            low = low - o.low,
+            high = high - o.high,
+            withoutCacheLow = (withoutCacheLow - o.withoutCacheLow).coerceAtLeast(0.0),
+            withoutCacheHigh = (withoutCacheHigh - o.withoutCacheHigh).coerceAtLeast(0.0),
+            active = diffCalls > 0,
+            calls = diffCalls
+        )
+    }
+}
+
 /** Replaces cached input portions and adds tool fees independently of Batch token discounts. */
 internal object ModelCostPricing {
     private val ISO_UTC_REGEX = Regex("^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2})")
@@ -71,7 +105,8 @@ internal object ModelCostPricing {
         val incomplete: Boolean,
         val lowerBound: Boolean,
         val derived: Boolean = false,
-        val breakdown: CostBreakdown = CostBreakdown()
+        val breakdown: CostBreakdown = CostBreakdown(),
+        val cacheSaving: CostCacheSaving = CostCacheSaving()
     )
     fun amount(call: JSONObject, rate: JSONObject, long: Boolean, batch: Boolean, flex: Boolean = false): Amount {
         fun n(key: String) = ModelUsagePricing.count(call, key) ?: 0
@@ -127,6 +162,10 @@ internal object ModelCostPricing {
         var highCacheRead = 0.0
         var lowCacheWrite = 0.0
         var highCacheWrite = 0.0
+        var noCacheReadLow = 0.0
+        var noCacheReadHigh = 0.0
+        var noCacheWriteLow = 0.0
+        var noCacheWriteHigh = 0.0
         if (audioInTok != null || textInTok != null || imgInTok != null) {
             val cText = n("cached_text_tokens"); val cImg = n("cached_image_tokens"); val cAudio = n("cached_audio_tokens")
             val hasModCache = !call.isNull("cached_text_tokens") || !call.isNull("cached_image_tokens") || !call.isNull("cached_audio_tokens")
@@ -149,9 +188,13 @@ internal object ModelCostPricing {
                 val cachedAudRate = if (!rate.isNull("cached_audio_input")) rate.optDouble("cached_audio_input", cached) else if (!rate.isNull("cached_input")) cached else audInRate
                 val modCache = (cText * cached + cImg * cachedImgRate + cAudio * cachedAudRate) * cachedFactor
                 lowCacheRead += modCache; highCacheRead += modCache
+                noCacheReadLow = cText * inRate + cImg * imgInRate + cAudio * audInRate
+                noCacheReadHigh = cText * maxInput + cImg * imgInRate + cAudio * audInRate
             } else {
                 lowCacheRead += read * cached * cachedFactor
                 highCacheRead += read * maxCached * cachedFactor
+                noCacheReadLow = read * inRate
+                noCacheReadHigh = read * maxInput
             }
         } else if (estAudioIn != null) {
             val v = estAudioIn * price("audio_input", inRate)
@@ -162,6 +205,12 @@ internal object ModelCostPricing {
             highInOnly = ordinary * (if (long) inRate else modInMax)
             lowCacheRead = read * cached * cachedFactor
             highCacheRead = read * maxCached * cachedFactor
+            noCacheReadLow = read * inRate
+            noCacheReadHigh = read * (if (long) inRate else modInMax)
+        }
+        if (written > 0) {
+            noCacheWriteLow = written * inRate
+            noCacheWriteHigh = written * maxInput
         }
         for ((i, ttl) in lifetimes.withIndex()) {
             if (portions[i] > 0 && writes.isNull(ttl)) incomplete = true
@@ -282,6 +331,21 @@ internal object ModelCostPricing {
             cacheStorage = storagePart,
             tools = CostBreakdownPart(toolsLow, toolsHigh)
         )
-        return Amount(low, high, incomplete, lowerBound, derived, breakdown)
+        val noCacheInLow = ((noCacheReadLow + noCacheWriteLow) / 1e6) * mul
+        val noCacheInHigh = ((if (offPeak) (noCacheReadLow + noCacheWriteLow) else (noCacheReadHigh + noCacheWriteHigh)) / 1e6) * mul
+        val actualCacheLow = cacheReadPart.low + cacheWritePart.low + storagePart.low
+        val actualCacheHigh = cacheReadPart.high + cacheWritePart.high + storagePart.high
+        val deltaLow = noCacheInLow - actualCacheLow
+        val deltaHigh = noCacheInHigh - actualCacheHigh
+        val cacheActive = (read > 0 && !rate.isNull("cached_input")) || written > 0 || hasPricedStorage
+        val cacheSaving = CostCacheSaving(
+            low = minOf(deltaLow, deltaHigh),
+            high = maxOf(deltaLow, deltaHigh),
+            withoutCacheLow = (low + deltaLow).coerceAtLeast(0.0),
+            withoutCacheHigh = (high + deltaHigh).coerceAtLeast(0.0),
+            active = cacheActive,
+            calls = if (cacheActive) 1 else 0
+        )
+        return Amount(low, high, incomplete, lowerBound, derived, breakdown, cacheSaving)
     }
 }

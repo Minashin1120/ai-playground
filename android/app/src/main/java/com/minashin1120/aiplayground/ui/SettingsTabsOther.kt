@@ -284,7 +284,7 @@ private fun usageAmountText(row: UsageModelRow): String = when {
 internal fun usageCards(state: ChatState, model: ChatViewModel): List<SettingsCardSpec> = listOf(
     SettingsCardSpec(
         SettingsTab.Usage, "all-chats", "全チャットの費用予想",
-        "全チャットの費用予想 1日以内 7日以内 2週間以内 1か月以内 3か月以内 1年間 合計 APIキー別 モデル別 API呼び出し 一部未算入 使用量未取得",
+        "全チャットの費用予想 1日以内 7日以内 2週間以内 1か月以内 3か月以内 1年間 合計 キャッシュ効果 節約 APIキー別 モデル別 API呼び出し 一部未算入 使用量未取得",
     ) {
         val web = LocalWebPalette.current
         val context = LocalContext.current
@@ -332,6 +332,18 @@ internal fun usageCards(state: ChatState, model: ChatViewModel): List<SettingsCa
                         },
                         fontSize = 11.sp, color = if (web.isLight) web.muted else Tw.gray400,
                     )
+                    if (cost.priced > 0 && cost.cacheSaving.active) {
+                        val csColor = when {
+                            cost.cacheSaving.low > 1e-12 -> web.twText(Tw.emerald300)
+                            cost.cacheSaving.high < -1e-12 -> web.twText(Tw.amber300)
+                            else -> if (web.isLight) web.muted else Tw.gray400
+                        }
+                        Text(
+                            cost.cacheSavingLabel(jpyRate),
+                            fontSize = 11.sp, color = csColor,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
                 }
                 val parts = buildList {
                     if (summary != null) {

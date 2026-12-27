@@ -437,6 +437,7 @@ fun PlaygroundScreen(
                     if (att != null) model.openAnimeDenoiseForAttachment(att.reference, att.name)
                     else model.openAnimeDenoiseForMessageImage(reference)
                 },
+                onDelete = { reference -> model.removeAttachment(reference) },
             )
             val sharePdf: () -> Unit = {
                 model.exportPdf { file ->

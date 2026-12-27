@@ -39,12 +39,13 @@
         }
 
         function estimateConversationCost(messages, pricing = costPricing, context = messages) {
-            const result = { low: 0, high: 0, priced: 0, unpriced: 0, inferred: 0, long: 0, requests: 0, items: [], breakdown: emptyCostBreakdown() };
+            const result = { low: 0, high: 0, priced: 0, unpriced: 0, inferred: 0, long: 0, requests: 0, items: [], breakdown: emptyCostBreakdown(), cache_saving: emptyCacheSaving() };
             // Snapshot the running totals so each saved API request can report its own share.
             const capture = (request, date, inferred, batch, flex, freeTier = false) => {
                 const before = {
                     low: result.low, high: result.high, priced: result.priced, unpriced: result.unpriced, long: result.long,
-                    breakdown: JSON.parse(JSON.stringify(result.breakdown))
+                    breakdown: JSON.parse(JSON.stringify(result.breakdown)),
+                    cache_saving: { ...result.cache_saving }
                 };
                 addRequestCost(result, request, pricing, date, batch, flex, freeTier);
                 result.items.push(describeRequestCost(result, before, request, date, pricing, !!batch, !!flex, !!inferred));
@@ -163,6 +164,7 @@
                 low: result.low - before.low,
                 high: result.high - before.high,
                 breakdown: diffCostBreakdown(result.breakdown, before.breakdown),
+                cache_saving: diffCacheSaving(result.cache_saving, before.cache_saving),
                 priced,
                 reason,
                 inferred: !!inferred,
@@ -226,7 +228,8 @@
                 if (item.reason) flags.push(item.reason);
                 const jpy = costItemJpyText(item, costJpyRate);
                 const bdText = costBreakdownInlineText(item.breakdown);
-                const parts = [costItemTokenText(item), bdText, item.date, flags.join(' / '), jpy].filter(Boolean);
+                const csText = costItemCacheSavingText(item);
+                const parts = [costItemTokenText(item), bdText, csText, item.date, flags.join(' / '), jpy].filter(Boolean);
                 if (parts.length) line.textContent = parts.join(' · ');
                 if (parts.length) row.appendChild(line);
                 list.appendChild(row);
@@ -364,7 +367,7 @@
             const answers = path.some(m => m && m.role === 'assistant' && (m.content || Number(m.tokens_out) > 0));
             el.classList.toggle('hidden', !answers);
             const cost = estimateConversationCost(path, costPricing, path);
-            el.textContent = costPricing ? costEstimateLabel(cost, '費用予想')
+            el.textContent = costPricing ? (costEstimateLabel(cost, '費用予想') + costCacheSavingBadge(cost))
                 : `費用予想: ${costPricingFailed ? '算出不可' : '料金を読み込み中…'}`;
             el.title = COST_ESTIMATE_NOTE;
             if (messageMeta.__total__) messageMeta.__total__.cost_estimate = costPricing ? cost : null;
@@ -376,7 +379,7 @@
                     if (!msg) return;
                     const msgCost = costPricing ? estimateConversationCost([msg], costPricing, path) : null;
                     if (messageMeta[msgId]) messageMeta[msgId].cost_estimate = msgCost;
-                    btn.textContent = costPricing ? costEstimateLabel(msgCost, '費用予想')
+                    btn.textContent = costPricing ? (costEstimateLabel(msgCost, '費用予想') + costCacheSavingBadge(msgCost))
                         : `費用予想: ${costPricingFailed ? '算出不可' : '料金を読み込み中…'}`;
                     btn.title = COST_ESTIMATE_NOTE;
                 });
@@ -427,6 +430,7 @@
                 const cost = requestTokenCost(request, rate, false, batch, flex);
                 result.low += cost.low; result.high += cost.high;
                 if (result.breakdown && cost.breakdown) mergeCostBreakdown(result.breakdown, cost.breakdown);
+                if (result.cache_saving && cost.cache_saving) mergeCacheSaving(result.cache_saving, cost.cache_saving);
                 if (cost.lowerBound) result.lowerBound = true;
                 result.priced++;
                 if (request.complete === false || cost.incomplete) result.unpriced++;
@@ -493,6 +497,7 @@
                 if (extraIn > 0) addBreakdownPart(result.breakdown, 'input', extraIn, extraIn);
                 if (low > 0 || high > 0) addBreakdownPart(result.breakdown, 'other', low, high);
             }
+            if (result.cache_saving) addCacheSavingPart(result.cache_saving, 0, 0, low + extraIn, high + extraIn, false);
             result.priced++;
             if (lowerBound) result.lowerBound = true;
             if (request.complete === false || lowerBound || incomplete) result.unpriced++;
@@ -554,6 +559,7 @@
             } else { result.unpriced++; return; }
             result.low += low * flexMul; result.high += high * flexMul;
             if (result.breakdown) addBreakdownPart(result.breakdown, 'other', low * flexMul, high * flexMul);
+            if (result.cache_saving) addCacheSavingPart(result.cache_saving, 0, 0, low * flexMul, high * flexMul, false);
             result.priced++;
             if (lowerBound) result.lowerBound = true;
             if (incomplete) result.unpriced++;
@@ -621,6 +627,8 @@
             let lowInOnly = 0, highInOnly = 0;
             let lowCacheRead = 0, highCacheRead = 0;
             let lowCacheWrite = 0, highCacheWrite = 0;
+            let noCacheReadLow = 0, noCacheReadHigh = 0;
+            let noCacheWriteLow = 0, noCacheWriteHigh = 0;
             const hasModalityIn = audioInTok !== null || textInTok !== null || imgInTok !== null;
             if (hasModalityIn) {
                 const cText = costTokenNumber(request.cached_text_tokens);
@@ -638,14 +646,20 @@
                     const cutAudio = Math.min(ordAudio, overOrd); ordAudio -= cutAudio;
                 }
                 const remOrd = Math.max(0, ordinary - ordText - ordImg - ordAudio);
-                lowInOnly = ordText * inRate + ordImg * (rate.image_input ?? inRate) + ordAudio * (rate.audio_input ?? inRate) + remOrd * inRate;
-                highInOnly = ordText * (rate.max_input ?? inRate) + ordImg * (rate.image_input ?? inRate) + ordAudio * (rate.audio_input ?? inRate) + remOrd * (rate.max_input ?? inRate);
+                const imgInRate = rate.image_input ?? inRate;
+                const audInRate = rate.audio_input ?? inRate;
+                lowInOnly = ordText * inRate + ordImg * imgInRate + ordAudio * audInRate + remOrd * inRate;
+                highInOnly = ordText * (rate.max_input ?? inRate) + ordImg * imgInRate + ordAudio * audInRate + remOrd * (rate.max_input ?? inRate);
                 if (hasModCache) {
-                    lowCacheRead += ((cText || 0) * (cached ?? inRate) + (cImg || 0) * (rate.cached_image_input ?? cached ?? rate.image_input ?? inRate) + (cAudio || 0) * (rate.cached_audio_input ?? cached ?? rate.audio_input ?? inRate)) * cachedFactor;
-                    highCacheRead += ((cText || 0) * (cached ?? inRate) + (cImg || 0) * (rate.cached_image_input ?? cached ?? rate.image_input ?? inRate) + (cAudio || 0) * (rate.cached_audio_input ?? cached ?? rate.audio_input ?? inRate)) * cachedFactor;
+                    lowCacheRead += ((cText || 0) * (cached ?? inRate) + (cImg || 0) * (rate.cached_image_input ?? cached ?? imgInRate) + (cAudio || 0) * (rate.cached_audio_input ?? cached ?? audInRate)) * cachedFactor;
+                    highCacheRead += ((cText || 0) * (cached ?? inRate) + (cImg || 0) * (rate.cached_image_input ?? cached ?? imgInRate) + (cAudio || 0) * (rate.cached_audio_input ?? cached ?? audInRate)) * cachedFactor;
+                    noCacheReadLow = (cText || 0) * inRate + (cImg || 0) * imgInRate + (cAudio || 0) * audInRate;
+                    noCacheReadHigh = (cText || 0) * (rate.max_input ?? inRate) + (cImg || 0) * imgInRate + (cAudio || 0) * audInRate;
                 } else {
                     lowCacheRead += read * (cached ?? inRate) * cachedFactor;
                     highCacheRead += read * (rate.max_cached_input ?? cached ?? inRate) * cachedFactor;
+                    noCacheReadLow = read * inRate;
+                    noCacheReadHigh = read * (rate.max_input ?? inRate);
                 }
             } else if (estAudioIn !== null) {
                 lowInOnly = estAudioIn * (rate.audio_input ?? inRate);
@@ -656,6 +670,12 @@
                 highInOnly = ordinary * (long ? inRate : modInMax);
                 lowCacheRead = read * (cached ?? inRate) * cachedFactor;
                 highCacheRead = read * (long ? cached ?? inRate : rate.max_cached_input ?? cached ?? inRate) * cachedFactor;
+                noCacheReadLow = read * inRate;
+                noCacheReadHigh = read * (long ? inRate : modInMax);
+            }
+            if (written > 0) {
+                noCacheWriteLow = written * inRate;
+                noCacheWriteHigh = written * (long ? inRate : rate.max_input ?? inRate);
             }
             for (let i = 0; i < ttl.length; i++) {
                 const factor = writeRates[ttl[i]];
@@ -752,7 +772,22 @@
                     add(1, 'code_execution_minimum'); incomplete = true; lowerBound = true;
                 } else add(code, 'code_execution');
             }
-            return { low, high, incomplete, lowerBound, derived, breakdown };
+            const noCacheInLow = ((noCacheReadLow + noCacheWriteLow) / 1e6) * mul;
+            const noCacheInHigh = ((offPeak ? (noCacheReadLow + noCacheWriteLow) : (noCacheReadHigh + noCacheWriteHigh)) / 1e6) * mul;
+            const actualCacheLow = breakdown.cache_read.low + breakdown.cache_write.low + breakdown.cache_storage.low;
+            const actualCacheHigh = breakdown.cache_read.high + breakdown.cache_write.high + breakdown.cache_storage.high;
+            const deltaLow = noCacheInLow - actualCacheLow;
+            const deltaHigh = noCacheInHigh - actualCacheHigh;
+            const cacheActive = (read > 0 && cached != null) || written > 0 || hasPricedStorage;
+            const cache_saving = {
+                low: Math.min(deltaLow, deltaHigh),
+                high: Math.max(deltaLow, deltaHigh),
+                without_cache_low: Math.max(0, low + deltaLow),
+                without_cache_high: Math.max(0, high + deltaHigh),
+                active: cacheActive,
+                calls: cacheActive ? 1 : 0
+            };
+            return { low, high, incomplete, lowerBound, derived, breakdown, cache_saving };
         }
 
         // ---- 全チャットの費用予想（設定 > 費用タブ） ----
@@ -775,6 +810,7 @@
                 status: get('usage-cost-status'),
                 total: get('usage-cost-total'),
                 jpy: get('usage-cost-jpy'),
+                cacheSaving: get('usage-cost-cache-saving'),
                 meta: get('usage-cost-meta'),
                 breakdown: get('usage-cost-breakdown'),
                 note: get('usage-cost-note')
@@ -950,6 +986,7 @@
                 el.total.title = COST_ESTIMATE_NOTE;
             }
             if (el.jpy) fillCostEstimateJpy(el.jpy, cost);
+            if (el.cacheSaving) fillCostCacheSaving(el.cacheSaving, cost);
             if (el.meta) {
                 const parts = [`回答 ${data.answers}件`, `API呼び出し ${cost.requests}回`];
                 if (cost.inferred) parts.push(`履歴から推定 ${cost.inferred}件`);

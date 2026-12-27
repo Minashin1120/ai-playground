@@ -75,22 +75,35 @@ internal fun promptSendViewport(bounds: Rect, topOverlayPx: Float, bottomOverlay
     return Rect(bounds.left, top, bounds.right, bottom)
 }
 
-internal fun promptSendClip(origin: Rect, viewport: Rect, progress: Float): Rect {
+internal fun promptSendCanAnimate(target: Rect, viewport: Rect): Boolean {
+    if (target.isEmpty || viewport.width <= 0f) return false
+    if (target.overlaps(viewport)) return true
+    // Also animate when the final prompt bubble sits below the prompt bar (viewport.bottom),
+    // as long as it is still below the header and horizontally aligned with the conversation.
+    return target.bottom > viewport.top && target.right > viewport.left && target.left < viewport.right
+}
+
+internal fun promptSendClip(origin: Rect, viewport: Rect, progress: Float, target: Rect? = null): Rect {
     // Keep the top clip pinned to the conversation viewport's top edge throughout the entire flight
     // so a prompt bubble stays hidden beneath the header even when the IME narrows the viewport.
     val top = viewport.top
+    val endBottom = if (target != null && target.top >= viewport.bottom) {
+        maxOf(viewport.bottom, target.bottom)
+    } else {
+        viewport.bottom
+    }.coerceAtLeast(top)
     val start = Rect(
         minOf(origin.left, viewport.left),
         top,
         maxOf(origin.right, viewport.right),
-        maxOf(maxOf(origin.bottom, viewport.bottom), top),
+        maxOf(maxOf(origin.bottom, endBottom), top),
     )
     val p = progress.coerceIn(0f, 1f)
     return Rect(
         start.left + (viewport.left - start.left) * p,
         top,
         start.right + (viewport.right - start.right) * p,
-        (start.bottom + (viewport.bottom - start.bottom) * p).coerceAtLeast(top),
+        (start.bottom + (endBottom - start.bottom) * p).coerceAtLeast(top),
     )
 }
 
@@ -123,7 +136,7 @@ internal fun PromptSendMotionHost(state: ChatState, content: @Composable () -> U
             repeat(12) { if (!motion.ready) withFrameNanos { } }
             val target = motion.target
             val viewport = motion.viewport
-            if (!motion.ready || target == null || viewport == null || !target.overlaps(viewport)) return@LaunchedEffect
+            if (!motion.ready || target == null || viewport == null || !promptSendCanAnimate(target, viewport)) return@LaunchedEffect
             ActivityLog.log("ui.show")
             progress.animateTo(1f, tween(350, easing = LinearEasing))
         } catch (e: CancellationException) { throw e }
@@ -161,7 +174,7 @@ internal fun PromptSendMotionHost(state: ChatState, content: @Composable () -> U
                     val position = from + (target.topLeft - from) * p - root
                     // Match LazyColumn clipping at arrival, including a bubble taller
                     // than the viewport. The initial clip also includes the composer.
-                    val clip = promptSendClip(origin, viewport, p).translate(-root)
+                    val clip = promptSendClip(origin, viewport, p, target).translate(-root)
                     clipRect(clip.left, clip.top, clip.right, clip.bottom) {
                         withTransform({ translate(position.x, position.y); scale(cardScale, cardScale, Offset.Zero) }) { drawLayer(layer) }
                     }

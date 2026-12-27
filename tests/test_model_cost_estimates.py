@@ -12,6 +12,9 @@ SOURCE = read_chat_core_source()
 SOURCE = SOURCE[SOURCE.index("// Costs use each saved answer's model"):]
 if '// 数学ステップ解説' in SOURCE:
     SOURCE = SOURCE[:SOURCE.index('// 数学ステップ解説')]
+_CACHE_SAVING_PART = ROOT / 'static/js/chat_core_parts/chat_core.part46_cost_cache_saving.js'
+if _CACHE_SAVING_PART.exists():
+    SOURCE += '\n' + _CACHE_SAVING_PART.read_text(encoding='utf-8')
 
 
 def estimate(messages, context=None):
@@ -19,7 +22,7 @@ def estimate(messages, context=None):
               + '\nconsole.log(JSON.stringify(estimateConversationCost('
               + json.dumps(messages) + ',' + json.dumps(PRICING) + ','
               + json.dumps(context if context is not None else messages) + ')));')
-    result = subprocess.run(['node', '-e', script], check=True, capture_output=True, text=True)
+    result = subprocess.run(['node'], input=script, check=True, capture_output=True, text=True)
     return json.loads(result.stdout)
 
 
@@ -151,7 +154,7 @@ setImmediate(()=>{
   console.log(JSON.stringify({before,after:elements['total-cost-estimate'].textContent}));
 });
 '''.replace('PRICING', json.dumps(PRICING)).replace('SOURCE', json.dumps(SOURCE))
-    result = subprocess.run(['node', '-e', script], check=True, capture_output=True, text=True)
+    result = subprocess.run(['node'], input=script, check=True, capture_output=True, text=True)
     labels = json.loads(result.stdout)
     assert labels['before'] == labels['after'] == '費用予想: $0.012000'
 
@@ -298,7 +301,7 @@ console.log(vm.runInContext(`JSON.stringify([
   costEstimateJpyLabel({priced:0}, {rate:159.6,date:''})
 ])`, context));
 '''.replace('SOURCE', json.dumps(SOURCE))
-    result = subprocess.run(['node', '-e', script], check=True, capture_output=True, text=True)
+    result = subprocess.run(['node'], input=script, check=True, capture_output=True, text=True)
     assert json.loads(result.stdout) == [
         '日本円換算: 約119.70円（参考レート 1ドル=159.60円・2026-11-16）',
         '日本円換算: 約1.60円〜3.19円（参考レート 1ドル=159.60円・2026-11-16）',
@@ -333,9 +336,98 @@ vm.runInContext(SOURCE, context);
   console.log(JSON.stringify({label, requests, stored}));
 })();
 '''.replace('SOURCE', json.dumps(SOURCE))
-    result = subprocess.run(['node', '-e', script], check=True, capture_output=True, text=True)
+    result = subprocess.run(['node'], input=script, check=True, capture_output=True, text=True)
     data = json.loads(result.stdout)
     assert data['label'] == '日本円換算: 約1.50円（参考レート 1ドル=150.00円・2026-11-17）'
     assert data['requests'] == ['https://api.frankfurter.dev/v2/rates?base=USD&quotes=JPY']
     assert data['stored'][0][0] == 'cost_jpy_rate_v1'
     assert '"rate":150' in data['stored'][0][1]
+
+
+def test_prompt_cache_savings_and_labels():
+    # Turn 1: Anthropic 5m cache write (1.25x) -> more expensive than without cache
+    # Turn 2: Anthropic cache read (0.1x) -> cheaper than without cache
+    # Total: net saving across the conversation
+    turn1 = answer(
+        'claude-sonnet-4-6', 10000, 500,
+        thought_data=json.dumps({'pricing_calls': [{
+            'model': 'claude-sonnet-4-6',
+            'input_tokens': 10000,
+            'cache_write_5m_tokens': 10000,
+            'output_tokens': 500,
+            'complete': True,
+        }]}),
+    )
+    turn2 = answer(
+        'claude-sonnet-4-6', 10500, 500,
+        thought_data=json.dumps({'pricing_calls': [{
+            'model': 'claude-sonnet-4-6',
+            'input_tokens': 10500,
+            'cache_read_tokens': 10000,
+            'output_tokens': 500,
+            'complete': True,
+        }]}),
+    )
+    turn2['id'] = 3
+    no_cache = answer(
+        'claude-sonnet-4-6', 1000, 200,
+        thought_data=json.dumps({'pricing_calls': [{
+            'model': 'claude-sonnet-4-6',
+            'input_tokens': 1000,
+            'output_tokens': 200,
+            'complete': True,
+        }]}),
+    )
+    no_cache['id'] = 4
+
+    c1 = estimate([turn1])
+    c2 = estimate([turn2])
+    ctot = estimate([turn1, turn2])
+    c0 = estimate([no_cache])
+
+    assert c0['cache_saving']['active'] is False
+    assert c1['cache_saving']['active'] is True
+    assert c1['cache_saving']['low'] == pytest.approx(-0.0075)
+    assert c1['cache_saving']['without_cache_low'] == pytest.approx(0.0375)
+
+    assert c2['cache_saving']['active'] is True
+    assert c2['cache_saving']['low'] == pytest.approx(0.027)
+    assert c2['cache_saving']['without_cache_low'] == pytest.approx(0.039)
+
+    assert ctot['cache_saving']['active'] is True
+    assert ctot['cache_saving']['low'] == pytest.approx(0.0195)
+    assert ctot['cache_saving']['without_cache_low'] == pytest.approx(0.0765)
+    assert ctot['items'][0]['cache_saving']['low'] == pytest.approx(-0.0075)
+    assert ctot['items'][1]['cache_saving']['low'] == pytest.approx(0.027)
+
+    script = '''
+const vm = require('vm');
+const context = vm.createContext({fetch: async () => ({ok: true, json: async () => ({})}), get: () => null});
+vm.runInContext(SOURCE, context);
+const rate = {rate: 150, date: '2026-12-27'};
+console.log(vm.runInContext(`JSON.stringify({
+  b0: costCacheSavingBadge(C0),
+  b1: costCacheSavingBadge(C1),
+  b2: costCacheSavingBadge(C2),
+  bt: costCacheSavingBadge(CTOT),
+  l1: costCacheSavingLabel(C1, {rate: 150, date: '2026-12-27'}),
+  l2: costCacheSavingLabel(C2, {rate: 150, date: '2026-12-27'}),
+  lt: costCacheSavingLabel(CTOT, {rate: 150, date: '2026-12-27'}),
+  i1: costItemCacheSavingText(CTOT.items[0]),
+  i2: costItemCacheSavingText(CTOT.items[1]),
+})`, context));
+'''.replace('SOURCE', json.dumps(SOURCE)) \
+   .replace('C0', json.dumps(c0)) \
+   .replace('C1', json.dumps(c1)) \
+   .replace('C2', json.dumps(c2)) \
+   .replace('CTOT', json.dumps(ctot))
+    out = json.loads(subprocess.run(['node'], input=script, check=True, capture_output=True, text=True).stdout)
+    assert out['b0'] == ''
+    assert out['b1'] == '（キャッシュ +20%）'
+    assert out['b2'] == '（キャッシュ -69%）'
+    assert out['bt'] == '（キャッシュ -25%）'
+    assert out['l1'] == 'キャッシュ効果: +$0.007500 増加（約1.13円増・+20.0%・書込/保存コスト・キャッシュなし予想 $0.037500）'
+    assert out['l2'] == 'キャッシュ効果: $0.027000 節約（約4.05円・69.2%安・キャッシュなし予想 $0.039000）'
+    assert out['lt'] == 'キャッシュ効果: $0.019500 節約（約2.92円・25.5%安・キャッシュなし予想 $0.076500）'
+    assert out['i1'] == 'キャッシュ増 +$0.007500'
+    assert out['i2'] == 'キャッシュ節約 $0.027000（69.2%安）'

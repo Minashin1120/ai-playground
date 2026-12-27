@@ -23594,6 +23594,12 @@
                     jpy.id = 'token-detail-cost-jpy';
                     costDetail.append(usd, jpy);
                     fillCostEstimateJpy(jpy, msgCost);
+                    if (msgCost?.cache_saving?.active) {
+                        const cacheSavingEl = document.createElement('p');
+                        cacheSavingEl.id = 'token-detail-cost-cache-saving';
+                        costDetail.appendChild(cacheSavingEl);
+                        fillCostCacheSaving(cacheSavingEl, msgCost);
+                    }
                     appendCostBreakdownSummary(costDetail, msgCost?.breakdown, costJpyRate);
                     const items = Array.isArray(msgCost?.items) ? msgCost.items : [];
                     if (items.length) {
@@ -30608,6 +30614,7 @@
                 const tickUsd = request.cost_in_usd_ticks / 1e10;
                 result.low += tickUsd; result.high += tickUsd;
                 if (result.breakdown) addBreakdownPart(result.breakdown, 'other', tickUsd, tickUsd);
+                if (result.cache_saving) addCacheSavingPart(result.cache_saving, 0, 0, tickUsd, tickUsd, false);
                 result.priced++;
                 if (request.complete === false) result.unpriced++;
                 return;
@@ -30632,6 +30639,7 @@
                     const storageCost = storageTok * rate.cache_storage_per_hour * (storageTtl / 3600) / 1e6;
                     result.low += storageCost; result.high += storageCost;
                     if (result.breakdown) addBreakdownPart(result.breakdown, 'cache_storage', storageCost, storageCost);
+                    if (result.cache_saving) addCacheSavingPart(result.cache_saving, -storageCost, -storageCost, 0, 0, true);
                     result.priced++;
                     if (request.complete === false) result.unpriced++;
                 } else {
@@ -30647,6 +30655,7 @@
             const cost = requestTokenCost(request, rate, long, batch, flex);
             result.low += cost.low; result.high += cost.high;
             if (result.breakdown && cost.breakdown) mergeCostBreakdown(result.breakdown, cost.breakdown);
+            if (result.cache_saving && cost.cache_saving) mergeCacheSaving(result.cache_saving, cost.cache_saving);
             if (cost.lowerBound) result.lowerBound = true;
             result.priced++;
             const missingTok = (input === null || output === null) && !cost.derived;
@@ -30736,12 +30745,13 @@
         }
 
         function estimateConversationCost(messages, pricing = costPricing, context = messages) {
-            const result = { low: 0, high: 0, priced: 0, unpriced: 0, inferred: 0, long: 0, requests: 0, items: [], breakdown: emptyCostBreakdown() };
+            const result = { low: 0, high: 0, priced: 0, unpriced: 0, inferred: 0, long: 0, requests: 0, items: [], breakdown: emptyCostBreakdown(), cache_saving: emptyCacheSaving() };
             // Snapshot the running totals so each saved API request can report its own share.
             const capture = (request, date, inferred, batch, flex, freeTier = false) => {
                 const before = {
                     low: result.low, high: result.high, priced: result.priced, unpriced: result.unpriced, long: result.long,
-                    breakdown: JSON.parse(JSON.stringify(result.breakdown))
+                    breakdown: JSON.parse(JSON.stringify(result.breakdown)),
+                    cache_saving: { ...result.cache_saving }
                 };
                 addRequestCost(result, request, pricing, date, batch, flex, freeTier);
                 result.items.push(describeRequestCost(result, before, request, date, pricing, !!batch, !!flex, !!inferred));
@@ -30860,6 +30870,7 @@
                 low: result.low - before.low,
                 high: result.high - before.high,
                 breakdown: diffCostBreakdown(result.breakdown, before.breakdown),
+                cache_saving: diffCacheSaving(result.cache_saving, before.cache_saving),
                 priced,
                 reason,
                 inferred: !!inferred,
@@ -30923,7 +30934,8 @@
                 if (item.reason) flags.push(item.reason);
                 const jpy = costItemJpyText(item, costJpyRate);
                 const bdText = costBreakdownInlineText(item.breakdown);
-                const parts = [costItemTokenText(item), bdText, item.date, flags.join(' / '), jpy].filter(Boolean);
+                const csText = costItemCacheSavingText(item);
+                const parts = [costItemTokenText(item), bdText, csText, item.date, flags.join(' / '), jpy].filter(Boolean);
                 if (parts.length) line.textContent = parts.join(' · ');
                 if (parts.length) row.appendChild(line);
                 list.appendChild(row);
@@ -31061,7 +31073,7 @@
             const answers = path.some(m => m && m.role === 'assistant' && (m.content || Number(m.tokens_out) > 0));
             el.classList.toggle('hidden', !answers);
             const cost = estimateConversationCost(path, costPricing, path);
-            el.textContent = costPricing ? costEstimateLabel(cost, '費用予想')
+            el.textContent = costPricing ? (costEstimateLabel(cost, '費用予想') + costCacheSavingBadge(cost))
                 : `費用予想: ${costPricingFailed ? '算出不可' : '料金を読み込み中…'}`;
             el.title = COST_ESTIMATE_NOTE;
             if (messageMeta.__total__) messageMeta.__total__.cost_estimate = costPricing ? cost : null;
@@ -31073,7 +31085,7 @@
                     if (!msg) return;
                     const msgCost = costPricing ? estimateConversationCost([msg], costPricing, path) : null;
                     if (messageMeta[msgId]) messageMeta[msgId].cost_estimate = msgCost;
-                    btn.textContent = costPricing ? costEstimateLabel(msgCost, '費用予想')
+                    btn.textContent = costPricing ? (costEstimateLabel(msgCost, '費用予想') + costCacheSavingBadge(msgCost))
                         : `費用予想: ${costPricingFailed ? '算出不可' : '料金を読み込み中…'}`;
                     btn.title = COST_ESTIMATE_NOTE;
                 });
@@ -31124,6 +31136,7 @@
                 const cost = requestTokenCost(request, rate, false, batch, flex);
                 result.low += cost.low; result.high += cost.high;
                 if (result.breakdown && cost.breakdown) mergeCostBreakdown(result.breakdown, cost.breakdown);
+                if (result.cache_saving && cost.cache_saving) mergeCacheSaving(result.cache_saving, cost.cache_saving);
                 if (cost.lowerBound) result.lowerBound = true;
                 result.priced++;
                 if (request.complete === false || cost.incomplete) result.unpriced++;
@@ -31190,6 +31203,7 @@
                 if (extraIn > 0) addBreakdownPart(result.breakdown, 'input', extraIn, extraIn);
                 if (low > 0 || high > 0) addBreakdownPart(result.breakdown, 'other', low, high);
             }
+            if (result.cache_saving) addCacheSavingPart(result.cache_saving, 0, 0, low + extraIn, high + extraIn, false);
             result.priced++;
             if (lowerBound) result.lowerBound = true;
             if (request.complete === false || lowerBound || incomplete) result.unpriced++;
@@ -31251,6 +31265,7 @@
             } else { result.unpriced++; return; }
             result.low += low * flexMul; result.high += high * flexMul;
             if (result.breakdown) addBreakdownPart(result.breakdown, 'other', low * flexMul, high * flexMul);
+            if (result.cache_saving) addCacheSavingPart(result.cache_saving, 0, 0, low * flexMul, high * flexMul, false);
             result.priced++;
             if (lowerBound) result.lowerBound = true;
             if (incomplete) result.unpriced++;
@@ -31318,6 +31333,8 @@
             let lowInOnly = 0, highInOnly = 0;
             let lowCacheRead = 0, highCacheRead = 0;
             let lowCacheWrite = 0, highCacheWrite = 0;
+            let noCacheReadLow = 0, noCacheReadHigh = 0;
+            let noCacheWriteLow = 0, noCacheWriteHigh = 0;
             const hasModalityIn = audioInTok !== null || textInTok !== null || imgInTok !== null;
             if (hasModalityIn) {
                 const cText = costTokenNumber(request.cached_text_tokens);
@@ -31335,14 +31352,20 @@
                     const cutAudio = Math.min(ordAudio, overOrd); ordAudio -= cutAudio;
                 }
                 const remOrd = Math.max(0, ordinary - ordText - ordImg - ordAudio);
-                lowInOnly = ordText * inRate + ordImg * (rate.image_input ?? inRate) + ordAudio * (rate.audio_input ?? inRate) + remOrd * inRate;
-                highInOnly = ordText * (rate.max_input ?? inRate) + ordImg * (rate.image_input ?? inRate) + ordAudio * (rate.audio_input ?? inRate) + remOrd * (rate.max_input ?? inRate);
+                const imgInRate = rate.image_input ?? inRate;
+                const audInRate = rate.audio_input ?? inRate;
+                lowInOnly = ordText * inRate + ordImg * imgInRate + ordAudio * audInRate + remOrd * inRate;
+                highInOnly = ordText * (rate.max_input ?? inRate) + ordImg * imgInRate + ordAudio * audInRate + remOrd * (rate.max_input ?? inRate);
                 if (hasModCache) {
-                    lowCacheRead += ((cText || 0) * (cached ?? inRate) + (cImg || 0) * (rate.cached_image_input ?? cached ?? rate.image_input ?? inRate) + (cAudio || 0) * (rate.cached_audio_input ?? cached ?? rate.audio_input ?? inRate)) * cachedFactor;
-                    highCacheRead += ((cText || 0) * (cached ?? inRate) + (cImg || 0) * (rate.cached_image_input ?? cached ?? rate.image_input ?? inRate) + (cAudio || 0) * (rate.cached_audio_input ?? cached ?? rate.audio_input ?? inRate)) * cachedFactor;
+                    lowCacheRead += ((cText || 0) * (cached ?? inRate) + (cImg || 0) * (rate.cached_image_input ?? cached ?? imgInRate) + (cAudio || 0) * (rate.cached_audio_input ?? cached ?? audInRate)) * cachedFactor;
+                    highCacheRead += ((cText || 0) * (cached ?? inRate) + (cImg || 0) * (rate.cached_image_input ?? cached ?? imgInRate) + (cAudio || 0) * (rate.cached_audio_input ?? cached ?? audInRate)) * cachedFactor;
+                    noCacheReadLow = (cText || 0) * inRate + (cImg || 0) * imgInRate + (cAudio || 0) * audInRate;
+                    noCacheReadHigh = (cText || 0) * (rate.max_input ?? inRate) + (cImg || 0) * imgInRate + (cAudio || 0) * audInRate;
                 } else {
                     lowCacheRead += read * (cached ?? inRate) * cachedFactor;
                     highCacheRead += read * (rate.max_cached_input ?? cached ?? inRate) * cachedFactor;
+                    noCacheReadLow = read * inRate;
+                    noCacheReadHigh = read * (rate.max_input ?? inRate);
                 }
             } else if (estAudioIn !== null) {
                 lowInOnly = estAudioIn * (rate.audio_input ?? inRate);
@@ -31353,6 +31376,12 @@
                 highInOnly = ordinary * (long ? inRate : modInMax);
                 lowCacheRead = read * (cached ?? inRate) * cachedFactor;
                 highCacheRead = read * (long ? cached ?? inRate : rate.max_cached_input ?? cached ?? inRate) * cachedFactor;
+                noCacheReadLow = read * inRate;
+                noCacheReadHigh = read * (long ? inRate : modInMax);
+            }
+            if (written > 0) {
+                noCacheWriteLow = written * inRate;
+                noCacheWriteHigh = written * (long ? inRate : rate.max_input ?? inRate);
             }
             for (let i = 0; i < ttl.length; i++) {
                 const factor = writeRates[ttl[i]];
@@ -31449,7 +31478,22 @@
                     add(1, 'code_execution_minimum'); incomplete = true; lowerBound = true;
                 } else add(code, 'code_execution');
             }
-            return { low, high, incomplete, lowerBound, derived, breakdown };
+            const noCacheInLow = ((noCacheReadLow + noCacheWriteLow) / 1e6) * mul;
+            const noCacheInHigh = ((offPeak ? (noCacheReadLow + noCacheWriteLow) : (noCacheReadHigh + noCacheWriteHigh)) / 1e6) * mul;
+            const actualCacheLow = breakdown.cache_read.low + breakdown.cache_write.low + breakdown.cache_storage.low;
+            const actualCacheHigh = breakdown.cache_read.high + breakdown.cache_write.high + breakdown.cache_storage.high;
+            const deltaLow = noCacheInLow - actualCacheLow;
+            const deltaHigh = noCacheInHigh - actualCacheHigh;
+            const cacheActive = (read > 0 && cached != null) || written > 0 || hasPricedStorage;
+            const cache_saving = {
+                low: Math.min(deltaLow, deltaHigh),
+                high: Math.max(deltaLow, deltaHigh),
+                without_cache_low: Math.max(0, low + deltaLow),
+                without_cache_high: Math.max(0, high + deltaHigh),
+                active: cacheActive,
+                calls: cacheActive ? 1 : 0
+            };
+            return { low, high, incomplete, lowerBound, derived, breakdown, cache_saving };
         }
 
         // ---- 全チャットの費用予想（設定 > 費用タブ） ----
@@ -31472,6 +31516,7 @@
                 status: get('usage-cost-status'),
                 total: get('usage-cost-total'),
                 jpy: get('usage-cost-jpy'),
+                cacheSaving: get('usage-cost-cache-saving'),
                 meta: get('usage-cost-meta'),
                 breakdown: get('usage-cost-breakdown'),
                 note: get('usage-cost-note')
@@ -31647,6 +31692,7 @@
                 el.total.title = COST_ESTIMATE_NOTE;
             }
             if (el.jpy) fillCostEstimateJpy(el.jpy, cost);
+            if (el.cacheSaving) fillCostCacheSaving(el.cacheSaving, cost);
             if (el.meta) {
                 const parts = [`回答 ${data.answers}件`, `API呼び出し ${cost.requests}回`];
                 if (cost.inferred) parts.push(`履歴から推定 ${cost.inferred}件`);
@@ -38722,4 +38768,172 @@
                     try { body.classList.remove('is-tap-burst', 'is-all-burst'); } catch (e) {}
                 }, allSteps ? 650 : 520);
             } catch (e) {}
+        }
+        // region: Prompt cache cost saving helpers & display formatting
+        function emptyCacheSaving() {
+            return { low: 0, high: 0, without_cache_low: 0, without_cache_high: 0, active: false, calls: 0 };
+        }
+
+        function addCacheSavingPart(target, low, high, withoutCacheLow, withoutCacheHigh, active = false) {
+            if (!target) return;
+            target.low += Number(low) || 0;
+            target.high += Number(high) || 0;
+            target.without_cache_low += Math.max(0, Number(withoutCacheLow) || 0);
+            target.without_cache_high += Math.max(0, Number(withoutCacheHigh) || 0);
+            if (active) {
+                target.active = true;
+                target.calls = (target.calls || 0) + 1;
+            }
+        }
+
+        function mergeCacheSaving(target, source) {
+            if (!target || !source) return;
+            target.low += Number(source.low) || 0;
+            target.high += Number(source.high) || 0;
+            target.without_cache_low += Math.max(0, Number(source.without_cache_low) || 0);
+            target.without_cache_high += Math.max(0, Number(source.without_cache_high) || 0);
+            if (source.active) {
+                target.active = true;
+                target.calls = (target.calls || 0) + (source.calls || 1);
+            }
+        }
+
+        function diffCacheSaving(after, before) {
+            const calls = Math.max(0, (after?.calls || 0) - (before?.calls || 0));
+            return {
+                low: (after?.low || 0) - (before?.low || 0),
+                high: (after?.high || 0) - (before?.high || 0),
+                without_cache_low: Math.max(0, (after?.without_cache_low || 0) - (before?.without_cache_low || 0)),
+                without_cache_high: Math.max(0, (after?.without_cache_high || 0) - (before?.without_cache_high || 0)),
+                active: calls > 0,
+                calls
+            };
+        }
+
+        function costCacheSavingBadge(cost) {
+            const cs = cost?.cache_saving;
+            if (!cost || !cost.priced || !cs?.active) return '';
+            const eps = 1e-12;
+            const lo = Number(cs.low) || 0;
+            const hi = Number(cs.high) || 0;
+            const baseLo = Number(cs.without_cache_low) || 0;
+            const baseHi = Number(cs.without_cache_high) || 0;
+            if (Math.abs(lo) <= eps && Math.abs(hi) <= eps) return '';
+            if (lo > eps) {
+                const p1 = baseLo > eps ? Math.round((lo / baseLo) * 100) : 0;
+                const p2 = baseHi > eps ? Math.round((hi / baseHi) * 100) : 0;
+                const minP = Math.min(p1, p2);
+                const maxP = Math.max(p1, p2);
+                if (maxP > 0) return minP !== maxP ? `（キャッシュ -${minP}〜${maxP}%）` : `（キャッシュ -${minP}%）`;
+                return `（キャッシュ -${costMoneyText(lo)}）`;
+            }
+            if (hi < -eps) {
+                const extraLo = -hi;
+                const extraHi = -lo;
+                const p1 = baseHi > eps ? Math.round((extraLo / baseHi) * 100) : 0;
+                const p2 = baseLo > eps ? Math.round((extraHi / baseLo) * 100) : 0;
+                const minP = Math.min(p1, p2);
+                const maxP = Math.max(p1, p2);
+                if (maxP > 0) return minP !== maxP ? `（キャッシュ +${minP}〜${maxP}%）` : `（キャッシュ +${minP}%）`;
+                return `（キャッシュ +${costMoneyText(extraLo)}）`;
+            }
+            return '（キャッシュ差額あり）';
+        }
+
+        function costCacheSavingLabel(cost, rate = null) {
+            const cs = cost?.cache_saving;
+            if (!cost || !cost.priced || !cs?.active) return '';
+            const eps = 1e-12;
+            const lo = Number(cs.low) || 0;
+            const hi = Number(cs.high) || 0;
+            const baseLo = Number(cs.without_cache_low) || 0;
+            const baseHi = Number(cs.without_cache_high) || 0;
+            const baseText = baseHi - baseLo > eps ? `${costMoneyText(baseLo)}〜${costMoneyText(baseHi)}` : costMoneyText(baseLo);
+            if (Math.abs(lo) <= eps && Math.abs(hi) <= eps) {
+                return 'キャッシュ効果: 差額なし（キャッシュなし予想と同額）';
+            }
+            if (lo > eps) {
+                const usd = hi - lo > eps ? `${costMoneyText(lo)}〜${costMoneyText(hi)}` : costMoneyText(lo);
+                const jpy = rate ? (hi - lo > eps ? `約${jpyMoneyText(lo * rate.rate)}〜${jpyMoneyText(hi * rate.rate)}` : `約${jpyMoneyText(lo * rate.rate)}`) : '';
+                const p1 = baseLo > eps ? (lo / baseLo) * 100 : null;
+                const p2 = baseHi > eps ? (hi / baseHi) * 100 : null;
+                let pct = '';
+                if (p1 !== null && p2 !== null && Math.abs(p1 - p2) >= 0.1) {
+                    pct = `${Math.min(p1, p2).toFixed(1)}〜${Math.max(p1, p2).toFixed(1)}%安`;
+                } else if (p1 !== null || p2 !== null) {
+                    pct = `${(p1 ?? p2).toFixed(1)}%安`;
+                }
+                const details = [jpy, pct, `キャッシュなし予想 ${baseText}`].filter(Boolean).join('・');
+                return `キャッシュ効果: ${usd} 節約（${details}）`;
+            }
+            if (hi < -eps) {
+                const extraLo = -hi;
+                const extraHi = -lo;
+                const usd = extraHi - extraLo > eps ? `+${costMoneyText(extraLo)}〜+${costMoneyText(extraHi)}` : `+${costMoneyText(extraLo)}`;
+                const jpy = rate ? (extraHi - extraLo > eps ? `約${jpyMoneyText(extraLo * rate.rate)}〜${jpyMoneyText(extraHi * rate.rate)}増` : `約${jpyMoneyText(extraLo * rate.rate)}増`) : '';
+                const p1 = baseHi > eps ? (extraLo / baseHi) * 100 : null;
+                const p2 = baseLo > eps ? (extraHi / baseLo) * 100 : null;
+                let pct = '';
+                if (p1 !== null && p2 !== null && Math.abs(p1 - p2) >= 0.1) {
+                    pct = `+${Math.min(p1, p2).toFixed(1)}〜${Math.max(p1, p2).toFixed(1)}%`;
+                } else if (p1 !== null || p2 !== null) {
+                    pct = `+${(p1 ?? p2).toFixed(1)}%`;
+                }
+                const details = [jpy, pct, '書込/保存コスト', `キャッシュなし予想 ${baseText}`].filter(Boolean).join('・');
+                return `キャッシュ効果: ${usd} 増加（${details}）`;
+            }
+            return `キャッシュ効果: +${costMoneyText(-lo)}増〜${costMoneyText(hi)}節約（キャッシュなし予想 ${baseText}）`;
+        }
+
+        function costCacheSavingToneClass(cost) {
+            const cs = cost?.cache_saving;
+            if (!cs?.active) return 'text-gray-400';
+            if (cs.low > 1e-12) return 'text-emerald-300';
+            if (cs.high < -1e-12) return 'text-amber-300';
+            return 'text-gray-300';
+        }
+
+        function fillCostCacheSaving(el, cost) {
+            if (!el) return;
+            const cs = cost?.cache_saving;
+            if (!cost || !cost.priced || !cs?.active) {
+                el.textContent = '';
+                el.classList.add('hidden');
+                return;
+            }
+            el.classList.remove('hidden', 'text-emerald-300', 'text-amber-300', 'text-gray-300', 'text-gray-400');
+            el.classList.add(costCacheSavingToneClass(cost));
+            el.textContent = costCacheSavingLabel(cost, costJpyRate);
+            if (!costJpyRate) {
+                loadJpyRate().then(rate => {
+                    if (rate && el.isConnected) el.textContent = costCacheSavingLabel(cost, rate);
+                });
+            }
+        }
+
+        function costItemCacheSavingText(item) {
+            const cs = item?.cache_saving;
+            if (!item || !item.priced || !cs?.active) return '';
+            const eps = 1e-12;
+            const lo = Number(cs.low) || 0;
+            const hi = Number(cs.high) || 0;
+            const baseLo = Number(cs.without_cache_low) || 0;
+            const baseHi = Number(cs.without_cache_high) || 0;
+            if (Math.abs(lo) <= eps && Math.abs(hi) <= eps) return 'キャッシュ差額なし';
+            if (lo > eps) {
+                const usd = hi - lo > eps ? `${costMoneyText(lo)}〜${costMoneyText(hi)}` : costMoneyText(lo);
+                const p1 = baseLo > eps ? (lo / baseLo) * 100 : null;
+                const p2 = baseHi > eps ? (hi / baseHi) * 100 : null;
+                const pct = p1 !== null && p2 !== null && Math.abs(p1 - p2) >= 0.1
+                    ? `（${Math.min(p1, p2).toFixed(1)}〜${Math.max(p1, p2).toFixed(1)}%安）`
+                    : (p1 !== null || p2 !== null) ? `（${(p1 ?? p2).toFixed(1)}%安）` : '';
+                return `キャッシュ節約 ${usd}${pct}`;
+            }
+            if (hi < -eps) {
+                const extraLo = -hi;
+                const extraHi = -lo;
+                const usd = extraHi - extraLo > eps ? `+${costMoneyText(extraLo)}〜+${costMoneyText(extraHi)}` : `+${costMoneyText(extraLo)}`;
+                return `キャッシュ増 ${usd}`;
+            }
+            return `キャッシュ差額 +${costMoneyText(-lo)}〜-${costMoneyText(hi)}`;
         }

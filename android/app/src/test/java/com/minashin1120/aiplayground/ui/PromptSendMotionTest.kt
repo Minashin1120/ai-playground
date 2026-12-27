@@ -68,4 +68,20 @@ class PromptSendMotionTest {
             assertTrue(clip.bottom >= clip.top)
         }
     }
+
+    @Test fun targetBelowPromptBarStillAnimatesAndStaysVisibleInClip() {
+        val viewport = Rect(0f, 140f, 411f, 500f)
+        val origin = Rect(16f, 500f, 395f, 560f)
+        val belowTarget = Rect(120f, 620f, 395f, 700f)
+        assertTrue(promptSendCanAnimate(belowTarget, viewport))
+        for (p in listOf(0f, 0.5f, 1f)) {
+            val clip = promptSendClip(origin, viewport, p, belowTarget)
+            assertEquals(140f, clip.top, 0f)
+            assertTrue("clip.bottom must include target below prompt bar for p=$p", clip.bottom >= belowTarget.bottom)
+        }
+
+        // A target scrolled completely above the header still does not animate.
+        val aboveHeaderTarget = Rect(120f, 20f, 395f, 100f)
+        assertFalse(promptSendCanAnimate(aboveHeaderTarget, viewport))
+    }
 }

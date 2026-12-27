@@ -179,6 +179,74 @@ class FeedbackImagesTests(unittest.TestCase):
         # Non-admin other user still cannot download admin's attachments.
         self.assertEqual(other.get(f'/api/feedback/{public_id}/images/01.log', base_url='https://localhost').status_code, 404)
 
+    def test_admin_chunked_upload_and_non_admin_forbidden(self):
+        with self.target.app.app_context():
+            admin_user = self.target.db.session.get(self.target.User, self.user_ids[0])
+            admin_user.is_admin = True
+            self.target.db.session.commit()
+        admin = self.client(self.user_ids[0])
+        non_admin = self.client(self.user_ids[1])
+        public_id = self.send(admin)
+        non_admin_fb = self.send(non_admin)
+
+        # Non-admin cannot use chunked upload even on their own feedback.
+        self.assertEqual(
+            non_admin.post(
+                f'/api/feedback/{non_admin_fb}/images/chunk/init',
+                json={'filename': 'a.log', 'size': 10},
+                headers={'X-CSRF-Token': 'csrf-test-token'},
+                base_url='https://localhost',
+            ).status_code,
+            403,
+        )
+
+        payload = b'0123456789ABCDEF' * 10
+        with mock.patch.object(self.target, '_FEEDBACK_CHUNK_SIZE_BYTES', 64):
+            init_res = admin.post(
+                f'/api/feedback/{public_id}/images/chunk/init',
+                json={'filename': 'report.log', 'size': len(payload)},
+                headers={'X-CSRF-Token': 'csrf-test-token'},
+                base_url='https://localhost',
+            )
+            self.assertEqual(init_res.status_code, 200)
+            init_data = init_res.get_json()
+            upload_id = init_data['upload_id']
+            self.assertEqual(init_data['chunk_size'], 64)
+            self.assertEqual(init_data['total_chunks'], 3)
+
+            # Upload out of order and send one duplicate chunk.
+            for idx in (2, 0, 0, 1):
+                start = idx * 64
+                chunk = payload[start:start + 64]
+                chunk_res = admin.post(
+                    f'/api/feedback/{public_id}/images/chunk',
+                    data={'upload_id': upload_id, 'index': str(idx), 'chunk': (io.BytesIO(chunk), 'chunk')},
+                    content_type='multipart/form-data',
+                    headers={'X-CSRF-Token': 'csrf-test-token'},
+                    base_url='https://localhost',
+                )
+                self.assertEqual(chunk_res.status_code, 200)
+
+            done_res = admin.post(
+                f'/api/feedback/{public_id}/images/chunk/complete',
+                json={'upload_id': upload_id},
+                headers={'X-CSRF-Token': 'csrf-test-token'},
+                base_url='https://localhost',
+            )
+            self.assertEqual(done_res.status_code, 200)
+            self.assertEqual(done_res.get_json()['file'], '01.log')
+
+        folder = os.path.join(self.root, public_id, 'images')
+        self.assertEqual(os.listdir(folder), ['01.log'])
+        with open(os.path.join(folder, '01.log'), 'rb') as handle:
+            self.assertEqual(handle.read(), payload)
+
+        dl = admin.get(f'/api/feedback/{public_id}/images/01.log', base_url='https://localhost')
+        self.assertEqual(dl.status_code, 200)
+        self.assertEqual(dl.data, payload)
+        self.assertEqual(dl.mimetype, 'application/octet-stream')
+        self.assertIn('attachment', dl.headers.get('Content-Disposition', ''))
+
     def test_deleting_the_feedback_removes_the_images(self):
         client = self.client(self.user_ids[0])
         public_id = self.send(client)

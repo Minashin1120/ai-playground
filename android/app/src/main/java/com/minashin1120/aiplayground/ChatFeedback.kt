@@ -451,16 +451,41 @@ internal class ChatFeedback(
         }
     }
 
-    /** Web `uploadFbImages`: sends the attached images to feedback [feedbackId] (or its reply [replyId]); false when they were not saved. */
+    /** Web `uploadFbImages`: sends the attached files to feedback [feedbackId] (or its reply [replyId]); streams large files in CDN-safe chunks. */
     private suspend fun uploadFeedbackImages(feedbackId: String, uris: List<Uri>, replyId: Int? = null): Boolean = try {
         val resolver = app.contentResolver
-        val files = withContext(Dispatchers.IO) {
-            uris.mapIndexed { index, uri ->
-                val bytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IOException("ファイルを読み込めません")
-                FeedbackImage(feedbackAttachmentName(uri, index), resolver.getType(uri) ?: "application/octet-stream", bytes)
+        val smallFiles = mutableListOf<FeedbackImage>()
+        val largeFiles = mutableListOf<Triple<String, String, File>>()
+        try {
+            withContext(Dispatchers.IO) {
+                uris.forEachIndexed { index, uri ->
+                    val name = feedbackAttachmentName(uri, index)
+                    val mime = resolver.getType(uri) ?: "application/octet-stream"
+                    val temp = File(app.cacheDir, "fb-attach-" + java.util.UUID.randomUUID())
+                    val written = resolver.openInputStream(uri)?.use { input ->
+                        temp.outputStream().use { output -> input.copyTo(output) }
+                    } ?: run {
+                        temp.delete()
+                        throw IOException("ファイルを読み込めません")
+                    }
+                    if (written > FEEDBACK_CHUNK_BYTES.toLong()) {
+                        largeFiles += Triple(name, mime, temp)
+                    } else {
+                        val bytes = temp.readBytes()
+                        temp.delete()
+                        smallFiles += FeedbackImage(name, mime, bytes)
+                    }
+                }
             }
+            if (smallFiles.isNotEmpty()) {
+                api.uploadFeedbackImages(feedbackId, smallFiles, token(), replyId)
+            }
+            for ((name, mime, temp) in largeFiles) {
+                api.uploadFeedbackFileChunked(feedbackId, name, mime, temp, token(), replyId)
+            }
+        } finally {
+            largeFiles.forEach { it.third.delete() }
         }
-        api.uploadFeedbackImages(feedbackId, files, token(), replyId)
         true
     } catch (e: Exception) {
         Diagnostics.failure("feedback.images", e)

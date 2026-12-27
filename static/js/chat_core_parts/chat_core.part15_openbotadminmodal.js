@@ -270,13 +270,12 @@
                     }
                 };
             }
-            // Images (or any files for administrators) attached to a feedback or a reply (server/feedback_images.py): up to four, sent after the text itself.
+            // Images (or any files for administrators, unlimited size with chunked upload) attached to a feedback or a reply (server/feedback_images.py).
             const FB_IMAGE_MAX_COUNT = 4;
             const FB_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
-            const FB_ADMIN_FILE_MAX_BYTES = 20 * 1024 * 1024;
+            const FB_CHUNK_SIZE_BYTES = 10 * 1024 * 1024;
             function createFbImagePicker(addButton, input, box, allowAnyFile = false) {
                 let entries = [];
-                const maxBytes = allowAnyFile ? FB_ADMIN_FILE_MAX_BYTES : FB_IMAGE_MAX_BYTES;
                 const render = () => {
                     if (!box) return;
                     box.innerHTML = '';
@@ -317,7 +316,7 @@
                 const addFiles = (files) => {
                     for (const file of Array.from(files || [])) {
                         if (!allowAnyFile && !/^image\/(png|jpeg|webp|gif)$/.test(file.type)) { showToast("PNG・JPEG・WebP・GIF の画像を選択してください", "error", true); continue; }
-                        if (file.size > maxBytes) { showToast(allowAnyFile ? "ファイルは1件20MBまでです" : "画像は1枚5MBまでです", "error", true); continue; }
+                        if (!allowAnyFile && file.size > FB_IMAGE_MAX_BYTES) { showToast("画像は1枚5MBまでです", "error", true); continue; }
                         if (entries.length >= FB_IMAGE_MAX_COUNT) { showToast(allowAnyFile ? "添付できるファイルは4件までです" : "添付できる画像は4枚までです", "error", true); break; }
                         entries.push({file, url: /^image\/(png|jpeg|webp|gif)$/.test(file.type || '') ? URL.createObjectURL(file) : ''});
                     }
@@ -360,12 +359,65 @@
                     }
                 });
             }
-            // Sends [files] to [url] after the feedback or reply was accepted; false when they were not saved.
-            async function uploadFbImages(url, files) {
-                try {
+            // Sends a single large admin attachment via CDN-safe chunks (server/feedback_images.py).
+            async function uploadFbFileChunked(feedbackId, file, replyId, onProgress) {
+                const initBody = {filename: file.name || 'file', size: file.size};
+                if (replyId != null) initBody.reply_id = replyId;
+                const initRes = await apiFetch(`/api/feedback/${encodeURIComponent(feedbackId)}/images/chunk/init`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(initBody),
+                });
+                if (!initRes.ok) return false;
+                const initData = await initRes.json().catch(() => null);
+                if (!initData || !initData.upload_id) return false;
+                const chunkSize = Number(initData.chunk_size) || FB_CHUNK_SIZE_BYTES;
+                const totalChunks = Number(initData.total_chunks) || 0;
+                for (let idx = 0; idx < totalChunks; idx++) {
+                    const start = idx * chunkSize;
+                    const end = Math.min(file.size, start + chunkSize);
                     const form = new FormData();
-                    files.forEach(file => form.append('images', file, file.name));
-                    return (await apiFetch(url, {method:'POST', body: form})).ok;
+                    form.append('upload_id', initData.upload_id);
+                    form.append('index', String(idx));
+                    if (replyId != null) form.append('reply_id', String(replyId));
+                    form.append('chunk', file.slice(start, end), file.name || 'chunk');
+                    const chunkRes = await apiFetch(`/api/feedback/${encodeURIComponent(feedbackId)}/images/chunk`, {
+                        method: 'POST',
+                        body: form,
+                    });
+                    if (!chunkRes.ok) return false;
+                    if (typeof onProgress === 'function') onProgress((idx + 1) / Math.max(totalChunks, 1));
+                }
+                const completeBody = {upload_id: initData.upload_id};
+                if (replyId != null) completeBody.reply_id = replyId;
+                const completeRes = await apiFetch(`/api/feedback/${encodeURIComponent(feedbackId)}/images/chunk/complete`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(completeBody),
+                });
+                return completeRes.ok;
+            }
+            // Sends [files] to [url] after the feedback or reply was accepted; false when they were not saved.
+            async function uploadFbImages(url, files, opts = {}) {
+                try {
+                    const allowChunk = !!(opts.allowChunk && opts.feedbackId);
+                    const smallFiles = allowChunk ? files.filter(f => f.size <= FB_CHUNK_SIZE_BYTES) : files;
+                    const largeFiles = allowChunk ? files.filter(f => f.size > FB_CHUNK_SIZE_BYTES) : [];
+                    if (smallFiles.length) {
+                        const form = new FormData();
+                        smallFiles.forEach(file => form.append('images', file, file.name));
+                        if (!(await apiFetch(url, {method:'POST', body: form})).ok) return false;
+                    }
+                    for (let i = 0; i < largeFiles.length; i++) {
+                        const ok = await uploadFbFileChunked(opts.feedbackId, largeFiles[i], opts.replyId ?? null, (frac) => {
+                            if (opts.progress) {
+                                const overall = 68 + Math.round(((i + frac) / largeFiles.length) * 22);
+                                opts.progress.set(overall, `ファイルを分割送信しています（${i + 1}/${largeFiles.length}・${Math.round(frac * 100)}%）`);
+                            }
+                        });
+                        if (!ok) return false;
+                    }
+                    return true;
                 } catch (e) { return false; }
             }
             const fbImagePicker = createFbImagePicker(get('fb-images-add'), get('fb-images-input'), get('fb-images-list'), !!isAdminUser);
@@ -435,9 +487,13 @@
                     const files = fbImagePicker.files();
                     const images = {count: files.length, saved: true};
                     if (res.ok && images.count) {
-                        progress?.set(68, `画像を送信しています（${images.count}枚）`);
-                        progress?.ramp(90, `画像を送信しています（${images.count}枚）`);
-                        images.saved = await uploadFbImages(`/api/feedback/${sent.public_id}/images`, files);
+                        progress?.set(68, `ファイルを送信しています（${images.count}件）`);
+                        if (!isAdminUser) progress?.ramp(90, `画像を送信しています（${images.count}枚）`);
+                        images.saved = await uploadFbImages(`/api/feedback/${sent.public_id}/images`, files, {
+                            allowChunk: !!isAdminUser,
+                            feedbackId: sent.public_id,
+                            progress,
+                        });
                     }
                     progress?.set(92, '送信結果を確認しています');
                     const sentWithId = res.ok && sent.public_id ? sent : null;
@@ -487,7 +543,7 @@
                 const acceptAttr = allowAnyFile ? '' : ' accept="image/png,image/jpeg,image/webp,image/gif"';
                 const btnIcon = allowAnyFile ? 'fa-paperclip' : 'fa-image';
                 const btnLabel = allowAnyFile ? 'ファイルを添付' : '画像を添付';
-                const noteText = allowAnyFile ? '任意のファイル、4件まで、1件20MBまで' : 'PNG・JPEG・WebP・GIF、4枚まで、1枚5MBまで';
+                const noteText = allowAnyFile ? '任意のファイル、4件まで、サイズ制限なし（大容量は分割アップロード）' : 'PNG・JPEG・WebP・GIF、4枚まで、1枚5MBまで';
                 return `<div class="fb-reply-form mt-2 space-y-2">
                     <textarea class="fb-reply-message w-full bg-gray-900 border border-gray-700 rounded px-2 py-1 text-xs text-white" rows="2" placeholder="返信内容"></textarea>
                     <div>
@@ -539,7 +595,11 @@
                         const res = await apiFetch(`/api/feedback/${item.public_id}/replies`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
                         const data = await res.json().catch(() => ({}));
                         if (!res.ok) { showToast(data.error || "返信を送信できませんでした", "error", true); return; }
-                        const imagesSaved = !files.length || await uploadFbImages(`/api/feedback/${item.public_id}/replies/${data.reply_id}/images`, files);
+                        const imagesSaved = !files.length || await uploadFbImages(`/api/feedback/${item.public_id}/replies/${data.reply_id}/images`, files, {
+                            allowChunk: !!allowAnyFile,
+                            feedbackId: item.public_id,
+                            replyId: data.reply_id,
+                        });
                         const failed = [];
                         if (clientLogs && data.logs_saved === false) failed.push('ログ');
                         if (!imagesSaved) failed.push('画像');

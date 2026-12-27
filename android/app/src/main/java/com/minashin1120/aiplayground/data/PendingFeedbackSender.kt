@@ -51,9 +51,19 @@ internal class PendingFeedbackSender(
                 withContext(Dispatchers.IO) { pendingFeedback.materialize(record, index, temporary) }
                 val reference = metadata.optString("reference")
                 if (reference.isBlank()) {
-                    val bytes = withContext(Dispatchers.IO) { temporary.readBytes() }
-                    client.uploadFeedbackImages(data.getString("feedback_id"),
-                        listOf(FeedbackImage(metadata.getString("name"), metadata.getString("mime"), bytes)), auth)
+                    if (temporary.length() > FEEDBACK_CHUNK_BYTES.toLong()) {
+                        client.uploadFeedbackFileChunked(
+                            data.getString("feedback_id"),
+                            metadata.getString("name"),
+                            metadata.getString("mime"),
+                            temporary,
+                            auth,
+                        )
+                    } else {
+                        val bytes = withContext(Dispatchers.IO) { temporary.readBytes() }
+                        client.uploadFeedbackImages(data.getString("feedback_id"),
+                            listOf(FeedbackImage(metadata.getString("name"), metadata.getString("mime"), bytes)), auth)
+                    }
                 } else if (data.optJSONObject("result")?.optBoolean("chat_copy_saved") == true) {
                     val reply = client.uploadFeedbackChatFile(data.getString("feedback_id"), reference,
                         metadata.getString("name"), temporary, metadata.getString("mime"), auth)

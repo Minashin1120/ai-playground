@@ -75,6 +75,10 @@ MOBILE_ENDPOINT_METHODS = {
     # Images attached to the user's own feedback (feedback_images.py).
     'feedback_images': {'POST'},
     'feedback_image_get': {'GET'},
+    # Chunked admin attachments for feedback or reply (feedback_images.py).
+    'feedback_images_chunk_init': {'POST'},
+    'feedback_images_chunk': {'POST'},
+    'feedback_images_chunk_complete': {'POST'},
     # Images attached to the user's own reply (feedback_images.py).
     'feedback_reply_images': {'POST'},
     'feedback_reply_image_get': {'GET'},

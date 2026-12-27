@@ -69,6 +69,8 @@ def _apply_per_user_upload_limits():
         elif endpoint in {'feedback_images', 'feedback_reply_images'}:
             is_admin = current_user.is_authenticated and bool(getattr(current_user, 'is_admin', False))
             endpoint_limit = 82 * 1024 * 1024 if is_admin else 22 * 1024 * 1024
+        elif endpoint == 'feedback_images_chunk':
+            endpoint_limit = 12 * 1024 * 1024
         elif endpoint in {'feedback', 'feedback_reply'}:
             endpoint_limit = 64 * 1024 * 1024
         request.max_content_length = min(global_limit, endpoint_limit) if global_limit else endpoint_limit

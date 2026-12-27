@@ -272,6 +272,55 @@ class PlaygroundApi internal constructor(
         return execute(request(path, token).post(multipart).build(), client = streaming, consume = ::jsonResponse)
     }
 
+    /**
+     * CDN-safe chunked upload for administrator feedback/reply attachments of any size.
+     * Streams chunks from [file] directly so large files never load wholly into memory.
+     */
+    suspend fun uploadFeedbackFileChunked(
+        feedbackId: String,
+        name: String,
+        mime: String,
+        file: File,
+        token: String,
+        replyId: Int? = null,
+    ): JSONObject {
+        val totalSize = file.length()
+        val initBody = JSONObject()
+            .put("filename", name)
+            .put("size", totalSize)
+            .apply { if (replyId != null) put("reply_id", replyId) }
+        val initReply = postLong("/api/feedback/$feedbackId/images/chunk/init", initBody, token)
+        val uploadId = initReply.optString("upload_id")
+        if (uploadId.isBlank()) throw IOException("分割アップロードの初期化に失敗しました")
+        val chunkSize = initReply.optInt("chunk_size", FEEDBACK_CHUNK_BYTES).coerceAtLeast(1)
+        val totalChunks = initReply.optInt("total_chunks", 0)
+        val safeMime = runCatching { mime.toMediaType() }.getOrElse { "application/octet-stream".toMediaType() }
+        java.io.FileInputStream(file).use { input ->
+            val buffer = ByteArray(chunkSize)
+            for (index in 0 until totalChunks) {
+                var offset = 0
+                val expected = minOf(chunkSize.toLong(), totalSize - index.toLong() * chunkSize.toLong()).toInt()
+                while (offset < expected) {
+                    val read = input.read(buffer, offset, expected - offset)
+                    if (read <= 0) throw IOException("ファイルの読み取りに失敗しました")
+                    offset += read
+                }
+                val chunkBody = buffer.toRequestBody(safeMime, 0, offset)
+                val multipart = MultipartBody.Builder().setType(MultipartBody.FORM)
+                    .addFormDataPart("upload_id", uploadId)
+                    .addFormDataPart("index", index.toString())
+                    .apply { if (replyId != null) addFormDataPart("reply_id", replyId.toString()) }
+                    .addFormDataPart("chunk", name, chunkBody)
+                    .build()
+                execute(request("/api/feedback/$feedbackId/images/chunk", token).post(multipart).build(), client = uploads, consume = ::jsonResponse)
+            }
+        }
+        val completeBody = JSONObject()
+            .put("upload_id", uploadId)
+            .apply { if (replyId != null) put("reply_id", replyId) }
+        return postLong("/api/feedback/$feedbackId/images/chunk/complete", completeBody, token)
+    }
+
     suspend fun upload(name: String, body: RequestBody, token: String): JSONObject {
         val multipart = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("file", name, body).build()
@@ -469,6 +518,8 @@ internal suspend fun <T> retryAttachmentRead(read: suspend () -> T): T {
 
 /** An image attached to a feedback: [mime] is one of image/png, image/jpeg, image/webp, image/gif. */
 class FeedbackImage(val name: String, val mime: String, val bytes: ByteArray)
+
+internal const val FEEDBACK_CHUNK_BYTES = 10 * 1024 * 1024
 
 /** Reports actual file bytes written, excluding multipart framing. */
 internal fun uploadBytesBody(bytes: ByteArray, mime: String, onProgress: (Long) -> Unit = {}): RequestBody =

@@ -70,9 +70,8 @@ import kotlinx.coroutines.withContext
 
 private const val FEEDBACK_IMAGE_MAX_COUNT = 4
 private const val FEEDBACK_IMAGE_MAX_BYTES = 5L * 1024 * 1024
-private const val FEEDBACK_ADMIN_FILE_MAX_BYTES = 20L * 1024 * 1024
 private const val FEEDBACK_IMAGES_NOTE = "PNG・JPEG・WebP・GIF、4枚まで、1枚5MBまで"
-private const val FEEDBACK_ADMIN_FILES_NOTE = "任意のファイル、4件まで、1件20MBまで"
+private const val FEEDBACK_ADMIN_FILES_NOTE = "任意のファイル、4件まで、サイズ制限なし（大容量は分割アップロード）"
 private val FEEDBACK_IMAGE_TYPES = setOf("image/png", "image/jpeg", "image/webp", "image/gif")
 private const val FEEDBACK_CHAT_COPY_LABEL = "現在開いているチャットのコピーを送信する"
 private const val FEEDBACK_CHAT_COPY_DESCRIPTION = "開いているチャットのメッセージ、回答、思考過程、添付ファイル、チャットの設定と、そのチャットに関するエラーログなどの記録を復号して、不具合の調査用に送信します。送信したコピーは、チャットを削除しても残ります。"
@@ -189,12 +188,11 @@ private fun appendFeedbackImages(
     allowAnyFile: Boolean = false,
 ): List<Uri> {
     var next = current
-    val maxBytes = if (allowAnyFile) FEEDBACK_ADMIN_FILE_MAX_BYTES else FEEDBACK_IMAGE_MAX_BYTES
     for (uri in incoming) {
         val type = context.contentResolver.getType(uri)
         val size = runCatching { context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } }.getOrNull() ?: -1L
         if (!allowAnyFile && (type == null || type !in FEEDBACK_IMAGE_TYPES)) { notify("PNG・JPEG・WebP・GIF の画像を選択してください"); continue }
-        if (size > maxBytes) { notify(if (allowAnyFile) "ファイルは1件20MBまでです" else "画像は1枚5MBまでです"); continue }
+        if (!allowAnyFile && size > FEEDBACK_IMAGE_MAX_BYTES) { notify("画像は1枚5MBまでです"); continue }
         if (next.size >= FEEDBACK_IMAGE_MAX_COUNT) { notify(if (allowAnyFile) "添付できるファイルは4件までです" else "添付できる画像は4枚までです"); break }
         next = next + uri
     }
@@ -578,7 +576,7 @@ private fun UserFeedbackRow(
         Text("Status: ${if (item.status == "resolved_unreleased") "resolved（non-released）" else item.status}", fontSize = 11.sp, color = Tw.gray400, modifier = Modifier.padding(top = 4.dp))
         if (item.imageCount > 0) Text("添付画像: ${item.imageCount}枚", fontSize = 11.sp, color = Tw.gray400, modifier = Modifier.padding(top = 4.dp))
         FeedbackReplies(item, admin = false)
-        FeedbackReplyForm(enabled, notify, serverLogs, chatAvailable, onPickImages, onReply)
+        FeedbackReplyForm(enabled, notify, serverLogs, chatAvailable, onPickImages, allowAnyFile = false, onSend = onReply)
         SettingsSmallButton("削除", onDelete, modifier = Modifier.padding(top = 8.dp),
             tone = SettingsButtonTone.Red, fontSize = 10.sp, enabled = enabled)
     }

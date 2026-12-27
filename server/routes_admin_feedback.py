@@ -129,7 +129,7 @@ def _feedback_display_path(path):
     return os.path.relpath(path, app.root_path) if os.path.isfile(path) else None
 
 
-_FEEDBACK_IMAGE_NAME_RE = re.compile(r'\d{2}\.(?:png|jpg|webp|gif)')
+_FEEDBACK_FILE_NAME_RE = re.compile(r'\d{2}\.[a-z0-9]{1,16}')
 
 
 def _feedback_dir_snapshot(public_id, is_admin):
@@ -164,13 +164,13 @@ def _feedback_dir_snapshot(public_id, is_admin):
             with os.scandir(images_dir) as it:
                 for entry in it:
                     name = entry.name
-                    if _FEEDBACK_IMAGE_NAME_RE.fullmatch(name):
+                    if _FEEDBACK_FILE_NAME_RE.fullmatch(name):
                         fb_images.append(name)
                     elif name.startswith('reply-') and entry.is_dir():
                         suffix = name[6:]
                         if suffix.isdigit():
                             try:
-                                names = sorted(n for n in os.listdir(entry.path) if _FEEDBACK_IMAGE_NAME_RE.fullmatch(n))
+                                names = sorted(n for n in os.listdir(entry.path) if _FEEDBACK_FILE_NAME_RE.fullmatch(n))
                                 if names:
                                     reply_images[int(suffix)] = names
                             except OSError:

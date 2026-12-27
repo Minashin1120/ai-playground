@@ -270,41 +270,56 @@
                     }
                 };
             }
-            // Images attached to a feedback or a reply (server/feedback_images.py): up to four, sent after the text itself.
+            // Images (or any files for administrators) attached to a feedback or a reply (server/feedback_images.py): up to four, sent after the text itself.
             const FB_IMAGE_MAX_COUNT = 4;
             const FB_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
-            function createFbImagePicker(addButton, input, box) {
+            const FB_ADMIN_FILE_MAX_BYTES = 20 * 1024 * 1024;
+            function createFbImagePicker(addButton, input, box, allowAnyFile = false) {
                 let entries = [];
+                const maxBytes = allowAnyFile ? FB_ADMIN_FILE_MAX_BYTES : FB_IMAGE_MAX_BYTES;
                 const render = () => {
                     if (!box) return;
                     box.innerHTML = '';
                     entries.forEach((entry, index) => {
                         const cell = document.createElement('div');
-                        cell.className = 'relative w-16 h-16 rounded border border-gray-600 overflow-hidden';
-                        const img = document.createElement('img');
-                        img.src = entry.url;
-                        img.alt = entry.file.name;
-                        img.className = 'w-full h-full object-cover';
+                        const isImage = /^image\/(png|jpeg|webp|gif)$/.test(entry.file.type || '');
+                        if (isImage) {
+                            cell.className = 'relative w-16 h-16 rounded border border-gray-600 overflow-hidden';
+                            const img = document.createElement('img');
+                            img.src = entry.url;
+                            img.alt = entry.file.name;
+                            img.className = 'w-full h-full object-cover';
+                            cell.appendChild(img);
+                        } else {
+                            cell.className = 'relative w-24 h-16 rounded border border-gray-600 bg-gray-900 flex flex-col items-center justify-center px-1.5 text-center overflow-hidden';
+                            const icon = document.createElement('i');
+                            icon.className = 'fas fa-file text-gray-300 text-base mb-1';
+                            const label = document.createElement('span');
+                            label.className = 'text-[9px] text-gray-300 leading-tight truncate w-full';
+                            label.textContent = entry.file.name || 'file';
+                            label.title = entry.file.name || 'file';
+                            cell.appendChild(icon);
+                            cell.appendChild(label);
+                        }
                         const remove = document.createElement('button');
                         remove.type = 'button';
                         remove.className = 'absolute top-0 right-0 bg-black/70 text-white text-[10px] leading-none px-1 py-0.5';
                         remove.textContent = '×';
                         remove.onclick = () => {
-                            URL.revokeObjectURL(entry.url);
+                            if (entry.url) URL.revokeObjectURL(entry.url);
                             entries.splice(index, 1);
                             render();
                         };
-                        cell.appendChild(img);
                         cell.appendChild(remove);
                         box.appendChild(cell);
                     });
                 };
                 const addFiles = (files) => {
                     for (const file of Array.from(files || [])) {
-                        if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) { showToast("PNG・JPEG・WebP・GIF の画像を選択してください", "error", true); continue; }
-                        if (file.size > FB_IMAGE_MAX_BYTES) { showToast("画像は1枚5MBまでです", "error", true); continue; }
-                        if (entries.length >= FB_IMAGE_MAX_COUNT) { showToast("添付できる画像は4枚までです", "error", true); break; }
-                        entries.push({file, url: URL.createObjectURL(file)});
+                        if (!allowAnyFile && !/^image\/(png|jpeg|webp|gif)$/.test(file.type)) { showToast("PNG・JPEG・WebP・GIF の画像を選択してください", "error", true); continue; }
+                        if (file.size > maxBytes) { showToast(allowAnyFile ? "ファイルは1件20MBまでです" : "画像は1枚5MBまでです", "error", true); continue; }
+                        if (entries.length >= FB_IMAGE_MAX_COUNT) { showToast(allowAnyFile ? "添付できるファイルは4件までです" : "添付できる画像は4枚までです", "error", true); break; }
+                        entries.push({file, url: /^image\/(png|jpeg|webp|gif)$/.test(file.type || '') ? URL.createObjectURL(file) : ''});
                     }
                     render();
                 };
@@ -319,7 +334,7 @@
                     addFiles,
                     files: () => entries.map(entry => entry.file),
                     clear: () => {
-                        entries.forEach(entry => URL.revokeObjectURL(entry.url));
+                        entries.forEach(entry => { if (entry.url) URL.revokeObjectURL(entry.url); });
                         entries = [];
                         render();
                     },
@@ -353,7 +368,7 @@
                     return (await apiFetch(url, {method:'POST', body: form})).ok;
                 } catch (e) { return false; }
             }
-            const fbImagePicker = createFbImagePicker(get('fb-images-add'), get('fb-images-input'), get('fb-images-list'));
+            const fbImagePicker = createFbImagePicker(get('fb-images-add'), get('fb-images-input'), get('fb-images-list'), !!isAdminUser);
             bindFeedbackImagePaste(get('fb-message'), fbImagePicker);
             // Opens the settings feedback tab at [id] (the sender's row, or the administrator row) after the toast tap.
             function openFeedbackById(id) {
@@ -468,13 +483,17 @@
                     return `<div class="text-[11px]"><div class="text-gray-400">${escapeHtml(who)} / ${escapeHtml(r.created_at || '')}</div><div class="text-sm whitespace-pre-wrap ${r.role === 'admin' ? 'text-green-300' : 'text-gray-200'}">${escapeHtml(r.message)}</div>${files.filter(Boolean).map(t => `<div class="${isAdmin ? 'text-amber-300' : 'text-gray-400'}">${escapeHtml(t)}</div>`).join('')}</div>`;
                 }).join('')}</div>`;
             }
-            function feedbackReplyFormHtml() {
+            function feedbackReplyFormHtml(allowAnyFile = false) {
+                const acceptAttr = allowAnyFile ? '' : ' accept="image/png,image/jpeg,image/webp,image/gif"';
+                const btnIcon = allowAnyFile ? 'fa-paperclip' : 'fa-image';
+                const btnLabel = allowAnyFile ? 'ファイルを添付' : '画像を添付';
+                const noteText = allowAnyFile ? '任意のファイル、4件まで、1件20MBまで' : 'PNG・JPEG・WebP・GIF、4枚まで、1枚5MBまで';
                 return `<div class="fb-reply-form mt-2 space-y-2">
                     <textarea class="fb-reply-message w-full bg-gray-900 border border-gray-700 rounded px-2 py-1 text-xs text-white" rows="2" placeholder="返信内容"></textarea>
                     <div>
-                        <input type="file" class="fb-reply-images-input hidden" accept="image/png,image/jpeg,image/webp,image/gif" multiple>
-                        <button type="button" class="fb-reply-images-add bg-gray-700 hover:bg-gray-600 text-white rounded px-3 py-1 text-xs"><i class="fas fa-image mr-1"></i>画像を添付</button>
-                        <span class="text-[10px] text-gray-500 ml-2">PNG・JPEG・WebP・GIF、4枚まで、1枚5MBまで</span>
+                        <input type="file" class="fb-reply-images-input hidden"${acceptAttr} multiple>
+                        <button type="button" class="fb-reply-images-add bg-gray-700 hover:bg-gray-600 text-white rounded px-3 py-1 text-xs"><i class="fas ${btnIcon} mr-1"></i>${btnLabel}</button>
+                        <span class="text-[10px] text-gray-500 ml-2">${noteText}</span>
                         <div class="fb-reply-images-list flex flex-wrap gap-2 mt-2"></div>
                     </div>
                     <label class="flex items-start gap-2 cursor-pointer">
@@ -491,7 +510,7 @@
                     <button type="button" class="fb-reply-send bg-blue-600 hover:bg-blue-500 text-white px-3 py-1 rounded text-xs">返信</button>
                 </div>`;
             }
-            function bindFeedbackReply(item, el) {
+            function bindFeedbackReply(item, el, allowAnyFile = false) {
                 const form = el.querySelector('.fb-reply-form');
                 if (!form) return;
                 const logs = form.querySelector('.fb-reply-logs');
@@ -501,7 +520,7 @@
                 note.textContent = on
                     ? 'チェックしたときだけ、「ログの収集を強化」で記録した保存期間内のログを返信と一緒に送信します。'
                     : '「ログの収集を強化」がオフのため、ログは送信できません。';
-                const picker = createFbImagePicker(form.querySelector('.fb-reply-images-add'), form.querySelector('.fb-reply-images-input'), form.querySelector('.fb-reply-images-list'));
+                const picker = createFbImagePicker(form.querySelector('.fb-reply-images-add'), form.querySelector('.fb-reply-images-input'), form.querySelector('.fb-reply-images-list'), allowAnyFile);
                 bindFeedbackImagePaste(form.querySelector('.fb-reply-message'), picker);
                 fbReplyPickers.push(picker);
                 const send = form.querySelector('.fb-reply-send');
@@ -902,11 +921,11 @@
                         el.className = 'p-2 rounded border border-gray-700 bg-gray-800/50';
                         if (item.public_id) el.dataset.feedbackId = String(item.public_id);
                         else if (item.id !== undefined && item.id !== null) el.dataset.feedbackId = String(item.id);
-                        el.innerHTML = `<div class="text-[11px] text-gray-400">ID: ${feedbackIdButtonHtml(item.public_id)} / ${item.created_at}</div><div class="font-bold text-sm">${escapeHtml(item.title||'No Title')}</div><div class="text-sm whitespace-pre-wrap">${escapeHtml(item.message)}</div><div class="text-[11px] text-gray-400 mt-1">Status: ${escapeHtml(item.status === "resolved_unreleased" ? "resolved（non-released）" : item.status)}</div>${item.image_count ? `<div class="text-[11px] text-gray-400 mt-1">添付画像: ${item.image_count}枚</div>` : ''}${feedbackRepliesHtml(item, false)}${feedbackReplyFormHtml()}<div class="mt-2"><button type="button" class="fb-delete bg-red-700 hover:bg-red-600 text-white px-2 py-1 rounded text-[10px]">削除</button></div>`;
+                        el.innerHTML = `<div class="text-[11px] text-gray-400">ID: ${feedbackIdButtonHtml(item.public_id)} / ${item.created_at}</div><div class="font-bold text-sm">${escapeHtml(item.title||'No Title')}</div><div class="text-sm whitespace-pre-wrap">${escapeHtml(item.message)}</div><div class="text-[11px] text-gray-400 mt-1">Status: ${escapeHtml(item.status === "resolved_unreleased" ? "resolved（non-released）" : item.status)}</div>${item.image_count ? `<div class="text-[11px] text-gray-400 mt-1">添付画像: ${item.image_count}枚</div>` : ''}${feedbackRepliesHtml(item, false)}${feedbackReplyFormHtml(!!fbLoadedIsAdmin)}<div class="mt-2"><button type="button" class="fb-delete bg-red-700 hover:bg-red-600 text-white px-2 py-1 rounded text-[10px]">削除</button></div>`;
                         bindFeedbackIdCopy(el, item.public_id);
                         const delBtn = el.querySelector('.fb-delete');
                         if (delBtn) delBtn.onclick = () => deleteFeedback(item.public_id);
-                        bindFeedbackReply(item, el);
+                        bindFeedbackReply(item, el, !!fbLoadedIsAdmin);
                         list.appendChild(el);
                     });
                 }
@@ -941,7 +960,7 @@
                                     <button type="button" class="fb-delete bg-red-700 hover:bg-red-600 text-white px-3 py-1 rounded text-xs">削除</button>
                                 </div>
                                 ${feedbackRepliesHtml(item, true)}
-                                ${feedbackReplyFormHtml()}
+                                ${feedbackReplyFormHtml(true)}
                             `;
                             const statusEl = el.querySelector('.fb-status');
                             if (statusEl) statusEl.value = item.status || 'new';
@@ -954,7 +973,7 @@
                             const delBtn = el.querySelector('.fb-delete');
                             if (delBtn) delBtn.onclick = () => deleteFeedback(item.public_id);
                             bindFeedbackIdCopy(el, item.public_id);
-                            bindFeedbackReply(item, el);
+                            bindFeedbackReply(item, el, true);
                             adminList.appendChild(el);
                         });
                         filterAdminFeedback();

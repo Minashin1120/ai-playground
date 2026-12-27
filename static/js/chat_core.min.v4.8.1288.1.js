@@ -1,4 +1,4 @@
-var ps=Object.defineProperty;var l=(e,t)=>ps(e,"name",{value:t,configurable:!0});const get=l(e=>document.getElementById(e),"get"),nativeConsoleLog=typeof console.log=="function"?console.
+var ms=Object.defineProperty;var l=(e,t)=>ms(e,"name",{value:t,configurable:!0});const get=l(e=>document.getElementById(e),"get"),nativeConsoleLog=typeof console.log=="function"?console.
 log.bind(console):function(){},nativeConsoleInfo=typeof console.info=="function"?console.info.bind(console):
 nativeConsoleLog;let settingsModalLoaded=!1;const setSettingsSaveEnabled=l(e=>{["set-default-model-p\
 icker","set-default-vision-model-picker"].forEach(n=>{const i=get(n);i&&(i.disabled=!e)});const t=get(
@@ -971,13 +971,13 @@ nd); font-weight: bold; }
 {unit:"mm",format:"a4",orientation:"portrait",compress:!0}),y=g.internal.pageSize.getWidth(),x=g.internal.
 pageSize.getHeight(),k=794,_=Math.floor(x/y*k),C=b.scrollHeight||b.offsetHeight;let T=0,O=!0;const R=Math.
 ceil(C/_);let U=0;for(;T<C;){if(richPasteAbortController&&richPasteAbortController.signal.aborted)throw new DOMException(
-"Aborted","AbortError");const j=Math.min(_,C-T),E=(await new Promise((N,G)=>{const K=setTimeout(()=>G(
+"Aborted","AbortError");const j=Math.min(_,C-T),E=(await new Promise((N,G)=>{const J=setTimeout(()=>G(
 new Error("PDF chunk rendering timed out")),12e4);m(b,{scale:1,useCORS:!0,allowTaint:!1,backgroundColor:c.
 background,logging:!1,imageTimeout:5e3,x:0,y:T,width:k,height:j,windowWidth:k,scrollX:0,scrollY:0,signal:richPasteAbortController?
-richPasteAbortController.signal:void 0,onclone:l(W=>{prepareRichPastePdfClone(W,c);const Q=W.querySelector(
-".pdf-root-wrapper");Q&&(Q.style.position="relative",Q.style.left="0",Q.style.top="0")},"onclone")}).
-then(W=>{clearTimeout(K),N(W)}).catch(W=>{clearTimeout(K),G(W)})})).toDataURL("image/jpeg",.95),B=g.
-getImageProperties(E),D=Math.min(x,B.height*y/B.width);O||g.addPage(),g.addImage(E,"JPEG",0,0,y,D),O=
+richPasteAbortController.signal:void 0,onclone:l(W=>{prepareRichPastePdfClone(W,c);const Y=W.querySelector(
+".pdf-root-wrapper");Y&&(Y.style.position="relative",Y.style.left="0",Y.style.top="0")},"onclone")}).
+then(W=>{clearTimeout(J),N(W)}).catch(W=>{clearTimeout(J),G(W)})})).toDataURL("image/jpeg",.95),B=g.
+getImageProperties(E),H=Math.min(x,B.height*y/B.width);O||g.addPage(),g.addImage(E,"JPEG",0,0,y,H),O=
 !1,T+=j,U++;const q=Math.min(100,15+Math.round(U/R*85));i(q),await new Promise(N=>setTimeout(N,100))}
 return i(100),{blob:g.output("blob"),fileName:buildRichPastePdfFilename()}}finally{e&&(e.classList.add(
 "hidden"),e.style.display="none"),b&&b.parentNode&&document.body.removeChild(b)}},"renderRichPastePd\
@@ -3308,7 +3308,7 @@ from(R&&R.options||[]).forEach(U=>{U.disabled=!1}),e==="gemini-2.5-flash-native-
 "Gemini 3.8 Flash Live\u306F\u56FA\u5B9A\u30EC\u30A4\u30C6\u30F3\u30B7\u306ELive API\u30E2\u30C7\u30EB\uFF08Thinking level\u975E\u5BFE\u5FDC\uFF09");else if(e===
 "gemini-3.8-live-extended-thinking"){m&&(m.textContent="Gemini 3.8 Live Extended Thinking\u306Flow / medi\
 um / high\u306E\u30D0\u30C3\u30AF\u30B0\u30E9\u30A6\u30F3\u30C9\u63A8\u8AD6\u306B\u5BFE\u5FDC");const U=get(
-"sts-thinking-level");Array.from(U&&U.options||[]).forEach(P=>{P.disabled=P.value==="minimal"}),U&&![
+"sts-thinking-level");Array.from(U&&U.options||[]).forEach(I=>{I.disabled=I.value==="minimal"}),U&&![
 "low","medium","high"].includes(U.value)&&(U.value="medium")}e==="gemini-3.5-live-translate-preview"&&
 (y&&(y.textContent="Realtime Translation"),u&&u.classList.add("hidden"),b&&b.classList.add("hidden"),
 k&&k.classList.remove("hidden"),m&&(m.textContent="70\u4EE5\u4E0A\u306E\u8A00\u8A9E\u306B\u5BFE\u5FDC\u3059\u308B\u30EA\u30A2\u30EB\u30BF\u30A4\u30E0\u97F3\u58F0\u7FFB\u8A33\uFF08Think\u975E\u5BFE\u5FDC\u30FB\u97F3\u58F0\u9078\u629E\u4E0D\u53EF\uFF09"))}

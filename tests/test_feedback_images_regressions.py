@@ -144,6 +144,41 @@ class FeedbackImagesTests(unittest.TestCase):
         other = self.client(self.user_ids[1])
         self.assertEqual(self.upload(other, public_id, [('x.png', PNG)]).status_code, 404)
 
+    def test_admin_can_attach_any_file_and_non_image_downloads_as_attachment(self):
+        with self.target.app.app_context():
+            admin_user = self.target.db.session.get(self.target.User, self.user_ids[0])
+            admin_user.is_admin = True
+            self.target.db.session.commit()
+        admin = self.client(self.user_ids[0])
+        other = self.client(self.user_ids[1])
+        public_id = self.send(admin)
+        log_data = b'crash log line 1\ncrash log line 2\n'
+        html_data = b'<script>alert(1)</script>'
+        res = self.upload(admin, public_id, [('crash.log', log_data), ('fake.png', html_data), ('a.png', PNG)])
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.get_json(), {'saved': 3, 'images': 3})
+        folder = os.path.join(self.root, public_id, 'images')
+        self.assertEqual(sorted(os.listdir(folder)), ['01.log', '02.bin', '03.png'])
+
+        r_log = admin.get(f'/api/feedback/{public_id}/images/01.log', base_url='https://localhost')
+        self.assertEqual(r_log.status_code, 200)
+        self.assertEqual(r_log.data, log_data)
+        self.assertEqual(r_log.mimetype, 'application/octet-stream')
+        self.assertIn('attachment', r_log.headers.get('Content-Disposition', ''))
+        self.assertEqual(r_log.headers.get('X-Content-Type-Options'), 'nosniff')
+
+        r_bin = admin.get(f'/api/feedback/{public_id}/images/02.bin', base_url='https://localhost')
+        self.assertEqual(r_bin.status_code, 200)
+        self.assertEqual(r_bin.mimetype, 'application/octet-stream')
+        self.assertIn('attachment', r_bin.headers.get('Content-Disposition', ''))
+
+        r_png = admin.get(f'/api/feedback/{public_id}/images/03.png', base_url='https://localhost')
+        self.assertEqual(r_png.status_code, 200)
+        self.assertEqual(r_png.mimetype, 'image/png')
+
+        # Non-admin other user still cannot download admin's attachments.
+        self.assertEqual(other.get(f'/api/feedback/{public_id}/images/01.log', base_url='https://localhost').status_code, 404)
+
     def test_deleting_the_feedback_removes_the_images(self):
         client = self.client(self.user_ids[0])
         public_id = self.send(client)

@@ -3,6 +3,7 @@ package com.minashin1120.aiplayground
 import android.app.Application
 import android.content.Context
 import android.net.Uri
+import android.provider.OpenableColumns
 import com.minashin1120.aiplayground.data.*
 import com.minashin1120.aiplayground.data.backend.ChatBackend
 import com.minashin1120.aiplayground.data.local.LocalChatStore
@@ -91,6 +92,12 @@ internal class ChatFeedback(
     suspend fun discardIdleConnections() {
         feedbackApi?.discardIdleConnections()
     }
+
+    private fun feedbackAttachmentName(uri: Uri, index: Int): String = runCatching {
+        app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+    }.getOrNull()?.takeIf { it.isNotBlank() } ?: "image-${index + 1}"
 
     private fun feedbackImageMime(name: String): String = when (name.substringAfterLast('.', "").lowercase(Locale.ROOT)) {
         "png" -> "image/png"
@@ -366,8 +373,8 @@ internal class ChatFeedback(
                 val record = withContext(Dispatchers.IO) {
                     val resolver = app.contentResolver
                     val attachments = images.mapIndexed { index, uri ->
-                        PendingFeedbackStore.Attachment(resolver.getType(uri) ?: "application/octet-stream", "image-${index + 1}") {
-                            resolver.openInputStream(uri) ?: throw IOException("画像を読み込めません")
+                        PendingFeedbackStore.Attachment(resolver.getType(uri) ?: "application/octet-stream", feedbackAttachmentName(uri, index)) {
+                            resolver.openInputStream(uri) ?: throw IOException("ファイルを読み込めません")
                         }
                     } + chatCopy?.deviceFiles.orEmpty().map { reference ->
                         val store = localChats() ?: throw IOException("添付ファイルを読み込めません")
@@ -449,8 +456,8 @@ internal class ChatFeedback(
         val resolver = app.contentResolver
         val files = withContext(Dispatchers.IO) {
             uris.mapIndexed { index, uri ->
-                val bytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IOException("画像を読み込めません")
-                FeedbackImage("image-${index + 1}", resolver.getType(uri) ?: "application/octet-stream", bytes)
+                val bytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IOException("ファイルを読み込めません")
+                FeedbackImage(feedbackAttachmentName(uri, index), resolver.getType(uri) ?: "application/octet-stream", bytes)
             }
         }
         api.uploadFeedbackImages(feedbackId, files, token(), replyId)

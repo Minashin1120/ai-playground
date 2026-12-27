@@ -8,8 +8,10 @@
 _FEEDBACK_IMAGES_DIR = 'images'
 _FEEDBACK_IMAGES_MAX_COUNT = 4
 _FEEDBACK_IMAGE_MAX_BYTES = 5 * 1024 * 1024
+_FEEDBACK_ADMIN_FILE_MAX_BYTES = 20 * 1024 * 1024
 _FEEDBACK_IMAGES_WINDOW = 3600
 _FEEDBACK_IMAGE_NAME_RE = re.compile(r'\d{2}\.(?:png|jpg|webp|gif)')
+_FEEDBACK_FILE_NAME_RE = re.compile(r'\d{2}\.[a-z0-9]{1,16}')
 _FEEDBACK_IMAGE_MIMES = {
     'png': 'image/png',
     'jpg': 'image/jpeg',
@@ -18,17 +20,40 @@ _FEEDBACK_IMAGE_MIMES = {
 }
 
 
+def _feedback_safe_extension(filename):
+    """Extracts a sanitized lowercase alphanumeric extension (or 'bin' when absent/unsafe)."""
+    base = os.path.basename(str(filename or '')).strip()
+    if '.' not in base:
+        return 'bin'
+    ext = base.rsplit('.', 1)[-1].lower()
+    ext = re.sub(r'[^a-z0-9]', '', ext)[:16]
+    if not ext or ext in _FEEDBACK_IMAGE_MIMES or ext == 'jpeg':
+        return 'bin'
+    return ext
+
+
 def _serve_feedback_image(directory, name):
-    """Serves a single validated feedback/reply image file with safe headers."""
+    """Serves a single validated feedback/reply attachment with safe headers."""
     name = str(name or '')
-    if not _FEEDBACK_IMAGE_NAME_RE.fullmatch(name):
+    if not _FEEDBACK_FILE_NAME_RE.fullmatch(name):
         return jsonify({'error': 'not_found'}), 404
     path = os.path.join(directory, name)
     if not os.path.isfile(path):
         return jsonify({'error': 'not_found'}), 404
     ext = name.rsplit('.', 1)[-1].lower()
-    mime = _FEEDBACK_IMAGE_MIMES.get(ext, 'application/octet-stream')
-    resp = send_file(path, mimetype=mime, max_age=0)
+    is_inline_image = False
+    if ext in _FEEDBACK_IMAGE_MIMES:
+        try:
+            with open(path, 'rb') as handle:
+                head = handle.read(16)
+            is_inline_image = _feedback_image_kind(head) == ext
+        except OSError:
+            return jsonify({'error': 'not_found'}), 404
+    if is_inline_image:
+        mime = _FEEDBACK_IMAGE_MIMES[ext]
+        resp = send_file(path, mimetype=mime, max_age=0)
+    else:
+        resp = send_file(path, mimetype='application/octet-stream', as_attachment=True, download_name=name, max_age=0)
     resp.headers['X-Content-Type-Options'] = 'nosniff'
     resp.headers['Cache-Control'] = 'private, no-store'
     return resp
@@ -56,7 +81,7 @@ def _feedback_reply_images_path(public_id, reply_id):
 
 def _feedback_image_names_in(directory):
     try:
-        return sorted(name for name in os.listdir(directory) if re.fullmatch(r'\d{2}\.(?:png|jpg|webp|gif)', name))
+        return sorted(name for name in os.listdir(directory) if _FEEDBACK_FILE_NAME_RE.fullmatch(name))
     except OSError:
         return []
 
@@ -65,7 +90,7 @@ def _feedback_image_names(public_id):
     return _feedback_image_names_in(_feedback_images_path(public_id))
 
 
-def _save_feedback_images(directory):
+def _save_feedback_images(directory, allow_any_file=False):
     """Saves the request's ``images`` into ``directory`` (four at most there); returns (response, status)."""
     uploads = [u for u in request.files.getlist('images') if u and u.filename is not None]
     if not uploads:
@@ -73,14 +98,19 @@ def _save_feedback_images(directory):
     existing = _feedback_image_names_in(directory)
     if len(existing) + len(uploads) > _FEEDBACK_IMAGES_MAX_COUNT:
         return {'error': 'too_many_images'}, 400
+    max_bytes = _FEEDBACK_ADMIN_FILE_MAX_BYTES if allow_any_file else _FEEDBACK_IMAGE_MAX_BYTES
     accepted = []
+    non_image_count = 0
     for upload in uploads:
-        data = upload.stream.read(_FEEDBACK_IMAGE_MAX_BYTES + 1)
-        if len(data) > _FEEDBACK_IMAGE_MAX_BYTES:
+        data = upload.stream.read(max_bytes + 1)
+        if len(data) > max_bytes:
             return {'error': 'image_too_large'}, 413
         kind = _feedback_image_kind(data[:16])
         if kind is None:
-            return {'error': 'unsupported_image'}, 415
+            if not allow_any_file:
+                return {'error': 'unsupported_image'}, 415
+            kind = _feedback_safe_extension(upload.filename)
+            non_image_count += 1
         accepted.append((kind, data))
     os.makedirs(os.path.dirname(directory), mode=0o700, exist_ok=True)
     os.makedirs(directory, mode=0o700, exist_ok=True)
@@ -90,13 +120,15 @@ def _save_feedback_images(directory):
         fd = os.open(os.path.join(directory, f'{number:02d}.{kind}'), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, 'wb') as handle:
             handle.write(data)
+    if non_image_count:
+        log_force(f"FEEDBACK-ADMIN-FILES: saved={len(accepted)} non_image={non_image_count}")
     return {'saved': len(accepted), 'images': len(_feedback_image_names_in(directory))}, 200
 
 
 @app.route('/api/feedback/<fid>/images', methods=['POST'])
 @login_required
 def feedback_images(fid):
-    """Images added to the user's own feedback ``fid`` right after it was sent."""
+    """Images (or any files for administrators) added to the user's own feedback ``fid`` right after it was sent."""
     fb = _feedback_by_ref(fid)
     if not fb or fb.user_id != current_user.id or not fb.public_id:
         return jsonify({'error': 'not_found'}), 404
@@ -107,7 +139,8 @@ def feedback_images(fid):
     if not rate_limit(f"rl:feedback_images:user:{current_user.id}", 20, 3600):
         return jsonify({'error': 'rate_limit'}), 429
     directory = _feedback_images_path(fb.public_id)
-    result, status = _save_feedback_images(directory)
+    is_admin = bool(getattr(current_user, 'is_admin', False))
+    result, status = _save_feedback_images(directory, allow_any_file=is_admin)
     if status != 200:
         return jsonify(result), status
     try:
@@ -121,7 +154,7 @@ def feedback_images(fid):
 @app.route('/api/feedback/<fid>/replies/<int:reply_id>/images', methods=['POST'])
 @login_required
 def feedback_reply_images(fid, reply_id):
-    """Images added to the user's own reply ``reply_id`` right after it was sent."""
+    """Images (or any files for administrators) added to the user's own reply ``reply_id`` right after it was sent."""
     fb = _feedback_by_ref(fid)
     reply = db.session.get(FeedbackReply, reply_id)
     if not fb or not fb.public_id or not reply or reply.feedback_id != fb.id or reply.user_id != current_user.id:
@@ -132,7 +165,8 @@ def feedback_reply_images(fid, reply_id):
         return jsonify({'error': 'expired'}), 409
     if not rate_limit(f"rl:feedback_images:user:{current_user.id}", 20, 3600):
         return jsonify({'error': 'rate_limit'}), 429
-    result, status = _save_feedback_images(_feedback_reply_images_path(fb.public_id, reply.id))
+    is_admin = bool(getattr(current_user, 'is_admin', False))
+    result, status = _save_feedback_images(_feedback_reply_images_path(fb.public_id, reply.id), allow_any_file=is_admin)
     if status != 200:
         return jsonify(result), status
     try:

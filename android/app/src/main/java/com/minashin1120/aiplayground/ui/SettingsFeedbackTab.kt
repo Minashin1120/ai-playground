@@ -6,6 +6,7 @@ import android.content.ContentResolver
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.LinearEasing
@@ -69,24 +70,55 @@ import kotlinx.coroutines.withContext
 
 private const val FEEDBACK_IMAGE_MAX_COUNT = 4
 private const val FEEDBACK_IMAGE_MAX_BYTES = 5L * 1024 * 1024
+private const val FEEDBACK_ADMIN_FILE_MAX_BYTES = 20L * 1024 * 1024
 private const val FEEDBACK_IMAGES_NOTE = "PNG・JPEG・WebP・GIF、4枚まで、1枚5MBまで"
+private const val FEEDBACK_ADMIN_FILES_NOTE = "任意のファイル、4件まで、1件20MBまで"
 private val FEEDBACK_IMAGE_TYPES = setOf("image/png", "image/jpeg", "image/webp", "image/gif")
 private const val FEEDBACK_CHAT_COPY_LABEL = "現在開いているチャットのコピーを送信する"
 private const val FEEDBACK_CHAT_COPY_DESCRIPTION = "開いているチャットのメッセージ、回答、思考過程、添付ファイル、チャットの設定と、そのチャットに関するエラーログなどの記録を復号して、不具合の調査用に送信します。送信したコピーは、チャットを削除しても残ります。"
 
-/** Web `#fb-images-list`: a 64dp thumbnail of an image about to be attached, with a button that removes it. */
+private fun queryFeedbackDisplayName(context: Context, uri: Uri): String {
+    return runCatching {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+    }.getOrNull()?.takeIf { it.isNotBlank() } ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: "file"
+}
+
+/** Web `#fb-images-list`: a 64dp thumbnail of an image (or a file chip for admin non-image attachments), with a remove button. */
 @Composable
 private fun FeedbackImageThumb(uri: Uri, onRemove: () -> Unit) {
     val context = LocalContext.current
     val web = LocalWebPalette.current
     val shape = RoundedCornerShape(4.dp)
-    val bitmap by produceState<ImageBitmap?>(null, uri) {
-        value = withContext(Dispatchers.IO) { runCatching { decodeFeedbackThumb(context, uri) }.getOrNull() }
+    val mimeType = remember(uri) { context.contentResolver.getType(uri) }
+    val isImage = mimeType in FEEDBACK_IMAGE_TYPES
+    val bitmap by produceState<ImageBitmap?>(null, uri, isImage) {
+        value = if (isImage) withContext(Dispatchers.IO) { runCatching { decodeFeedbackThumb(context, uri) }.getOrNull() } else null
     }
-    Box(Modifier.size(64.dp).clip(shape).border(1.dp, web.twBorder(Tw.gray600), shape)) {
-        bitmap?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-        Text("×", Modifier.align(Alignment.TopEnd).background(Color.Black.copy(alpha = 0.7f)).clickable(onClick = onRemove)
-            .padding(horizontal = 4.dp, vertical = 2.dp), fontSize = 10.sp, color = Color.White)
+    val fileName by produceState("file", uri, isImage) {
+        value = if (!isImage) withContext(Dispatchers.IO) { queryFeedbackDisplayName(context, uri) } else ""
+    }
+    if (bitmap != null) {
+        Box(Modifier.size(64.dp).clip(shape).border(1.dp, web.twBorder(Tw.gray600), shape)) {
+            Image(bitmap!!, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            Text("×", Modifier.align(Alignment.TopEnd).background(Color.Black.copy(alpha = 0.7f)).clickable(onClick = onRemove)
+                .padding(horizontal = 4.dp, vertical = 2.dp), fontSize = 10.sp, color = Color.White)
+        }
+    } else {
+        Box(
+            Modifier.width(96.dp).height(64.dp).clip(shape)
+                .background(web.twBg(Tw.gray900))
+                .border(1.dp, web.twBorder(Tw.gray600), shape)
+                .padding(horizontal = 6.dp, vertical = 6.dp),
+        ) {
+            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                FaIcon(R.drawable.fa_solid_file, null, size = 16.dp, tint = Tw.gray300)
+                Text(fileName.ifBlank { "file" }, fontSize = 9.sp, color = Tw.gray300, maxLines = 1)
+            }
+            Text("×", Modifier.align(Alignment.TopEnd).background(Color.Black.copy(alpha = 0.7f)).clickable(onClick = onRemove)
+                .padding(horizontal = 4.dp, vertical = 2.dp), fontSize = 10.sp, color = Color.White)
+        }
     }
 }
 
@@ -154,14 +186,16 @@ private fun appendFeedbackImages(
     current: List<Uri>,
     incoming: List<Uri>,
     notify: (String) -> Unit,
+    allowAnyFile: Boolean = false,
 ): List<Uri> {
     var next = current
+    val maxBytes = if (allowAnyFile) FEEDBACK_ADMIN_FILE_MAX_BYTES else FEEDBACK_IMAGE_MAX_BYTES
     for (uri in incoming) {
         val type = context.contentResolver.getType(uri)
         val size = runCatching { context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } }.getOrNull() ?: -1L
-        if (type == null || type !in FEEDBACK_IMAGE_TYPES) { notify("PNG・JPEG・WebP・GIF の画像を選択してください"); continue }
-        if (size > FEEDBACK_IMAGE_MAX_BYTES) { notify("画像は1枚5MBまでです"); continue }
-        if (next.size >= FEEDBACK_IMAGE_MAX_COUNT) { notify("添付できる画像は4枚までです"); break }
+        if (!allowAnyFile && (type == null || type !in FEEDBACK_IMAGE_TYPES)) { notify("PNG・JPEG・WebP・GIF の画像を選択してください"); continue }
+        if (size > maxBytes) { notify(if (allowAnyFile) "ファイルは1件20MBまでです" else "画像は1枚5MBまでです"); continue }
+        if (next.size >= FEEDBACK_IMAGE_MAX_COUNT) { notify(if (allowAnyFile) "添付できるファイルは4件までです" else "添付できる画像は4枚までです"); break }
         next = next + uri
     }
     return next
@@ -235,16 +269,17 @@ private fun FeedbackPasteTextField(
 }
 
 @Composable
-private fun rememberFeedbackImagePicker(notify: (String) -> Unit): (List<Uri>, (List<Uri>) -> Unit) -> Unit {
+private fun rememberFeedbackImagePicker(notify: (String) -> Unit, allowAnyFile: Boolean = false): (List<Uri>, (List<Uri>) -> Unit) -> Unit {
     val context = LocalContext.current
     val notifyLatest by rememberUpdatedState(notify)
+    val allowAnyLatest by rememberUpdatedState(allowAnyFile)
     lateinit var host: FeedbackImagePickerHost
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { picked ->
         val target = host.pendingTarget ?: return@rememberLauncherForActivityResult
         host.pendingTarget = null
-        target.second(appendFeedbackImages(context, target.first, picked, notifyLatest))
+        target.second(appendFeedbackImages(context, target.first, picked, notifyLatest, allowAnyLatest))
     }
-    host = remember(launcher) { FeedbackImagePickerHost { launcher.launch("image/*") } }
+    host = remember(launcher) { FeedbackImagePickerHost { launcher.launch(if (allowAnyLatest) "*/*" else "image/*") } }
     return remember(host) { { current, onChange -> host.pick(current, onChange) } }
 }
 
@@ -262,7 +297,7 @@ internal fun FeedbackTabContent(
     val showSkeleton = state.feedbackItems.isEmpty() && (
         state.feedbackLoading || (!state.feedbackLoaded && !state.feedbackLoadFailed && !state.offline && state.account != null)
     )
-    val pickImages = rememberFeedbackImagePicker(notify)
+    val pickImages = rememberFeedbackImagePicker(notify, allowAnyFile = isAdmin)
     val listState = rememberLazyListState()
     var deleting by remember { mutableStateOf<FeedbackItem?>(null) }
     var statusFilter by remember { mutableStateOf("all") }
@@ -451,6 +486,7 @@ private fun FeedbackSubmitCardBody(
 ) {
     val web = LocalWebPalette.current
     val context = LocalContext.current
+    val isAdmin = state.feedbackAdmin || state.preferences?.isAdmin == true
     var title by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
     var attachChat by remember { mutableStateOf(false) }
@@ -461,7 +497,7 @@ private fun FeedbackSubmitCardBody(
         FeedbackPasteTextField(
             message,
             { message = it },
-            onPasteUris = { uris -> images = appendFeedbackImages(context, images, uris, notify) },
+            onPasteUris = { uris -> images = appendFeedbackImages(context, images, uris, notify, allowAnyFile = isAdmin) },
             modifier = Modifier.fillMaxWidth(),
             placeholder = "バグ報告・要望などを入力してください",
             minHeight = 112.dp,
@@ -474,7 +510,7 @@ private fun FeedbackSubmitCardBody(
             SettingsCheck(FEEDBACK_CHAT_COPY_LABEL, attachChat, { attachChat = it }, boxSize = 14.dp, labelColor = web.text)
             SettingsDesc(FEEDBACK_CHAT_COPY_DESCRIPTION, Modifier.padding(start = 22.dp, top = 4.dp))
         }
-        FeedbackImagesField(images, notify, onPickImages) { images = it }
+        FeedbackImagesField(images, notify, onPickImages, allowAnyFile = isAdmin) { images = it }
         SettingsSmallButton("送信", {
             val chatId = state.selected?.id
             when {
@@ -599,22 +635,27 @@ private fun FeedbackReplies(item: FeedbackItem, admin: Boolean) {
     }
 }
 
-/** Web `createFbImagePicker`: 画像を添付, the note and the thumbnails; the type, size and count are checked as on Web (the server checks them again). */
+/** Web `createFbImagePicker`: 画像を添付 (or ファイルを添付 for admins), the note and the thumbnails/chips; the server checks again. */
 @Composable
 private fun FeedbackImagesField(
     images: List<Uri>,
     notify: (String) -> Unit,
     onPickImages: ((List<Uri>, (List<Uri>) -> Unit) -> Unit)? = null,
+    allowAnyFile: Boolean = false,
     onChange: (List<Uri>) -> Unit,
 ) {
     val current by rememberUpdatedState(images)
     val change by rememberUpdatedState(onChange)
-    val picker = if (onPickImages != null) onPickImages else rememberFeedbackImagePicker(notify)
+    val picker = if (onPickImages != null) onPickImages else rememberFeedbackImagePicker(notify, allowAnyFile = allowAnyFile)
     val launchPick: () -> Unit = { picker(current, change) }
     Column {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SettingsSmallButton("画像を添付", launchPick, icon = R.drawable.fa_solid_image)
-            SettingsDesc(FEEDBACK_IMAGES_NOTE, Modifier.weight(1f))
+            SettingsSmallButton(
+                if (allowAnyFile) "ファイルを添付" else "画像を添付",
+                launchPick,
+                icon = if (allowAnyFile) R.drawable.fa_solid_paperclip else R.drawable.fa_solid_image,
+            )
+            SettingsDesc(if (allowAnyFile) FEEDBACK_ADMIN_FILES_NOTE else FEEDBACK_IMAGES_NOTE, Modifier.weight(1f))
         }
         if (images.isNotEmpty()) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             images.forEach { uri -> FeedbackImageThumb(uri) { change(current - uri) } }
@@ -630,6 +671,7 @@ private fun FeedbackReplyForm(
     serverLogs: Boolean = false,
     chatAvailable: Boolean = true,
     onPickImages: ((List<Uri>, (List<Uri>) -> Unit) -> Unit)? = null,
+    allowAnyFile: Boolean = false,
     onSend: (String, Boolean, List<Uri>, Boolean) -> Unit,
 ) {
     val web = LocalWebPalette.current
@@ -643,13 +685,13 @@ private fun FeedbackReplyForm(
         FeedbackPasteTextField(
             message,
             { message = it },
-            onPasteUris = { uris -> images = appendFeedbackImages(context, images, uris, notify) },
+            onPasteUris = { uris -> images = appendFeedbackImages(context, images, uris, notify, allowAnyFile = allowAnyFile) },
             modifier = Modifier.fillMaxWidth(),
             placeholder = "返信内容",
             minHeight = 48.dp,
             fontSize = 12.sp,
         )
-        FeedbackImagesField(images, notify, onPickImages) { images = it }
+        FeedbackImagesField(images, notify, onPickImages, allowAnyFile = allowAnyFile) { images = it }
         Column {
             SettingsCheck(FEEDBACK_REPLY_LOGS_LABEL, withLogs && logsOn, { withLogs = it }, enabled = logsOn, boxSize = 14.dp, labelColor = web.text)
             SettingsDesc(if (logsOn) FEEDBACK_REPLY_LOGS_ON else FEEDBACK_REPLY_LOGS_OFF, Modifier.padding(start = 22.dp, top = 4.dp))
@@ -699,7 +741,7 @@ private fun AdminFeedbackRow(
             SettingsSmallButton("削除", onDelete, tone = SettingsButtonTone.Red, enabled = enabled)
         }
         FeedbackReplies(item, admin = true)
-        FeedbackReplyForm(enabled, notify, serverLogs, chatAvailable, onPickImages, onReply)
+        FeedbackReplyForm(enabled, notify, serverLogs, chatAvailable, onPickImages, allowAnyFile = true, onSend = onReply)
     }
 }
 

@@ -41,11 +41,13 @@ internal object ServerDownFallback {
         if (model.isBlank()) return false
         val mode = modeOf(model)
         val route = router.route(model, mode) ?: return false
+        val vertexCreds = settings.vertexCredentials()
         val hasVertex = route.provider == "gemini" &&
             route.engine is GeminiDirect &&
             settings.preferences().optString("gemini_backend") == "vertex_ai" &&
-            settings.preferences().optString("gemini_vertex_project_id").isNotBlank() &&
-            settings.secret("gemini_vertex_service_account_json").isNotBlank()
+            !vertexCreds.isNullOrBlank() &&
+            (settings.preferences().optString("gemini_vertex_project").isNotBlank() ||
+                runCatching { JSONObject(vertexCreds).optString("project_id").isNotBlank() }.getOrDefault(false))
         val hasCredentials = route.provider == "local" ||
             hasVertex ||
             settings.apiKeyFor(model, body.optBoolean("gemini_free_tier")) != null

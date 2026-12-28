@@ -66,12 +66,15 @@ class LocalChatBackendPythonTest {
         val server = RecordingServer()
         var accepted = false
         val events = mutableListOf<JSONObject>()
-        val (backend, _) = fixture(server) { reference ->
-            assertEquals("local/photo", reference)
-            assertFalse(accepted)
-            assertEquals("uploading", events.last().getString("phase"))
-            "server/photo.png"
-        }
+        val (backend, _) = fixture(
+            server,
+            upload = { reference ->
+                assertEquals("local/photo", reference)
+                assertFalse(accepted)
+                assertEquals("uploading", events.last().getString("phase"))
+                "server/photo.png"
+            },
+        )
         backend.stream("/chat_stream", request().put("image_urls", JSONArray().put("local/photo")), "session",
             { accepted = true }, { events += it })
         assertTrue(accepted)

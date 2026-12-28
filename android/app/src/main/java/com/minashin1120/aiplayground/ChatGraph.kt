@@ -10,6 +10,8 @@ import com.minashin1120.aiplayground.data.backend.ServerChatBackend
 import com.minashin1120.aiplayground.data.direct.DirectHttp
 import com.minashin1120.aiplayground.data.local.LocalChatStore
 import com.minashin1120.aiplayground.data.local.LocalProfiles
+import com.minashin1120.aiplayground.data.python.EmbeddedPythonExecutor
+import com.minashin1120.aiplayground.data.python.PythonRuntimeProvider
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -478,6 +480,9 @@ internal class ChatGraph(
         onMessagesLoaded = { composer.maybeAutoEnablePromptCache() },
     )
 
+    /** 組み込みPython実行ランタイム（標準版はスタブ、組み込みPython版は隔離Pyodide）。 */
+    internal val pythonExecutor: EmbeddedPythonExecutor = PythonRuntimeProvider.create(application)
+
     /** 端末プロフィール・オフライン可否・接続先 ([ChatProfiles])。 */
     internal val profiles: ChatProfiles = ChatProfiles(
         state = state,
@@ -494,6 +499,7 @@ internal class ChatGraph(
         directHttp = { directHttp },
         waifu2xEngine = (application as? PlaygroundApplication)?.localImageJobs?.waifu2xEngine,
         realEsrganEngine = (application as? PlaygroundApplication)?.localImageJobs?.realEsrganEngine,
+        pythonExecutor = pythonExecutor,
         generations = generations,
         deviceAnswer = deviceAnswer,
         pendingSend = pendingSend,
@@ -713,6 +719,7 @@ internal class ChatGraph(
         reloadAfterResume = { id -> loadMessages(id, autoResume = false, inPlace = true) },
         reloadAfterStop = { id -> loadMessages(id, inPlace = true, streamFinished = true) },
         notifyFinishedIfAway = { id, failed -> foreground.notifyAnswerFinishedIfAway(id, failed) },
+        serverDownFallback = { body -> profiles.serverDownFallbackBackend(body) },
     )
     /** ログアウト・401 の後始末・失敗の通知 ([ChatSessionLifecycle])。 */
     internal val lifecycle: ChatSessionLifecycle = ChatSessionLifecycle(
@@ -865,6 +872,7 @@ internal class ChatGraph(
         generations.cancelAll()
         micInput.cancel()
         animeDenoiseManager.release()
+        pythonExecutor.release()
         connection.release()
     }
 }

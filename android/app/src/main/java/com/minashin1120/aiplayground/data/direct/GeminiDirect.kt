@@ -183,6 +183,22 @@ class GeminiDirect(
         Diagnostics.log("gemini.stream_end", "chunks" to chunks, "content_chars" to content.length,
             "failed" to emptyAnswer, "ms" to System.currentTimeMillis() - requestStarted)
         if (emptyAnswer) throw DirectApiException(0, emptyAnswerMessage(finishReason ?: blockReason, hasAudio))
+        val localPythonExecutor = if (!isImageModel(request.model) && request.options.flag("enable_python") && hasNonImageAttachment(request)) {
+            request.pythonExecutor?.takeIf { it.isAvailable }
+        } else null
+        if (localPythonExecutor != null) {
+            val branchImages = BranchImageSession(request)
+            PythonTool.runGeminiLocalBlocks(
+                answerText = content.toString(),
+                executor = localPythonExecutor,
+                branchImages = branchImages,
+                request = request,
+                content = content,
+                files = files,
+                emit = emit,
+            )
+            onProgress(content.toString(), thought.toString())
+        }
         val answer = grounding.finish(content.toString(), request.options, modelText.toString()) { emit(event("content", it)) }
         if (searching) emit(event("search_status", "done"))
         if (isImageModel(request.model)) {
@@ -523,7 +539,7 @@ class GeminiDirect(
             if (options.flag("enable_search")) tools.put(JSONObject().put("google_search", JSONObject()))
             if (options.flag("enable_url_context")) tools.put(JSONObject().put("url_context", JSONObject()))
             if (options.flag("enable_maps")) tools.put(JSONObject().put("google_maps", JSONObject()))
-            val hasNonImage = request.turns.lastOrNull()?.attachments?.any { !it.mime.startsWith("image/") && it.bytes != null } == true
+            val hasNonImage = hasNonImageAttachment(request)
             if (options.flag("enable_python") && !hasNonImage) tools.put(JSONObject().put("codeExecution", JSONObject()))
         }
         val skills = options.optJSONArray("skills")
@@ -541,6 +557,9 @@ class GeminiDirect(
         safetySettings(options.optString("safety_setting"))?.let { payload.put("safetySettings", it) }
         return payload
     }
+
+    private fun hasNonImageAttachment(request: DirectRequest): Boolean =
+        request.turns.lastOrNull()?.attachments?.any { !it.mime.startsWith("image/") && it.bytes != null } == true
 
     private fun isImageModel(model: String) = model.contains("image") || model == NANO_BANANA_21 || model == NANO_BANANA_3
 

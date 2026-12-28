@@ -7,6 +7,7 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.minashin1120.aiplayground.BuildConfig
 import com.minashin1120.aiplayground.ChatState
 import com.minashin1120.aiplayground.ChatViewModel
 import com.minashin1120.aiplayground.data.ServerOrigin
@@ -39,7 +40,13 @@ internal fun connectionCard(state: ChatState, model: ChatViewModel, ctx: Account
                     modifier = Modifier.padding(top = 4.dp),
                 )
                 if (state.serverless) {
-                    SettingsDesc("このモードでは、Batch、Realtime、Lyria、動画生成、MCP、ファイル作成、サーバーでのPython実行など、サーバーで処理する機能は使えません。")
+                    SettingsDesc(
+                        if (BuildConfig.EMBEDDED_PYTHON_ENABLED) {
+                            "このモードでは、Batch、Realtime、Lyria、動画生成、MCP、ファイル作成など、サーバーで処理する機能は使えません（Python実行は端末内の組み込みPythonで動作します）。"
+                        } else {
+                            "このモードでは、Batch、Realtime、Lyria、動画生成、MCP、ファイル作成、サーバーでのPython実行など、サーバーで処理する機能は使えません（組み込みPython版アプリでは端末内でPythonを実行できます）。"
+                        }
+                    )
                     SettingsFieldLabel("同期", Modifier.padding(top = 4.dp))
                     SettingsDesc("サーバーに接続できないときの回答は端末に残し、接続が戻ると自動でアカウントに保存します。")
                     SettingsDesc(listOfNotNull(

@@ -28,8 +28,10 @@ import com.minashin1120.aiplayground.ChatState
 import com.minashin1120.aiplayground.ChatViewModel
 import com.minashin1120.aiplayground.R
 import com.minashin1120.aiplayground.data.ActivityLog
+import com.minashin1120.aiplayground.data.AppEdition
 import com.minashin1120.aiplayground.data.CacheCategory
 import com.minashin1120.aiplayground.data.HistoryCacheMode
+import com.minashin1120.aiplayground.data.currentAppEdition
 import com.minashin1120.aiplayground.data.formatByteSize
 import com.minashin1120.aiplayground.isToolbarNotificationEnabled
 import com.minashin1120.aiplayground.isVibrationEnabled
@@ -63,6 +65,7 @@ import com.minashin1120.aiplayground.setToolbarNotificationEnabled
 internal class SettingsExtras(
     val appUpdate: AppUpdateUiState,
     val onCheckForUpdate: () -> Unit,
+    val onSwitchEdition: (AppEdition) -> Unit = {},
     val onBubble: () -> Unit,
     val onWeb: (String) -> Unit,
     val onNotify: (String) -> Unit,
@@ -71,19 +74,24 @@ internal class SettingsExtras(
 
 /** ANDROID_ONLY.md: the "Android" card at the end of the General tab (account, app update, bubble). */
 internal fun androidCard(state: ChatState, extras: SettingsExtras): SettingsCardSpec =
-    SettingsCardSpec(SettingsTab.General, "android", "Android", "Android アカウント アプリ更新 更新を確認 バブル ツールバー通知 通知パネル 画像を分割 バイブレーション 振動 背景ぼかし すりガラス フロストガラス backdrop blur 翻訳 AIで翻訳 テキスト選択 共有 画像 圧縮 画像・圧縮詳細設定 翻訳先の言語 Thinking Level Thinking Budget Reasoning Effort") {
+    SettingsCardSpec(SettingsTab.General, "android", "Android", "Android アカウント アプリ更新 更新を確認 組み込みPython 標準版 エディション 切り替え バブル ツールバー通知 通知パネル 画像を分割 バイブレーション 振動 背景ぼかし すりガラス フロストガラス backdrop blur 翻訳 AIで翻訳 テキスト選択 共有 画像 圧縮 画像・圧縮詳細設定 翻訳先の言語 Thinking Level Thinking Budget Reasoning Effort") {
         val update = extras.appUpdate
+        val edition = currentAppEdition()
+        val targetEdition = edition.opposite()
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SettingsFieldLabel("アカウント")
             Text(state.account?.name.orEmpty(), fontSize = 12.sp, color = settingsLabelColor())
             SettingsFieldLabel("アプリ更新", Modifier.padding(top = 4.dp))
-            SettingsDesc("現在のバージョン: ${BuildConfig.VERSION_NAME}")
+            SettingsDesc("現在のバージョン: ${BuildConfig.VERSION_NAME}（${edition.displayLabel}）")
             when (update.phase) {
                 AppUpdatePhase.Checking -> SettingsDesc("更新を確認中…")
-                AppUpdatePhase.UpToDate -> SettingsDesc("最新のAndroid版を使用しています。")
-                AppUpdatePhase.Available -> update.update?.let { SettingsDesc("Android版 ${it.versionName} が利用できます。") }
+                AppUpdatePhase.UpToDate -> SettingsDesc("最新のAndroid版（${edition.displayLabel}）を使用しています。")
+                AppUpdatePhase.PendingEdition -> SettingsDesc(
+                    "新しいバージョン ${update.pendingEditionVersion.orEmpty()} の組み込みPython版を準備中です。しばらくしてから再度確認してください。"
+                )
+                AppUpdatePhase.Available -> update.update?.let { SettingsDesc("Android版 ${it.versionName}（${it.edition.displayLabel}）が利用できます。") }
                 AppUpdatePhase.Downloading -> SettingsDesc("更新ファイルをダウンロード中: ${formatUpdateProgress(update.downloadedBytes, update.totalBytes)}")
-                AppUpdatePhase.Ready -> update.update?.let { SettingsDesc("Android版 ${it.versionName} の更新ファイルの準備ができています。") }
+                AppUpdatePhase.Ready -> update.update?.let { SettingsDesc("Android版 ${it.versionName}（${it.edition.displayLabel}）の更新ファイルの準備ができています。") }
                 AppUpdatePhase.Error -> SettingsDesc(update.errorMessage ?: "更新を確認できませんでした。", color = Tw.red300)
                 else -> Unit
             }
@@ -94,6 +102,16 @@ internal fun androidCard(state: ChatState, extras: SettingsExtras): SettingsCard
             SettingsSmallButton(
                 when { ready -> "インストールを開く"; update.phase == AppUpdatePhase.Checking -> "確認中…"; else -> "更新を確認" },
                 extras.onCheckForUpdate, enabled = !busy, fill = true)
+            SettingsSmallButton(
+                "${targetEdition.displayLabel}へ切り替える",
+                { extras.onSwitchEdition(targetEdition) },
+                enabled = !busy && !ready,
+                fill = true,
+            )
+            SettingsDesc(
+                if (edition == AppEdition.PYTHON) "端末内にPython実行環境（Pillow / NumPy / Matplotlib / SymPy を含む）を組み込んでいます。アプリサイズを小さくしたい場合は標準版へ切り替えられます。"
+                else "サーバー停止時やサーバー不使用モードでも端末内でPythonを実行したい場合は、組み込みPython版へ切り替えられます（データは保持されます）。"
+            )
             SettingsFieldLabel("バブル", Modifier.padding(top = 4.dp))
             SettingsSmallButton(
                 if (android.os.Build.VERSION.SDK_INT >= com.minashin1120.aiplayground.ANDROID_17_APP_BUBBLE_API) "バブルに追加する方法" else "バブルで開く",

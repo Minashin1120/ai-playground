@@ -1,5 +1,6 @@
 package com.minashin1120.aiplayground.data.direct
 
+import com.minashin1120.aiplayground.data.python.EmbeddedPythonExecutor
 import org.json.JSONObject
 
 /** One attachment sent to a provider: raw bytes (images, PDF, audio) or text extracted on the device. */
@@ -29,6 +30,8 @@ data class DirectRequest(
     val saveOutput: ((DirectOutputFile) -> String)? = null,
     /** On-demand project shared file reader (`read_project_file`), null when the chat has no project files. */
     val readProjectFile: (suspend (name: String, offset: Int, limit: Int) -> String)? = null,
+    /** On-device sandboxed Python executor (available in the embedded Python edition). */
+    val pythonExecutor: EmbeddedPythonExecutor? = null,
 )
 
 /** A file the model produced (generated image or audio), saved by the caller. */

@@ -43,6 +43,7 @@ internal fun PlaygroundDialogs(
     appChangelog: AppChangelogUiState,
     appUpdate: AppUpdateUiState?,
     onCheckForUpdate: () -> Unit,
+    onSwitchEdition: (com.minashin1120.aiplayground.data.AppEdition) -> Unit = {},
     openBubble: () -> Unit,
     startupSplashFinished: Boolean,
     launchCamera: () -> Unit,
@@ -184,6 +185,7 @@ internal fun PlaygroundDialogs(
             feedbackOnly = overlays.settingsFeedbackOnly,
             onLogout = { model.logout(); overlays.settingsOpen = false; closeDrawer() }, onWeb = onWeb,
             appUpdate = appUpdate ?: AppUpdateUiState(), onCheckForUpdate = onCheckForUpdate,
+            onSwitchEdition = onSwitchEdition,
             onBubble = { openBubble(); overlays.settingsOpen = false })
     }
     ModalHost(overlays.compressionOpen) { CompressionDialog(state, model) { overlays.compressionOpen = false } }

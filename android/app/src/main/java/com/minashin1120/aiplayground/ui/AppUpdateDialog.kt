@@ -53,15 +53,19 @@ fun AppUpdateDialog(
                     AppUpdatePhase.Installing -> "Android版を更新しています"
                     AppUpdatePhase.Error -> "Android版を更新できません"
                     AppUpdatePhase.UpToDate -> "Android版は最新です"
-                    else -> "新しいAndroid版があります"
+                    AppUpdatePhase.PendingEdition -> "組み込みPython版を準備中"
+                    else -> if (update.isEditionSwitch) "${update.edition.displayLabel}へ切り替え" else "新しいAndroid版があります"
                 }
             )
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("AI Playground ${update.versionName} が利用できます。")
+                Text("AI Playground ${update.versionName}（${update.edition.displayLabel}）が利用できます。")
                 when (state.phase) {
-                    AppUpdatePhase.Available -> Text("GitHubからAPKを直接取得して、Androidの標準インストーラーで更新します。")
+                    AppUpdatePhase.Available -> Text(
+                        if (update.isEditionSwitch) "GitHubから${update.edition.displayLabel}のAPKを取得して、現在のデータを保持したまま上書きインストールします。"
+                        else "GitHubからAPKを直接取得して、Androidの標準インストーラーで更新します。"
+                    )
                     AppUpdatePhase.Downloading -> {
                         Text(formatUpdateProgress(state.downloadedBytes, state.totalBytes))
                         if (progress == null) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -72,6 +76,7 @@ fun AppUpdateDialog(
                     AppUpdatePhase.Installing -> Text("Androidの確認画面が表示されます。画面を閉じた場合は、もう一度インストールを選べます。")
                     AppUpdatePhase.Error -> Text(state.errorMessage ?: "通信状態を確認して、もう一度お試しください。")
                     AppUpdatePhase.UpToDate -> Unit
+                    AppUpdatePhase.PendingEdition -> Unit
                     AppUpdatePhase.Checking -> Unit
                 }
                 // Shows what the installed version will change, using the GitHub Release body
@@ -88,6 +93,7 @@ fun AppUpdateDialog(
                 AppUpdatePhase.Installing -> Unit
                 AppUpdatePhase.Error -> TextButton(onClick = onRetry) { Text("再試行") }
                 AppUpdatePhase.UpToDate -> Unit
+                AppUpdatePhase.PendingEdition -> Unit
                 AppUpdatePhase.Checking -> Unit
             }
         },

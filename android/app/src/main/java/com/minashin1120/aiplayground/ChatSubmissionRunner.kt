@@ -54,6 +54,7 @@ internal class ChatSubmissionRunner(
     private val reloadAfterResume: suspend (String) -> Unit,
     private val reloadAfterStop: suspend (String) -> Unit,
     private val notifyFinishedIfAway: (String, Boolean) -> Unit,
+    private val serverDownFallback: (JSONObject) -> ChatBackend? = { null },
 ) {
     /**
      * [xLinkChecked] is set once the X-link question was answered; [disableAutoSearch] tells the server the
@@ -113,8 +114,6 @@ internal class ChatSubmissionRunner(
             }
         }
         if (current.banned) return
-        // Serverless/local mode and local upscalers answer on the device, so they can send while offline.
-        if (!waifu2xSelected && !realEsrganSelected && notifySendOffline(current.offline)) return
         if (current.busy || (current.draft.isBlank() && current.attachments.isEmpty())) return
         if (current.model.isBlank()) { mutable.update { it.copy(notice = "モデルを選択してください。") }; return }
         current.account?.models?.firstOrNull { it.id == current.model && it.selectable } ?: return
@@ -167,6 +166,10 @@ internal class ChatSubmissionRunner(
             is ChatSendRequest.Result.Rejected -> { notify(request.message); return }
             is ChatSendRequest.Result.Ready -> request.body
         }
+        // Serverless/local mode, local upscalers, and normal-mode server-down fallback (when a device
+        // API key + embedded Python are available) can send even while the Playground server is unreachable.
+        val canDirectFallback = current.offline && !current.localProfile && !current.serverless && serverDownFallback(body) != null
+        if (!waifu2xSelected && !realEsrganSelected && !canDirectFallback && notifySendOffline(current.offline)) return
         val submission = ChatSubmission(body, current.attachments, current.imageMask, current.editingMessageId, pending.parentId, pending.settingsBeforeEdit)
         pending.clearEdit()
         pending.setFailed(submission)
@@ -227,12 +230,33 @@ internal class ChatSubmissionRunner(
                     runRealEsrganLocalInServerMode(answer, submission, body, answerToken, id, sendStarted)
                     return@launch
                 }
+                var activeBackend = answerBackend
+                var usedFallback = false
+                if (state.value.offline && !state.value.localProfile && !state.value.serverless) {
+                    serverDownFallback(body)?.let { directFallback ->
+                        notify("サーバーに接続できないため、端末のAPIキーで直接送信します（復旧後に自動同期）。")
+                        activeBackend = directFallback
+                        usedFallback = true
+                    }
+                }
                 if (id.isBlank()) {
                     val createPayload = JSONObject().put("is_temporary", answer.snapshot.value.newThreadTemporary)
                     val projectId = body.optString("project_id").takeIf { !body.isNull("project_id") && it.isNotBlank() && it != "null" }
                         ?: answer.snapshot.value.activeProjectId?.takeIf { it.isNotBlank() }
                     if (projectId != null) createPayload.put("project_id", projectId)
-                    val created = answerBackend.post("/api/threads", createPayload, answerToken)
+                    val created = try {
+                        activeBackend.post("/api/threads", createPayload, answerToken)
+                    } catch (e: Exception) {
+                        if (e is CancellationException) throw e
+                        val directFallback = if (ServerDownFallback.isServerDownError(e)) serverDownFallback(body) else null
+                        if (directFallback != null) {
+                            setConnectionUnavailable(ConnectionStatus.SERVER_DOWN)
+                            notify("サーバーに接続できないため、端末のAPIキーで直接送信します（復旧後に自動同期）。")
+                            activeBackend = directFallback
+                            usedFallback = true
+                            directFallback.post("/api/threads", createPayload, answerToken)
+                        } else throw e
+                    }
                     id = created.get("id").toString()
                     body.put("thread_id", id)
                     updateAnswer(answer) { it.copy(selected = ThreadItem(id, created.nullableString("title"), it.model,
@@ -243,11 +267,15 @@ internal class ChatSubmissionRunner(
                     if (answer.matches(state.value)) syncHeartbeat()
                 }
                 val threadId = id
-                sendStream.send(answer, body, answerBackend, answerToken, threadId, sendStarted,
+                val streamBackend = sendStream.send(answer, body, activeBackend, answerToken, threadId, sendStarted,
                     acceptedOnly = { accepted = true },
                     setPhase = { flow.setPhase(it) },
-                    connectionUnavailable = { setConnectionUnavailable(it) })
-                sendCompletion.finish(answer, body, answerBackend, answerToken, id, modelId, sendStarted)
+                    connectionUnavailable = { setConnectionUnavailable(it) },
+                    serverDownFallback = if (usedFallback) null else serverDownFallback)
+                if (streamBackend !== answerBackend) {
+                    scheduleSync()
+                }
+                sendCompletion.finish(answer, body, streamBackend, answerToken, id, modelId, sendStarted)
             } catch (e: CancellationException) {
                 Diagnostics.log("send.cancelled", "op" to answer.operationId, "ms" to System.currentTimeMillis() - sendStarted, "accepted" to accepted)
                 throw e

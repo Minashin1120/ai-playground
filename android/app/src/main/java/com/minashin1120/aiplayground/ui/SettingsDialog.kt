@@ -52,6 +52,7 @@ import com.minashin1120.aiplayground.ChatState
 import com.minashin1120.aiplayground.ChatViewModel
 import com.minashin1120.aiplayground.R
 import com.minashin1120.aiplayground.data.ActivityLog
+import com.minashin1120.aiplayground.data.AppEdition
 import com.minashin1120.aiplayground.data.CacheCategory
 import kotlinx.coroutines.delay
 
@@ -71,6 +72,7 @@ fun SettingsDialog(
     onWeb: (String) -> Unit,
     appUpdate: AppUpdateUiState = AppUpdateUiState(),
     onCheckForUpdate: () -> Unit = {},
+    onSwitchEdition: (AppEdition) -> Unit = {},
     onBubble: () -> Unit = {},
     initialTab: String = "一般",
     /**
@@ -132,7 +134,7 @@ fun SettingsDialog(
         if (state.importedSecretsRevision != importedSecrets) form.reloadKeys(state.preferences)
     }
     val notify: (String) -> Unit = model::notify
-    val extras = SettingsExtras(appUpdate, onCheckForUpdate, onBubble, onWeb, notify) { confirmCache = it }
+    val extras = SettingsExtras(appUpdate, onCheckForUpdate, onSwitchEdition, onBubble, onWeb, notify) { confirmCache = it }
     val ops = remember(model) { AccountOps(model.viewModelScope, model::accountApi, notify) }
     var confirmRequest by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     val transfer by model.accountTransfer.state.collectAsState()

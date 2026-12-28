@@ -7,6 +7,7 @@ import com.minashin1120.aiplayground.data.apiKeyInfoFor
 import com.minashin1120.aiplayground.data.Diagnostics
 import com.minashin1120.aiplayground.data.backend.ChatBackend
 import com.minashin1120.aiplayground.data.direct.AttachmentExtractor
+import com.minashin1120.aiplayground.data.direct.ChatCompletionsDirect
 import com.minashin1120.aiplayground.data.direct.DirectAttachment
 import com.minashin1120.aiplayground.data.direct.DirectApiException
 import com.minashin1120.aiplayground.data.direct.DirectRequest
@@ -17,6 +18,8 @@ import com.minashin1120.aiplayground.data.direct.DirectTurn
 import com.minashin1120.aiplayground.data.direct.ProjectFileTool
 import com.minashin1120.aiplayground.data.direct.ServerlessDefaults
 import com.minashin1120.aiplayground.data.direct.SystemPromptBuilder
+import com.minashin1120.aiplayground.data.python.EmbeddedPythonExecutor
+import com.minashin1120.aiplayground.data.python.UnavailablePythonExecutor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -57,6 +60,8 @@ class LocalChatBackend(
     private val keepAlive: GenerationKeepAlive = GenerationKeepAlive.None,
     /** Uploads a device attachment to the account and returns its server reference (null: the server cannot take it). */
     private val uploadAttachment: suspend (String) -> String? = { null },
+    /** Sandboxed on-device Python executor (present in the embedded Python edition). */
+    private val pythonExecutor: EmbeddedPythonExecutor = UnavailablePythonExecutor,
 ) : ChatBackend {
 
     init {
@@ -95,6 +100,35 @@ class LocalChatBackend(
         fun estimateTokens(text: String): Int {
             val cjk = text.count { it.code in 0x3000..0x9FFF || it.code in 0xAC00..0xD7AF || it.code in 0xFF00..0xFFEF }
             return cjk + (text.length - cjk + 3) / 4
+        }
+
+        private val IMAGE_EXTENSIONS = setOf("png", "jpg", "jpeg", "webp", "gif", "bmp", "heic", "heif", "avif")
+
+        /** True when the latest chat payload carries any non-image attachment (audio, video, PDF, Office, etc.). */
+        internal fun hasNonImagePayloadAttachments(payload: JSONObject): Boolean {
+            val items = payload.optJSONArray("image_items")
+            if (items != null && items.length() > 0) {
+                for (i in 0 until items.length()) {
+                    val item = items.optJSONObject(i) ?: continue
+                    val mime = item.optString("mime").lowercase()
+                    val path = item.optString("path").ifBlank { item.optString("name") }
+                    if (mime.isNotBlank()) {
+                        if (!mime.startsWith("image/")) return true
+                    } else if (path.isNotBlank()) {
+                        val ext = path.substringBefore('?').substringAfterLast('.', "").lowercase()
+                        if (ext.isNotEmpty() && ext !in IMAGE_EXTENSIONS) return true
+                    }
+                }
+                return false
+            }
+            val urls = payload.optJSONArray("image_urls") ?: return false
+            for (i in 0 until urls.length()) {
+                val path = urls.optString(i)
+                if (path.isBlank()) continue
+                val ext = path.substringBefore('?').substringAfterLast('.', "").lowercase()
+                if (ext.isNotEmpty() && ext !in IMAGE_EXTENSIONS) return true
+            }
+            return false
         }
     }
 
@@ -413,7 +447,7 @@ class LocalChatBackend(
                     .put("error", "Coding Modeにはサーバーへの接続が必要です。ログインし、チャットを同期してから再試行してください。"))
                 if (requiresServerPython(payload)) throw ApiException(400, JSONObject()
                     .put("code", "serverless_python_unavailable")
-                    .put("error", "このモデルのPython実行にはサーバーへの接続が必要です。ログインし、チャットを同期してから再試行してください。"))
+                    .put("error", "このモデルのPython実行にはサーバーへの接続、または組み込みPython版アプリが必要です。ログインして同期するか、設定から組み込みPython版へ切り替えて再試行してください。"))
                 // Image and video answers take minutes; the hold lasts until the answer is saved and uploaded.
                 val mode = modeOf(payload.optString("model"))
                 val hold = if (needsKeepAlive(mode)) keepAlive.begin(mode) else null
@@ -440,13 +474,19 @@ class LocalChatBackend(
         return !onDevice(threadId) && store.pendingRows(threadId).isEmpty()
     }
 
-    /** Only Gemini and OpenAI Responses currently provide Python execution in the direct engines. */
+    /**
+     * OpenAI Responses and Gemini (without non-image attachments) use provider-hosted Python.
+     * All other chat models (and Gemini with non-image attachments) run locally via [pythonExecutor]
+     * when bundled in the embedded Python edition, and fall back to the server only in standard builds.
+     */
     internal fun requiresServerPython(payload: JSONObject): Boolean {
         if (!payload.optBoolean("enable_python")) return false
         val model = payload.optString("model")
         if (modeOf(model) != "chat") return false
         val route = router.route(model, "chat") ?: return false
-        return route.engine !is GeminiDirect && !(route.provider == "openai" && route.engine is OpenAiResponsesDirect)
+        if (route.provider == "openai" && route.engine is OpenAiResponsesDirect) return false
+        if (route.engine is GeminiDirect && !hasNonImagePayloadAttachments(payload)) return false
+        return !pythonExecutor.isAvailable
     }
 
     /**
@@ -621,6 +661,10 @@ class LocalChatBackend(
                     )
                 }
             } else null
+        val localPythonTool = body.optBoolean("enable_python") && pythonExecutor.isAvailable &&
+            (route.engine is ChatCompletionsDirect || (route.provider == "xai" && route.engine is OpenAiResponsesDirect))
+        val geminiLocalPython = body.optBoolean("enable_python") && pythonExecutor.isAvailable &&
+            route.engine is GeminiDirect && hasNonImagePayloadAttachments(body)
         val system = SystemPromptBuilder.build(body, preferences,
             SystemPromptBuilder.ThreadSettings(
                 chat.settings.optString("custom_instruction").takeIf { it != "null" }.orEmpty(),
@@ -628,7 +672,10 @@ class LocalChatBackend(
                 projectInstruction = projectInstruction,
                 includeProjectInstruction = includeProjectInstruction,
             ),
-            defaults, route.provider, cacheableConversation = modeOf(model) !in setOf("image", "tts", "transcription", "video", "music"))
+            defaults, route.provider,
+            cacheableConversation = modeOf(model) !in setOf("image", "tts", "transcription", "video", "music"),
+            localPythonTool = localPythonTool,
+            geminiLocalPython = geminiLocalPython)
         val savedFiles = files.map(::resolveAttachmentRef).distinct()
         val userId = store.appendMessage(chat.outboxId, LocalChatStore.NewMessage("user", message,
             parentId = if (chat.serverId != null && parent != null && !onServerParent) parent - LocalChatStore.PENDING_ID_BASE
@@ -706,7 +753,7 @@ class LocalChatBackend(
                 val ref = store.saveFile(file.name, file.mime, file.bytes.inputStream(), file.bytes.size.toLong())
                 streamedOutputs += ref
                 ref
-            }, readProjectFile = readProjectFileCallback), { event ->
+            }, readProjectFile = readProjectFileCallback, pythonExecutor = pythonExecutor), { event ->
                 if (event.optString("type") == "search_status") searchUsed = true
                 onEvent(event)
             }) { content, thought ->

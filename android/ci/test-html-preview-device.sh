@@ -23,7 +23,7 @@ cp "$ANDROID_AVD_HOME/html-preview.avd/config.ini" "$report_dir/device-config.in
 "$ANDROID_HOME/emulator/emulator" -avd html-preview -memory 4096 -cores 2 -skin 480x960 -no-metrics -show-kernel -feature -Vulkan -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader > "$report_dir/emulator.log" 2>&1 &
 emulator_pid=$!
 trap 'kill "$emulator_pid" 2>/dev/null || true; wait "$emulator_pid" 2>/dev/null || true; adb kill-server || true' EXIT
-if ! ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest > "$report_dir/build.log" 2>&1; then
+if ! ./gradlew --no-daemon assembleStandardDebug assembleStandardDebugAndroidTest > "$report_dir/build.log" 2>&1; then
   tail -n 65 "$report_dir/build.log"
   exit 1
 fi
@@ -55,7 +55,7 @@ status=1
 for attempt in 1 2; do
   echo "=== HTML preview device test attempt $attempt ===" >> "$report_dir/test.log"
   adb logcat -c || true
-  ./gradlew --no-daemon connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.minashin1120.aiplayground.ui.HtmlPreviewDeviceTest >> "$report_dir/test.log" 2>&1
+  ./gradlew --no-daemon connectedStandardDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.minashin1120.aiplayground.ui.HtmlPreviewDeviceTest >> "$report_dir/test.log" 2>&1
   status=$?
   if [[ $status -eq 0 ]]; then break; fi
   if [[ $attempt -eq 1 ]]; then

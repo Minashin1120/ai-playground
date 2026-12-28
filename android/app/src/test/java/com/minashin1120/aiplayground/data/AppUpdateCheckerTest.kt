@@ -197,8 +197,84 @@ class AppUpdateCheckerTest {
                 result = it
                 done.countDown()
             }
-            assertTrue(done.await(5, TimeUnit.SECONDS))
-            assertTrue(result is AppUpdateCheckResult.UpToDate)
+            assertTrue("check should finish within timeout", done.await(5, TimeUnit.SECONDS))
+            assertTrue("expected UpToDate, got $result", result is AppUpdateCheckResult.UpToDate)
         }
+    }
+
+    @Test fun pythonEditionSelectsPythonAssetsAndNeverFallsBackToStandard() {
+        val payload = """
+            [
+              {"tag_name":"android-v1.80.1","draft":false,"prerelease":false,"assets":[
+                {"name":"app-release.apk","size":35000000},
+                {"name":"app-release.apk.sha256","size":80},
+                {"name":"app-arm64-v8a-release.apk","size":30000000},
+                {"name":"app-arm64-v8a-release.apk.sha256","size":80},
+                {"name":"app-python-release.apk","size":75000000},
+                {"name":"app-python-release.apk.sha256","size":80},
+                {"name":"app-python-arm64-v8a-release.apk","size":68000000},
+                {"name":"app-python-arm64-v8a-release.apk.sha256","size":80}
+              ]}
+            ]
+        """.trimIndent()
+
+        val py = latestAndroidUpdateFromJson(payload, "1.80.0", listOf("arm64-v8a"), AppEdition.PYTHON)
+        assertEquals(
+            "python edition should select app-python arm64 split APK",
+            "https://github.com/Minashin1120/ai-playground/releases/download/android-v1.80.1/app-python-arm64-v8a-release.apk",
+            py?.apkUrl,
+        )
+        assertEquals("python edition should be recorded on AppUpdate", AppEdition.PYTHON, py?.edition)
+
+        val std = latestAndroidUpdateFromJson(payload, "1.80.0", listOf("arm64-v8a"), AppEdition.STANDARD)
+        assertEquals(
+            "standard edition should select standard arm64 split APK",
+            "https://github.com/Minashin1120/ai-playground/releases/download/android-v1.80.1/app-arm64-v8a-release.apk",
+            std?.apkUrl,
+        )
+        assertEquals("standard edition should be recorded on AppUpdate", AppEdition.STANDARD, std?.edition)
+    }
+
+    @Test fun pythonEditionReportsPendingWhenTwoStageReleaseOnlyHasStandardAssets() {
+        val payload = """
+            [
+              {"tag_name":"android-v1.80.2","draft":false,"prerelease":false,"assets":[
+                {"name":"app-release.apk","size":35000000},
+                {"name":"app-release.apk.sha256","size":80},
+                {"name":"app-arm64-v8a-release.apk","size":30000000},
+                {"name":"app-arm64-v8a-release.apk.sha256","size":80}
+              ]}
+            ]
+        """.trimIndent()
+
+        val result = checkAndroidUpdateFromJson(payload, "1.80.1", listOf("arm64-v8a"), AppEdition.PYTHON)
+        assertTrue("expected PendingEditionBuild while python assets are building, got $result", result is AppUpdateCheckResult.PendingEditionBuild)
+        val pending = result as AppUpdateCheckResult.PendingEditionBuild
+        assertEquals("pending version should match standard release", "1.80.2", pending.versionName)
+        assertEquals("pending edition should be PYTHON", AppEdition.PYTHON, pending.edition)
+    }
+
+    @Test fun editionSwitchAllowsSameVersionForOppositeEdition() {
+        val payload = """
+            [
+              {"tag_name":"android-v1.80.1","draft":false,"prerelease":false,"assets":[
+                {"name":"app-release.apk","size":35000000},
+                {"name":"app-release.apk.sha256","size":80},
+                {"name":"app-python-release.apk","size":75000000},
+                {"name":"app-python-release.apk.sha256","size":80}
+              ]}
+            ]
+        """.trimIndent()
+
+        val switched = editionSwitchUpdateFromJson(payload, "1.80.1", AppEdition.PYTHON, listOf("x86_64"))
+        assertTrue("expected Available for edition switch, got $switched", switched is AppUpdateCheckResult.Available)
+        val update = (switched as AppUpdateCheckResult.Available).update
+        assertEquals("edition switch should target PYTHON", AppEdition.PYTHON, update.edition)
+        assertTrue("edition switch flag should be true", update.isEditionSwitch)
+        assertEquals(
+            "universal python APK should be selected for unsupported split ABI",
+            "https://github.com/Minashin1120/ai-playground/releases/download/android-v1.80.1/app-python-release.apk",
+            update.apkUrl,
+        )
     }
 }

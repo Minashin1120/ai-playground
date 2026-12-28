@@ -37,6 +37,24 @@ android {
             }
         }
     }
+    flavorDimensions += "runtime"
+    productFlavors {
+        create("standard") {
+            dimension = "runtime"
+            buildConfigField("boolean", "EMBEDDED_PYTHON_ENABLED", "false")
+            buildConfigField("String", "APP_EDITION", "\"standard\"")
+        }
+        create("python") {
+            dimension = "runtime"
+            buildConfigField("boolean", "EMBEDDED_PYTHON_ENABLED", "true")
+            buildConfigField("String", "APP_EDITION", "\"python\"")
+        }
+    }
+    sourceSets {
+        getByName("python") {
+            assets.srcDir(layout.buildDirectory.dir("generated/pyodideAssets"))
+        }
+    }
     externalNativeBuild {
         cmake {
             path = file("src/main/cpp/CMakeLists.txt")

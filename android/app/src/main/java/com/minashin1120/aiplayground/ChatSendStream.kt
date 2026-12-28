@@ -41,8 +41,10 @@ internal class ChatSendStream(
         acceptedOnly: () -> Unit,
         setPhase: (String) -> Unit,
         connectionUnavailable: (ConnectionStatus) -> Unit,
-    ) {
+        serverDownFallback: ((JSONObject) -> ChatBackend?)? = null,
+    ): ChatBackend {
         var accepted = false
+        var activeBackend = answerBackend
         val seenEvents = java.util.Collections.synchronizedSet(HashSet<String>())
         val onEvent: (JSONObject) -> Unit = { event ->
             val type = event.optString("type")
@@ -66,7 +68,7 @@ internal class ChatSendStream(
         var retryCount = 0
         while (true) {
             try {
-                answerBackend.stream("/chat_stream", body, answerToken, onAccepted, onEvent)
+                activeBackend.stream("/chat_stream", body, answerToken, onAccepted, onEvent)
                 break
             } catch (e: CancellationException) { throw e }
             catch (e: ApiException) {
@@ -75,8 +77,18 @@ internal class ChatSendStream(
                     acceptedOnly()
                     val jobId = e.payload.optString("job_id")
                     updateAnswer(answer) { it.copy(jobId = jobId.ifBlank { it.jobId }) }
-                    receiver.reconnect(answer, threadId, jobId, answerBackend, answerToken)
+                    receiver.reconnect(answer, threadId, jobId, activeBackend, answerToken)
                     break
+                }
+                if (!accepted && activeBackend === answerBackend && ServerDownFallback.isServerDownError(e)) {
+                    val directFallback = serverDownFallback?.invoke(body)
+                    if (directFallback != null) {
+                        connectionUnavailable(ConnectionStatus.SERVER_DOWN)
+                        notify("サーバーに接続できないため、端末のAPIキーで直接送信します（復旧後に自動同期）。")
+                        activeBackend = directFallback
+                        activeBackend.stream("/chat_stream", body, answerToken, onAccepted, onEvent)
+                        break
+                    }
                 }
                 val waiting = waitingStatusFor(e) ?: throw e
                 retryCount += 1
@@ -87,8 +99,18 @@ internal class ChatSendStream(
                     // Web: the answer keeps running on the server; reconnect to it in the background.
                     connectionUnavailable(ConnectionStatus.OFFLINE)
                     notify("回答への接続が切れました。バックグラウンド処理へ自動再接続します。")
-                    receiver.reconnect(answer, threadId, answer.snapshot.value.jobId.orEmpty(), answerBackend, answerToken)
+                    receiver.reconnect(answer, threadId, answer.snapshot.value.jobId.orEmpty(), activeBackend, answerToken)
                     break
+                }
+                if (activeBackend === answerBackend) {
+                    val directFallback = serverDownFallback?.invoke(body)
+                    if (directFallback != null) {
+                        connectionUnavailable(ConnectionStatus.SERVER_DOWN)
+                        notify("サーバーに接続できないため、端末のAPIキーで直接送信します（復旧後に自動同期）。")
+                        activeBackend = directFallback
+                        activeBackend.stream("/chat_stream", body, answerToken, onAccepted, onEvent)
+                        break
+                    }
                 }
                 retryCount += 1
                 connectionUnavailable(ConnectionStatus.OFFLINE)
@@ -97,6 +119,7 @@ internal class ChatSendStream(
             }
             delay(ChatViewModel.CONNECTION_RETRY_DELAY_MS)
         }
+        return activeBackend
     }
 }
 

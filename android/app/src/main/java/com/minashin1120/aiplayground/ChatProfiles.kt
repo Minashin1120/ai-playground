@@ -23,6 +23,8 @@ import com.minashin1120.aiplayground.data.nullableString
 import com.minashin1120.aiplayground.data.originLabel
 import com.minashin1120.aiplayground.data.parseServerInfo
 import com.minashin1120.aiplayground.data.parseServerOrigin
+import com.minashin1120.aiplayground.data.python.EmbeddedPythonExecutor
+import com.minashin1120.aiplayground.data.python.UnavailablePythonExecutor
 import com.minashin1120.aiplayground.data.sync.SyncEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -58,6 +60,7 @@ internal class ChatProfiles(
     private val directHttp: () -> DirectHttp,
     private val waifu2xEngine: com.minashin1120.aiplayground.data.Waifu2xEngine? = null,
     private val realEsrganEngine: com.minashin1120.aiplayground.data.RealEsrganEngine? = null,
+    private val pythonExecutor: EmbeddedPythonExecutor = UnavailablePythonExecutor,
     private val generations: ChatGenerations,
     private val deviceAnswer: ChatDeviceAnswer,
     private val pendingSend: ChatPendingState,
@@ -177,13 +180,61 @@ internal class ChatProfiles(
                 }
             })
         localBackend = LocalChatBackend(profile.chats, profile.settings, defaults, DirectRouter(directHttp(), waifu2xEngine = waifu2xEngine, realEsrganEngine = realEsrganEngine), accountName, fallback,
-            modeOf = { id -> state.value.account?.models?.firstOrNull { it.id == id }?.mode
-                ?: defaults.json.optJSONArray("models")?.let { rows -> (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
-                    .firstOrNull { it.optString("id") == id }?.optString("mode") } ?: "chat" },
+            modeOf = { id -> modeOfModel(id, defaults) },
             onChanged = { if (fallback != null) syncRunner.refreshPendingCount() },
             remote = remote,
             keepAlive = keepAlive(),
-            uploadAttachment = { reference -> SyncEngine(profile.chats, syncApi()) { token() }.uploadAttachment(reference) })
+            uploadAttachment = { reference -> SyncEngine(profile.chats, syncApi()) { token() }.uploadAttachment(reference) },
+            pythonExecutor = pythonExecutor)
+    }
+
+    private fun modeOfModel(id: String, defaults: com.minashin1120.aiplayground.data.direct.ServerlessDefaults): String =
+        state.value.account?.models?.firstOrNull { it.id == id }?.mode
+            ?: defaults.json.optJSONArray("models")?.let { rows ->
+                (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+                    .firstOrNull { it.optString("id") == id }?.optString("mode")
+            } ?: "chat"
+
+    /**
+     * Normal mode server-down fallback: if the signed-in account has a device API key for the requested
+     * model (and either cloud Python or the embedded Python edition when Python is enabled), returns an
+     * offline-capable [LocalChatBackend] backed by the account's outbox so the turn finishes directly
+     * via provider APIs and syncs automatically once the server recovers.
+     */
+    fun serverDownFallbackBackend(body: JSONObject): LocalChatBackend? {
+        val current = state.value
+        if (current.localProfile || current.serverless) return null
+        val account = current.account ?: return null
+        val profile = runCatching { localProfiles.account(account.id) }.getOrNull() ?: return null
+        val defaults = localProfiles.defaults()
+        val router = DirectRouter(directHttp(), waifu2xEngine = waifu2xEngine, realEsrganEngine = realEsrganEngine)
+        val modeResolver: (String) -> String = { id -> modeOfModel(id, defaults) }
+        if (!ServerDownFallback.canFallback(body, profile.settings, router, modeResolver, pythonExecutor)) {
+            return null
+        }
+        val remote = ServerHistory(
+            server = serverBackend,
+            token = { token() },
+            serverFile = { reference, limit -> api.loadFileBytes(reference, token(), thumbnail = false, limit = limit) },
+            cachedThread = { id -> offlineCache.loadThread(account.id, id) },
+            cachedFile = { reference, limit -> attachmentFiles.cachedFileBytes(reference, limit) },
+            isOffline = { true },
+            afterAnswer = { syncRunner.afterAnswer() },
+        )
+        return LocalChatBackend(
+            store = profile.chats,
+            settings = profile.settings,
+            defaults = defaults,
+            router = router,
+            accountName = account.name,
+            fallback = null,
+            modeOf = modeResolver,
+            onChanged = { syncRunner.refreshPendingCount() },
+            remote = remote,
+            keepAlive = keepAlive(),
+            uploadAttachment = { null },
+            pythonExecutor = pythonExecutor,
+        )
     }
 
     fun closeLocalChats() {

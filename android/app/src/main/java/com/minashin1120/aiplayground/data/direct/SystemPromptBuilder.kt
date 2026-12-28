@@ -30,6 +30,8 @@ object SystemPromptBuilder {
         provider: String,
         now: ZonedDateTime = ZonedDateTime.now(),
         cacheableConversation: Boolean = true,
+        localPythonTool: Boolean = false,
+        geminiLocalPython: Boolean = false,
     ): String {
         val includeGlobal = thread.includeGlobalInstruction
         val applyGlobal = preferences.optBoolean("apply_global_system_prompt", true)
@@ -108,6 +110,18 @@ object SystemPromptBuilder {
             val text = notices.text("python")
             if (combined.isBlank()) combined = text
             else if (!combined.lowercase().contains(text.lowercase())) combined = "$text\n\n$combined"
+        }
+        if (localPythonTool && body.flag("enable_python") && notices.enabled("deepseek_python")) {
+            val text = notices.text("deepseek_python")
+            if (text.isNotBlank() && !combined.lowercase().contains(text.lowercase())) {
+                combined = if (combined.isBlank()) text else "$combined\n\n$text"
+            }
+        }
+        if (geminiLocalPython && body.flag("enable_python") && notices.enabled("gemini_local_python")) {
+            val text = notices.text("gemini_local_python")
+            if (text.isNotBlank() && !combined.lowercase().contains(text.lowercase())) {
+                combined = if (combined.isBlank()) text else "$combined\n\n$text"
+            }
         }
         if (body.optString("marker_system_prompt").let { it.isNotBlank() && it != "null" } && notices.enabled("marker")) {
             val text = notices.text("marker")

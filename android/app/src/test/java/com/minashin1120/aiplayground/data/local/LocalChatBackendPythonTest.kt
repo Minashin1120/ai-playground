@@ -5,6 +5,10 @@ import com.minashin1120.aiplayground.data.backend.ChatBackend
 import com.minashin1120.aiplayground.data.direct.DirectHttp
 import com.minashin1120.aiplayground.data.direct.DirectRouter
 import com.minashin1120.aiplayground.data.direct.ServerlessDefaults
+import com.minashin1120.aiplayground.data.python.EmbeddedPythonExecutor
+import com.minashin1120.aiplayground.data.python.PythonInputImage
+import com.minashin1120.aiplayground.data.python.PythonRunResult
+import com.minashin1120.aiplayground.data.python.UnavailablePythonExecutor
 import com.minashin1120.aiplayground.data.secure.EncryptedFileStore
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
@@ -35,7 +39,11 @@ class LocalChatBackendPythonTest {
         }
     }
 
-    private fun fixture(server: RecordingServer?, upload: suspend (String) -> String? = { null }): Pair<LocalChatBackend, LocalChatStore> {
+    private fun fixture(
+        server: RecordingServer?,
+        upload: suspend (String) -> String? = { null },
+        pythonExecutor: EmbeddedPythonExecutor = UnavailablePythonExecutor,
+    ): Pair<LocalChatBackend, LocalChatStore> {
         fun crypto(id: Byte): EncryptedFileStore {
             val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
             return EncryptedFileStore(byteArrayOf(id)) { key }
@@ -46,7 +54,8 @@ class LocalChatBackendPythonTest {
         val remote = server?.let { ServerHistory(it, { "session" }, { _, _ -> error("Unexpected file request") },
             { null }, { _, _ -> null }, { false }, {}) }
         return LocalChatBackend(store, LocalSettingsStore(root, encryption, crypto(2)), ServerlessDefaults(JSONObject()),
-            DirectRouter(DirectHttp()), "この端末", server, { "chat" }, remote = remote, uploadAttachment = upload) to store
+            DirectRouter(DirectHttp()), "この端末", server, { "chat" }, remote = remote, uploadAttachment = upload,
+            pythonExecutor = pythonExecutor) to store
     }
 
     private fun request(model: String = "deepseek-v4.1-flash", thread: String = "server-thread") = JSONObject()
@@ -134,8 +143,28 @@ class LocalChatBackendPythonTest {
         for (model in listOf("gemini-3.5-flash", "gpt-5.4", "o3")) {
             assertFalse(model, backend.requiresServerPython(request(model)))
         }
-        assertTrue(backend.requiresServerPython(request()))
+        assertTrue("deepseek requires server python in standard build", backend.requiresServerPython(request()))
+        assertTrue(
+            "gemini with PDF attachment requires server python in standard build",
+            backend.requiresServerPython(request("gemini-3.5-flash").put("image_urls", JSONArray().put("local/doc.pdf"))),
+        )
         assertFalse(backend.requiresServerPython(request().put("enable_python", false)))
+    }
+
+    @Test fun embeddedPythonRemovesServerDependencyForAllDirectModels() {
+        val availableExecutor = object : EmbeddedPythonExecutor {
+            override val isAvailable: Boolean = true
+            override suspend fun execute(code: String, inputImages: List<PythonInputImage>, timeoutMs: Long) = PythonRunResult("ok")
+            override fun release() = Unit
+        }
+        val (backend, _) = fixture(null, pythonExecutor = availableExecutor)
+        for (model in listOf("deepseek-v4.1-flash", "grok-4.5-fast", "kimi-k2", "mistral-large-latest")) {
+            assertFalse("$model should run python directly when embedded Python is available", backend.requiresServerPython(request(model)))
+        }
+        assertFalse(
+            "gemini with PDF attachment should run locally when embedded Python is available",
+            backend.requiresServerPython(request("gemini-3.5-flash").put("image_urls", JSONArray().put("local/doc.pdf"))),
+        )
     }
 
     private fun codingRequest(thread: String = "server-thread", candidates: Boolean = false) =

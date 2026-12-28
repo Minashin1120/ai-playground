@@ -3,6 +3,7 @@ package com.minashin1120.aiplayground
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.minashin1120.aiplayground.data.AppEdition
 import com.minashin1120.aiplayground.data.AppUpdate
 import com.minashin1120.aiplayground.data.AppUpdateChecker
 import com.minashin1120.aiplayground.data.AppUpdateCheckResult
@@ -20,6 +21,7 @@ import java.io.File
 enum class AppUpdatePhase {
     Checking,
     UpToDate,
+    PendingEdition,
     Available,
     Downloading,
     Ready,
@@ -35,6 +37,7 @@ data class AppUpdateUiState(
     val totalBytes: Long? = null,
     val readyFile: File? = null,
     val errorMessage: String? = null,
+    val pendingEditionVersion: String? = null,
     /** True while the user keeps a download running behind a progress bar instead of the dialog. */
     val dialogHidden: Boolean = false,
 )
@@ -46,18 +49,29 @@ class AppUpdateViewModel(application: Application) : AndroidViewModel(applicatio
     private var checkJob: Job? = null
 
     fun check(currentVersion: String) {
+        runCheck(currentVersion) { ver, cb -> checker.check(ver, cb) }
+    }
+
+    fun switchEdition(currentVersion: String, targetEdition: AppEdition) {
+        runCheck(currentVersion) { ver, cb -> checker.checkEditionSwitch(ver, targetEdition, cb) }
+    }
+
+    private fun runCheck(
+        currentVersion: String,
+        request: (String, (AppUpdateCheckResult) -> Unit) -> Unit,
+    ) {
         if (checkJob?.isActive == true) return
         if (state.value.phase in BUSY_PHASES) return
 
         if (state.value.update == null) {
-            downloads.updateState { it.copy(phase = AppUpdatePhase.Checking, errorMessage = null) }
+            downloads.updateState { it.copy(phase = AppUpdatePhase.Checking, errorMessage = null, pendingEditionVersion = null) }
         }
         checkJob = viewModelScope.launch {
             try {
                 var result: AppUpdateCheckResult = AppUpdateCheckResult.Failed("更新情報を取得できませんでした。")
                 for (attempt in 0 until 3) {
                     result = try {
-                        checkOnce(currentVersion)
+                        checkOnce(currentVersion, request)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {
@@ -76,6 +90,12 @@ class AppUpdateViewModel(application: Application) : AndroidViewModel(applicatio
                         totalBytes = checked.update.apkSizeBytes,
                         readyFile = null,
                         errorMessage = null,
+                        pendingEditionVersion = null,
+                        dialogHidden = false,
+                    )
+                    is AppUpdateCheckResult.PendingEditionBuild -> AppUpdateUiState(
+                        phase = AppUpdatePhase.PendingEdition,
+                        pendingEditionVersion = checked.versionName,
                     )
                     AppUpdateCheckResult.UpToDate -> AppUpdateUiState(phase = AppUpdatePhase.UpToDate)
                     is AppUpdateCheckResult.Failed ->
@@ -99,11 +119,14 @@ class AppUpdateViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    private suspend fun checkOnce(currentVersion: String): AppUpdateCheckResult =
+    private suspend fun checkOnce(
+        currentVersion: String,
+        request: (String, (AppUpdateCheckResult) -> Unit) -> Unit,
+    ): AppUpdateCheckResult =
         try {
             withTimeout(20_000) {
                 suspendCancellableCoroutine { continuation ->
-                    checker.check(currentVersion) { result ->
+                    request(currentVersion) { result ->
                         if (continuation.isActive) continuation.resume(result)
                     }
                     continuation.invokeOnCancellation { checker.cancel() }

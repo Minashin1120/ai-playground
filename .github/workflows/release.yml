@@ -15,8 +15,10 @@ on:
         required: false
         default: false
         type: boolean
-      # Android CI builds the release APK alongside its debug build ('build') and publishes it
-      # in a second call ('publish') only after both jobs succeed. Other triggers run both stages.
+      # Two-stage release stages:
+      #   build-standard -> publish-standard (published at existing speed)
+      #   build-python   -> publish-python   (appended to the same GitHub Release)
+      # Manual / tag runs default to 'all'.
       stage:
         required: false
         default: all
@@ -40,8 +42,8 @@ permissions:
   contents: write
 
 jobs:
-  release:
-    if: inputs.stage != 'publish'
+  build-standard:
+    if: inputs.stage == '' || inputs.stage == 'all' || inputs.stage == 'build-standard'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -94,31 +96,31 @@ jobs:
           bash android/ci/verify-keystore.sh
       - name: Install Android SDK components
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;36.0.0"'
-      - name: Build and validate release APK
+      - name: Build and validate standard release APKs
         working-directory: android
         env:
           SKIP_UNIT_TESTS: ${{ inputs.skip_unit_tests && 'true' || 'false' }}
           SKIP_LINT: ${{ inputs.skip_lint && 'true' || 'false' }}
         run: |
-          tasks="assembleRelease"
+          tasks="assembleStandardRelease"
           if [ "$SKIP_LINT" != "true" ]; then
-            tasks="lintRelease $tasks"
+            tasks="lintStandardRelease $tasks"
           fi
           if [ "$SKIP_UNIT_TESTS" != "true" ]; then
-            tasks="testDebugUnitTest $tasks"
+            tasks="testStandardDebugUnitTest $tasks"
           fi
-          if ! bash ci/run-gradle.sh "$RUNNER_TEMP/release-build.log" $tasks; then
-            tail -n 120 "$RUNNER_TEMP/release-build.log"
+          if ! bash ci/run-gradle.sh "$RUNNER_TEMP/release-standard-build.log" $tasks; then
+            tail -n 120 "$RUNNER_TEMP/release-standard-build.log"
             exit 1
           fi
-          mkdir -p "$RUNNER_TEMP/release-apks"
-          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/release-apks/app-release.apk"
+          mkdir -p "$RUNNER_TEMP/release-apks" app/build/outputs/apk/release
+          cp app/build/outputs/apk/standard/release/app-standard-release.apk "$RUNNER_TEMP/release-apks/app-release.apk"
           for abi in arm64-v8a armeabi-v7a; do
-            if ! bash ci/run-gradle.sh "$RUNNER_TEMP/release-build.log" assembleRelease "-PreleaseAbis=$abi"; then
-              tail -n 120 "$RUNNER_TEMP/release-build.log"
+            if ! bash ci/run-gradle.sh "$RUNNER_TEMP/release-standard-build.log" assembleStandardRelease "-PreleaseAbis=$abi"; then
+              tail -n 120 "$RUNNER_TEMP/release-standard-build.log"
               exit 1
             fi
-            cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/release-apks/app-$abi-release.apk"
+            cp app/build/outputs/apk/standard/release/app-standard-release.apk "$RUNNER_TEMP/release-apks/app-$abi-release.apk"
           done
           cp "$RUNNER_TEMP/release-apks/app-release.apk" app/build/outputs/apk/release/app-release.apk
           cp "$RUNNER_TEMP/release-apks/app-arm64-v8a-release.apk" app/build/outputs/apk/release/app-arm64-v8a-release.apk
@@ -132,15 +134,18 @@ jobs:
           }
           for path, want_abis in expected.items():
               with zipfile.ZipFile(path) as zf:
-                  abis = {name.split("/")[1] for name in zf.namelist() if name.startswith("lib/") and len(name.split("/")) >= 3}
+                  names = zf.namelist()
+                  abis = {name.split("/")[1] for name in names if name.startswith("lib/") and len(name.split("/")) >= 3}
                   uncompressed_so = [i.filename for i in zf.infolist() if i.filename.startswith("lib/") and i.filename.endswith(".so") and i.compress_type == zipfile.ZIP_STORED]
+                  pyodide_files = [n for n in names if n.startswith("assets/pyodide/")]
               assert abis == want_abis, f"{path}: expected ABIs {want_abis}, got {abis}"
               assert not uncompressed_so, f"{path}: expected compressed native libs, found stored {uncompressed_so[:5]}"
-              print(f"Verified {path}: ABIs={sorted(abis)}")
+              assert not pyodide_files, f"{path}: standard APK must not bundle pyodide assets, found {pyodide_files[:5]}"
+              print(f"Verified standard {path}: ABIs={sorted(abis)}")
           PY
-          ls -lh app/build/outputs/apk/release/*.apk
-          tail -n 40 "$RUNNER_TEMP/release-build.log"
-      - name: Verify release signature
+          ls -lh app/build/outputs/apk/release/app-*.apk
+          tail -n 40 "$RUNNER_TEMP/release-standard-build.log"
+      - name: Verify standard release signature
         run: |
           bash android/ci/verify-apk.sh app/build/outputs/apk/release/app-release.apk
           bash android/ci/verify-apk.sh app/build/outputs/apk/release/app-arm64-v8a-release.apk
@@ -159,9 +164,105 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
-  publish:
-    needs: release
-    if: ${{ !cancelled() && inputs.stage != 'build' && (needs.release.result == 'success' || inputs.stage == 'publish') }}
+  build-python:
+    if: inputs.stage == '' || inputs.stage == 'all' || inputs.stage == 'build-python'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - *checkout
+      - *validate
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+          cache-dependency-path: 'android/**/*.gradle.kts'
+      - name: Verify fixed keystore and Gradle wrapper
+        run: |
+          echo '81a82aaea5abcc8ff68b3dfcb58b3c3c429378efd98e7433460610fecd7ae45f  android/gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
+          bash android/ci/verify-keystore.sh
+      - name: Install Android SDK components
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;36.0.0"'
+      - name: Prepare verified Pyodide offline assets
+        run: bash android/app/pyodide/prepare-assets.sh
+      - name: Build and validate embedded Python release APKs
+        working-directory: android
+        env:
+          SKIP_UNIT_TESTS: ${{ inputs.skip_unit_tests && 'true' || 'false' }}
+          SKIP_LINT: ${{ inputs.skip_lint && 'true' || 'false' }}
+        run: |
+          tasks="assemblePythonRelease"
+          if [ "$SKIP_LINT" != "true" ]; then
+            tasks="lintPythonRelease $tasks"
+          fi
+          if [ "$SKIP_UNIT_TESTS" != "true" ]; then
+            tasks="testPythonDebugUnitTest $tasks"
+          fi
+          if ! bash ci/run-gradle.sh "$RUNNER_TEMP/release-python-build.log" $tasks; then
+            tail -n 120 "$RUNNER_TEMP/release-python-build.log"
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/release-python-apks" app/build/outputs/apk/release
+          cp app/build/outputs/apk/python/release/app-python-release.apk "$RUNNER_TEMP/release-python-apks/app-python-release.apk"
+          for abi in arm64-v8a armeabi-v7a; do
+            if ! bash ci/run-gradle.sh "$RUNNER_TEMP/release-python-build.log" assemblePythonRelease "-PreleaseAbis=$abi"; then
+              tail -n 120 "$RUNNER_TEMP/release-python-build.log"
+              exit 1
+            fi
+            cp app/build/outputs/apk/python/release/app-python-release.apk "$RUNNER_TEMP/release-python-apks/app-python-$abi-release.apk"
+          done
+          cp "$RUNNER_TEMP/release-python-apks/app-python-release.apk" app/build/outputs/apk/release/app-python-release.apk
+          cp "$RUNNER_TEMP/release-python-apks/app-python-arm64-v8a-release.apk" app/build/outputs/apk/release/app-python-arm64-v8a-release.apk
+          cp "$RUNNER_TEMP/release-python-apks/app-python-armeabi-v7a-release.apk" app/build/outputs/apk/release/app-python-armeabi-v7a-release.apk
+          python3 - <<'PY'
+          import zipfile
+          expected = {
+              "app/build/outputs/apk/release/app-python-release.apk": {"arm64-v8a", "armeabi-v7a"},
+              "app/build/outputs/apk/release/app-python-arm64-v8a-release.apk": {"arm64-v8a"},
+              "app/build/outputs/apk/release/app-python-armeabi-v7a-release.apk": {"armeabi-v7a"},
+          }
+          required_assets = {
+              "assets/pyodide/pyodide.asm.wasm",
+              "assets/pyodide/python_stdlib.zip",
+              "assets/pyodide/pyodide-lock.json",
+              "assets/pyodide_host/host.html",
+              "assets/pyodide_host/worker.js",
+          }
+          for path, want_abis in expected.items():
+              with zipfile.ZipFile(path) as zf:
+                  names = set(zf.namelist())
+                  abis = {name.split("/")[1] for name in names if name.startswith("lib/") and len(name.split("/")) >= 3}
+                  uncompressed_so = [i.filename for i in zf.infolist() if i.filename.startswith("lib/") and i.filename.endswith(".so") and i.compress_type == zipfile.ZIP_STORED]
+              assert abis == want_abis, f"{path}: expected ABIs {want_abis}, got {abis}"
+              assert not uncompressed_so, f"{path}: expected compressed native libs, found stored {uncompressed_so[:5]}"
+              missing = required_assets - names
+              assert not missing, f"{path}: missing embedded Python assets {sorted(missing)}"
+              print(f"Verified python {path}: ABIs={sorted(abis)}")
+          PY
+          ls -lh app/build/outputs/apk/release/app-python-*.apk
+          tail -n 40 "$RUNNER_TEMP/release-python-build.log"
+      - name: Verify embedded Python release signature
+        run: |
+          bash android/ci/verify-apk.sh app/build/outputs/apk/release/app-python-release.apk
+          bash android/ci/verify-apk.sh app/build/outputs/apk/release/app-python-arm64-v8a-release.apk
+          bash android/ci/verify-apk.sh app/build/outputs/apk/release/app-python-armeabi-v7a-release.apk
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: app-python-release-signed
+          path: |
+            android/app/build/outputs/apk/release/app-python-release.apk
+            android/app/build/outputs/apk/release/app-python-release.apk.sha256
+            android/app/build/outputs/apk/release/app-python-arm64-v8a-release.apk
+            android/app/build/outputs/apk/release/app-python-arm64-v8a-release.apk.sha256
+            android/app/build/outputs/apk/release/app-python-armeabi-v7a-release.apk
+            android/app/build/outputs/apk/release/app-python-armeabi-v7a-release.apk.sha256
+            android/ci/signing-fingerprint.txt
+          if-no-files-found: error
+          retention-days: 90
+
+  publish-standard:
+    needs: build-standard
+    if: ${{ !cancelled() && (inputs.stage == 'publish-standard' || ((inputs.stage == '' || inputs.stage == 'all') && needs.build-standard.result == 'success')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:
@@ -175,7 +276,7 @@ jobs:
         with:
           name: app-release-signed
           path: ${{ runner.temp }}/release
-      - name: Check the downloaded APK
+      - name: Check the downloaded standard APKs
         if: steps.version.outputs.publish == 'true'
         working-directory: ${{ runner.temp }}/release
         run: |
@@ -183,7 +284,7 @@ jobs:
           sha256sum -c app/build/outputs/apk/release/app-arm64-v8a-release.apk.sha256
           sha256sum -c app/build/outputs/apk/release/app-armeabi-v7a-release.apk.sha256
           cmp ci/signing-fingerprint.txt "$GITHUB_WORKSPACE/android/ci/signing-fingerprint.txt"
-      - name: Publish the verified APK
+      - name: Publish the verified standard APKs
         if: steps.version.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -203,7 +304,7 @@ jobs:
             git push origin "refs/tags/$TAG"
           fi
           if gh release view "$TAG" >/dev/null 2>&1; then
-            echo 'Existing release retained; assets are not overwritten.'
+            echo 'Existing release retained; standard assets are not overwritten.'
           else
             gh release create "$TAG" --verify-tag --title "AI Playground Android ${TAG#android-v}" \
               --notes-file "$NOTES_FILE" \
@@ -214,4 +315,52 @@ jobs:
               "$RUNNER_TEMP/release/app/build/outputs/apk/release/app-armeabi-v7a-release.apk" \
               "$RUNNER_TEMP/release/app/build/outputs/apk/release/app-armeabi-v7a-release.apk.sha256" \
               android/ci/signing-fingerprint.txt
+          fi
+
+  publish-python:
+    needs: [build-python, publish-standard]
+    if: ${{ !cancelled() && (inputs.stage == 'publish-python' || ((inputs.stage == '' || inputs.stage == 'all') && needs.build-python.result == 'success' && needs.publish-standard.result == 'success')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: android-release
+      cancel-in-progress: false
+    steps:
+      - *checkout
+      - *validate
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        if: steps.version.outputs.publish == 'true'
+        with:
+          name: app-python-release-signed
+          path: ${{ runner.temp }}/release-python
+      - name: Check the downloaded embedded Python APKs
+        if: steps.version.outputs.publish == 'true'
+        working-directory: ${{ runner.temp }}/release-python
+        run: |
+          sha256sum -c app/build/outputs/apk/release/app-python-release.apk.sha256
+          sha256sum -c app/build/outputs/apk/release/app-python-arm64-v8a-release.apk.sha256
+          sha256sum -c app/build/outputs/apk/release/app-python-armeabi-v7a-release.apk.sha256
+          cmp ci/signing-fingerprint.txt "$GITHUB_WORKSPACE/android/ci/signing-fingerprint.txt"
+      - name: Append the verified embedded Python APKs to the release
+        if: steps.version.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          SOURCE_SHA: ${{ steps.version.outputs.sha }}
+        run: |
+          git fetch origin "refs/tags/$TAG:refs/tags/$TAG"
+          [[ "$(git rev-parse "$TAG^{commit}")" == "$SOURCE_SHA" ]] || {
+            echo 'Version tag points to a different commit; refusing to upload Python assets.' >&2; exit 1;
+          }
+          existing=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+          if grep -qx 'app-python-release.apk' <<< "$existing"; then
+            echo 'Existing embedded Python assets retained; not overwritten.'
+          else
+            gh release upload "$TAG" \
+              "$RUNNER_TEMP/release-python/app/build/outputs/apk/release/app-python-release.apk" \
+              "$RUNNER_TEMP/release-python/app/build/outputs/apk/release/app-python-release.apk.sha256" \
+              "$RUNNER_TEMP/release-python/app/build/outputs/apk/release/app-python-arm64-v8a-release.apk" \
+              "$RUNNER_TEMP/release-python/app/build/outputs/apk/release/app-python-arm64-v8a-release.apk.sha256" \
+              "$RUNNER_TEMP/release-python/app/build/outputs/apk/release/app-python-armeabi-v7a-release.apk" \
+              "$RUNNER_TEMP/release-python/app/build/outputs/apk/release/app-python-armeabi-v7a-release.apk.sha256"
           fi

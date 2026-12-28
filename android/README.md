@@ -12,7 +12,7 @@
 | `NATIVE_AUTH_PLAN.md` | ネイティブ認証・初期セットアップの承認済み実装計画と進捗 | 認証・2FA・パスキー・取り込みの作業を再開するとき |
 | `settings.gradle.kts`, `build.gradle.kts`, `gradle.properties` | Android Gradleプロジェクトのルート設定 | SDK・Kotlin・Gradleを更新するとき |
 | `version.properties` | AndroidのversionCodeとversionName | 新しいAndroid版を配布するとき |
-| `app/build.gradle.kts` | 固定applicationId・共有署名・依存関係 | アプリ構成・署名を確認するとき |
+| `app/build.gradle.kts`, `app/pyodide/manifest.json`, `app/pyodide/prepare-assets.sh` | 固定applicationId・共有署名・依存関係、標準版（`standard`）と組み込みPython版（`python`）の2フレーバー、および組み込みPython版向けPyodideオフライン資産（SHA-256固定）の準備スクリプト | アプリ構成・署名・組み込みPythonパッケージを確認するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/MainActivity.kt` | Custom Tabs・HTTPS App Links・添付共有（送信・他アプリの共有シートからの受信（ファイルは添付、テキストは入力欄へ追加）、「画像を分割」と「メッセージとしてプレビュー」の共有先）・APKインストール・Activityライフサイクル | ブラウザー認証からの復帰、ファイル表示、共有シート添付、アプリ更新 |
 | `app/src/main/java/com/minashin1120/aiplayground/ProcessTextActivity.kt` | 他アプリのテキスト選択メニュー「プロンプトとして添付」（`ACTION_PROCESS_TEXT`）。選択した文字を共有シートと同じ経路で入力欄へ追加し、選択元は置き換えない | テキスト選択メニューからの入力を変更するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/TranslateOverlayActivity.kt`, `ui/SelectionTranslationDialog.kt`, `data/SelectionTranslator.kt`, `TranslationSetting.kt` | 他アプリのテキスト選択メニューと共有シートの「AIで翻訳」（`ACTION_PROCESS_TEXT`、テキストと画像の `ACTION_SEND`、画像の `ACTION_SEND_MULTIPLE`）。画像は写っている文字を翻訳し、プロンプトバーと同じ圧縮を翻訳用の別の値で行う。選択元・共有元のアプリを背後に残す透過画面で、設定の「Android」カードで選んだモデル・言語・Thinking・Effortの翻訳を表示する。サーバー経由は一時チャットを作って回答後に削除し、サーバー不使用モードとアカウントなしは端末から直接送る | テキスト選択からの翻訳を変更するとき |
@@ -98,6 +98,9 @@
 | `app/src/main/java/com/minashin1120/aiplayground/data/direct/ProviderTokenCounter.kt` | 入力欄の本文・引用・添付の公式API計測、短時間キャッシュ | 端末からの入力見積の精度・計測APIを変更するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/data/direct/SkillTool.kt` | サーバー不使用モードのSkillツール：保存済みSkillの名前と短い説明をツール定義に載せ、`use_skill` で指示全文（長さの上限あり）を読み込む | 端末からのSkill適用・ツール定義を変更するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/data/direct/ProjectFileTool.kt` | サーバー不使用モードのプロジェクト共有ファイルツール：`read_project_file` の各プロバイダ向け定義、カタログ整形、画像Vision ON/OFF 制御とチャンク読込 | 端末からのプロジェクト共有ファイル参照を変更するとき |
+| `app/src/main/java/com/minashin1120/aiplayground/data/direct/PythonTool.kt`, `data/direct/BranchImageTool.kt` | 端末直通エンジン向けの `execute_python`・`list_branch_images`・`import_branch_images` ツール定義と実行オーケストレーション、Gemini非画像添付時の `# EXECUTE` ローカル実行 | 端末からのPython実行ツールや過去画像インポートを変更するとき |
+| `app/src/main/java/com/minashin1120/aiplayground/data/python/EmbeddedPythonExecutor.kt`, `src/standard/.../PythonRuntimeProvider.kt`, `src/python/.../PyodideWebViewEngine.kt`, `src/python/assets/pyodide_host/` | 組み込みPythonサンドボックス実行基盤（標準版は軽量スタブ、組み込みPython版はネットワーク遮断・MEMFS `/work` 隔離のオフラインPyodide WebView＋Web Workerランタイム） | 組み込みPythonの実行環境・隔離・タイムアウトを変更するとき |
+| `app/src/main/java/com/minashin1120/aiplayground/ServerDownFallback.kt` | 通常ログインモードでサーバーダウン／到達不能時に端末のAPIキー＋組み込みPython（またはクラウドPython）によるAPI直通・アウトボックス保存へ自動フォールバックする判定 | サーバー停止時の自動フォールバック条件を変更するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/data/local/TokenEstimateBreakdown.kt` | 詳細を開いたときの本文・引用・添付の増分計測と結合時の差の算出 | 端末内の入力トークン見積の内訳を変更するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/ui/PromptTokenEstimateDialog.kt` | 入力見積の詳細（開いた時点の入力、計測方法、本文・引用・添付ごとの内訳、再試行） | 入力見積をタップしたときの詳細画面を変更するとき |
 | `app/src/main/java/com/minashin1120/aiplayground/data/local/AttachmentTokenEstimator.kt` | 入力見積の添付トークン計算（Geminiの画像・PDF・音声・動画、テキスト抽出） | 端末内の添付トークン計算を変更するとき |

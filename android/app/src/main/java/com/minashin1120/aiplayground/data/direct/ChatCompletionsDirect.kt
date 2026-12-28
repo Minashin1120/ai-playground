@@ -25,8 +25,14 @@ class ChatCompletionsDirect(
         val skills = request.options.optJSONArray("skills")
         val hasSkills = skills != null && skills.length() > 0
         val hasProjectFiles = request.readProjectFile != null
-        if ((hasSkills || hasProjectFiles) && !openAiSearch) {
+        val pythonExecutor = request.pythonExecutor?.takeIf { it.isAvailable && request.options.flag("enable_python") && !openAiSearch }
+        val branchImages = if (pythonExecutor != null) BranchImageSession(request) else null
+        if ((hasSkills || hasProjectFiles || pythonExecutor != null) && !openAiSearch) {
             val chatTools = JSONArray()
+            if (pythonExecutor != null) {
+                chatTools.put(PythonTool.openAiChatDefinition())
+                BranchImageTool.openAiChatDefinitions().forEach { chatTools.put(it) }
+            }
             if (hasSkills) chatTools.put(SkillTool.openAiChatDefinition())
             if (hasProjectFiles) chatTools.put(ProjectFileTool.openAiChatDefinition())
             payload.put("tools", chatTools).put("tool_choice", "auto")
@@ -40,9 +46,11 @@ class ChatCompletionsDirect(
         }
         val content = StringBuilder()
         val thought = StringBuilder()
+        val files = mutableListOf<DirectOutputFile>()
         var usage: JSONObject? = null
         emit(event("status", "APIへ送信完了。モデルが応答を生成中です..."))
         if (openAiSearch) emit(event("search_status", "searching"))
+        val maxRounds = if (pythonExecutor != null) PythonTool.MAX_ROUNDS else 3
         var round = 0
         while (true) {
             val toolCalls = LinkedHashMap<Int, JSONObject>()
@@ -90,11 +98,11 @@ class ChatCompletionsDirect(
                 onProgress(content.toString(), thought.toString())
                 true
             }
-            if (toolCalls.isEmpty() || round >= 3) break
+            if (toolCalls.isEmpty() || round >= maxRounds) break
             round++
             val assistantCalls = JSONArray()
             toolCalls.toSortedMap().forEach { (index, state) ->
-                assistantCalls.put(JSONObject().put("id", state.optString("id").ifBlank { "skill_${round}_$index" })
+                assistantCalls.put(JSONObject().put("id", state.optString("id").ifBlank { "tool_${round}_$index" })
                     .put("type", "function").put("function", JSONObject()
                         .put("name", state.optString("name"))
                         .put("arguments", state.get("arguments").toString())))
@@ -105,6 +113,19 @@ class ChatCompletionsDirect(
                 val arguments = state.get("arguments").toString()
                 val parsedArgs = runCatching { JSONObject(arguments.ifBlank { "{}" }) }.getOrElse { JSONObject() }
                 val result = when {
+                    name == PythonTool.NAME && pythonExecutor != null && branchImages != null ->
+                        PythonTool.executeAndPublish(
+                            code = parsedArgs.optString("code"),
+                            executor = pythonExecutor,
+                            branchImages = branchImages,
+                            request = request,
+                            content = content,
+                            files = files,
+                            emit = emit,
+                        )
+                    name == BranchImageTool.LIST_NAME && branchImages != null -> branchImages.listJson()
+                    name == BranchImageTool.IMPORT_NAME && branchImages != null ->
+                        branchImages.importImages(BranchImageTool.parseImageIds(parsedArgs))
                     name == SkillTool.NAME -> SkillTool.execute(skills, parsedArgs.optString("name"))
                     name == ProjectFileTool.NAME && request.readProjectFile != null -> request.readProjectFile.invoke(
                         parsedArgs.optString("name"),
@@ -114,9 +135,10 @@ class ChatCompletionsDirect(
                     else -> "Error: Unsupported tool: $name"
                 }
                 messages.put(JSONObject().put("role", "tool")
-                    .put("tool_call_id", state.optString("id").ifBlank { "skill_${round}_$index" })
+                    .put("tool_call_id", state.optString("id").ifBlank { "tool_${round}_$index" })
                     .put("content", result))
             }
+            onProgress(content.toString(), thought.toString())
             payload.put("messages", messages)
         }
         if (openAiSearch) emit(event("search_status", "done"))
@@ -129,7 +151,8 @@ class ChatCompletionsDirect(
         return DirectResult(content.toString(), thought.toString(),
             tokensIn = meta?.optInt("prompt_tokens")?.takeIf { it > 0 },
             tokensOut = meta?.optInt("completion_tokens")?.takeIf { it > 0 },
-            tokensThought = meta?.optJSONObject("completion_tokens_details")?.optInt("reasoning_tokens")?.takeIf { it > 0 })
+            tokensThought = meta?.optJSONObject("completion_tokens_details")?.optInt("reasoning_tokens")?.takeIf { it > 0 },
+            files = files)
     }
 
     private data class SearchOutcome(val context: String, val sources: String)

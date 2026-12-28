@@ -125,12 +125,12 @@ jobs:
           SKIP_LINT: ${{ needs.bootstrap.outputs.skip_lint == 'true' && 'true' || 'false' }}
         run: |
           set +e
-          tasks="assembleDebug"
+          tasks="assembleStandardDebug"
           if [[ "$SKIP_LINT" != "true" ]]; then
-            tasks="lintDebug $tasks"
+            tasks="lintStandardDebug $tasks"
           fi
           if [[ "$SKIP_UNIT_TESTS" != "true" ]]; then
-            tasks="testDebugUnitTest -Proborazzi.test.record=true $tasks"
+            tasks="testStandardDebugUnitTest -Proborazzi.test.record=true testPythonDebugUnitTest $tasks"
           fi
           bash ci/run-gradle.sh "$RUNNER_TEMP/android-build.log" $tasks
           status=$?
@@ -145,7 +145,7 @@ jobs:
             compiler_errors=$(grep -E '^e: ' "$RUNNER_TEMP/android-build.log" | head -n 40 || true)
             test_failures=$(python3 - <<'PY' || true
           import glob, xml.etree.ElementTree as ET
-          for path in sorted(glob.glob('app/build/test-results/testDebugUnitTest/TEST-*.xml')):
+          for path in sorted(glob.glob('app/build/test-results/test*DebugUnitTest/TEST-*.xml')):
               for case in ET.parse(path).getroot().iter('testcase'):
                   for failure in list(case.findall('failure')) + list(case.findall('error')):
                       message = (failure.get('message') or failure.get('type') or '').strip().splitlines()
@@ -177,6 +177,8 @@ jobs:
             echo "::error title=Android build failure::$detail"
             exit "$status"
           fi
+          mkdir -p app/build/outputs/apk/debug
+          cp app/build/outputs/apk/standard/debug/app-standard-debug.apk app/build/outputs/apk/debug/app-debug.apk
           tail -n 40 "$RUNNER_TEMP/android-build.log"
       - name: Verify APK signature
         run: bash android/ci/verify-apk.sh app/build/outputs/apk/debug/app-debug.apk
@@ -232,8 +234,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # The release APK builds alongside the debug build; it is published only after both succeed.
-  release:
+  # Standard and Python editions build in parallel alongside debug.
+  release-standard:
     needs: bootstrap
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     permissions:
@@ -243,21 +245,45 @@ jobs:
       source_sha: ${{ needs.bootstrap.outputs.sha }}
       skip_unit_tests: true
       skip_lint: ${{ needs.bootstrap.outputs.skip_lint == 'true' }}
-      stage: build
+      stage: build-standard
 
-  publish:
-    needs: [build, release]
+  release-python:
+    needs: bootstrap
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml
+    with:
+      source_sha: ${{ needs.bootstrap.outputs.sha }}
+      skip_unit_tests: true
+      skip_lint: ${{ needs.bootstrap.outputs.skip_lint == 'true' }}
+      stage: build-python
+
+  # Stage 1: publish the standard edition immediately without waiting for the Python build.
+  publish-standard:
+    needs: [build, release-standard]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     permissions:
       contents: write
     uses: ./.github/workflows/release.yml
     with:
       source_sha: ${{ needs.build.outputs.sha }}
-      stage: publish
+      stage: publish-standard
+
+  # Stage 2: append the embedded Python edition APKs to the same GitHub Release automatically.
+  publish-python:
+    needs: [build, publish-standard, release-python]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml
+    with:
+      source_sha: ${{ needs.build.outputs.sha }}
+      stage: publish-python
 
   # Published APKs live on the GitHub Release, so artifacts from earlier runs only consume Actions storage.
   prune-artifacts:
-    needs: [publish]
+    needs: [publish-standard, publish-python]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10

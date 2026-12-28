@@ -115,6 +115,10 @@ open class MainActivity : ComponentActivity() {
                         if (updateModel.state.value.phase == AppUpdatePhase.Ready) updateModel.showDialog()
                         else updateModel.check(BuildConfig.VERSION_NAME)
                     },
+                    onSwitchEdition = { target ->
+                        if (updateModel.state.value.phase == AppUpdatePhase.Ready) updateModel.showDialog()
+                        else updateModel.switchEdition(BuildConfig.VERSION_NAME, target)
+                    },
                     onOpenChangelog = changelogModel::load,
                     onRetryChangelog = changelogModel::load,
                     onOpenBubble = { openBubble() },

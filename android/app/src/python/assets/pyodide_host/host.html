@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'self' blob:; style-src 'none'; img-src 'none';">
+<title>Embedded Python Sandbox</title>
+</head>
+<body>
+<script>
+(() => {
+  const WORKER_URL = "https://pyodide.app.local/worker.js";
+  let worker = null;
+  let activeId = null;
+
+  function ensureWorker() {
+    if (worker) return worker;
+    worker = new Worker(WORKER_URL, { type: "module" });
+    worker.onmessage = (event) => {
+      const msg = event.data || {};
+      if (msg.type === "result" && msg.id) {
+        if (activeId === msg.id) activeId = null;
+        try {
+          window.AndroidPythonBridge.onResult(msg.id, JSON.stringify(msg.payload));
+        } catch (err) {
+          // Bridge gone during teardown.
+        }
+      }
+    };
+    worker.onerror = (err) => {
+      const failedId = activeId;
+      activeId = null;
+      resetWorker();
+      if (failedId) {
+        try {
+          window.AndroidPythonBridge.onResult(
+            failedId,
+            JSON.stringify({
+              output: "Error: Python worker failed: " + (err && err.message ? err.message : "unknown error"),
+              images: [],
+            })
+          );
+        } catch (_) {}
+      }
+    };
+    return worker;
+  }
+
+  function resetWorker() {
+    if (worker) {
+      try { worker.terminate(); } catch (_) {}
+      worker = null;
+    }
+  }
+
+  window.__pyRun = (requestId) => {
+    try {
+      const raw = window.AndroidPythonBridge.takeRequest(requestId);
+      if (!raw) {
+        window.AndroidPythonBridge.onResult(requestId, JSON.stringify({ output: "Error: Empty Python request.", images: [] }));
+        return;
+      }
+      const req = JSON.parse(raw);
+      activeId = requestId;
+      ensureWorker().postMessage({ type: "run", id: requestId, code: req.code || "", images: req.images || [] });
+    } catch (err) {
+      activeId = null;
+      try {
+        window.AndroidPythonBridge.onResult(
+          requestId,
+          JSON.stringify({ output: "Error: Failed to start Python execution: " + String(err), images: [] })
+        );
+      } catch (_) {}
+    }
+  };
+
+  window.__pyAbort = (requestId) => {
+    if (!requestId || activeId === requestId) {
+      activeId = null;
+      resetWorker();
+    }
+  };
+
+  try {
+    window.AndroidPythonBridge.onHostReady();
+  } catch (_) {}
+})();
+</script>
+</body>
+</html>

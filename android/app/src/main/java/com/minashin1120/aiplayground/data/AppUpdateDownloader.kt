@@ -73,7 +73,7 @@ class AppUpdateDownloader internal constructor(
         }
 
         directory.mkdirs()
-        val target = File(directory, "app-release-${update.versionName}.apk")
+        val target = File(directory, "app-${update.edition.id}-release-${update.versionName}.apk")
         val partial = File(directory, "${target.name}.part")
         partial.delete()
         val op = java.util.UUID.randomUUID().toString()

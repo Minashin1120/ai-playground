@@ -25,10 +25,15 @@ class OpenAiResponsesDirect(
     override suspend fun run(request: DirectRequest, emit: (JSONObject) -> Unit, onProgress: (String, String) -> Unit): DirectResult {
         // input_image is vision only. The python tool (code interpreter) can crop,
         // zoom, and rotate an image only after that image is a container file.
-        val containerFileIds = if (!xai && request.options.flag("enable_python")) {
-            uploadContainerImages(request, emit)
+        val openAiCloudPython = !xai && request.options.flag("enable_python")
+        val grokPythonExecutor = if (xai && request.options.flag("enable_python")) {
+            request.pythonExecutor?.takeIf { it.isAvailable }
+        } else null
+        val branchImages = if (openAiCloudPython || grokPythonExecutor != null) BranchImageSession(request) else null
+        val containerFileIds = if (openAiCloudPython) {
+            uploadContainerImages(request, emit).toMutableList()
         } else {
-            emptyList()
+            mutableListOf()
         }
         val payload = buildPayload(request, containerFileIds)
         val content = StringBuilder()
@@ -113,9 +118,15 @@ class OpenAiResponsesDirect(
         val skills = request.options.optJSONArray("skills")
         var responseId = ""
         var activePayload = payload
+        val maxRounds = if (grokPythonExecutor != null || openAiCloudPython) PythonTool.MAX_ROUNDS else 3
+        fun isSupportedTool(fn: String): Boolean =
+            fn == SkillTool.NAME ||
+                (fn == ProjectFileTool.NAME && request.readProjectFile != null) ||
+                (fn == PythonTool.NAME && grokPythonExecutor != null) ||
+                ((fn == BranchImageTool.LIST_NAME || fn == BranchImageTool.IMPORT_NAME) && branchImages != null)
         var round = 0
         while (true) {
-            var nextSkillCall: JSONObject? = null
+            val nextCalls = LinkedHashMap<String, JSONObject>()
             http.postSse("$baseUrl/v1/responses", mapOf("Authorization" to "Bearer ${request.apiKey}"), activePayload, maxLine = 32L * 1024 * 1024) { sse ->
                 if (sse.data == "[DONE]") return@postSse false
                 val data = runCatching { JSONObject(sse.data) }.getOrNull() ?: return@postSse true
@@ -145,9 +156,9 @@ class OpenAiResponsesDirect(
                     }
                     "response.output_item.done" -> data.optJSONObject("item")?.let { item ->
                         val fn = item.optString("name")
-                        val supported = fn == SkillTool.NAME || (fn == ProjectFileTool.NAME && request.readProjectFile != null)
-                        if (item.optString("type") == "function_call" && supported && nextSkillCall == null) {
-                            nextSkillCall = item
+                        if (item.optString("type") == "function_call" && isSupportedTool(fn)) {
+                            val key = item.optString("call_id").ifBlank { item.optString("id").ifBlank { "call_${nextCalls.size}" } }
+                            nextCalls[key] = item
                         } else absorbItem(item)
                     }
                     "response.completed", "response.incomplete" -> {
@@ -158,9 +169,9 @@ class OpenAiResponsesDirect(
                         if (output != null) {
                             for (index in 0 until output.length()) output.optJSONObject(index)?.let { item ->
                                 val fn = item.optString("name")
-                                val supported = fn == SkillTool.NAME || (fn == ProjectFileTool.NAME && request.readProjectFile != null)
-                                if (item.optString("type") == "function_call" && supported && nextSkillCall == null) {
-                                    nextSkillCall = item
+                                if (item.optString("type") == "function_call" && isSupportedTool(fn)) {
+                                    val key = item.optString("call_id").ifBlank { item.optString("id").ifBlank { "call_${nextCalls.size}" } }
+                                    nextCalls[key] = item
                                 } else absorbItem(item)
                             }
                         }
@@ -173,28 +184,57 @@ class OpenAiResponsesDirect(
                 onProgress(content.toString(), thought.toString())
                 true
             }
-            val call = nextSkillCall
-            if (call == null || responseId.isBlank() || round >= 3) break
+            if (nextCalls.isEmpty() || responseId.isBlank() || round >= maxRounds) break
             round++
-            val callId = call.optString("call_id").ifBlank { call.optString("id") }
-            val callName = call.optString("name")
-            val arguments = call.optString("arguments").ifBlank { "{}" }
-            val parsedArgs = runCatching { JSONObject(arguments) }.getOrElse { JSONObject() }
-            val result = when (callName) {
-                SkillTool.NAME -> SkillTool.execute(skills, parsedArgs.optString("name"))
-                ProjectFileTool.NAME -> request.readProjectFile?.invoke(
-                    parsedArgs.optString("name"),
-                    parsedArgs.optInt("offset", 0),
-                    parsedArgs.optInt("limit", ProjectFileTool.DEFAULT_LIMIT),
-                ) ?: "Error: project file reader unavailable"
-                else -> "Error: unsupported tool $callName"
+            val callOutputs = JSONArray()
+            for (call in nextCalls.values) {
+                val callId = call.optString("call_id").ifBlank { call.optString("id") }
+                val callName = call.optString("name")
+                val arguments = call.optString("arguments").ifBlank { "{}" }
+                val parsedArgs = runCatching { JSONObject(arguments) }.getOrElse { JSONObject() }
+                val result = when {
+                    callName == PythonTool.NAME && grokPythonExecutor != null && branchImages != null ->
+                        PythonTool.executeAndPublish(
+                            code = parsedArgs.optString("code"),
+                            executor = grokPythonExecutor,
+                            branchImages = branchImages,
+                            request = request,
+                            content = content,
+                            files = files,
+                            emit = emit,
+                        )
+                    callName == BranchImageTool.LIST_NAME && branchImages != null -> branchImages.listJson()
+                    callName == BranchImageTool.IMPORT_NAME && branchImages != null ->
+                        branchImages.importImages(
+                            BranchImageTool.parseImageIds(parsedArgs),
+                            onImported = if (openAiCloudPython) {
+                                { img ->
+                                    uploadSingleContainerImage(request, img.bytes, img.mime, containerFileIds.size + 1)?.let { uploadedId ->
+                                        containerFileIds += uploadedId
+                                    }
+                                }
+                            } else null,
+                        )
+                    callName == SkillTool.NAME -> SkillTool.execute(skills, parsedArgs.optString("name"))
+                    callName == ProjectFileTool.NAME -> request.readProjectFile?.invoke(
+                        parsedArgs.optString("name"),
+                        parsedArgs.optInt("offset", 0),
+                        parsedArgs.optInt("limit", ProjectFileTool.DEFAULT_LIMIT),
+                    ) ?: "Error: project file reader unavailable"
+                    else -> "Error: unsupported tool $callName"
+                }
+                callOutputs.put(JSONObject().put("type", "function_call_output").put("call_id", callId).put("output", result))
+            }
+            onProgress(content.toString(), thought.toString())
+            val nextTools = payload.optJSONArray("tools")?.let { existing ->
+                if (!openAiCloudPython || containerFileIds.isEmpty()) existing
+                else updateContainerToolFileIds(existing, containerFileIds)
             }
             activePayload = JSONObject().put("model", request.model)
                 .put("previous_response_id", responseId)
-                .put("input", JSONArray().put(JSONObject().put("type", "function_call_output")
-                    .put("call_id", callId).put("output", result)))
+                .put("input", callOutputs)
                 .put("stream", true).put("store", false)
-            payload.optJSONArray("tools")?.let { activePayload.put("tools", it) }
+            nextTools?.let { activePayload.put("tools", it) }
             payload.optString("instructions").takeIf { it.isNotBlank() }?.let { activePayload.put("instructions", it) }
             applyPromptCacheOptions(activePayload, request.model.lowercase(), request.options, xai)
         }
@@ -316,7 +356,11 @@ class OpenAiResponsesDirect(
             val container = JSONObject().put("type", "auto")
             if (containerFileIds.isNotEmpty()) container.put("file_ids", JSONArray(containerFileIds))
             tools.put(JSONObject().put("type", "code_interpreter").put("container", container))
+            BranchImageTool.openAiResponsesDefinitions().forEach { tools.put(it) }
             payload.put("include", JSONArray().put("code_interpreter_call.outputs"))
+        } else if (options.flag("enable_python") && xai && request.pythonExecutor?.isAvailable == true) {
+            tools.put(PythonTool.openAiResponsesDefinition())
+            BranchImageTool.openAiResponsesDefinitions().forEach { tools.put(it) }
         }
         val skills = options.optJSONArray("skills")
         if (skills != null && skills.length() > 0) tools.put(SkillTool.openAiResponsesDefinition())
@@ -370,6 +414,36 @@ class OpenAiResponsesDirect(
             ids += uploaded
         }
         return ids
+    }
+
+    private suspend fun uploadSingleContainerImage(request: DirectRequest, rawBytes: ByteArray, rawMime: String, slotIndex: Int): String? {
+        val (bytes, ext) = containerImage(rawBytes, rawMime) ?: return null
+        val mime = if (ext == "jpg") "image/jpeg" else "image/$ext"
+        val form = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("purpose", "user_data")
+            .addFormDataPart("file", "input_${slotIndex}.$ext", bytes.toRequestBody(mime.toMediaType()))
+            .build()
+        val (body, _) = http.postBytes(
+            "$baseUrl/v1/files",
+            mapOf("Authorization" to "Bearer ${request.apiKey}"),
+            form,
+        )
+        return JSONObject(body.toString(Charsets.UTF_8)).optString("id").takeIf { it.isNotBlank() }
+    }
+
+    private fun updateContainerToolFileIds(tools: JSONArray, fileIds: List<String>): JSONArray {
+        val copy = JSONArray()
+        for (i in 0 until tools.length()) {
+            val item = tools.optJSONObject(i) ?: continue
+            val cloned = JSONObject(item.toString())
+            if (cloned.optString("type") == "code_interpreter") {
+                val container = cloned.optJSONObject("container") ?: JSONObject().put("type", "auto")
+                container.put("file_ids", JSONArray(fileIds))
+                cloned.put("container", container)
+            }
+            copy.put(cloned)
+        }
+        return copy
     }
 
     /** PNG, JPEG, and GIF are container files as-is. Other images are converted to PNG. */

@@ -194,7 +194,7 @@ class DirectEnginesPythonTest {
             print(x)
             ```
             ```python
-            #exec
+            # exec
             print("ok")
             ```
         """.trimIndent()

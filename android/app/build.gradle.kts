@@ -52,7 +52,7 @@ android {
     }
     sourceSets {
         getByName("python") {
-            assets.srcDir(layout.buildDirectory.dir("generated/pyodideAssets"))
+            assets.directories.add("build/generated/pyodideAssets")
         }
     }
     externalNativeBuild {

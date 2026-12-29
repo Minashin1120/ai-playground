@@ -20,6 +20,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.minashin1120.aiplayground.R
@@ -39,6 +40,9 @@ internal fun MathStepProblemBadge(text: String) {
         lineHeight = 13.sp,
         fontWeight = FontWeight.Bold,
         color = fg,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
         modifier = Modifier
             .clip(RoundedCornerShape(999.dp))
             .border(1.dp, border, RoundedCornerShape(999.dp))
@@ -57,6 +61,9 @@ internal fun MathStepBadge(text: String, accentColor: Color) {
         lineHeight = 13.sp,
         fontWeight = FontWeight.Bold,
         color = accentColor,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
         modifier = Modifier
             .clip(RoundedCornerShape(999.dp))
             .border(1.dp, web.theme.rgb(if (web.isLight) 0.30f else 0.35f), RoundedCornerShape(999.dp))

@@ -125,10 +125,18 @@ class MathStepsServerTests(unittest.TestCase):
                 "その模範解答の解法の方針・流れ・文字の置き方・使う公式を骨格（ベース）にして",
                 "分かりやすく拡張（肉付け）する形でステップ解説を作る",
                 "学習者がその模範解答を見ている・理解している前提で話さない",
+                "非公開の指導書",
+                "解答・解説の存在や記述に言及する言い回し",
                 "模範解答で省略されている途中計算（1行1操作）",
                 "印刷された模範解答・解説は学習者自身の手書きノートとは区別する",
             ):
                 self.assertIn(phrase, prompt)
+        simplify_prompt = target.build_math_steps_simplify_prompt(target.MATH_STEPS_DEFAULTS)
+        for phrase in (
+            "模範解答・解説の画像を見ている前提の言い回しを使わない・引き継がない",
+            "学習者の手元に模範解答・解説の画像はない前提で書き直す",
+        ):
+            self.assertIn(phrase, simplify_prompt)
         self.assertNotIn("{{math_", prompt)
 
     def test_prompt_answers_a_quoted_step_without_restarting_from_basics(self):
@@ -218,11 +226,20 @@ class MathStepsServerTests(unittest.TestCase):
                 "基礎知識・公式の提示と再利用",
                 "独立ステップ（「基礎を確認する」「使う公式を確認する」など）は作らない",
                 "「立式直前」に説明する",
+                "教科書・参考書の標準公式を一から導出・証明しない",
+                "問題自体が公式の導出・証明を求めている場合",
+                "一般の文字式を展開・係数比較して一から求め直してはならない",
+                "公式導出の途中式を `### ノートに書く式` に並べたりせず",
                 "先ほど説明した〇〇の公式（実際の公式）より、",
                 "公式の名前だけを書いて実際の公式を省略したり",
             ):
                 self.assertIn(phrase, prompt)
+            self.assertNotIn("「そういう公式だから」で押し切らず", prompt)
+            for ctrl in ("\x07", "\x08", "\f", "\t"):
+                self.assertNotIn(ctrl, prompt)
             self.assertNotIn("{{math_", prompt)
+        simplify_prompt = target.build_math_steps_simplify_prompt(target.MATH_STEPS_DEFAULTS)
+        self.assertIn("一般の文字式で展開・係数比較して一から求め直す回り道ステップは作らない", simplify_prompt)
 
     def test_prompt_requires_diagrams_and_variation_tables(self):
         prompt_auto = target.build_math_steps_system_prompt({"diagrams": "auto"})

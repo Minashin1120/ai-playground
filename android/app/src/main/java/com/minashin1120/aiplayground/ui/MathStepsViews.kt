@@ -30,8 +30,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -509,6 +510,7 @@ internal fun rememberMathStepsTapEffect(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun MathStepsAllStepsList(
     steps: List<MathStepView>,
@@ -574,30 +576,36 @@ internal fun MathStepsAllStepsList(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            Text(
-                                "ステップ ${idx + 1}",
-                                fontSize = 11.sp,
-                                lineHeight = 15.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = accentColor,
-                            )
-                            if (stepItem.problemLabel.isNotBlank()) {
-                                MathStepProblemBadge(stepItem.problemLabel)
-                            }
-                            val itemBadge = mathStepBadgeText(stepItem)
-                            if (itemBadge.isNotEmpty()) {
-                                MathStepBadge(itemBadge, accentColor)
-                            }
-                            if (stepItem.title.isNotBlank()) {
+                            FlowRow(
+                                Modifier.weight(1f),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                itemVerticalAlignment = Alignment.CenterVertically,
+                            ) {
                                 Text(
-                                    stepItem.title,
+                                    "ステップ ${idx + 1}",
                                     fontSize = 11.sp,
                                     lineHeight = 15.sp,
-                                    color = web.muted,
-                                    modifier = Modifier.weight(1f),
+                                    fontWeight = FontWeight.Bold,
+                                    color = accentColor,
+                                    maxLines = 1,
+                                    softWrap = false,
                                 )
-                            } else {
-                                Spacer(Modifier.weight(1f))
+                                if (stepItem.problemLabel.isNotBlank()) {
+                                    MathStepProblemBadge(stepItem.problemLabel)
+                                }
+                                val itemBadge = mathStepBadgeText(stepItem)
+                                if (itemBadge.isNotEmpty()) {
+                                    MathStepBadge(itemBadge, accentColor)
+                                }
+                                if (stepItem.title.isNotBlank()) {
+                                    Text(
+                                        stepItem.title,
+                                        fontSize = 11.sp,
+                                        lineHeight = 15.sp,
+                                        color = web.muted,
+                                    )
+                                }
                             }
                             Text(
                                 "ここから",
@@ -605,6 +613,8 @@ internal fun MathStepsAllStepsList(
                                 lineHeight = 14.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = accentColor,
+                                maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(999.dp))
                                     .border(1.dp, web.theme.rgb(if (web.isLight) 0.30f else 0.38f), RoundedCornerShape(999.dp))
@@ -785,6 +795,7 @@ internal fun mathStepsStickyHeaderShiftPx(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun MathStepsStickyHeader(
     modifier: Modifier,
@@ -840,9 +851,10 @@ internal fun MathStepsStickyHeader(
         ) {
             FaIcon(R.drawable.fa_solid_lightbulb, null, size = 12.dp, tint = web.theme300)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         if (params.showAllActive) "全 ${params.stepsCount}${if (params.streaming) "+" else ""} ステップ"
@@ -851,6 +863,8 @@ internal fun MathStepsStickyHeader(
                         lineHeight = 17.sp,
                         fontWeight = FontWeight.Bold,
                         color = params.accentColor,
+                        maxLines = 1,
+                        softWrap = false,
                     )
                     if (!params.showAllActive && params.problemLabel.isNotBlank()) {
                         MathStepProblemBadge(params.problemLabel)
@@ -898,6 +912,8 @@ internal fun MathStepsStickyHeader(
                         lineHeight = 15.sp,
                         fontWeight = FontWeight.Bold,
                         color = params.accentColor,
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
                             .border(1.dp, web.lineStrong, RoundedCornerShape(999.dp))

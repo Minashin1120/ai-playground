@@ -7510,6 +7510,7 @@ body:not(.liquid-glass-mode) #send-btn.pulse-ready {
     font-weight: 800;
     letter-spacing: 0.02em;
     color: var(--theme-300, #7dd3fc);
+    white-space: nowrap;
 }
 .math-steps-problem-badge {
     display: inline-flex;
@@ -7582,8 +7583,9 @@ body:not(.liquid-glass-mode) #send-btn.pulse-ready {
 }
 .math-steps-all-head {
     display: flex;
-    align-items: baseline;
-    gap: 0.45rem;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.3rem 0.45rem;
     width: 100%;
     padding: 0 0 0.35rem;
     margin-bottom: 0.35rem;

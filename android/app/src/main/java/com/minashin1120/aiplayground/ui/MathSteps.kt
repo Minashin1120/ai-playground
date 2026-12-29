@@ -73,6 +73,29 @@ internal class MessageItemCoordsRef {
 
 internal val LocalMessageItemCoordsRef = compositionLocalOf<MessageItemCoordsRef?> { null }
 
+/** In-memory step selection carried across the live-stream bubble to stored-message handoff. */
+internal data class MathStepsLiveProgress(
+    val current: Int,
+    val maxReached: Int,
+    val showAll: Boolean = false,
+)
+
+/**
+ * Keeps the reader's step position while a streaming bubble (`LiveMessage`) is replaced by the
+ * finalized message row (`MessageBubble`) under the same carried-over [ConversationKeyTracker] key.
+ */
+internal class MathStepsLiveProgressStore {
+    private val entries = HashMap<String, MathStepsLiveProgress>()
+
+    fun save(stateKey: String, current: Int, maxReached: Int, showAll: Boolean) {
+        entries[stateKey] = MathStepsLiveProgress(current, maxReached, showAll)
+    }
+
+    fun consume(stateKey: String): MathStepsLiveProgress? = entries.remove(stateKey)
+}
+
+internal val LocalMathStepsLiveProgressStore = compositionLocalOf<MathStepsLiveProgressStore?> { null }
+
 /** Shared layout metrics between [MathStepsContent] and [MessageControlsOverlay] inside a bubble. */
 internal class MathStickyHeaderMetrics {
     var containerHeightPx: Int = 0
@@ -192,13 +215,19 @@ private fun MathStepsBody(
 ) {
     val saved = message.mathStepsState
     val stateKey = stateKeyOverride ?: message.conversationKey ?: message.id
+    val liveProgressStore = LocalMathStepsLiveProgressStore.current
+    val handoff = remember(stateKey, streaming) {
+        if (!streaming) liveProgressStore?.consume(stateKey) else null
+    }
     var expanded by remember(stateKey) { mutableStateOf(saved?.expanded.orEmpty()) }
     var simplified by remember(stateKey) { mutableStateOf(saved?.simplified.orEmpty()) }
     val steps = remember(original, expanded) { buildMathStepViews(original, expanded) }
     val lastIndex = steps.lastIndex
-    var current by remember(stateKey) { mutableIntStateOf((saved?.current ?: 0).coerceIn(0, lastIndex)) }
-    var maxReached by remember(stateKey) { mutableIntStateOf((saved?.maxReached ?: current).coerceIn(0, lastIndex)) }
-    var savedCurrent by remember(stateKey) { mutableIntStateOf(saved?.current ?: 0) }
+    val initialCurrent = (handoff?.current ?: saved?.current ?: 0).coerceIn(0, lastIndex)
+    val initialMaxReached = maxOf(handoff?.maxReached ?: 0, saved?.maxReached ?: initialCurrent).coerceIn(0, lastIndex)
+    var current by remember(stateKey) { mutableIntStateOf(initialCurrent) }
+    var maxReached by remember(stateKey) { mutableIntStateOf(initialMaxReached) }
+    var savedCurrent by remember(stateKey) { mutableIntStateOf(if (handoff != null) initialCurrent else (saved?.current ?: 0)) }
     var syncedMessageId by remember(stateKey) { mutableStateOf(message.id) }
     var navTick by remember(stateKey) { mutableIntStateOf(0) }
     var navDir by remember(stateKey) { mutableIntStateOf(0) }
@@ -211,7 +240,7 @@ private fun MathStepsBody(
     val isSimplifyingAll = if (display.externalSimplifying) display.externalSimplifyingAllValue else simplifyingAll
     var simplifyError by remember(stateKey) { mutableStateOf<String?>(null) }
     var simplifyStatus by remember(stateKey) { mutableStateOf<String?>(null) }
-    var showAll by remember(stateKey) { mutableStateOf(false) }
+    var showAll by remember(stateKey) { mutableStateOf(handoff?.showAll ?: false) }
     var pendingScrollToAllIndex by remember(stateKey) { mutableIntStateOf(-1) }
     val headerBottomRootYRef = remember(stateKey) { floatArrayOf(0f) }
     // A quote jump opens the step that contains the quoted text and holds it against a saved-progress echo.
@@ -268,12 +297,34 @@ private fun MathStepsBody(
         if (maxReached > lastIndex) maxReached = lastIndex
     }
 
+    // Persist the reader's step position carried over from the live streaming bubble.
+    LaunchedEffect(stateKey, handoff) {
+        if (handoff == null || streaming || message.id.toIntOrNull() == null) return@LaunchedEffect
+        Diagnostics.log(
+            "math_steps.live_handoff",
+            "index" to initialCurrent,
+            "max" to initialMaxReached,
+            "show_all" to handoff.showAll,
+        )
+        if (initialCurrent > 0 || initialMaxReached > 0) {
+            actions.onProgress(message, initialCurrent, initialMaxReached)
+        }
+    }
+
     // Follow server state or branch switches (`< 1 / 2 >`) cleanly when this slot's message changes.
     LaunchedEffect(message.id, saved, lastIndex) {
         val messageChanged = message.id != syncedMessageId
         if (messageChanged) {
+            val prevId = syncedMessageId
             syncedMessageId = message.id
             if (simplifyStream == null) {
+                // Keep the reader's in-progress step when a live bubble transitions to a stored message.
+                if (prevId == "live" && saved == null) {
+                    if (message.id.toIntOrNull() != null && (current > 0 || maxReached > 0)) {
+                        actions.onProgress(message, current, maxReached)
+                    }
+                    return@LaunchedEffect
+                }
                 val nextExpanded = saved?.expanded.orEmpty()
                 val nextSimplified = saved?.simplified.orEmpty()
                 val rebuiltLast = buildMathStepViews(original, nextExpanded).lastIndex.coerceAtLeast(0)
@@ -325,6 +376,9 @@ private fun MathStepsBody(
         simplifyStatus = null
         if (source != "swipe" && dragOffset.value != 0f) {
             swipeScope.launch { dragOffset.snapTo(0f) }
+        }
+        if (streaming || message.id == "live") {
+            liveProgressStore?.save(stateKey, next, maxReached, showAll)
         }
         if (next != prev) {
             actions.onProgress(message, next, maxReached)
@@ -418,6 +472,9 @@ private fun MathStepsBody(
             val next = !showAll
             pendingScrollToAllIndex = if (next) current else -1
             showAll = next
+            if (streaming || message.id == "live") {
+                liveProgressStore?.save(stateKey, current, maxReached, next)
+            }
             Diagnostics.log("math_steps.toggle_show_all", "show_all" to next, "index" to current)
             if (!next) actions.onScrollToTop()
         }

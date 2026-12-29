@@ -125,6 +125,42 @@ class MathStepsSourceContractTests(unittest.TestCase):
         proc = subprocess.run([node, '-e', script], capture_output=True, text=True, check=False)
         self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
 
+    def test_math_steps_header_badges_wrap_without_vertical_collapse(self):
+        sections_kt = _read(
+            'android/app/src/main/java/com/minashin1120/aiplayground/ui/MathStepsSections.kt'
+        )
+        for fn_name in ('fun MathStepProblemBadge(', 'fun MathStepBadge('):
+            start = sections_kt.index(fn_name)
+            snippet = sections_kt[start:start + 700]
+            self.assertIn('maxLines = 1', snippet, fn_name)
+            self.assertIn('softWrap = false', snippet, fn_name)
+            self.assertIn('overflow = TextOverflow.Ellipsis', snippet, fn_name)
+
+        views_kt = _read(
+            'android/app/src/main/java/com/minashin1120/aiplayground/ui/MathStepsViews.kt'
+        )
+        for fn_name in ('fun MathStepsAllStepsList(', 'fun MathStepsStickyHeader('):
+            start = views_kt.index(fn_name)
+            next_comp = views_kt.find('\n@Composable', start + len(fn_name))
+            snippet = views_kt[start:] if next_comp < 0 else views_kt[start:next_comp]
+            self.assertIn('FlowRow(', snippet, fn_name)
+            self.assertIn('itemVerticalAlignment = Alignment.CenterVertically', snippet, fn_name)
+
+        css_files = sorted(
+            p for p in (APP_ROOT / 'static/css').glob('chat.custom.v*.css')
+            if '.min.' not in p.name
+        )
+        self.assertTrue(css_files)
+        css = css_files[-1].read_text(encoding='utf-8')
+        for selector in ('.math-steps-header {', '.math-steps-all-head {'):
+            start = css.index(selector)
+            block = css[start:css.index('}', start)]
+            self.assertIn('flex-wrap: wrap;', block, selector)
+        for selector in ('.math-steps-counter {', '.math-steps-problem-badge {', '.math-steps-badge {'):
+            start = css.index(selector)
+            block = css[start:css.index('}', start)]
+            self.assertIn('white-space: nowrap;', block, selector)
+
 
 @unittest.skipUnless(importlib.util.find_spec('playwright'), 'playwright is not installed')
 class MathStepsBrowserTests(unittest.TestCase):

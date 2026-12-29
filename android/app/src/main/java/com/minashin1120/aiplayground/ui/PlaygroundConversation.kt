@@ -548,7 +548,11 @@ private fun ConversationContent(
         }
         Box(Modifier.weight(1f).fillMaxHeight().onBackgroundTap(onTap = { focusManager.clearFocus() }, onUnhandledTap = { activeMessageId = null },
             listPosition = { scroll.firstVisibleItemIndex to scroll.firstVisibleItemScrollOffset })) {
-            CompositionLocalProvider(LocalConversationViewportBounds provides viewportBounds) {
+            val mathStepsLiveProgress = remember(state.chatNavigationId) { MathStepsLiveProgressStore() }
+            CompositionLocalProvider(
+                LocalConversationViewportBounds provides viewportBounds,
+                LocalMathStepsLiveProgressStore provides mathStepsLiveProgress,
+            ) {
             LazyColumn(
                 state = scroll,
                 modifier = Modifier.fillMaxSize().widthIn(max = 832.dp).align(Alignment.TopCenter).nestedScroll(followConnection)

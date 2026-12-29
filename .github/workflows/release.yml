@@ -18,11 +18,16 @@ on:
       # Two-stage release stages:
       #   build-standard -> publish-standard (published at existing speed)
       #   build-python   -> publish-python   (appended to the same GitHub Release)
-      # Manual / tag runs default to 'all'.
+      # Manual / tag runs default to 'all'; 'python-only' appends Python APKs to an existing standard release.
       stage:
         required: false
         default: all
         type: string
+      # Set when recovering missing embedded Python APKs for an already-published standard release.
+      allow_python_recovery:
+        required: false
+        default: false
+        type: boolean
   workflow_dispatch:
     inputs:
       source_sha:
@@ -35,6 +40,14 @@ on:
         required: false
         default: ''
         type: string
+      stage:
+        description: 'Release stage: all (standard + python) or python-only (append Python APKs to existing standard release)'
+        required: false
+        default: all
+        type: choice
+        options:
+          - all
+          - python-only
   push:
     tags: ['android-v*']
 
@@ -56,9 +69,12 @@ jobs:
         name: Validate source and release version
         id: version
         env:
+          GH_TOKEN: ${{ github.token }}
           INPUT_TAG: ${{ inputs.tag_name }}
           STAGE: ${{ inputs.stage || 'all' }}
+          ALLOW_PYTHON_RECOVERY: ${{ (inputs.allow_python_recovery == true || inputs.stage == 'python-only') && 'true' || 'false' }}
         run: |
+          set -euo pipefail
           git fetch origin main
           git merge-base --is-ancestor HEAD origin/main
           VERSION=$(sed -n 's/^VERSION_NAME=//p' android/version.properties)
@@ -68,19 +84,61 @@ jobs:
           TAG="android-v$VERSION"
           [[ -z "$INPUT_TAG" || "$INPUT_TAG" == "$TAG" ]]
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then [[ "${GITHUB_REF#refs/tags/}" == "$TAG" ]]; fi
-          # Android CI verifies every build input change, but only a new VERSION_NAME is released.
+          # Android CI verifies every build input change, but only a new VERSION_NAME is released,
+          # unless an existing standard release is missing embedded Python APKs and only Python-only paths changed.
           PUBLISH=true
+          PYTHON_RECOVERY=false
           if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
             git fetch origin "refs/tags/$TAG:refs/tags/$TAG"
-            if [[ "$(git rev-parse "$TAG^{commit}")" != "$(git rev-parse HEAD)" ]]; then
+            TAG_COMMIT=$(git rev-parse "$TAG^{commit}")
+            HEAD_COMMIT=$(git rev-parse HEAD)
+            if [[ "$ALLOW_PYTHON_RECOVERY" == "true" ]]; then
+              assets=$(gh release view "$TAG" --json assets --jq '.assets[].name' 2>/dev/null || true)
+              if ! grep -qx 'app-release.apk' <<< "$assets"; then
+                echo "Python-only recovery requires existing standard release $TAG with app-release.apk." >&2
+                exit 1
+              fi
+              if grep -qx 'app-python-release.apk' <<< "$assets"; then
+                echo "::notice title=Embedded Python already published::$TAG already includes embedded Python APKs; retaining existing assets."
+                PUBLISH=false
+              else
+                git merge-base --is-ancestor "$TAG_COMMIT" "$HEAD_COMMIT" || {
+                  echo "HEAD must be a descendant of $TAG ($TAG_COMMIT) for Python-only recovery." >&2
+                  exit 1
+                }
+                disallowed=""
+                if [[ "$TAG_COMMIT" != "$HEAD_COMMIT" ]]; then
+                  while IFS= read -r path; do
+                    [[ -z "$path" ]] && continue
+                    case "$path" in
+                      android/app/src/python/*|android/app/src/testPython/*|android/app/pyodide/*|.github/workflows/android.yml|.github/workflows/release.yml|android/README.md|android/ANDROID_ONLY.md|android/WEB_PARITY.md|android/docs/*|deploy/ANDROID_CLIENT.md)
+                        ;;
+                      *)
+                        disallowed+="${disallowed:+, }$path"
+                        ;;
+                    esac
+                  done < <(git diff --name-only "$TAG_COMMIT" "$HEAD_COMMIT")
+                fi
+                if [[ -n "$disallowed" ]]; then
+                  echo "Refusing Python-only recovery for $TAG: changes outside Python-only paths ($disallowed) affect the standard edition. Increment VERSION_CODE/VERSION_NAME instead." >&2
+                  exit 1
+                fi
+                PYTHON_RECOVERY=true
+                echo "::notice title=Python-only recovery verified::Appending embedded Python APKs built from $HEAD_COMMIT to existing standard release $TAG ($TAG_COMMIT)."
+              fi
+            elif [[ "$TAG_COMMIT" != "$HEAD_COMMIT" ]]; then
               [[ "$STAGE" != all ]] || {
                 echo 'Version already belongs to another commit. Increment Android version.properties.' >&2; exit 1;
               }
               echo "::notice title=No Android release::$TAG belongs to an earlier commit; VERSION_NAME is unchanged, so this commit is only verified."
               PUBLISH=false
             fi
+          elif [[ "$STAGE" == "python-only" ]]; then
+            echo "Stage 'python-only' requires existing standard release tag $TAG on origin." >&2
+            exit 1
           fi
           echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
+          echo "python_recovery=$PYTHON_RECOVERY" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "notes_file=$NOTES_FILE" >> "$GITHUB_OUTPUT"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
@@ -107,7 +165,7 @@ jobs:
             tasks="lintStandardRelease $tasks"
           fi
           if [ "$SKIP_UNIT_TESTS" != "true" ]; then
-            tasks="testStandardDebugUnitTest $tasks"
+            tasks="testStandardDebugUnitTest -Proborazzi.test.record=true $tasks"
           fi
           if ! bash ci/run-gradle.sh "$RUNNER_TEMP/release-standard-build.log" $tasks; then
             tail -n 120 "$RUNNER_TEMP/release-standard-build.log"
@@ -165,7 +223,7 @@ jobs:
           retention-days: 90
 
   build-python:
-    if: inputs.stage == '' || inputs.stage == 'all' || inputs.stage == 'build-python'
+    if: inputs.stage == '' || inputs.stage == 'all' || inputs.stage == 'build-python' || inputs.stage == 'python-only'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -183,25 +241,87 @@ jobs:
           bash android/ci/verify-keystore.sh
       - name: Install Android SDK components
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;36.0.0"'
+      - name: Embedded Python unit tests
+        if: ${{ !inputs.skip_unit_tests }}
+        working-directory: android
+        run: |
+          set +e
+          bash ci/run-gradle.sh "$RUNNER_TEMP/python-unit-tests.log" testPythonDebugUnitTest -Proborazzi.test.record=true
+          status=$?
+          if [[ $status -ne 0 ]]; then
+            tail -n 120 "$RUNNER_TEMP/python-unit-tests.log"
+            {
+              echo '### Android Python unit test failure tail'
+              echo '```text'
+              tail -n 120 "$RUNNER_TEMP/python-unit-tests.log"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            compiler_errors=$(grep -E '^e: ' "$RUNNER_TEMP/python-unit-tests.log" | head -n 40 || true)
+            test_failures=$(python3 - <<'PY' || true
+          import glob, xml.etree.ElementTree as ET
+          for path in sorted(glob.glob('app/build/test-results/testPythonDebugUnitTest/TEST-*.xml')):
+              for case in ET.parse(path).getroot().iter('testcase'):
+                  for failure in list(case.findall('failure')) + list(case.findall('error')):
+                      message = (failure.get('message') or failure.get('type') or '').strip().splitlines()
+                      print(f"{case.get('classname')}.{case.get('name')}: {message[0] if message else 'failed'}")
+          PY
+          )
+            if [[ -n "$test_failures" ]]; then
+              {
+                echo '### Failing Python unit tests'
+                echo '```text'
+                echo "$test_failures"
+                echo '```'
+              } >> "$GITHUB_STEP_SUMMARY"
+              detail=$(printf 'Failing tests:\n%s\n' "$test_failures" | sed 's/%/%25/g; s/\r/%0D/g' | awk 'BEGIN { ORS="%0A" } { print }')
+            elif [[ -n "$compiler_errors" ]]; then
+              detail=$(printf '%s\n' "$compiler_errors" | sed 's/%/%25/g; s/\r/%0D/g' | awk 'BEGIN { ORS="%0A" } { print }')
+            else
+              failure_context=$(grep -E -B 3 -A 20 '(^FAILURE:|^\* What went wrong:|^> Task .* FAILED|Execution failed for task|There were failing tests)' "$RUNNER_TEMP/python-unit-tests.log" | tail -n 120 || true)
+              if [[ -z "$failure_context" ]]; then
+                failure_context=$(tail -n 120 "$RUNNER_TEMP/python-unit-tests.log")
+              fi
+              detail=$(printf '%s\n' "$failure_context" | sed 's/%/%25/g; s/\r/%0D/g' | awk 'BEGIN { ORS="%0A" } { print }')
+            fi
+            echo "::error title=Android Python unit test failure::$detail"
+            exit "$status"
+          fi
+          tail -n 40 "$RUNNER_TEMP/python-unit-tests.log"
       - name: Prepare verified Pyodide offline assets
         run: bash android/app/pyodide/prepare-assets.sh
       - name: Build and validate embedded Python release APKs
         working-directory: android
         env:
-          SKIP_UNIT_TESTS: ${{ inputs.skip_unit_tests && 'true' || 'false' }}
           SKIP_LINT: ${{ inputs.skip_lint && 'true' || 'false' }}
         run: |
+          set +e
           tasks="assemblePythonRelease"
           if [ "$SKIP_LINT" != "true" ]; then
             tasks="lintPythonRelease $tasks"
           fi
-          if [ "$SKIP_UNIT_TESTS" != "true" ]; then
-            tasks="testPythonDebugUnitTest $tasks"
-          fi
-          if ! bash ci/run-gradle.sh "$RUNNER_TEMP/release-python-build.log" $tasks; then
+          bash ci/run-gradle.sh "$RUNNER_TEMP/release-python-build.log" $tasks
+          status=$?
+          if [[ $status -ne 0 ]]; then
             tail -n 120 "$RUNNER_TEMP/release-python-build.log"
-            exit 1
+            {
+              echo '### Android Python release build failure tail'
+              echo '```text'
+              tail -n 120 "$RUNNER_TEMP/release-python-build.log"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            lint_errors=$(grep -E ':[0-9]+: Error:' "$RUNNER_TEMP/release-python-build.log" | head -n 20 || true)
+            compiler_errors=$(grep -E '^e: ' "$RUNNER_TEMP/release-python-build.log" | head -n 40 || true)
+            if [[ -n "$lint_errors" ]]; then
+              detail=$(printf '%s\n' "$lint_errors" | sed 's/%/%25/g; s/\r/%0D/g' | awk 'BEGIN { ORS="%0A" } { print }')
+            elif [[ -n "$compiler_errors" ]]; then
+              detail=$(printf '%s\n' "$compiler_errors" | sed 's/%/%25/g; s/\r/%0D/g' | awk 'BEGIN { ORS="%0A" } { print }')
+            else
+              detail=$(tail -n 120 "$RUNNER_TEMP/release-python-build.log" | sed 's/%/%25/g; s/\r/%0D/g' | awk 'BEGIN { ORS="%0A" } { print }')
+            fi
+            echo "::error title=Android Python release build failure::$detail"
+            exit "$status"
           fi
+          set -e
           mkdir -p "$RUNNER_TEMP/release-python-apks" app/build/outputs/apk/release
           cp app/build/outputs/apk/python/release/app-python-release.apk "$RUNNER_TEMP/release-python-apks/app-python-release.apk"
           for abi in arm64-v8a armeabi-v7a; do
@@ -259,6 +379,15 @@ jobs:
             android/ci/signing-fingerprint.txt
           if-no-files-found: error
           retention-days: 90
+      - name: Python test and lint reports
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: android-python-reports
+          path: |
+            android/app/build/reports/
+          if-no-files-found: ignore
+          retention-days: 14
 
   publish-standard:
     needs: build-standard
@@ -319,7 +448,12 @@ jobs:
 
   publish-python:
     needs: [build-python, publish-standard]
-    if: ${{ !cancelled() && (inputs.stage == 'publish-python' || ((inputs.stage == '' || inputs.stage == 'all') && needs.build-python.result == 'success' && needs.publish-standard.result == 'success')) }}
+    if: >-
+      !cancelled() && (
+        inputs.stage == 'publish-python'
+        || (inputs.stage == 'python-only' && needs.build-python.result == 'success')
+        || ((inputs.stage == '' || inputs.stage == 'all') && needs.build-python.result == 'success' && needs.publish-standard.result == 'success')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:
@@ -347,11 +481,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
           SOURCE_SHA: ${{ steps.version.outputs.sha }}
+          PYTHON_RECOVERY: ${{ steps.version.outputs.python_recovery }}
         run: |
+          set -euo pipefail
           git fetch origin "refs/tags/$TAG:refs/tags/$TAG"
-          [[ "$(git rev-parse "$TAG^{commit}")" == "$SOURCE_SHA" ]] || {
-            echo 'Version tag points to a different commit; refusing to upload Python assets.' >&2; exit 1;
-          }
+          TAG_COMMIT=$(git rev-parse "$TAG^{commit}")
+          if [[ "$PYTHON_RECOVERY" != "true" ]]; then
+            [[ "$TAG_COMMIT" == "$SOURCE_SHA" ]] || {
+              echo 'Version tag points to a different commit; refusing to upload Python assets.' >&2; exit 1;
+            }
+          fi
           existing=$(gh release view "$TAG" --json assets --jq '.assets[].name')
           if grep -qx 'app-python-release.apk' <<< "$existing"; then
             echo 'Existing embedded Python assets retained; not overwritten.'
@@ -363,4 +502,11 @@ jobs:
               "$RUNNER_TEMP/release-python/app/build/outputs/apk/release/app-python-arm64-v8a-release.apk.sha256" \
               "$RUNNER_TEMP/release-python/app/build/outputs/apk/release/app-python-armeabi-v7a-release.apk" \
               "$RUNNER_TEMP/release-python/app/build/outputs/apk/release/app-python-armeabi-v7a-release.apk.sha256"
+            if [[ "$PYTHON_RECOVERY" == "true" ]]; then
+              {
+                echo "### Embedded Python recovery publish"
+                echo "- Release: \`$TAG\` (standard tag commit: \`$TAG_COMMIT\`)"
+                echo "- Embedded Python APK source commit: \`$SOURCE_SHA\`"
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
           fi

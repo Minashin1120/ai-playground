@@ -58,6 +58,7 @@ jobs:
       sha: ${{ steps.key.outputs.sha }}
       skip_unit_tests: ${{ steps.skip.outputs.unit_tests }}
       skip_lint: ${{ steps.skip.outputs.lint }}
+      python_only_recovery: ${{ steps.recovery.outputs.enabled }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -89,10 +90,56 @@ jobs:
           if [[ "$unit_tests" == true || "$lint" == true ]]; then
             echo "::notice title=Android checks skipped::unit tests skipped=$unit_tests, lint skipped=$lint"
           fi
+      - name: Detect Python-only recovery
+        id: recovery
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ steps.key.outputs.sha }}
+        run: |
+          set -euo pipefail
+          RECOVERY=false
+          VERSION=$(sed -n 's/^VERSION_NAME=//p' android/version.properties)
+          if [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            TAG="android-v$VERSION"
+            if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
+              git fetch origin "refs/tags/$TAG:refs/tags/$TAG"
+              TAG_COMMIT=$(git rev-parse "$TAG^{commit}")
+              if assets=$(gh release view "$TAG" --json assets --jq '.assets[].name' 2>/dev/null); then
+                has_standard=false
+                has_python=false
+                if grep -qx 'app-release.apk' <<< "$assets"; then has_standard=true; fi
+                if grep -qx 'app-python-release.apk' <<< "$assets"; then has_python=true; fi
+                if [[ "$has_standard" == true && "$has_python" == false ]]; then
+                  if git merge-base --is-ancestor "$TAG_COMMIT" "$SOURCE_SHA"; then
+                    disallowed=""
+                    if [[ "$TAG_COMMIT" != "$SOURCE_SHA" ]]; then
+                      while IFS= read -r path; do
+                        [[ -z "$path" ]] && continue
+                        case "$path" in
+                          android/app/src/python/*|android/app/src/testPython/*|android/app/pyodide/*|.github/workflows/android.yml|.github/workflows/release.yml|android/README.md|android/ANDROID_ONLY.md|android/WEB_PARITY.md|android/docs/*|deploy/ANDROID_CLIENT.md)
+                            ;;
+                          *)
+                            disallowed+="${disallowed:+, }$path"
+                            ;;
+                        esac
+                      done < <(git diff --name-only "$TAG_COMMIT" "$SOURCE_SHA")
+                    fi
+                    if [[ -z "$disallowed" ]]; then
+                      RECOVERY=true
+                      echo "::notice title=Python-only recovery::Standard edition for $TAG is already published and diff touches Python-only paths; skipping standard build and appending embedded Python APKs."
+                    else
+                      echo "::notice title=Python-only recovery skipped::$TAG lacks embedded Python APKs, but changes outside Python-only paths ($disallowed) affect the standard edition; increment VERSION_CODE/VERSION_NAME to publish both editions."
+                    fi
+                  fi
+                fi
+              fi
+            fi
+          fi
+          echo "enabled=$RECOVERY" >> "$GITHUB_OUTPUT"
 
   build:
     needs: bootstrap
-    if: always() && (github.event_name == 'pull_request' || needs.bootstrap.result == 'success')
+    if: always() && (github.event_name == 'pull_request' || (needs.bootstrap.result == 'success' && needs.bootstrap.outputs.python_only_recovery != 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 35
     outputs:
@@ -123,6 +170,7 @@ jobs:
         env:
           SKIP_UNIT_TESTS: ${{ needs.bootstrap.outputs.skip_unit_tests == 'true' && 'true' || 'false' }}
           SKIP_LINT: ${{ needs.bootstrap.outputs.skip_lint == 'true' && 'true' || 'false' }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           set +e
           tasks="assembleStandardDebug"
@@ -130,7 +178,11 @@ jobs:
             tasks="lintStandardDebug $tasks"
           fi
           if [[ "$SKIP_UNIT_TESTS" != "true" ]]; then
-            tasks="testStandardDebugUnitTest -Proborazzi.test.record=true testPythonDebugUnitTest $tasks"
+            if [[ "$EVENT_NAME" == "pull_request" ]]; then
+              tasks="testStandardDebugUnitTest -Proborazzi.test.record=true testPythonDebugUnitTest $tasks"
+            else
+              tasks="testStandardDebugUnitTest -Proborazzi.test.record=true $tasks"
+            fi
           fi
           bash ci/run-gradle.sh "$RUNNER_TEMP/android-build.log" $tasks
           status=$?
@@ -235,9 +287,10 @@ jobs:
           retention-days: 14
 
   # Standard and Python editions build in parallel alongside debug.
+  # During Python-only recovery, standard jobs are skipped so existing standard releases are not rebuilt.
   release-standard:
     needs: bootstrap
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.bootstrap.outputs.python_only_recovery != 'true'
     permissions:
       contents: write
     uses: ./.github/workflows/release.yml
@@ -255,14 +308,15 @@ jobs:
     uses: ./.github/workflows/release.yml
     with:
       source_sha: ${{ needs.bootstrap.outputs.sha }}
-      skip_unit_tests: true
+      skip_unit_tests: ${{ needs.bootstrap.outputs.skip_unit_tests == 'true' }}
       skip_lint: ${{ needs.bootstrap.outputs.skip_lint == 'true' }}
       stage: build-python
+      allow_python_recovery: ${{ needs.bootstrap.outputs.python_only_recovery == 'true' }}
 
   # Stage 1: publish the standard edition immediately without waiting for the Python build.
   publish-standard:
-    needs: [build, release-standard]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [bootstrap, build, release-standard]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.bootstrap.outputs.python_only_recovery != 'true'
     permissions:
       contents: write
     uses: ./.github/workflows/release.yml
@@ -272,19 +326,30 @@ jobs:
 
   # Stage 2: append the embedded Python edition APKs to the same GitHub Release automatically.
   publish-python:
-    needs: [build, publish-standard, release-python]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [bootstrap, build, publish-standard, release-python]
+    if: >-
+      !cancelled()
+      && github.event_name != 'pull_request'
+      && github.ref == 'refs/heads/main'
+      && needs.release-python.result == 'success'
+      && (needs.bootstrap.outputs.python_only_recovery == 'true' || (needs.build.result == 'success' && needs.publish-standard.result == 'success'))
     permissions:
       contents: write
     uses: ./.github/workflows/release.yml
     with:
-      source_sha: ${{ needs.build.outputs.sha }}
+      source_sha: ${{ needs.bootstrap.outputs.python_only_recovery == 'true' && needs.bootstrap.outputs.sha || needs.build.outputs.sha }}
       stage: publish-python
+      allow_python_recovery: ${{ needs.bootstrap.outputs.python_only_recovery == 'true' }}
 
   # Published APKs live on the GitHub Release, so artifacts from earlier runs only consume Actions storage.
   prune-artifacts:
-    needs: [publish-standard, publish-python]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [bootstrap, publish-standard, publish-python]
+    if: >-
+      !cancelled()
+      && github.event_name != 'pull_request'
+      && github.ref == 'refs/heads/main'
+      && needs.publish-python.result == 'success'
+      && (needs.bootstrap.outputs.python_only_recovery == 'true' || needs.publish-standard.result == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

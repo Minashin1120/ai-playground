@@ -386,13 +386,17 @@ class ReleaseScriptContractTests(unittest.TestCase):
         self.assertIn("Android Release: none (VERSION_NAME unchanged", record)
 
     def test_android_ci_publishes_only_a_new_version(self):
-        # Build-setting commits keep the version; CI verifies them and skips the Release instead of failing.
+        # Build-setting commits keep the version; CI verifies them and skips the Release instead of failing,
+        # unless an existing standard release is missing embedded Python APKs and only Python-only paths changed.
         release = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
         validate = release.split("      - &validate\n", 1)[1].split("\n      - ", 1)[0]
         self.assertIn('echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"', validate)
+        self.assertIn('echo "python_recovery=$PYTHON_RECOVERY" >> "$GITHUB_OUTPUT"', validate)
         self.assertIn('[[ "$STAGE" != all ]]', validate)
-        publish = release.split("\n  publish:\n", 1)[1]
-        self.assertEqual(publish.count("if: steps.version.outputs.publish == 'true'"), 3)
+        publish_standard = release.split("\n  publish-standard:\n", 1)[1].split("\n  publish-python:\n", 1)[0]
+        publish_python = release.split("\n  publish-python:\n", 1)[1]
+        self.assertEqual(publish_standard.count("if: steps.version.outputs.publish == 'true'"), 3)
+        self.assertEqual(publish_python.count("if: steps.version.outputs.publish == 'true'"), 3)
 
     def test_android_workflow_paths_match_release_classification(self):
         workflow = (ROOT / ".github" / "workflows" / "android.yml").read_text(
@@ -405,12 +409,17 @@ class ReleaseScriptContractTests(unittest.TestCase):
             self.assertIn(f"'{prefix}**'", workflow, prefix)
 
     def test_android_release_after_ci_skips_the_repeated_unit_tests(self):
-        # The build job already ran them on the same commit; a manual or tag-triggered release still runs them.
+        # Standard unit tests run in `build` (skipped in `build-standard`); Python unit tests run in `build-python`
+        # so a Python-only test failure never blocks publishing the standard edition.
         release = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
         android = (ROOT / ".github" / "workflows" / "android.yml").read_text(encoding="utf-8")
         self.assertIn("skip_unit_tests:", release)
-        self.assertIn('tasks="testDebugUnitTest $tasks"', release)
-        self.assertIn("skip_unit_tests: true", android)
+        self.assertIn('tasks="testStandardDebugUnitTest -Proborazzi.test.record=true $tasks"', release)
+        self.assertIn('testPythonDebugUnitTest -Proborazzi.test.record=true', release)
+        release_standard = android.split("\n  release-standard:\n", 1)[1].split("\n  release-python:\n", 1)[0]
+        release_python = android.split("\n  release-python:\n", 1)[1].split("\n  publish-standard:\n", 1)[0]
+        self.assertIn("skip_unit_tests: true", release_standard)
+        self.assertIn("skip_unit_tests: ${{ needs.bootstrap.outputs.skip_unit_tests == 'true' }}", release_python)
 
     def test_android_ci_skips_checks_only_when_the_commit_asks(self):
         # The record scripts add the trailers; Android CI reads them only on push and keeps the APK build and signing.
@@ -426,42 +435,86 @@ class ReleaseScriptContractTests(unittest.TestCase):
             self.assertNotIn('git_in commit -m "$MESSAGE"', source, name)
 
         android = (ROOT / ".github" / "workflows" / "android.yml").read_text(encoding="utf-8")
-        skip_step = android.split("      - name: Read requested check skips\n", 1)[1].split("\n\n", 1)[0]
+        skip_step = android.split("      - name: Read requested check skips\n", 1)[1].split("\n      - name: ", 1)[0]
         self.assertIn("if: github.event_name == 'push'", skip_step)
         self.assertIn("grep -qx 'Android-Skip-Unit-Tests: true'", skip_step)
         self.assertIn("grep -qx 'Android-Skip-Lint: true'", skip_step)
-        self.assertIn('tasks="testDebugUnitTest -Proborazzi.test.record=true $tasks"', android)
-        self.assertIn('tasks="lintDebug $tasks"', android)
+        self.assertIn('tasks="testStandardDebugUnitTest -Proborazzi.test.record=true $tasks"', android)
+        self.assertIn('tasks="lintStandardDebug $tasks"', android)
         self.assertIn("skip_lint: ${{ needs.bootstrap.outputs.skip_lint == 'true' }}", android)
         self.assertIn("bash android/ci/verify-apk.sh app/build/outputs/apk/debug/app-debug.apk", android)
 
         release = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
         self.assertIn("      skip_lint:\n", release)
-        self.assertIn('tasks="lintRelease $tasks"', release)
+        self.assertIn('tasks="lintStandardRelease $tasks"', release)
+        self.assertIn('tasks="lintPythonRelease $tasks"', release)
         self.assertIn("bash android/ci/verify-apk.sh app/build/outputs/apk/release/app-release.apk", release)
+        self.assertIn("bash android/ci/verify-apk.sh app/build/outputs/apk/release/app-python-release.apk", release)
 
     def test_android_release_builds_alongside_ci_and_publishes_after_both(self):
-        # The release APK no longer waits for the debug build, but the GitHub Release still does.
+        # Standard and Python editions build in parallel alongside debug; standard publishes immediately,
+        # and Python appends to the same GitHub Release automatically.
         def job(path, name):
             text = (ROOT / ".github" / "workflows" / path).read_text(encoding="utf-8")
             body = text.split(f"\n  {name}:\n", 1)[1]
             return body.split("\n\n  ", 1)[0] + "\n"
 
-        release = job("android.yml", "release")
-        self.assertIn("    needs: bootstrap\n", release)
-        self.assertIn("      stage: build\n", release)
-        publish = job("android.yml", "publish")
-        self.assertIn("    needs: [build, release]\n", publish)
-        self.assertIn("      stage: publish\n", publish)
-        self.assertIn("    needs: [publish]\n", job("android.yml", "prune-artifacts"))
+        release_standard = job("android.yml", "release-standard")
+        release_python = job("android.yml", "release-python")
+        self.assertIn("    needs: bootstrap\n", release_standard)
+        self.assertIn("      stage: build-standard\n", release_standard)
+        self.assertIn("    needs: bootstrap\n", release_python)
+        self.assertIn("      stage: build-python\n", release_python)
 
-        build_stage = job("release.yml", "release")
-        publish_stage = job("release.yml", "publish")
-        self.assertIn("if: inputs.stage != 'publish'", build_stage)
-        self.assertNotIn("gh release create", build_stage)
-        self.assertIn("    needs: release\n", publish_stage)
-        self.assertIn("inputs.stage != 'build'", publish_stage)
-        self.assertIn("gh release create", publish_stage)
+        publish_standard = job("android.yml", "publish-standard")
+        publish_python = job("android.yml", "publish-python")
+        self.assertIn("    needs: [bootstrap, build, release-standard]\n", publish_standard)
+        self.assertIn("      stage: publish-standard\n", publish_standard)
+        self.assertIn("    needs: [bootstrap, build, publish-standard, release-python]\n", publish_python)
+        self.assertIn("      stage: publish-python\n", publish_python)
+        self.assertIn("    needs: [bootstrap, publish-standard, publish-python]\n", job("android.yml", "prune-artifacts"))
+
+        build_standard_stage = job("release.yml", "build-standard")
+        build_python_stage = job("release.yml", "build-python")
+        publish_standard_stage = job("release.yml", "publish-standard")
+        publish_python_stage = job("release.yml", "publish-python")
+        self.assertNotIn("gh release create", build_standard_stage)
+        self.assertNotIn("gh release upload", build_python_stage)
+        self.assertIn("    needs: build-standard\n", publish_standard_stage)
+        self.assertIn("gh release create", publish_standard_stage)
+        self.assertIn("    needs: [build-python, publish-standard]\n", publish_python_stage)
+        self.assertIn("gh release upload", publish_python_stage)
+
+    def test_android_python_only_recovery_skips_standard_build(self):
+        # When standard APKs are already published for VERSION_NAME and only Python-specific paths changed,
+        # CI skips standard build/publish and appends embedded Python APKs to the existing release.
+        def job(path, name):
+            text = (ROOT / ".github" / "workflows" / path).read_text(encoding="utf-8")
+            body = text.split(f"\n  {name}:\n", 1)[1]
+            return body.split("\n\n  ", 1)[0] + "\n"
+
+        android = (ROOT / ".github" / "workflows" / "android.yml").read_text(encoding="utf-8")
+        release = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+
+        self.assertIn("python_only_recovery: ${{ steps.recovery.outputs.enabled }}", android)
+        self.assertIn("needs.bootstrap.outputs.python_only_recovery != 'true'", job("android.yml", "build"))
+        self.assertIn("needs.bootstrap.outputs.python_only_recovery != 'true'", job("android.yml", "release-standard"))
+        self.assertIn("needs.bootstrap.outputs.python_only_recovery != 'true'", job("android.yml", "publish-standard"))
+        self.assertIn("allow_python_recovery: ${{ needs.bootstrap.outputs.python_only_recovery == 'true' }}", job("android.yml", "release-python"))
+        self.assertIn("allow_python_recovery: ${{ needs.bootstrap.outputs.python_only_recovery == 'true' }}", job("android.yml", "publish-python"))
+        self.assertIn("needs.bootstrap.outputs.python_only_recovery == 'true'", job("android.yml", "prune-artifacts"))
+
+        # Allowlist must never permit shared standard-affecting paths.
+        allowlist_line = "android/app/src/python/*|android/app/src/testPython/*|android/app/pyodide/*"
+        self.assertIn(allowlist_line, android)
+        self.assertIn(allowlist_line, release)
+        self.assertNotIn("android/app/src/main/*", allowlist_line)
+
+        # Manual release workflow supports stage: python-only and validates recovery independently.
+        self.assertIn("- python-only", release)
+        self.assertIn("inputs.stage == 'python-only'", job("release.yml", "build-python"))
+        self.assertIn("inputs.stage == 'python-only' && needs.build-python.result == 'success'", job("release.yml", "publish-python"))
+        self.assertIn("Refusing Python-only recovery for $TAG", release)
 
     def test_android_release_uses_versioned_changelog_notes(self):
         workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(

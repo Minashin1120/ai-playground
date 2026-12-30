@@ -325,10 +325,14 @@ def _call_coding_mode_repair_model(user, model_key, repair_prompt, gemini_free_t
             vertex_location=runtime.get("vertex_location"),
             vertex_credentials_json=runtime.get("vertex_credentials_json"),
         )
+        gen_conf = {"system_instruction": CODING_MODE_SYSTEM_PROMPT}
+        _apply_gemini4_cache_opt_out(
+            gen_conf, str(model_key or "").lower(), {"enable_prompt_caching": False}, log_fn=log_force
+        )
         response = client.models.generate_content(
             model=model_key,
             contents=repair_prompt,
-            config=types.GenerateContentConfig(system_instruction=CODING_MODE_SYSTEM_PROMPT),
+            config=types.GenerateContentConfig(**gen_conf),
         )
         return str(getattr(response, "text", None) or "")
     if provider == "anthropic":
@@ -358,13 +362,19 @@ def _call_coding_mode_repair_model(user, model_key, repair_prompt, gemini_free_t
             max_tokens=8192,
         )
         return str(getattr(response.choices[0].message, "content", None) or "")
-    response = client.responses.create(
-        model=model_key,
-        instructions=CODING_MODE_SYSTEM_PROMPT,
-        input=repair_prompt,
-        max_output_tokens=8192,
-        store=False,
+    req_kwargs = {
+        "model": model_key,
+        "instructions": CODING_MODE_SYSTEM_PROMPT,
+        "input": repair_prompt,
+        "max_output_tokens": 8192,
+        "store": False,
+    }
+    _pc_desc = _apply_openai_prompt_cache_kwargs(
+        req_kwargs, str(model_key or "").lower(), {"enable_prompt_caching": False}, is_grok=False
     )
+    if _pc_desc:
+        log_force(f"Coding Mode Repair Prompt Caching: {_pc_desc}")
+    response = client.responses.create(**req_kwargs)
     return _extract_openai_response_text(response)
 
 

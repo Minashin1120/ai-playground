@@ -319,3 +319,83 @@ console.log('OK');
 """
     proc = subprocess.run(['node', '-e', script], capture_output=True, text=True, check=True)
     assert proc.stdout.strip() == 'OK'
+
+
+def test_auxiliary_openai_and_gemini4_calls_opt_out_of_prompt_cache():
+    """Math steps, coding repair, vision, and AI settings must not trigger implicit cache writes."""
+    h = _load_prompt_cache_helpers()
+    math_src = (ROOT / 'server/routes_math_steps.py').read_text(encoding='utf-8')
+    coding_src = (ROOT / 'server/background_coding.py').read_text(encoding='utf-8')
+    settings_ai_src = (ROOT / 'server/settings_ai.py').read_text(encoding='utf-8')
+    routes_settings_ai_src = (ROOT / 'server/routes_settings_ai.py').read_text(encoding='utf-8')
+
+    # Verify AST / wiring for all auxiliary paths
+    assert math_src.count('_apply_openai_prompt_cache_kwargs(') >= 2
+    assert math_src.count('_apply_gemini4_cache_opt_out(') >= 2
+    assert '_apply_openai_prompt_cache_kwargs(' in coding_src
+    assert '_apply_gemini4_cache_opt_out(' in coding_src
+    assert '_is_openai_gpt56_or_later(' in settings_ai_src
+    assert '_apply_gemini4_cache_opt_out(' in settings_ai_src
+    assert '_is_openai_gpt56_or_later(' in routes_settings_ai_src
+    assert '_apply_gemini4_cache_opt_out(' in routes_settings_ai_src
+
+    # Execute actual math_steps OpenAI Responses helpers with mocked client
+    tree = ast.parse(math_src)
+    captured_calls = []
+
+    class FakeResponses:
+        def create(self, **kwargs):
+            captured_calls.append(kwargs)
+            if kwargs.get('stream'):
+                return iter([
+                    {'type': 'response.output_text.delta', 'delta': '## ステップ 1\nok'},
+                    {'type': 'response.completed', 'response': SimpleNamespace(usage=None)},
+                ])
+            return SimpleNamespace(output_text='## ステップ 1\nok', usage=None)
+
+    class FakeCall:
+        def __init__(self, model, provider):
+            self.record = {'model': model, 'provider': provider}
+            self.finished = False
+
+    ns = {
+        're': re,
+        'json': json,
+        '_MATH_STEPS_SIMPLIFY_AUTH_TLS': SimpleNamespace(resolved=None),
+        '_resolve_chat_model_auth': lambda user, model_key, gemini_free_tier=False: {
+            'provider': 'openai', 'api_key': 'sk-test',
+        },
+        'ModelUsageCall': FakeCall,
+        '_pricing_key_metadata_from_auth': lambda resolved: {},
+        '_openai_compat_provider_base_url': lambda provider: None,
+        '_get_openai_client': lambda api_key, base_url=None: SimpleNamespace(responses=FakeResponses()),
+        '_apply_openai_prompt_cache_kwargs': h['_apply_openai_prompt_cache_kwargs'],
+        '_apply_gemini4_cache_opt_out': h['_apply_gemini4_cache_opt_out'],
+        '_math_steps_usage_observe': lambda call, usage: None,
+        '_extract_openai_response_text': lambda resp: resp.output_text,
+        'log_force': lambda msg: None,
+    }
+    wanted = {'_iter_math_steps_simplify_model', '_call_math_steps_simplify_model'}
+    sub_mod = ast.Module(
+        body=[node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name in wanted],
+        type_ignores=[],
+    )
+    exec(compile(sub_mod, '<routes_math_steps>', 'exec'), ns)
+
+    # GPT-6 Luna (streaming & non-streaming) must send mode=explicit without prompt_cache_key
+    chunks = list(ns['_iter_math_steps_simplify_model'](None, 'gpt-6-luna', 'simplify prompt'))
+    assert ''.join(chunks) == '## ステップ 1\nok'
+    text, _ = ns['_call_math_steps_simplify_model'](None, 'gpt-6-luna', 'repair prompt')
+    assert text == '## ステップ 1\nok'
+    assert len(captured_calls) == 2
+    for kw in captured_calls:
+        assert kw['model'] == 'gpt-6-luna'
+        assert kw['prompt_cache_options'] == {'mode': 'explicit'}
+        assert 'prompt_cache_key' not in kw
+
+    # Legacy OpenAI model (gpt-4o) must not receive prompt_cache_options
+    captured_calls.clear()
+    ns['_call_math_steps_simplify_model'](None, 'gpt-4o', 'repair prompt')
+    assert len(captured_calls) == 1
+    assert 'prompt_cache_options' not in captured_calls[0]
+

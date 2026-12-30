@@ -216,19 +216,19 @@ def _call_llm_for_settings_ai(model_id, instruction, current_settings_snapshot, 
 
             # Modern SDK pattern (config=) already used everywhere else in app.py for generate_content
             gemini_fallback_used = None
+            primary_cfg_kwargs = {"system_instruction": sys_prompt}
+            if tools_arg is not None:
+                primary_cfg_kwargs["tools"] = tools_arg
+            _apply_gemini4_cache_opt_out(
+                primary_cfg_kwargs, str(model_id or "").lower(), {"enable_prompt_caching": False}, log_fn=log_force
+            )
+            primary_cfg = types.GenerateContentConfig(**primary_cfg_kwargs)
             try:
-                if cfg is not None:
-                    resp = client.models.generate_content(
-                        model=model_id,
-                        contents=contents,
-                        config=cfg,
-                    )
-                else:
-                    resp = client.models.generate_content(
-                        model=model_id,
-                        contents=contents,
-                        config=types.GenerateContentConfig(system_instruction=sys_prompt),
-                    )
+                resp = client.models.generate_content(
+                    model=model_id,
+                    contents=contents,
+                    config=primary_cfg,
+                )
             except Exception as gemini_err:
                 err_str = str(gemini_err)
                 # Common Google 404 for retired preview models (e.g. gemini-3.1-flash-lite-preview)
@@ -291,14 +291,17 @@ def _call_llm_for_settings_ai(model_id, instruction, current_settings_snapshot, 
                 {"role": "system", "content": sys_prompt},
                 {"role": "user", "content": user_content},
             ]
-            resp = oai_client.chat.completions.create(
-                model=_deepseek_api_model_id(model_id) if is_deepseek else model_id,
-                messages=messages,
-                tools=openai_tools,
-                tool_choice="auto",
-                temperature=0.2,
-                max_tokens=800,
-            )
+            ai_settings_kwargs = {
+                "model": _deepseek_api_model_id(model_id) if is_deepseek else model_id,
+                "messages": messages,
+                "tools": openai_tools,
+                "tool_choice": "auto",
+                "temperature": 0.2,
+                "max_tokens": 800,
+            }
+            if base_url is None and _is_openai_gpt56_or_later(model_id):
+                ai_settings_kwargs["extra_body"] = {"prompt_cache_options": {"mode": "explicit"}}
+            resp = oai_client.chat.completions.create(**ai_settings_kwargs)
             msg = resp.choices[0].message
             if msg.tool_calls:
                 tc = msg.tool_calls[0]

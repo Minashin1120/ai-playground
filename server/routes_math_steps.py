@@ -380,7 +380,14 @@ def _iter_math_steps_simplify_model(user, model_key, prompt, gemini_free_tier=Fa
                 vertex_location=runtime.get("vertex_location"),
                 vertex_credentials_json=runtime.get("vertex_credentials_json"),
             )
-            stream = client.models.generate_content_stream(model=model_key, contents=prompt)
+            gen_conf = {}
+            _apply_gemini4_cache_opt_out(
+                gen_conf, str(model_key or "").lower(), {"enable_prompt_caching": False}, log_fn=log_force
+            )
+            stream_kwargs = {"model": model_key, "contents": prompt}
+            if gen_conf:
+                stream_kwargs["config"] = types.GenerateContentConfig(**gen_conf)
+            stream = client.models.generate_content_stream(**stream_kwargs)
             for chunk in stream:
                 _math_steps_usage_observe(call, getattr(chunk, "usage_metadata", None))
                 piece = str(getattr(chunk, "text", None) or "")
@@ -434,9 +441,19 @@ def _iter_math_steps_simplify_model(user, model_key, prompt, gemini_free_tier=Fa
                 if piece:
                     yield piece
             return
-        stream = client.responses.create(
-            model=model_key, input=prompt, max_output_tokens=12000, store=False, stream=True
+        req_kwargs = {
+            "model": model_key,
+            "input": prompt,
+            "max_output_tokens": 12000,
+            "store": False,
+            "stream": True,
+        }
+        _pc_desc = _apply_openai_prompt_cache_kwargs(
+            req_kwargs, str(model_key or "").lower(), {"enable_prompt_caching": False}, is_grok=False
         )
+        if _pc_desc:
+            log_force(f"Math Steps Prompt Caching: {_pc_desc}")
+        stream = client.responses.create(**req_kwargs)
         for event in stream:
             ev_type = event.get("type") if isinstance(event, dict) else getattr(event, "type", None)
             if ev_type == "response.output_text.delta":
@@ -500,7 +517,14 @@ def _call_math_steps_simplify_model(user, model_key, prompt, gemini_free_tier=Fa
                 vertex_location=runtime.get("vertex_location"),
                 vertex_credentials_json=runtime.get("vertex_credentials_json"),
             )
-            response = client.models.generate_content(model=model_key, contents=prompt)
+            gen_conf = {}
+            _apply_gemini4_cache_opt_out(
+                gen_conf, str(model_key or "").lower(), {"enable_prompt_caching": False}, log_fn=log_force
+            )
+            gen_kwargs = {"model": model_key, "contents": prompt}
+            if gen_conf:
+                gen_kwargs["config"] = types.GenerateContentConfig(**gen_conf)
+            response = client.models.generate_content(**gen_kwargs)
             _math_steps_usage_observe(call, getattr(response, "usage_metadata", None))
             return str(getattr(response, "text", None) or ""), call
         if provider == "anthropic":
@@ -528,7 +552,18 @@ def _call_math_steps_simplify_model(user, model_key, prompt, gemini_free_tier=Fa
             )
             _math_steps_usage_observe(call, getattr(response, "usage", None))
             return str(getattr(response.choices[0].message, "content", None) or ""), call
-        response = client.responses.create(model=model_key, input=prompt, max_output_tokens=12000, store=False)
+        req_kwargs = {
+            "model": model_key,
+            "input": prompt,
+            "max_output_tokens": 12000,
+            "store": False,
+        }
+        _pc_desc = _apply_openai_prompt_cache_kwargs(
+            req_kwargs, str(model_key or "").lower(), {"enable_prompt_caching": False}, is_grok=False
+        )
+        if _pc_desc:
+            log_force(f"Math Steps Prompt Caching: {_pc_desc}")
+        response = client.responses.create(**req_kwargs)
         _math_steps_usage_observe(call, getattr(response, "usage", None))
         return _extract_openai_response_text(response), call
     finally:

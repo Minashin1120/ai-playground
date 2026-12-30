@@ -76,6 +76,7 @@
     "key",
     "lyria.state",
     "math_steps.attachment_jump",
+    "math_steps.live_handoff",
     "math_steps.progress_done",
     "math_steps.progress_error",
     "math_steps.progress_skipped_pending",

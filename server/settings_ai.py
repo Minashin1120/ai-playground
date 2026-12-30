@@ -333,10 +333,17 @@ def _analyze_image_with_vision_model(model_id, img_data, img_mime, prompt, api_k
                 g_client = _get_gemini_client(api_key=g_key)
                 if not g_client:
                     return None
-                resp = g_client.models.generate_content(
-                    model=model_id,
-                    contents=[prompt, types.Part.from_bytes(data=img_data, mime_type=img_mime)]
+                gen_conf = {}
+                _apply_gemini4_cache_opt_out(
+                    gen_conf, model_l, {"enable_prompt_caching": False}, log_fn=log_force
                 )
+                gen_kwargs = {
+                    "model": model_id,
+                    "contents": [prompt, types.Part.from_bytes(data=img_data, mime_type=img_mime)],
+                }
+                if gen_conf:
+                    gen_kwargs["config"] = types.GenerateContentConfig(**gen_conf)
+                resp = g_client.models.generate_content(**gen_kwargs)
                 return resp.text if hasattr(resp, "text") else None
             except Exception:
                 pass
@@ -359,11 +366,14 @@ def _analyze_image_with_vision_model(model_id, img_data, img_mime, prompt, api_k
             oa_client = _get_openai_client(oa_key, base_url=base_url)
             if not oa_client:
                 return None
-            resp = oa_client.chat.completions.create(
-                model=model_id,
-                messages=[{"role": "user", "content": [{"type": "text", "text": prompt}, {"type": "image_url", "image_url": {"url": data_uri}}]}],
-                max_tokens=4096,
-            )
+            vision_kwargs = {
+                "model": model_id,
+                "messages": [{"role": "user", "content": [{"type": "text", "text": prompt}, {"type": "image_url", "image_url": {"url": data_uri}}]}],
+                "max_tokens": 4096,
+            }
+            if base_url is None and _is_openai_gpt56_or_later(model_l):
+                vision_kwargs["extra_body"] = {"prompt_cache_options": {"mode": "explicit"}}
+            resp = oa_client.chat.completions.create(**vision_kwargs)
             return getattr(resp.choices[0].message, "content", None) or ""
 
         # --- Anthropic Claude ---

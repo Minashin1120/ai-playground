@@ -531,6 +531,11 @@
             const cacheRead = meta.cache_read_tokens !== null && meta.cache_read_tokens !== undefined ? meta.cache_read_tokens : null;
             const cacheWrite = meta.cache_write_tokens !== null && meta.cache_write_tokens !== undefined ? meta.cache_write_tokens : null;
             const hasCache = cacheRead !== null || cacheWrite !== null;
+            const contextRow = get('token-detail-context-row');
+            const contextEl = get('token-detail-context');
+            const hasContext = meta.tokens_context !== null && meta.tokens_context !== undefined;
+            if (contextRow) contextRow.classList.toggle('hidden', !hasContext);
+            if (contextEl) contextEl.innerText = hasContext ? meta.tokens_context : '-';
             get('token-detail-total').innerText = total;
             get('token-detail-in').innerText = tIn;
             get('token-detail-out').innerText = tOut;

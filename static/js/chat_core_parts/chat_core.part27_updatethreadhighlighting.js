@@ -845,7 +845,7 @@
             if (typeof syncPromptBubbleCollapse === 'function') syncPromptBubbleCollapse(container);
             displayMissingMessageFiles(container, path);
 
-            updateTotalTokenBar(pathTotals.tokens_total, pathTotals);
+            updateTotalTokenBar(pathTotals.tokens_context, pathTotals);
             currentParentId = currentLeafId;
             if (keepScroll && previousScrollTop !== null) {
                 restoreThreadTreeScroll(container, previousScrollTop);

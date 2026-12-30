@@ -43,7 +43,7 @@ internal class ChatComposer(
         autoPromptCacheSuppressedKeys.remove("__new__")
     }
 
-    /** Web `evaluateAutoPromptCache`: turns PromptCache ON once total tokens reach the user's threshold. */
+    /** Web `evaluateAutoPromptCache`: turns PromptCache ON once context tokens reach the user's threshold. */
     fun maybeAutoEnablePromptCache(): Boolean {
         val current = state.value
         val cfg = current.preferences?.promptCacheConfig?.normalized() ?: return false
@@ -56,10 +56,10 @@ internal class ChatComposer(
             current.preferences.geminiBackend,
         )
         if (rules.promptCache.forced == false || rules.promptCache.disabled || rules.promptCache.dimmed) return false
-        val totalTokens = buildTokenTotals(current.messages).total
-        if (totalTokens < cfg.autoEnableThreshold) return false
+        val contextTokens = buildTokenTotals(current.messages).context
+        if (contextTokens < cfg.autoEnableThreshold) return false
         mutable.update { it.copy(enablePromptCache = true) }
-        notify("トータルトークンが %,d 以上に達したため、PromptCache を自動で有効化しました。".format(cfg.autoEnableThreshold))
+        notify("コンテキスト長が %,d 以上に達したため、PromptCache を自動で有効化しました。".format(cfg.autoEnableThreshold))
         return true
     }
 

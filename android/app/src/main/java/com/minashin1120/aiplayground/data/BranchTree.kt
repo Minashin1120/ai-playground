@@ -44,6 +44,21 @@ fun branchPathTokens(messages: List<ChatMessage>, id: Int): Int {
     return total
 }
 
+/** Web `getContextTokensForNode`: context tokens along the path from the root to [id]. */
+fun branchPathContextTokens(messages: List<ChatMessage>, id: Int): Int {
+    val byId = messages.mapNotNull { m -> numericId(m)?.let { it to m } }.toMap()
+    val path = ArrayList<ChatMessage>()
+    var current: Int? = id
+    val seen = HashSet<Int>()
+    while (current != null && seen.add(current)) {
+        val m = byId[current] ?: break
+        path.add(m)
+        current = m.parentId
+    }
+    path.reverse()
+    return estimateContextTokens(path)
+}
+
 /** Web `getPerModelTokensForPath`: per model (total, in, out, thought), largest total first. */
 fun branchModelBreakdown(messages: List<ChatMessage>, id: Int): List<Pair<String, IntArray>> {
     val byId = messages.mapNotNull { m -> numericId(m)?.let { it to m } }.toMap()

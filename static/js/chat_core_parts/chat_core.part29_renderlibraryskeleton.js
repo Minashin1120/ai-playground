@@ -369,6 +369,18 @@
             }
         }
 
+        function getContextTokensForNode(nodeId) {
+            const path = [];
+            let curr = nodeId;
+            const msgMap = {};
+            (allMessages || []).forEach(m => { if (m) msgMap[m.id] = m; });
+            while (curr && msgMap[curr]) {
+                path.unshift(msgMap[curr]);
+                curr = msgMap[curr].parent_id;
+            }
+            return typeof estimateContextTokens === 'function' ? estimateContextTokens(path) : 0;
+        }
+
         function getCumulativeTokensForNode(nodeId) {
             let total = 0;
             let curr = nodeId;
@@ -507,8 +519,9 @@
             get('br-date').innerText = formatBranchCreatedAt(node.created_at);
             get('br-model').innerText = node.model || '-';
             const nodeTokens = (node.tokens || (Number(node.tokens_in || 0) + Number(node.tokens_out || 0)));
+            const pathContext = getContextTokensForNode(node.id);
             const pathTokens = getCumulativeTokensForNode(node.id);
-            get('br-tokens').innerHTML = `<span title="Current message tokens">${nodeTokens}</span> <span class="text-gray-500">/</span> <span class="text-purple-400 font-bold" title="Path total tokens">${pathTokens} total</span>`;
+            get('br-tokens').innerHTML = `<span title="Current message tokens">${nodeTokens}</span> <span class="text-gray-500">/</span> <span class="text-cyan-300 font-bold" title="Path context tokens">${pathContext} ctx</span> <span class="text-gray-500">/</span> <span class="text-purple-400 font-bold" title="Path total tokens">${pathTokens} total</span>`;
 
             // Render Per-Model Breakdown
             const breakdownContainer = get('branch-model-breakdown');

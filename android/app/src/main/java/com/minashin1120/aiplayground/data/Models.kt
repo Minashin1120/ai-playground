@@ -807,9 +807,64 @@ fun cacheUsage(thought: String): CacheUsage? {
     return if (known) CacheUsage(read, write, ttls) else null
 }
 
-/** Web `buildTokenTotals`: sums per-message totals; a field is null when no message reported it. */
+/** Web `parseContextInputTokensFromThought`: extracts single-request input tokens from thought JSON. */
+private fun parseContextInputTokensFromThought(thought: String): Int? {
+    if (thought.isBlank()) return null
+    val meta = runCatching { JSONObject(thought) }.getOrNull() ?: return null
+    fun nonNegInt(obj: JSONObject, key: String): Int? {
+        if (!obj.has(key) || obj.isNull(key)) return null
+        val n = obj.optDouble(key, Double.NaN)
+        return if (!n.isNaN() && n >= 0.0) n.toInt() else null
+    }
+    nonNegInt(meta, "context_input_tokens")?.let { return it }
+    val calls = meta.optJSONArray("pricing_calls")
+    if (calls != null && calls.length() > 0) {
+        for (i in calls.length() - 1 downTo 0) {
+            val row = calls.optJSONObject(i) ?: continue
+            val rowIn = nonNegInt(row, "input_tokens")
+            val rowOut = nonNegInt(row, "output_tokens")
+            if (rowIn != null && rowOut != null) return rowIn
+        }
+        for (i in calls.length() - 1 downTo 0) {
+            val row = calls.optJSONObject(i) ?: continue
+            nonNegInt(row, "input_tokens")?.let { return it }
+        }
+    }
+    return nonNegInt(meta, "pricing_input_tokens")
+}
+
+/** Web `estimateContextTokens`: current context window usage based on the latest assistant turn + trailing user turns. */
+fun estimateContextTokens(messages: List<ChatMessage>): Int {
+    var trailingUser = 0
+    for (i in messages.lastIndex downTo 0) {
+        val m = messages[i]
+        if (m.role == "assistant") {
+            val baseIn = parseContextInputTokensFromThought(m.thought) ?: m.tokensIn?.takeIf { it >= 0 }
+            val contentOut = m.tokensContent?.takeIf { it >= 0 }
+            val totalOut = m.tokensOut?.takeIf { it >= 0 }
+            val thoughtOut = m.tokensThought?.takeIf { it >= 0 }
+            val baseOut = when {
+                contentOut != null -> contentOut
+                totalOut != null -> if (thoughtOut != null) maxOf(0, totalOut - thoughtOut) else totalOut
+                else -> 0
+            }
+            if (baseIn != null) return baseIn + baseOut + trailingUser
+            m.tokens?.takeIf { it >= 0 }?.let { return it + trailingUser }
+            if (baseOut > 0) return baseOut + trailingUser
+            continue
+        }
+        if (m.role == "user") {
+            val userTok = m.tokensIn?.takeIf { it >= 0 } ?: m.tokens?.takeIf { it >= 0 }
+            if (userTok != null) trailingUser += userTok
+        }
+    }
+    return trailingUser
+}
+
+/** Web `buildTokenTotals`: sums per-message totals and estimates current context tokens; a field is null when no message reported it. */
 data class TokenTotals(val total: Int, val tokensIn: Int?, val tokensOut: Int?, val tokensContent: Int?, val tokensThought: Int?,
-                       val cacheRead: Int? = null, val cacheWrite: Int? = null, val cacheWriteTtls: Map<String, Int> = emptyMap())
+                       val cacheRead: Int? = null, val cacheWrite: Int? = null, val cacheWriteTtls: Map<String, Int> = emptyMap(),
+                       val context: Int = total)
 
 fun buildTokenTotals(messages: List<ChatMessage>): TokenTotals {
     var total = 0
@@ -831,8 +886,10 @@ fun buildTokenTotals(messages: List<ChatMessage>): TokenTotals {
             usage.ttls.forEach { (ttl, value) -> cacheTtls[ttl] = (cacheTtls[ttl] ?: 0) + value }
         }
     }
+    val contextTokens = estimateContextTokens(messages)
     return TokenTotals(total, sumIn.takeIf { hasIn }, sumOut.takeIf { hasOut }, sumContent.takeIf { hasContent }, sumThought.takeIf { hasThought },
-        sumCacheRead.takeIf { hasCache }, sumCacheWrite.takeIf { hasCache }, if (hasCache) cacheTtls else emptyMap())
+        sumCacheRead.takeIf { hasCache }, sumCacheWrite.takeIf { hasCache }, if (hasCache) cacheTtls else emptyMap(),
+        context = contextTokens)
 }
 
 /** Web bubble footer token label: `In a / Out b (Thought c)`, or `N tokens`, or null. */

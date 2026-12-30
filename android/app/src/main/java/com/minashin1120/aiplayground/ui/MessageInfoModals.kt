@@ -57,6 +57,7 @@ internal data class TokenDetail(
     val cacheRead: Int? = null,
     val cacheWrite: Int? = null,
     val cacheWriteTtls: Map<String, Int> = emptyMap(),
+    val context: Int? = null,
 )
 
 internal fun ChatMessage.tokenDetail(
@@ -73,7 +74,7 @@ internal fun TokenTotals.detail(allBranches: Boolean, cost: com.minashin1120.aip
                                pricing: com.minashin1120.aiplayground.data.ModelCostEstimator? = null): TokenDetail = TokenDetail(
     if (allBranches) "Conversation (All branches) (total)" else "Conversation (total)",
     total, tokensIn, tokensOut, tokensContent, tokensThought, null, cost, pricing,
-    cacheRead, cacheWrite, cacheWriteTtls,
+    cacheRead, cacheWrite, cacheWriteTtls, context = context,
 )
 
 internal fun formatProcessingDuration(ms: Long): String {
@@ -141,7 +142,7 @@ internal fun TotalTokenBar(path: TokenTotals, showEstimate: Boolean = false, est
                           pathCost: com.minashin1120.aiplayground.data.CostEstimate? = null,
                           pricing: com.minashin1120.aiplayground.data.ModelCostEstimator? = null, onDetail: (TokenDetail) -> Unit) {
     val web = LocalWebPalette.current
-    if (path.total <= 0 && !showEstimate) return
+    if (path.context <= 0 && path.total <= 0 && !showEstimate) return
     val text = if (web.isLight) web.text else Tw.slate200
     Column(
         Modifier.fillMaxWidth().backdropGlassSurface(
@@ -158,7 +159,7 @@ internal fun TotalTokenBar(path: TokenTotals, showEstimate: Boolean = false, est
             Spacer(Modifier.width(8.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 val style = TextStyle(color = text, fontSize = 12.sp, lineHeight = 16.sp, fontFamily = WebFonts.sans)
-                Text("Total: ${path.total} tokens", style = style,
+                Text("Context: ${path.context} tokens", style = style,
                     modifier = Modifier.dottedUnderline(text).clickable(role = Role.Button) { onDetail(path.detail(false, pathCost, pricing)) })
                 pathCost?.let { cost -> Text(cost.label() + cost.cacheSavingBadge(), style = style,
                     modifier = Modifier.dottedUnderline(text).clickable(role = Role.Button) { onDetail(path.detail(false, cost, pricing)) }) }
@@ -178,6 +179,7 @@ internal fun TokenDetailDialog(detail: TokenDetail, onDismiss: () -> Unit) {
         text = {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             fun value(v: Int?) = v?.toString() ?: "-"
+            detail.context?.let { InfoRow("Context", it.toString()) }
             listOf(
                 "Total" to value(detail.total), "In" to value(detail.tokensIn), "Out" to value(detail.tokensOut),
                 "Content" to value(detail.tokensContent), "Thought" to value(detail.tokensThought),

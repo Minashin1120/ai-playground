@@ -78,7 +78,7 @@
             if (typeof refreshMinimalOptionItems === 'function') refreshMinimalOptionItems();
             if (typeof showToast === 'function') {
                 showToast(
-                    `トータルトークンが ${cfg.auto_enable_threshold.toLocaleString('en-US')} 以上に達したため、PromptCache を自動で有効化しました。`,
+                    `コンテキスト長が ${cfg.auto_enable_threshold.toLocaleString('en-US')} 以上に達したため、PromptCache を自動で有効化しました。`,
                     'info',
                     true
                 );

@@ -311,6 +311,11 @@ def background_stream_tail(local):
     pricing_input = _cost_input_tokens(locals().get('final_usage_metadata') if is_gem else locals().get('final_openai_usage'))
     if pricing_input is not None:
         thought_payload['pricing_input_tokens'] = pricing_input
+    context_input = usage_ledger.last_input_tokens()
+    if context_input is None:
+        context_input = pricing_input
+    if context_input is not None:
+        thought_payload['context_input_tokens'] = context_input
     if thought_accumulated:
         thought_payload["text"] = thought_accumulated
     if deepseek_tool_context:

@@ -275,6 +275,7 @@ private fun BranchDetail(
     val web = LocalWebPalette.current
     val all = state.allMessages
     val id = node.id.toIntOrNull() ?: return
+    val pathContext = remember(all, id) { com.minashin1120.aiplayground.data.branchPathContextTokens(all, id) }
     val pathTokens = remember(all, id) { com.minashin1120.aiplayground.data.branchPathTokens(all, id) }
     val breakdown = remember(all, id) { branchModelBreakdown(all, id) }
     val nodeTokens = node.tokens ?: ((node.tokensIn ?: 0) + (node.tokensOut ?: 0))
@@ -299,6 +300,8 @@ private fun BranchDetail(
             Text(buildAnnotatedString {
                 withStyle(label) { append("トークン: ") }
                 withStyle(SpanStyle(color = web.twText(Tw.blue300), fontWeight = FontWeight.Bold)) { append(nodeTokens.toString()) }
+                withStyle(SpanStyle(color = web.twText(Tw.gray500))) { append(" / ") }
+                withStyle(SpanStyle(color = web.twText(Tw.cyan300), fontWeight = FontWeight.Bold)) { append("$pathContext ctx") }
                 withStyle(SpanStyle(color = web.twText(Tw.gray500))) { append(" / ") }
                 withStyle(SpanStyle(color = web.twText(Tw.purple400), fontWeight = FontWeight.Bold)) { append("$pathTokens total") }
             }, fontSize = 12.sp, lineHeight = 16.sp)

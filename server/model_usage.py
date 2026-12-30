@@ -178,6 +178,16 @@ class ModelUsageLedger:
             return sum(values) if values else None
         return {key: total(key) for key in ('input_tokens', 'output_tokens', 'thought_tokens')}
 
+    def last_input_tokens(self):
+        rows = self.snapshot()
+        for row in reversed(rows):
+            if isinstance(row.get('input_tokens'), int) and isinstance(row.get('output_tokens'), int):
+                return row['input_tokens']
+        for row in reversed(rows):
+            if isinstance(row.get('input_tokens'), int):
+                return row['input_tokens']
+        return None
+
 
 _SANITIZE_INT_FIELDS = (
     'input_tokens', 'output_tokens', 'thought_tokens', 'images', 'container_memory_gb',

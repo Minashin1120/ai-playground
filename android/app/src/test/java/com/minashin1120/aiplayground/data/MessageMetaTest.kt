@@ -70,11 +70,33 @@ class MessageMetaTest {
             ChatMessage("3", "assistant", "b", tokensIn = 100, tokensOut = 20),
         ))
         assertEquals(1643, totals.total)
+        assertEquals(120, totals.context)
         assertEquals(310, totals.tokensIn)
         assertEquals(1333, totals.tokensOut)
         assertEquals(900, totals.tokensContent)
         assertEquals(413, totals.tokensThought)
         assertEquals(TokenTotals(0, null, null, null, null), buildTokenTotals(emptyList()))
+    }
+
+    @Test
+    fun contextTokensUseLatestSingleCallAndTrailingUser() {
+        val toolLoopThought = """{"pricing_calls":[
+            {"model":"deepseek-chat","input_tokens":50000,"output_tokens":200},
+            {"model":"deepseek-chat","input_tokens":62000,"output_tokens":800}
+        ]}"""
+        val explicitThought = """{"context_input_tokens":75000,"pricing_calls":[
+            {"model":"deepseek-chat","input_tokens":50000,"output_tokens":200}
+        ]}"""
+        val list1 = listOf(
+            ChatMessage("1", "user", "q1", tokensIn = 500),
+            ChatMessage("2", "assistant", "a1", thought = toolLoopThought, tokensIn = 112000, tokensOut = 1000, tokensContent = 700, tokensThought = 300),
+            ChatMessage("3", "user", "q2", tokensIn = 400),
+        )
+        assertEquals(62000 + 700 + 400, buildTokenTotals(list1).context)
+        val list2 = listOf(
+            ChatMessage("1", "assistant", "a1", thought = explicitThought, tokensIn = 150000, tokensOut = 1000, tokensThought = 200),
+        )
+        assertEquals(75000 + 800, buildTokenTotals(list2).context)
     }
 
     @Test

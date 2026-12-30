@@ -4492,6 +4492,77 @@
                 });
             });
         }
+        function nonNegTokenInt(value) {
+            if (value === null || value === undefined || value === '') return null;
+            const n = Number(value);
+            return Number.isFinite(n) && n >= 0 ? Math.trunc(n) : null;
+        }
+        function parseContextInputTokensFromThought(thoughtData) {
+            if (!thoughtData) return null;
+            let meta = null;
+            try {
+                meta = typeof thoughtData === 'string' ? JSON.parse(thoughtData) : thoughtData;
+            } catch (_) {
+                return null;
+            }
+            if (!meta || typeof meta !== 'object') return null;
+            const direct = nonNegTokenInt(meta.context_input_tokens);
+            if (direct !== null) return direct;
+            if (Array.isArray(meta.pricing_calls) && meta.pricing_calls.length) {
+                for (let i = meta.pricing_calls.length - 1; i >= 0; i--) {
+                    const row = meta.pricing_calls[i];
+                    if (!row || typeof row !== 'object') continue;
+                    const rowIn = nonNegTokenInt(row.input_tokens);
+                    const rowOut = nonNegTokenInt(row.output_tokens);
+                    if (rowIn !== null && rowOut !== null) return rowIn;
+                }
+                for (let i = meta.pricing_calls.length - 1; i >= 0; i--) {
+                    const row = meta.pricing_calls[i];
+                    if (!row || typeof row !== 'object') continue;
+                    const rowIn = nonNegTokenInt(row.input_tokens);
+                    if (rowIn !== null) return rowIn;
+                }
+            }
+            const pricingIn = nonNegTokenInt(meta.pricing_input_tokens);
+            if (pricingIn !== null) return pricingIn;
+            return null;
+        }
+        function estimateContextTokens(messages) {
+            const list = Array.isArray(messages) ? messages : [];
+            let trailingUser = 0;
+            for (let i = list.length - 1; i >= 0; i--) {
+                const m = list[i];
+                if (!m) continue;
+                if (m.role === 'assistant') {
+                    const baseIn = parseContextInputTokensFromThought(m.thought_data) ?? nonNegTokenInt(m.tokens_in);
+                    const contentOut = nonNegTokenInt(m.tokens_content);
+                    const totalOut = nonNegTokenInt(m.tokens_out);
+                    const thoughtOut = nonNegTokenInt(m.tokens_thought);
+                    let baseOut = 0;
+                    if (contentOut !== null) {
+                        baseOut = contentOut;
+                    } else if (totalOut !== null) {
+                        baseOut = thoughtOut !== null ? Math.max(0, totalOut - thoughtOut) : totalOut;
+                    }
+                    if (baseIn !== null) {
+                        return baseIn + baseOut + trailingUser;
+                    }
+                    const fallbackRow = nonNegTokenInt(m.tokens);
+                    if (fallbackRow !== null) {
+                        return fallbackRow + trailingUser;
+                    }
+                    if (baseOut > 0) {
+                        return baseOut + trailingUser;
+                    }
+                    continue;
+                }
+                if (m.role === 'user') {
+                    const userTok = nonNegTokenInt(m.tokens_in) ?? nonNegTokenInt(m.tokens);
+                    if (userTok !== null) trailingUser += userTok;
+                }
+            }
+            return trailingUser;
+        }
         function buildTokenTotals(messages) {
             const totals = {
                 tokens_total: 0,
@@ -4553,8 +4624,10 @@
                     hasThought = true;
                 }
             });
+            const contextTokens = estimateContextTokens(messages);
             return {
                 cost_messages: messages || [],
+                tokens_context: contextTokens,
                 tokens_total: hasTotal ? totals.tokens_total : 0,
                 tokens_in: hasIn ? totals.tokens_in : null,
                 tokens_out: hasOut ? totals.tokens_out : null,
@@ -4574,14 +4647,21 @@
             const bar = get('total-token-bar');
             const count = get('total-token-count');
             if (!bar || !count) return;
-            const val = Number(total || 0);
-            if (val > 0) {
+            const contextVal = (details && details.tokens_context !== null && details.tokens_context !== undefined)
+                ? Number(details.tokens_context || 0)
+                : Number(total || 0);
+            const totalVal = (details && details.tokens_total !== null && details.tokens_total !== undefined)
+                ? Number(details.tokens_total || 0)
+                : Number(total || 0);
+            const hasAny = contextVal > 0 || totalVal > 0;
+            if (hasAny) {
                 bar.dataset.hasTotals = 'true';
-                count.innerText = `Total: ${val} tokens`;
+                count.innerText = `Context: ${contextVal} tokens`;
                 if (details) {
                     count.classList.add('cursor-pointer', 'underline', 'decoration-dotted');
                     messageMeta.__total__ = {
-                        tokens_total: val,
+                        tokens_context: contextVal,
+                        tokens_total: totalVal,
                         tokens_in: details.tokens_in,
                         tokens_out: details.tokens_out,
                         tokens_content: details.tokens_content,
@@ -4601,7 +4681,7 @@
                 }
             } else {
                 bar.dataset.hasTotals = 'false';
-                count.innerText = 'Total: 0 tokens';
+                count.innerText = 'Context: 0 tokens';
                 count.classList.remove('cursor-pointer', 'underline', 'decoration-dotted');
                 count.onclick = null;
                 delete messageMeta.__total__;
@@ -4609,7 +4689,7 @@
             refreshCostBar(details?.cost_messages || []);
             syncTokenBarVisibility();
             if (typeof window.onConversationTotalTokensUpdated === 'function') {
-                window.onConversationTotalTokensUpdated(val);
+                window.onConversationTotalTokensUpdated(contextVal);
             }
         }
         const PROMPT_TOKEN_ESTIMATE_DEBOUNCE_MS = 700;
@@ -23552,6 +23632,11 @@
             const cacheRead = meta.cache_read_tokens !== null && meta.cache_read_tokens !== undefined ? meta.cache_read_tokens : null;
             const cacheWrite = meta.cache_write_tokens !== null && meta.cache_write_tokens !== undefined ? meta.cache_write_tokens : null;
             const hasCache = cacheRead !== null || cacheWrite !== null;
+            const contextRow = get('token-detail-context-row');
+            const contextEl = get('token-detail-context');
+            const hasContext = meta.tokens_context !== null && meta.tokens_context !== undefined;
+            if (contextRow) contextRow.classList.toggle('hidden', !hasContext);
+            if (contextEl) contextEl.innerText = hasContext ? meta.tokens_context : '-';
             get('token-detail-total').innerText = total;
             get('token-detail-in').innerText = tIn;
             get('token-detail-out').innerText = tOut;
@@ -27333,7 +27418,7 @@
             if (typeof syncPromptBubbleCollapse === 'function') syncPromptBubbleCollapse(container);
             displayMissingMessageFiles(container, path);
 
-            updateTotalTokenBar(pathTotals.tokens_total, pathTotals);
+            updateTotalTokenBar(pathTotals.tokens_context, pathTotals);
             currentParentId = currentLeafId;
             if (keepScroll && previousScrollTop !== null) {
                 restoreThreadTreeScroll(container, previousScrollTop);
@@ -29011,6 +29096,18 @@
             }
         }
 
+        function getContextTokensForNode(nodeId) {
+            const path = [];
+            let curr = nodeId;
+            const msgMap = {};
+            (allMessages || []).forEach(m => { if (m) msgMap[m.id] = m; });
+            while (curr && msgMap[curr]) {
+                path.unshift(msgMap[curr]);
+                curr = msgMap[curr].parent_id;
+            }
+            return typeof estimateContextTokens === 'function' ? estimateContextTokens(path) : 0;
+        }
+
         function getCumulativeTokensForNode(nodeId) {
             let total = 0;
             let curr = nodeId;
@@ -29149,8 +29246,9 @@
             get('br-date').innerText = formatBranchCreatedAt(node.created_at);
             get('br-model').innerText = node.model || '-';
             const nodeTokens = (node.tokens || (Number(node.tokens_in || 0) + Number(node.tokens_out || 0)));
+            const pathContext = getContextTokensForNode(node.id);
             const pathTokens = getCumulativeTokensForNode(node.id);
-            get('br-tokens').innerHTML = `<span title="Current message tokens">${nodeTokens}</span> <span class="text-gray-500">/</span> <span class="text-purple-400 font-bold" title="Path total tokens">${pathTokens} total</span>`;
+            get('br-tokens').innerHTML = `<span title="Current message tokens">${nodeTokens}</span> <span class="text-gray-500">/</span> <span class="text-cyan-300 font-bold" title="Path context tokens">${pathContext} ctx</span> <span class="text-gray-500">/</span> <span class="text-purple-400 font-bold" title="Path total tokens">${pathTokens} total</span>`;
 
             // Render Per-Model Breakdown
             const breakdownContainer = get('branch-model-breakdown');
@@ -38080,7 +38178,7 @@
             if (typeof refreshMinimalOptionItems === 'function') refreshMinimalOptionItems();
             if (typeof showToast === 'function') {
                 showToast(
-                    `トータルトークンが ${cfg.auto_enable_threshold.toLocaleString('en-US')} 以上に達したため、PromptCache を自動で有効化しました。`,
+                    `コンテキスト長が ${cfg.auto_enable_threshold.toLocaleString('en-US')} 以上に達したため、PromptCache を自動で有効化しました。`,
                     'info',
                     true
                 );

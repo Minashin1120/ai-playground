@@ -144,14 +144,14 @@ internal fun PromptCacheSettingsDialog(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Text(
-                        "トータルトークンによる自動有効化",
+                        "コンテキスト長による自動有効化",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = sectionHeadingColor,
                     )
                     Column {
                         SettingsCheck(
-                            label = "トータルトークンがしきい値に達したら自動でオンにする",
+                            label = "コンテキスト長がしきい値に達したら自動でオンにする",
                             checked = autoEnabled,
                             onChange = {
                                 autoEnabled = it
@@ -160,7 +160,7 @@ internal fun PromptCacheSettingsDialog(
                             boxSize = 18.dp,
                         )
                         SettingsDesc(
-                            "現在のチャットのトータルトークンが指定した値に達すると、対応モデル使用時に PromptCache を自動でオンにします。",
+                            "現在のチャットのコンテキスト長が指定した値に達すると、対応モデル使用時に PromptCache を自動でオンにします。",
                             Modifier.padding(start = 28.dp, top = 2.dp),
                         )
                     }

@@ -110,7 +110,9 @@ def _apply_openai_prompt_cache_kwargs(kwargs, model_key_l, options, is_grok=Fals
         return None
     if not enabled:
         if _is_openai_gpt56_or_later(model_key_l):
-            kwargs['prompt_cache_options'] = {'mode': 'explicit'}
+            extra_body = dict(kwargs.get('extra_body') or {})
+            extra_body['prompt_cache_options'] = {'mode': 'explicit'}
+            kwargs['extra_body'] = extra_body
             return "openai off (mode=explicit)"
         return None
     parts = []
@@ -119,7 +121,9 @@ def _apply_openai_prompt_cache_kwargs(kwargs, model_key_l, options, is_grok=Fals
         parts.append(f"key={cache_key}")
     if _is_openai_gpt56_or_later(model_key_l):
         chosen_ttl = '12h' if ttl == '12h' else '30m'
-        kwargs['prompt_cache_options'] = {'mode': 'implicit', 'ttl': chosen_ttl}
+        extra_body = dict(kwargs.get('extra_body') or {})
+        extra_body['prompt_cache_options'] = {'mode': 'implicit', 'ttl': chosen_ttl}
+        kwargs['extra_body'] = extra_body
         parts.append(f"ttl={chosen_ttl}")
     else:
         mode = _openai_prompt_cache_retention_mode(model_key_l)

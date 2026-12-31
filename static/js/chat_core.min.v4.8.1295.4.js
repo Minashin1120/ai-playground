@@ -2020,8 +2020,10 @@ current,max_reached:i.maxReached,remove_simplified:[t],remove_expanded:[t]}))}).
 tring"?t.error:"";return n==="too_many_steps"?"\u3053\u308C\u4EE5\u4E0A\u30B9\u30C6\u30C3\u30D7\u3092\u5897\u3084\u305B\u307E\u305B\u3093":
 n==="simplified_limit_reached"?"\u3084\u3055\u3057\u3044\u8AAC\u660E\u306E\u6587\u5B57\u6570\u4E0A\u9650\u306B\u9054\u3057\u307E\u3057\u305F":
 n==="message_has_no_content"?"\u56DE\u7B54\u304C\u4FDD\u5B58\u3055\u308C\u305F\u5F8C\u306B\u300C\u3082\u3063\u3068\u3084\u3055\u3057\u304F\u300D\u3092\u4F7F\u3048\u307E\u3059":
+n==="message_not_found"?"\u5BFE\u8C61\u306E\u56DE\u7B54\u304C\u898B\u3064\u304B\u308A\u307E\u305B\u3093\u3067\u3057\u305F\u3002\u518D\u8AAD\u307F\u8FBC\u307F\u3057\u3066\u304B\u3089\u8A66\u3057\u3066\u304F\u3060\u3055\u3044":
+n==="empty_result"?"\u5143\u306E\u8AAC\u660E\u3068\u540C\u3058\u5185\u5BB9\u306B\u306A\u3063\u305F\u305F\u3081\u3001\u3084\u3055\u3057\u3044\u8AAC\u660E\u3092\u4F5C\u308C\u307E\u305B\u3093\u3067\u3057\u305F":
 e===409?"\u3053\u308C\u4EE5\u4E0A\u30B9\u30C6\u30C3\u30D7\u3092\u5897\u3084\u305B\u307E\u305B\u3093":
-n||"\u3084\u3055\u3057\u3044\u8AAC\u660E\u3092\u4F5C\u308C\u307E\u305B\u3093\u3067\u3057\u305F"}l(mathStepsSimplifyErrorMessage,
+"\u3084\u3055\u3057\u3044\u8AAC\u660E\u3092\u4F5C\u308C\u307E\u305B\u3093\u3067\u3057\u305F"}l(mathStepsSimplifyErrorMessage,
 "mathStepsSimplifyErrorMessage");const mathStepsSimplifyStages=new WeakMap;function cancelMathStepsSimplifyReveal(e){
 if(!e)return;const t=mathStepsSimplifyStages.get(e);t&&(t.aborted=!0,t.finishTimer&&window.clearTimeout(
 t.finishTimer),t.rafId&&window.cancelAnimationFrame(t.rafId),t.animRafId&&window.cancelAnimationFrame(

@@ -385,6 +385,9 @@ def background_chat_task(job_id, thread_id, model_key, message_id, options, user
 
             request_body = dict(request_kwargs or {})
             request_body.pop('stream', None)
+            extra_body = request_body.pop('extra_body', None)
+            if isinstance(extra_body, dict):
+                request_body.update(extra_body)
             request_body['store'] = False
             batch_line = {
                 'custom_id': job_id,

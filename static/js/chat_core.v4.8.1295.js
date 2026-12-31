@@ -37639,8 +37639,10 @@
             if (code === 'too_many_steps') return 'これ以上ステップを増やせません';
             if (code === 'simplified_limit_reached') return 'やさしい説明の文字数上限に達しました';
             if (code === 'message_has_no_content') return '回答が保存された後に「もっとやさしく」を使えます';
+            if (code === 'message_not_found') return '対象の回答が見つかりませんでした。再読み込みしてから試してください';
+            if (code === 'empty_result') return '元の説明と同じ内容になったため、やさしい説明を作れませんでした';
             if (status === 409) return 'これ以上ステップを増やせません';
-            return code || 'やさしい説明を作れませんでした';
+            return 'やさしい説明を作れませんでした';
         }
 
         const mathStepsSimplifyStages = new WeakMap();

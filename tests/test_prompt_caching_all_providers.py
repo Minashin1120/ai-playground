@@ -34,14 +34,16 @@ def test_openai_never_auto_enables_when_prompt_cache_off():
         assert 'prompt_cache_key' not in kw
         assert 'prompt_cache_retention' not in kw
         assert 'prompt_cache_options' not in kw
+        assert 'extra_body' not in kw
 
-    # GPT-5.6+ / GPT-6.x: explicit mode with no breakpoints disables unintended 1.25x automatic writes
+    # GPT-5.6+ / GPT-6.x: explicit mode with no breakpoints via extra_body disables unintended 1.25x automatic writes
     for model in ('gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-6-sol', 'gpt-6.1-terra', 'gpt-6.3-astra'):
         kw = {}
         apply_fn(kw, model, {'enable_prompt_caching': False, 'prompt_cache_key': 'thread-1'}, is_grok=False)
         assert 'prompt_cache_key' not in kw
         assert 'prompt_cache_retention' not in kw
-        assert kw['prompt_cache_options'] == {'mode': 'explicit'}
+        assert 'prompt_cache_options' not in kw
+        assert kw['extra_body'] == {'prompt_cache_options': {'mode': 'explicit'}}
 
 
 def test_openai_on_isolates_per_thread_and_sets_model_specific_ttl_or_retention():
@@ -53,14 +55,14 @@ def test_openai_on_isolates_per_thread_and_sets_model_specific_ttl_or_retention(
     apply_fn(kw, 'gpt-6.3-astra', {'enable_prompt_caching': True, 'prompt_cache_key': 'thread-abc', 'prompt_cache_ttl': '12h'})
     assert kw == {
         'prompt_cache_key': 'thread-abc',
-        'prompt_cache_options': {'mode': 'implicit', 'ttl': '12h'},
+        'extra_body': {'prompt_cache_options': {'mode': 'implicit', 'ttl': '12h'}},
     }
 
     kw_default = {}
     apply_fn(kw_default, 'gpt-5.6-sol', {'enable_prompt_caching': True, 'prompt_cache_key': 'thread-abc', 'prompt_cache_ttl': ''})
     assert kw_default == {
         'prompt_cache_key': 'thread-abc',
-        'prompt_cache_options': {'mode': 'implicit', 'ttl': '30m'},
+        'extra_body': {'prompt_cache_options': {'mode': 'implicit', 'ttl': '30m'}},
     }
 
     # GPT-5.5 / 5.5-pro: 24h only
@@ -382,20 +384,33 @@ def test_auxiliary_openai_and_gemini4_calls_opt_out_of_prompt_cache():
     )
     exec(compile(sub_mod, '<routes_math_steps>', 'exec'), ns)
 
-    # GPT-6 Luna (streaming & non-streaming) must send mode=explicit without prompt_cache_key
+    # GPT-6 Luna (streaming & non-streaming) must send mode=explicit via extra_body without prompt_cache_key
     chunks = list(ns['_iter_math_steps_simplify_model'](None, 'gpt-6-luna', 'simplify prompt'))
     assert ''.join(chunks) == '## ステップ 1\nok'
     text, _ = ns['_call_math_steps_simplify_model'](None, 'gpt-6-luna', 'repair prompt')
     assert text == '## ステップ 1\nok'
     assert len(captured_calls) == 2
+    import inspect
+    import openai
+    valid_params = set(inspect.signature(openai.OpenAI(api_key='sk-test').responses.create).parameters)
     for kw in captured_calls:
         assert kw['model'] == 'gpt-6-luna'
-        assert kw['prompt_cache_options'] == {'mode': 'explicit'}
+        assert 'prompt_cache_options' not in kw
+        assert kw['extra_body'] == {'prompt_cache_options': {'mode': 'explicit'}}
         assert 'prompt_cache_key' not in kw
+        assert set(kw.keys()).issubset(valid_params)
 
     # Legacy OpenAI model (gpt-4o) must not receive prompt_cache_options
     captured_calls.clear()
     ns['_call_math_steps_simplify_model'](None, 'gpt-4o', 'repair prompt')
     assert len(captured_calls) == 1
     assert 'prompt_cache_options' not in captured_calls[0]
+    assert 'extra_body' not in captured_calls[0]
+
+
+def test_openai_batch_flattens_extra_body():
+    """OpenAI Batch JSONL body must flatten extra_body to top-level keys."""
+    bg_src = (ROOT / 'server/background.py').read_text(encoding='utf-8')
+    assert "extra_body = request_body.pop('extra_body', None)" in bg_src
+    assert 'request_body.update(extra_body)' in bg_src
 

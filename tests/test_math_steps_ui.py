@@ -85,6 +85,16 @@ class MathStepsSourceContractTests(unittest.TestCase):
         self.assertIn('function isSelectionInsideMathSteps(sel)', quote_js)
         self.assertIn('function triggerMathStepsSelectionExplain(text, messageId)', quote_js)
 
+    def test_math_steps_simplify_error_message_maps_codes_without_raw_leak(self):
+        part43 = _read('static/js/chat_core_parts/chat_core.part43_mathsteps_progress_simplify.js')
+        start = part43.index('function mathStepsSimplifyErrorMessage(')
+        end = part43.index('\n        const mathStepsSimplifyStages', start)
+        fn_src = part43[start:end]
+        self.assertNotIn("return code || 'やさしい説明を作れませんでした'", fn_src)
+        self.assertIn("if (code === 'message_not_found')", fn_src)
+        self.assertIn("if (code === 'empty_result')", fn_src)
+        self.assertIn("return 'やさしい説明を作れませんでした';", fn_src)
+
     def test_math_steps_slash_fraction_normalizer_wired_and_accurate(self):
         part32 = _read('static/js/chat_core_parts/chat_core.part32_mathsteps.js')
         part39 = _read('static/js/chat_core_parts/chat_core.part39_mathsteps_fractions.js')

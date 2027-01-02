@@ -197,15 +197,21 @@ internal class ChatMathSteps(
         }
     }
 
-    /** Splits the current step (or one of its expanded parts) into easier smaller steps with streaming. */
+    /** Splits the current step (or adds "why" reasons when [mode] is `"why"`) with streaming. */
     fun simplify(
         message: ChatMessage,
         stepIndex: Int,
         partIndex: Int?,
+        mode: String = "simplify",
         done: (List<MathStepPart>?, String?) -> Unit,
     ) {
+        val isWhy = mode == "why"
+        val resolvedMode = if (isWhy) "why" else "simplify"
         val id = message.id.toIntOrNull()
-        if (id == null) { done(null, "回答が保存された後に「もっとやさしく」を使えます"); return }
+        if (id == null) {
+            done(null, if (isWhy) "回答が保存された後に「なぜか」を使えます" else "回答が保存された後に「もっとやさしく」を使えます")
+            return
+        }
         val index = stepIndex.coerceIn(0, MathStepsState.MAX_STEP)
         val preservedConvKey = message.conversationKey ?: message.id
         setSimplifying(id, allSteps = false)
@@ -213,6 +219,7 @@ internal class ChatMathSteps(
             id,
             MathStepsSimplifyStreamState(
                 allSteps = false,
+                mode = resolvedMode,
                 targetSourceIndex = index,
                 targetPartIndex = partIndex,
             ),
@@ -231,20 +238,22 @@ internal class ChatMathSteps(
                         targetId,
                         MathStepsSimplifyStreamState(
                             allSteps = false,
+                            mode = resolvedMode,
                             targetSourceIndex = index,
                             targetPartIndex = partIndex,
                         ),
                     )
                 }
                 if (LocalChatStore.isPendingId(targetId)) {
-                    Diagnostics.log("math_steps.simplify_error", "index" to index, "reason" to "pending_sync")
-                    result = null to "回答をサーバーへ同期した後に「もっとやさしく」を使えます"
+                    Diagnostics.log("math_steps.simplify_error", "index" to index, "mode" to resolvedMode, "reason" to "pending_sync")
+                    result = null to (if (isWhy) "回答をサーバーへ同期した後に「なぜか」を使えます" else "回答をサーバーへ同期した後に「もっとやさしく」を使えます")
                 } else {
-                    Diagnostics.log("math_steps.simplify_start", "index" to index, "part" to (partIndex ?: -1))
+                    Diagnostics.log("math_steps.simplify_start", "index" to index, "part" to (partIndex ?: -1), "mode" to resolvedMode)
                     val payload = JSONObject()
                         .put("message_id", targetId)
                         .put("step_index", index)
                         .put("stream", true)
+                    if (isWhy) payload.put("mode", "why")
                     message.jobId?.takeIf { it.isNotBlank() }?.let { payload.put("job_id", it) }
                     if (partIndex != null) payload.put("part_index", partIndex)
                     val acc = StringBuilder()
@@ -287,7 +296,7 @@ internal class ChatMathSteps(
                     }
                     val finalReply = reply
                     if (finalReply == null) {
-                        result = null to "やさしい説明を作れませんでした"
+                        result = null to (if (isWhy) "理由を追加できませんでした" else "やさしい説明を作れませんでした")
                     } else {
                         val fallbackDepth = finalReply.optInt("depth", if (partIndex != null) 2 else 1)
                             .coerceIn(1, MathStepsState.MAX_SIMPLIFY_DEPTH)
@@ -300,11 +309,12 @@ internal class ChatMathSteps(
                                 if (body.isBlank() || body == "null") continue
                                 val partDepth = row.optInt("depth", fallbackDepth)
                                     .coerceIn(1, MathStepsState.MAX_SIMPLIFY_DEPTH)
-                                parts += MathStepPart(row.optString("title"), body, partDepth)
+                                val partMode = if (row.optString("mode") == "why" || isWhy) "why" else ""
+                                parts += MathStepPart(row.optString("title"), body, partDepth, partMode)
                             }
                         }
                         if (parts.isEmpty()) {
-                            result = null to "やさしい説明を作れませんでした"
+                            result = null to (if (isWhy) "理由を追加できませんでした" else "やさしい説明を作れませんでした")
                         } else {
                             val saved = MathStepsState.parse(finalReply.opt("math_steps_state"))
                             val resolvedFinalBody = parts.getOrNull(partIndex ?: 0)?.body ?: parts.first().body
@@ -333,7 +343,7 @@ internal class ChatMathSteps(
                                     )
                                 }
                             }
-                            Diagnostics.log("math_steps.simplify_done", "index" to index, "parts" to parts.size)
+                            Diagnostics.log("math_steps.simplify_done", "index" to index, "parts" to parts.size, "mode" to resolvedMode)
                             result = parts to null
                             finishedCleanly = true
                         }
@@ -344,8 +354,8 @@ internal class ChatMathSteps(
             } catch (e: Exception) {
                 val apiStatus = (e as? ApiException)?.status ?: -1
                 val apiCode = (e as? ApiException)?.payload?.optString("error").orEmpty()
-                Diagnostics.log("math_steps.simplify_error", "index" to index, "status" to apiStatus, "error" to apiCode)
-                result = null to simplifyErrorMessage(e)
+                Diagnostics.log("math_steps.simplify_error", "index" to index, "mode" to resolvedMode, "status" to apiStatus, "error" to apiCode)
+                result = null to simplifyErrorMessage(e, resolvedMode)
             } finally {
                 clearSimplifying(id, resolvedId, branchId)
                 if (!finishedCleanly) {
@@ -360,14 +370,20 @@ internal class ChatMathSteps(
         }
     }
 
-    /** Splits every original step in the message into easier smaller steps with streaming. */
+    /** Splits every step (or adds "why" reasons when [mode] is `"why"`) with streaming. */
     fun simplifyAll(
         message: ChatMessage,
         focusStepIndex: Int? = null,
+        mode: String = "simplify",
         done: (Map<Int, List<MathStepPart>>?, String?) -> Unit,
     ) {
+        val isWhy = mode == "why"
+        val resolvedMode = if (isWhy) "why" else "simplify"
         val id = message.id.toIntOrNull()
-        if (id == null) { done(null, "回答が保存された後に「もっとやさしく」を使えます"); return }
+        if (id == null) {
+            done(null, if (isWhy) "回答が保存された後に「なぜか」を使えます" else "回答が保存された後に「もっとやさしく」を使えます")
+            return
+        }
         val focusIdx = (focusStepIndex ?: 0).coerceIn(0, MathStepsState.MAX_STEP)
         val preservedConvKey = message.conversationKey ?: message.id
         setSimplifying(id, allSteps = true)
@@ -375,6 +391,7 @@ internal class ChatMathSteps(
             id,
             MathStepsSimplifyStreamState(
                 allSteps = true,
+                mode = resolvedMode,
                 targetSourceIndex = focusIdx,
                 targetPartIndex = null,
                 focusMatchesCurrent = true,
@@ -394,6 +411,7 @@ internal class ChatMathSteps(
                         targetId,
                         MathStepsSimplifyStreamState(
                             allSteps = true,
+                            mode = resolvedMode,
                             targetSourceIndex = focusIdx,
                             targetPartIndex = null,
                             focusMatchesCurrent = true,
@@ -401,15 +419,16 @@ internal class ChatMathSteps(
                     )
                 }
                 if (LocalChatStore.isPendingId(targetId)) {
-                    Diagnostics.log("math_steps.simplify_error", "index" to -1, "reason" to "pending_sync")
-                    result = null to "回答をサーバーへ同期した後に「もっとやさしく」を使えます"
+                    Diagnostics.log("math_steps.simplify_error", "index" to -1, "mode" to resolvedMode, "reason" to "pending_sync")
+                    result = null to (if (isWhy) "回答をサーバーへ同期した後に「なぜか」を使えます" else "回答をサーバーへ同期した後に「もっとやさしく」を使えます")
                 } else {
-                    Diagnostics.log("math_steps.simplify_start", "index" to -1, "part" to -1)
+                    Diagnostics.log("math_steps.simplify_start", "index" to -1, "part" to -1, "mode" to resolvedMode)
                     val payload = JSONObject()
                         .put("message_id", targetId)
                         .put("all_steps", true)
                         .put("stream", true)
                         .put("focus_step_index", focusIdx)
+                    if (isWhy) payload.put("mode", "why")
                     message.jobId?.takeIf { it.isNotBlank() }?.let { payload.put("job_id", it) }
                     val acc = StringBuilder()
                     var focusMatches = true
@@ -468,7 +487,7 @@ internal class ChatMathSteps(
                     val finalReply = reply
                     val saved = finalReply?.let { MathStepsState.parse(it.opt("math_steps_state")) }
                     if (saved == null || saved.expanded.isEmpty()) {
-                        result = null to "やさしい説明を作れませんでした"
+                        result = null to (if (isWhy) "理由を追加できませんでした" else "やさしい説明を作れませんでした")
                     } else {
                         val origSteps = parseMathSteps(message.content)
                         val rebuilt = buildMathStepViews(origSteps, saved.expanded)
@@ -494,7 +513,7 @@ internal class ChatMathSteps(
                                 )
                             }
                         }
-                        Diagnostics.log("math_steps.simplify_done", "index" to -1, "parts" to saved.expanded.size)
+                        Diagnostics.log("math_steps.simplify_done", "index" to -1, "parts" to saved.expanded.size, "mode" to resolvedMode)
                         result = saved.expanded to null
                         finishedCleanly = true
                     }
@@ -504,8 +523,8 @@ internal class ChatMathSteps(
             } catch (e: Exception) {
                 val apiStatus = (e as? ApiException)?.status ?: -1
                 val apiCode = (e as? ApiException)?.payload?.optString("error").orEmpty()
-                Diagnostics.log("math_steps.simplify_error", "index" to -1, "status" to apiStatus, "error" to apiCode)
-                result = null to simplifyErrorMessage(e)
+                Diagnostics.log("math_steps.simplify_error", "index" to -1, "mode" to resolvedMode, "status" to apiStatus, "error" to apiCode)
+                result = null to simplifyErrorMessage(e, resolvedMode)
             } finally {
                 clearSimplifying(id, resolvedId, branchId)
                 if (!finishedCleanly) {
@@ -594,20 +613,21 @@ internal class ChatMathSteps(
         }
     }
 
-    private fun simplifyErrorMessage(error: Exception): String {
+    private fun simplifyErrorMessage(error: Exception, mode: String = "simplify"): String {
+        val isWhy = mode == "why"
         if (error is ApiException) {
             val code = error.payload.optString("error")
             return when {
                 code == "too_many_steps" -> "これ以上ステップを増やせません"
-                code == "simplified_limit_reached" -> "やさしい説明の文字数上限に達しました"
-                code == "message_has_no_content" -> "回答が保存された後に「もっとやさしく」を使えます"
+                code == "simplified_limit_reached" -> if (isWhy) "理由の追加の文字数上限に達しました" else "やさしい説明の文字数上限に達しました"
+                code == "message_has_no_content" -> if (isWhy) "回答が保存された後に「なぜか」を使えます" else "回答が保存された後に「もっとやさしく」を使えます"
                 code == "message_not_found" -> "対象の回答が見つかりませんでした。再読み込みしてから試してください"
-                code == "empty_result" -> "元の説明と同じ内容になったため、やさしい説明を作れませんでした"
+                code == "empty_result" -> if (isWhy) "元の説明と同じ内容になったため、理由を追加できませんでした" else "元の説明と同じ内容になったため、やさしい説明を作れませんでした"
                 error.status == 409 -> "これ以上ステップを増やせません"
-                else -> "やさしい説明を作れませんでした"
+                else -> if (isWhy) "理由を追加できませんでした" else "やさしい説明を作れませんでした"
             }
         }
-        return "やさしい説明を作れませんでした"
+        return if (isWhy) "理由を追加できませんでした" else "やさしい説明を作れませんでした"
     }
 
     private fun setSimplifying(messageId: Int, allSteps: Boolean) {

@@ -1095,6 +1095,86 @@ class MathStepsBrowserTests(unittest.TestCase):
         self.assertEqual(after_restore['switcherCount'], 0)
         self.assertNoPageErrors(errors)
 
+    def test_why_button_and_two_finger_double_and_triple_tap(self):
+        page, errors = self.open_page()
+        requests = []
+
+        def handle_simplify(route):
+            body = json.loads(route.request.post_data or '{}')
+            requests.append(body)
+            is_all = body.get('all_steps') is True
+            part = {'title': '理由つき', 'body': '### 説明\nなぜその操作をするかの理由を追加しました。', 'depth': 1, 'mode': 'why'}
+            expanded = {'0': [part], '1': [part], '2': [part]} if is_all else {'0': [part]}
+            route.fulfill(
+                status=200,
+                content_type='application/json',
+                body=json.dumps({
+                    'status': 'ok',
+                    'mode': body.get('mode', 'simplify'),
+                    'all_steps': is_all,
+                    'steps': [part],
+                    'depth': 1,
+                    'math_steps_state': {'current': 0, 'max_reached': 0, 'simplified': {}, 'expanded': expanded},
+                }),
+            )
+
+        page.route('**/api/math_steps/simplify', handle_simplify)
+        self.render(page, STEP_TEXT, streaming=False)
+
+        # Why button is rendered alongside simplify button.
+        why_btn = page.locator('#math-steps-test-host .math-steps-why')
+        self.assertEqual(why_btn.count(), 1)
+        self.assertIn('なぜか', why_btn.inner_text())
+
+        # Clicking 「なぜか」 sends mode="why" and displays 「理由を追加」 badge.
+        why_btn.click()
+        page.wait_for_timeout(450)
+        self.assertEqual(len(requests), 1)
+        self.assertEqual(requests[0].get('mode'), 'why')
+        self.assertNotIn('all_steps', requests[0])
+        badge = page.locator('#math-steps-test-host .math-steps-header .math-steps-badge')
+        self.assertEqual(badge.inner_text(), '理由を追加')
+
+        # Two-finger double-tap triggers mode="why" on the current step.
+        def dispatch_two_finger_tap():
+            page.evaluate(
+                "() => {"
+                "  const target = document.querySelector('#math-steps-test-host .math-steps-body');"
+                "  const rect = target.getBoundingClientRect();"
+                "  const x1 = rect.left + rect.width * 0.4, y1 = rect.top + 30;"
+                "  const x2 = rect.left + rect.width * 0.6, y2 = rect.top + 30;"
+                "  const t1 = { identifier: 1, clientX: x1, clientY: y1, target };"
+                "  const t2 = { identifier: 2, clientX: x2, clientY: y2, target };"
+                "  const mk = (type, touches) => { const e = new Event(type, { bubbles: true, cancelable: true }); Object.defineProperty(e, 'touches', { value: touches }); return e; };"
+                "  target.dispatchEvent(mk('touchstart', [t1, t2]));"
+                "  target.dispatchEvent(mk('touchend', []));"
+                "}"
+            )
+
+        self.render(page, STEP_TEXT, streaming=False)
+        requests.clear()
+        dispatch_two_finger_tap()
+        page.wait_for_timeout(80)
+        dispatch_two_finger_tap()
+        page.wait_for_timeout(450)
+        self.assertEqual(len(requests), 1)
+        self.assertEqual(requests[0].get('mode'), 'why')
+        self.assertNotIn('all_steps', requests[0])
+
+        # Two-finger triple-tap triggers mode="why" with all_steps=true.
+        self.render(page, STEP_TEXT, streaming=False)
+        requests.clear()
+        dispatch_two_finger_tap()
+        page.wait_for_timeout(60)
+        dispatch_two_finger_tap()
+        page.wait_for_timeout(60)
+        dispatch_two_finger_tap()
+        page.wait_for_timeout(350)
+        self.assertEqual(len(requests), 1)
+        self.assertEqual(requests[0].get('mode'), 'why')
+        self.assertTrue(requests[0].get('all_steps'))
+        self.assertNoPageErrors(errors)
+
 
 if __name__ == '__main__':
     unittest.main()

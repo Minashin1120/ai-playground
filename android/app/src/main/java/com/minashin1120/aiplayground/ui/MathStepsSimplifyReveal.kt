@@ -24,6 +24,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -530,8 +532,18 @@ internal fun MathStepsSimplifyRevealHost(
 
         // Slot 2: Lightweight translucent status pill floating gently over the blurred region.
         if (pillAlpha > 0.01f && stream != null) {
-            val accentRgb = if (stream.allSteps) Color(0xFFA855F7) else web.theme.rgb(1f)
+            val isWhyStream = stream.mode == "why"
+            val accentRgb = when {
+                isWhyStream && stream.allSteps -> Color(0xFFF97316)
+                isWhyStream -> Color(0xFFF59E0B)
+                stream.allSteps -> Color(0xFFA855F7)
+                else -> web.theme.rgb(1f)
+            }
             val pillText = when {
+                isWhyStream && stream.allSteps && stream.totalSteps > 0 && stream.completedSteps > 0 ->
+                    "全ステップに理由を追加しています… (${stream.completedSteps}/${stream.totalSteps})"
+                isWhyStream && stream.allSteps -> "全ステップに理由を追加しています…"
+                isWhyStream -> "理由を追加しています…"
                 stream.allSteps && stream.totalSteps > 0 && stream.completedSteps > 0 ->
                     "全ステップをやさしくしています… (${stream.completedSteps}/${stream.totalSteps})"
                 stream.allSteps -> "全ステップをやさしくしています…"
@@ -539,10 +551,10 @@ internal fun MathStepsSimplifyRevealHost(
             }
             val pillBg = if (web.isLight) Color(0xDBFFFFFF) else Color(0xBD0F172A)
             val pillBorder = accentRgb.copy(alpha = if (web.isLight) 0.34f else 0.36f)
-            val pillFg = if (stream.allSteps) {
-                if (web.isLight) Color(0xFF6B21A8) else Color(0xFFF3E8FF)
-            } else {
-                if (web.isLight) web.theme.t700 else web.theme200
+            val pillFg = when {
+                isWhyStream -> if (web.isLight) Color(0xFF92400E) else Color(0xFFFDE68A)
+                stream.allSteps -> if (web.isLight) Color(0xFF6B21A8) else Color(0xFFF3E8FF)
+                else -> if (web.isLight) web.theme.t700 else web.theme200
             }
             val shimmerPhase = if (reduce) {
                 -1f
@@ -596,7 +608,12 @@ internal fun MathStepsSimplifyRevealHost(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
-                    FaIcon(R.drawable.fa_solid_wand_magic_sparkles, null, size = 12.dp, tint = pillFg)
+                    FaIcon(
+                        if (isWhyStream) R.drawable.fa_solid_circle_question else R.drawable.fa_solid_wand_magic_sparkles,
+                        null,
+                        size = 12.dp,
+                        tint = pillFg,
+                    )
                     Text(
                         pillText,
                         fontSize = 12.sp,
@@ -668,7 +685,8 @@ internal fun MathStepsRestoreBar(
     }
 }
 
-/** Bottom navigation and 「もっとやさしく」 action rows for single-step mode. */
+/** Bottom navigation, 「なぜか」, and 「もっとやさしく」 action rows for single-step mode. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun MathStepsBottomActions(
     current: Int,
@@ -676,8 +694,10 @@ internal fun MathStepsBottomActions(
     streaming: Boolean,
     isSimplifying: Boolean,
     isSimplifyingAll: Boolean,
+    simplifyingMode: String = "simplify",
     canSimplify: Boolean,
     simplifyBtnScale: Float,
+    whyBtnScale: Float = 1f,
     simplifyError: String?,
     simplifyStatus: String?,
     onNext: () -> Unit,
@@ -685,8 +705,12 @@ internal fun MathStepsBottomActions(
     onRestart: () -> Unit,
     onSimplify: () -> Unit,
     onSimplifyAll: () -> Unit,
+    onWhy: () -> Unit = {},
+    onWhyAll: () -> Unit = {},
 ) {
     val web = LocalWebPalette.current
+    val isWhyBusy = isSimplifying && simplifyingMode == "why"
+    val isSimplifyBusy = isSimplifying && simplifyingMode != "why"
     simplifyError?.let { errText ->
         Text(errText, fontSize = 11.sp, lineHeight = 16.sp, color = Tw.rose300)
     }
@@ -708,47 +732,78 @@ internal fun MathStepsBottomActions(
             fontSize = 14.sp,
         ) { Text(if (current < lastIndex) "わかった、次へ" else if (pendingNext) "次のステップを準備中…" else "完了") }
     }
-    Row(
+    FlowRow(
         Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        WebButton(
-            onClick = onPrev,
-            variant = WebButtonVariant.Gray,
-            enabled = current > 0,
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-            fontSize = 12.sp,
-        ) { Text("前へ") }
-        Text(
-            "最初から",
-            fontSize = 11.sp,
-            color = web.muted,
-            modifier = Modifier.clip(RoundedCornerShape(6.dp))
-                .clickable(enabled = current > 0, role = Role.Button) { onRestart() }
-                .padding(vertical = 10.dp, horizontal = 6.dp),
-        )
-        Spacer(Modifier.weight(1f))
-        WebButton(
-            onClick = onSimplify,
-            onLongClick = onSimplifyAll,
-            modifier = Modifier.graphicsLayer {
-                scaleX = simplifyBtnScale
-                scaleY = simplifyBtnScale
-            },
-            variant = WebButtonVariant.Gray,
-            enabled = canSimplify,
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-            fontSize = 12.sp,
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            FaIcon(R.drawable.fa_solid_wand_magic_sparkles, null, size = 12.dp)
+            WebButton(
+                onClick = onPrev,
+                variant = WebButtonVariant.Gray,
+                enabled = current > 0,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                fontSize = 12.sp,
+            ) { Text("前へ") }
             Text(
-                when {
-                    isSimplifying && isSimplifyingAll -> "全ステップをやさしくしています…"
-                    isSimplifying -> "やさしくしています…"
-                    else -> "もっとやさしく"
-                }
+                "最初から",
+                fontSize = 11.sp,
+                color = web.muted,
+                modifier = Modifier.clip(RoundedCornerShape(6.dp))
+                    .clickable(enabled = current > 0, role = Role.Button) { onRestart() }
+                    .padding(vertical = 10.dp, horizontal = 6.dp),
             )
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            WebButton(
+                onClick = onWhy,
+                onLongClick = onWhyAll,
+                modifier = Modifier.graphicsLayer {
+                    scaleX = whyBtnScale
+                    scaleY = whyBtnScale
+                },
+                variant = WebButtonVariant.Gray,
+                enabled = canSimplify,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                fontSize = 12.sp,
+            ) {
+                FaIcon(R.drawable.fa_solid_circle_question, null, size = 12.dp)
+                Text(
+                    when {
+                        isWhyBusy && isSimplifyingAll -> "全ステップに理由を追加しています…"
+                        isWhyBusy -> "理由を追加しています…"
+                        else -> "なぜか"
+                    }
+                )
+            }
+            WebButton(
+                onClick = onSimplify,
+                onLongClick = onSimplifyAll,
+                modifier = Modifier.graphicsLayer {
+                    scaleX = simplifyBtnScale
+                    scaleY = simplifyBtnScale
+                },
+                variant = WebButtonVariant.Gray,
+                enabled = canSimplify,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                fontSize = 12.sp,
+            ) {
+                FaIcon(R.drawable.fa_solid_wand_magic_sparkles, null, size = 12.dp)
+                Text(
+                    when {
+                        isSimplifyBusy && isSimplifyingAll -> "全ステップをやさしくしています…"
+                        isSimplifyBusy -> "やさしくしています…"
+                        else -> "もっとやさしく"
+                    }
+                )
+            }
         }
     }
 }

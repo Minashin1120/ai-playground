@@ -33,12 +33,12 @@ def _is_unchanged_math_steps_simplify(parts, original_body):
     return part_norm == orig_norm
 
 
-def _parse_math_steps_simplify_parts(raw_text, fallback_title, depth=1):
+def _parse_math_steps_simplify_parts(raw_text, fallback_title, depth=1, mode=None):
     text = str(raw_text or "").strip()
     if not text:
         return []
     parts = _dedupe_math_steps_parts(
-        _clean_math_steps_parts(extract_math_steps(text), fallback_title, depth=depth)
+        _clean_math_steps_parts(extract_math_steps(text), fallback_title, depth=depth, mode=mode)
     )
     if parts:
         return parts
@@ -54,7 +54,7 @@ def _parse_math_steps_simplify_parts(raw_text, fallback_title, depth=1):
     if not fallback:
         return []
     return _clean_math_steps_parts(
-        [{"title": fallback_title, "body": fallback}], fallback_title, depth=depth
+        [{"title": fallback_title, "body": fallback}], fallback_title, depth=depth, mode=mode
     )
 
 
@@ -186,6 +186,11 @@ def math_steps_simplify():
         )
         return jsonify({'error': 'message_not_found'}), 404
     all_steps = data.get('all_steps') is True
+    raw_mode = data.get('mode')
+    mode = str(raw_mode if raw_mode is not None else 'simplify').strip().lower() or 'simplify'
+    if mode not in ('simplify', 'why'):
+        return jsonify({'error': 'invalid_mode'}), 400
+    prompt_builder = build_math_steps_why_prompt if mode == 'why' else build_math_steps_simplify_prompt
     want_stream = (
         data.get('stream') is True
         or 'application/x-ndjson' in str(request.headers.get('Accept') or '').lower()
@@ -233,6 +238,24 @@ def math_steps_simplify():
             key = str(idx)
             saved_parts = state['expanded'].get(key)
             if isinstance(saved_parts, list) and saved_parts:
+                if mode == 'simplify':
+                    existing[key] = list(saved_parts)
+                    continue
+                for p_idx, part in enumerate(saved_parts):
+                    part_title = part.get('title') or step.get('title', '')
+                    part_body = part.get('body', '')
+                    part_text = (str(part_title) + "\n" + str(part_body)).strip()
+                    if not part_text:
+                        continue
+                    cur_depth = _math_steps_part_depth(part.get('depth'), default=1)
+                    job_depth = min(cur_depth + 1, MATH_STEPS_MAX_SIMPLIFY_DEPTH)
+                    ctx_text, _ = _build_math_steps_simplify_context(
+                        message, steps, state, idx, p_idx, use_existing_variants=True
+                    )
+                    part_prompt = prompt_builder(
+                        config, context=ctx_text, is_substep=True, simplify_depth=job_depth
+                    ) + part_text
+                    step_jobs.append((idx, p_idx, part_title, part_body, part_prompt, job_depth))
                 existing[key] = list(saved_parts)
                 continue
             step_title = step.get('title', '')
@@ -243,18 +266,19 @@ def math_steps_simplify():
             ctx_text, _ = _build_math_steps_simplify_context(
                 message, steps, state, idx, None, use_existing_variants=True
             )
-            step_prompt = build_math_steps_simplify_prompt(
+            step_prompt = prompt_builder(
                 config, context=ctx_text, simplify_depth=1
             ) + step_text
-            step_jobs.append((idx, step_title, step_body, step_prompt))
+            step_jobs.append((idx, None, step_title, step_body, step_prompt, 1))
         if not step_jobs:
             if existing:
                 logger.info(
-                    "math_steps simplify_all skipped_already_expanded user=%s message=%s expanded_steps=%s",
-                    current_user.id, message.id, len(existing),
+                    "math_steps simplify_all skipped_already_expanded user=%s message=%s mode=%s expanded_steps=%s",
+                    current_user.id, message.id, mode, len(existing),
                 )
                 done_payload = {
                     'status': 'ok',
+                    'mode': mode,
                     'all_steps': True,
                     'already_expanded': True,
                     'branch_message_id': message.id,
@@ -263,14 +287,14 @@ def math_steps_simplify():
                 }
                 if want_stream:
                     def _gen_already_expanded():
-                        yield _math_steps_ndjson_line({'type': 'start', 'all_steps': True, 'total_steps': 0})
+                        yield _math_steps_ndjson_line({'type': 'start', 'mode': mode, 'all_steps': True, 'total_steps': 0})
                         yield _math_steps_ndjson_line(dict(type='done', **done_payload))
                     return _math_steps_ndjson_response(_gen_already_expanded())
                 return jsonify(done_payload)
             return jsonify({'error': 'empty_step'}), 400
         logger.info(
-            "math_steps simplify_all start user=%s message=%s steps=%s preserved=%s model=%s stream=%s",
-            current_user.id, message.id, len(step_jobs), len(existing), model_key, want_stream,
+            "math_steps simplify_all start user=%s message=%s mode=%s steps=%s preserved=%s model=%s stream=%s",
+            current_user.id, message.id, mode, len(step_jobs), len(existing), model_key, want_stream,
         )
         prefetched_auth = _resolve_chat_model_auth(
             current_user, model_key, gemini_free_tier=use_free_tier
@@ -282,19 +306,62 @@ def math_steps_simplify():
         )
         from concurrent.futures import ThreadPoolExecutor
 
+        def _merge_all_results(results):
+            results.sort(key=lambda row: (row[0], -1 if row[1] is None else row[1]))
+            usage_calls = []
+            failed_steps = 0
+            newly_expanded = 0
+            part_updates = {}
+            for idx, p_idx, step_title, step_body, job_depth, raw_text, call_usage, exc in results:
+                if call_usage is not None:
+                    usage_calls.append(call_usage)
+                if exc is not None:
+                    failed_steps += 1
+                    logger.warning(
+                        "math_steps simplify_all step failed user=%s message=%s mode=%s step=%s part=%s error=%s",
+                        current_user.id, message.id, mode, idx, p_idx, type(exc).__name__,
+                    )
+                    continue
+                parts = _parse_math_steps_simplify_parts(raw_text, step_title, depth=job_depth, mode=mode)
+                if _is_unchanged_math_steps_simplify(parts, step_body):
+                    logger.warning(
+                        "math_steps simplify_all step unchanged user=%s message=%s mode=%s step=%s part=%s",
+                        current_user.id, message.id, mode, idx, p_idx,
+                    )
+                    continue
+                if parts:
+                    if p_idx is None:
+                        existing[str(idx)] = parts
+                    else:
+                        part_updates.setdefault(str(idx), {})[p_idx] = parts
+                    newly_expanded += 1
+            for key, updates_by_part in part_updates.items():
+                orig_list = existing.get(key) or []
+                rebuilt = []
+                for p_i, orig_part in enumerate(orig_list):
+                    if p_i in updates_by_part:
+                        rebuilt.extend(updates_by_part[p_i])
+                    else:
+                        rebuilt.append(orig_part)
+                if rebuilt:
+                    existing[key] = rebuilt[:MATH_STEPS_MAX_EXPANDED_PER_STEP]
+            return usage_calls, failed_steps, newly_expanded
+
         if want_stream:
             import queue as _queue
 
             target_message_id = message.id
             target_user_id = current_user.id
-            stream_focus = focus_step_index if any(j[0] == focus_step_index for j in step_jobs) else step_jobs[0][0]
+            focus_job_idx = next((i for i, j in enumerate(step_jobs) if j[0] == focus_step_index), 0)
+            stream_focus = step_jobs[focus_job_idx][0]
             event_queue = _queue.Queue()
 
-            def _run_one_stream_step(job):
-                idx, step_title, step_body, step_prompt = job
+            def _run_one_stream_step(job_num_and_job):
+                job_num, job = job_num_and_job
+                idx, p_idx, step_title, step_body, step_prompt, job_depth = job
                 _MATH_STEPS_SIMPLIFY_AUTH_TLS.resolved = prefetched_auth
                 try:
-                    if idx == stream_focus:
+                    if job_num == focus_job_idx:
                         raw_text, call_usage = _stream_math_steps_simplify_model(
                             user_obj, model_key, step_prompt,
                             gemini_free_tier=use_free_tier,
@@ -304,15 +371,16 @@ def math_steps_simplify():
                         raw_text, call_usage = _call_math_steps_simplify_model(
                             user_obj, model_key, step_prompt, gemini_free_tier=use_free_tier
                         )
-                    event_queue.put(('step_result', idx, step_title, step_body, raw_text, call_usage, None))
+                    event_queue.put(('step_result', idx, p_idx, step_title, step_body, job_depth, raw_text, call_usage, None))
                 except Exception as exc:
-                    event_queue.put(('step_result', idx, step_title, step_body, None, None, exc))
+                    event_queue.put(('step_result', idx, p_idx, step_title, step_body, job_depth, None, None, exc))
                 finally:
                     _MATH_STEPS_SIMPLIFY_AUTH_TLS.resolved = None
 
             def _gen_all_stream():
                 yield _math_steps_ndjson_line({
                     'type': 'start',
+                    'mode': mode,
                     'all_steps': True,
                     'total_steps': len(step_jobs),
                     'focus_step_index': stream_focus,
@@ -321,7 +389,7 @@ def math_steps_simplify():
                 results = []
                 completed = 0
                 with ThreadPoolExecutor(max_workers=max_workers) as pool:
-                    futures = [pool.submit(_run_one_stream_step, job) for job in step_jobs]
+                    futures = [pool.submit(_run_one_stream_step, pair) for pair in enumerate(step_jobs)]
                     try:
                         while completed < len(step_jobs):
                             ev = event_queue.get()
@@ -343,30 +411,7 @@ def math_steps_simplify():
                     finally:
                         for fut in futures:
                             fut.cancel()
-                results.sort(key=lambda row: row[0])
-                usage_calls = []
-                failed_steps = 0
-                newly_expanded = 0
-                for idx, step_title, step_body, raw_text, call_usage, exc in results:
-                    if call_usage is not None:
-                        usage_calls.append(call_usage)
-                    if exc is not None:
-                        failed_steps += 1
-                        logger.warning(
-                            "math_steps simplify_all step failed user=%s message=%s step=%s error=%s",
-                            current_user.id, message.id, idx, type(exc).__name__,
-                        )
-                        continue
-                    parts = _parse_math_steps_simplify_parts(raw_text, step_title, depth=1)
-                    if _is_unchanged_math_steps_simplify(parts, step_body):
-                        logger.warning(
-                            "math_steps simplify_all step unchanged user=%s message=%s step=%s",
-                            current_user.id, message.id, idx,
-                        )
-                        continue
-                    if parts:
-                        existing[str(idx)] = parts
-                        newly_expanded += 1
+                usage_calls, failed_steps, newly_expanded = _merge_all_results(results)
                 if newly_expanded == 0:
                     err_code = 'simplify_failed' if failed_steps else 'empty_result'
                     yield _math_steps_ndjson_line({'type': 'error', 'error': err_code, 'status': 502})
@@ -395,14 +440,15 @@ def math_steps_simplify():
                     target_msg, fresh_state, usage_calls, display_idx
                 )
                 logger.info(
-                    "math_steps simplify_all done user=%s message=%s branch=%s expanded_steps=%s preserved_steps=%s newly_expanded=%s failed_steps=%s total_parts=%s chars=%s stream=True",
-                    target_user_id, target_msg.id, branch_msg.id, len(existing), len(existing) - newly_expanded,
+                    "math_steps simplify_all done user=%s message=%s branch=%s mode=%s expanded_steps=%s preserved_steps=%s newly_expanded=%s failed_steps=%s total_parts=%s chars=%s stream=True",
+                    target_user_id, target_msg.id, branch_msg.id, mode, len(existing), len(existing) - newly_expanded,
                     newly_expanded, failed_steps,
                     sum(len(items) for items in existing.values()), new_total,
                 )
                 yield _math_steps_ndjson_line({
                     'type': 'done',
                     'status': 'ok',
+                    'mode': mode,
                     'all_steps': True,
                     'branch_message_id': branch_msg.id,
                     'source_message_id': target_msg.id,
@@ -413,15 +459,15 @@ def math_steps_simplify():
             return _math_steps_ndjson_response(_gen_all_stream())
 
         def _run_one_step(job):
-            idx, step_title, step_body, step_prompt = job
+            idx, p_idx, step_title, step_body, step_prompt, job_depth = job
             _MATH_STEPS_SIMPLIFY_AUTH_TLS.resolved = prefetched_auth
             try:
                 raw_text, call_usage = _call_math_steps_simplify_model(
                     user_obj, model_key, step_prompt, gemini_free_tier=use_free_tier
                 )
-                return idx, step_title, step_body, raw_text, call_usage, None
+                return idx, p_idx, step_title, step_body, job_depth, raw_text, call_usage, None
             except Exception as exc:
-                return idx, step_title, step_body, None, None, exc
+                return idx, p_idx, step_title, step_body, job_depth, None, None, exc
             finally:
                 _MATH_STEPS_SIMPLIFY_AUTH_TLS.resolved = None
 
@@ -429,31 +475,7 @@ def math_steps_simplify():
         with ThreadPoolExecutor(max_workers=max_workers) as pool:
             results = list(pool.map(_run_one_step, step_jobs))
 
-        usage_calls = []
-        failed_steps = 0
-        unchanged_steps = 0
-        newly_expanded = 0
-        for idx, step_title, step_body, raw_text, call_usage, exc in results:
-            if call_usage is not None:
-                usage_calls.append(call_usage)
-            if exc is not None:
-                failed_steps += 1
-                logger.warning(
-                    "math_steps simplify_all step failed user=%s message=%s step=%s error=%s",
-                    current_user.id, message.id, idx, type(exc).__name__,
-                )
-                continue
-            parts = _parse_math_steps_simplify_parts(raw_text, step_title, depth=1)
-            if _is_unchanged_math_steps_simplify(parts, step_body):
-                unchanged_steps += 1
-                logger.warning(
-                    "math_steps simplify_all step unchanged user=%s message=%s step=%s",
-                    current_user.id, message.id, idx,
-                )
-                continue
-            if parts:
-                existing[str(idx)] = parts
-                newly_expanded += 1
+        usage_calls, failed_steps, newly_expanded = _merge_all_results(results)
         if newly_expanded == 0:
             if failed_steps:
                 return jsonify({'error': 'simplify_failed'}), 502
@@ -477,13 +499,14 @@ def math_steps_simplify():
             message, state, usage_calls, display_idx
         )
         logger.info(
-            "math_steps simplify_all done user=%s message=%s branch=%s expanded_steps=%s preserved_steps=%s newly_expanded=%s failed_steps=%s total_parts=%s chars=%s",
-            current_user.id, message.id, branch_msg.id, len(existing), len(existing) - newly_expanded,
+            "math_steps simplify_all done user=%s message=%s branch=%s mode=%s expanded_steps=%s preserved_steps=%s newly_expanded=%s failed_steps=%s total_parts=%s chars=%s",
+            current_user.id, message.id, branch_msg.id, mode, len(existing), len(existing) - newly_expanded,
             newly_expanded, failed_steps,
             sum(len(items) for items in existing.values()), new_total,
         )
         return jsonify({
             'status': 'ok',
+            'mode': mode,
             'all_steps': True,
             'branch_message_id': branch_msg.id,
             'source_message_id': message.id,
@@ -518,12 +541,12 @@ def math_steps_simplify():
     context_text, ctx_steps = _build_math_steps_simplify_context(
         message, steps, state, step_index, part_index
     )
-    prompt = build_math_steps_simplify_prompt(
+    prompt = prompt_builder(
         config, context=context_text, is_substep=is_substep, simplify_depth=next_depth
     ) + step_text
     logger.info(
-        "math_steps simplify start user=%s message=%s step=%s part=%s substep=%s depth=%s model=%s ctx_steps=%s ctx_chars=%s stream=%s",
-        current_user.id, message.id, step_index, part_index, is_substep, next_depth, model_key,
+        "math_steps simplify start user=%s message=%s mode=%s step=%s part=%s substep=%s depth=%s model=%s ctx_steps=%s ctx_chars=%s stream=%s",
+        current_user.id, message.id, mode, step_index, part_index, is_substep, next_depth, model_key,
         ctx_steps, len(context_text), want_stream,
     )
     if want_stream:
@@ -534,6 +557,7 @@ def math_steps_simplify():
         def _gen_single_stream():
             yield _math_steps_ndjson_line({
                 'type': 'start',
+                'mode': mode,
                 'step_index': step_index,
                 'part_index': part_index,
                 'depth': next_depth,
@@ -556,21 +580,21 @@ def math_steps_simplify():
                     })
             except Exception as exc:
                 logger.warning(
-                    "math_steps simplify failed user=%s message=%s step=%s depth=%s error=%s stream=True",
-                    current_user.id, message.id, step_index, next_depth, type(exc).__name__,
+                    "math_steps simplify failed user=%s message=%s mode=%s step=%s depth=%s error=%s stream=True",
+                    current_user.id, message.id, mode, step_index, next_depth, type(exc).__name__,
                 )
                 yield _math_steps_ndjson_line({'type': 'error', 'error': 'simplify_failed', 'status': 502})
                 return
             simplified_text = "".join(chunks)
             usage_call = usage_box.get("call")
-            parts = _parse_math_steps_simplify_parts(simplified_text, step_title, depth=next_depth)
+            parts = _parse_math_steps_simplify_parts(simplified_text, step_title, depth=next_depth, mode=mode)
             if not parts:
                 yield _math_steps_ndjson_line({'type': 'error', 'error': 'empty_result', 'status': 502})
                 return
             if _is_unchanged_math_steps_simplify(parts, step_body):
                 logger.warning(
-                    "math_steps simplify unchanged user=%s message=%s step=%s part=%s depth=%s stream=True",
-                    current_user.id, message.id, step_index, part_index, next_depth,
+                    "math_steps simplify unchanged user=%s message=%s mode=%s step=%s part=%s depth=%s stream=True",
+                    current_user.id, message.id, mode, step_index, part_index, next_depth,
                 )
                 yield _math_steps_ndjson_line({'type': 'error', 'error': 'empty_result', 'status': 502})
                 return
@@ -612,13 +636,14 @@ def math_steps_simplify():
                 target_msg, fresh_state, [usage_call] if usage_call is not None else [], display_idx
             )
             logger.info(
-                "math_steps simplify done user=%s message=%s branch=%s step=%s part=%s depth=%s parts=%s chars=%s stream=True",
-                target_user_id, target_msg.id, branch_msg.id, step_index, part_index, next_depth, len(existing[key]),
+                "math_steps simplify done user=%s message=%s branch=%s mode=%s step=%s part=%s depth=%s parts=%s chars=%s stream=True",
+                target_user_id, target_msg.id, branch_msg.id, mode, step_index, part_index, next_depth, len(existing[key]),
                 new_total,
             )
             yield _math_steps_ndjson_line({
                 'type': 'done',
                 'status': 'ok',
+                'mode': mode,
                 'text': "\n\n".join(part['body'] for part in existing[key]),
                 'steps': existing[key],
                 'step_index': step_index,
@@ -640,17 +665,17 @@ def math_steps_simplify():
         )
     except Exception as exc:
         logger.warning(
-            "math_steps simplify failed user=%s message=%s step=%s depth=%s error=%s",
-            current_user.id, message.id, step_index, next_depth, type(exc).__name__,
+            "math_steps simplify failed user=%s message=%s mode=%s step=%s depth=%s error=%s",
+            current_user.id, message.id, mode, step_index, next_depth, type(exc).__name__,
         )
         return jsonify({'error': 'simplify_failed'}), 502
-    parts = _parse_math_steps_simplify_parts(simplified, step_title, depth=next_depth)
+    parts = _parse_math_steps_simplify_parts(simplified, step_title, depth=next_depth, mode=mode)
     if not parts:
         return jsonify({'error': 'empty_result'}), 502
     if _is_unchanged_math_steps_simplify(parts, step_body):
         logger.warning(
-            "math_steps simplify unchanged user=%s message=%s step=%s part=%s depth=%s",
-            current_user.id, message.id, step_index, part_index, next_depth,
+            "math_steps simplify unchanged user=%s message=%s mode=%s step=%s part=%s depth=%s",
+            current_user.id, message.id, mode, step_index, part_index, next_depth,
         )
         return jsonify({'error': 'empty_result'}), 502
     existing = dict(state['expanded'])
@@ -684,12 +709,13 @@ def math_steps_simplify():
         message, state, [usage_call] if usage_call is not None else [], display_idx
     )
     logger.info(
-        "math_steps simplify done user=%s message=%s branch=%s step=%s part=%s depth=%s parts=%s chars=%s",
-        current_user.id, message.id, branch_msg.id, step_index, part_index, next_depth, len(existing[key]),
+        "math_steps simplify done user=%s message=%s branch=%s mode=%s step=%s part=%s depth=%s parts=%s chars=%s",
+        current_user.id, message.id, branch_msg.id, mode, step_index, part_index, next_depth, len(existing[key]),
         new_total,
     )
     return jsonify({
         'status': 'ok',
+        'mode': mode,
         'text': "\n\n".join(part['body'] for part in existing[key]),
         'steps': existing[key],
         'step_index': step_index,

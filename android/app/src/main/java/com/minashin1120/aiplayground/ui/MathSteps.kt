@@ -108,11 +108,11 @@ internal class MathStickyHeaderMetrics {
 internal class MathStepsActions(
     val onProgress: (ChatMessage, Int, Int) -> Unit = { _, _, _ -> },
     /** Calls `/api/math_steps/simplify`; [done] gets the whole easier step list, or null + error message on failure. */
-    val onSimplify: (ChatMessage, Int, Int?, (List<MathStepPart>?, String?) -> Unit) -> Unit =
-        { _, _, _, done -> done(null, null) },
+    val onSimplify: (ChatMessage, Int, Int?, String, (List<MathStepPart>?, String?) -> Unit) -> Unit =
+        { _, _, _, _, done -> done(null, null) },
     /** Calls `/api/math_steps/simplify` with `all_steps = true` for all original steps. */
-    val onSimplifyAll: (ChatMessage, Int?, (Map<Int, List<MathStepPart>>?, String?) -> Unit) -> Unit =
-        { _, _, done -> done(null, null) },
+    val onSimplifyAll: (ChatMessage, Int?, String, (Map<Int, List<MathStepPart>>?, String?) -> Unit) -> Unit =
+        { _, _, _, done -> done(null, null) },
     /** Removes the saved replacement (expanded step or legacy simplified body) on the server. */
     val onRestoreOriginal: (ChatMessage, Int, Int) -> Unit = { _, _, _ -> },
     /** Deletes a simplified math-steps branch subtree and switches back to its source branch. */
@@ -235,9 +235,11 @@ private fun MathStepsBody(
     var restoringBranch by remember(stateKey) { mutableStateOf(false) }
     var simplifying by remember(stateKey) { mutableStateOf(false) }
     var simplifyingAll by remember(stateKey) { mutableStateOf(false) }
+    var simplifyingMode by remember(stateKey) { mutableStateOf("simplify") }
     var simplifyOldBody by remember(stateKey) { mutableStateOf("") }
     val isSimplifying = simplifying || display.externalSimplifying
     val isSimplifyingAll = if (display.externalSimplifying) display.externalSimplifyingAllValue else simplifyingAll
+    val activeSimplifyingMode = simplifyStream?.mode ?: simplifyingMode
     var simplifyError by remember(stateKey) { mutableStateOf<String?>(null) }
     var simplifyStatus by remember(stateKey) { mutableStateOf<String?>(null) }
     var showAll by remember(stateKey) { mutableStateOf(handoff?.showAll ?: false) }
@@ -490,25 +492,28 @@ private fun MathStepsBody(
     val latestSimplifyingState = rememberUpdatedState(isSimplifying)
     val latestActionsState = rememberUpdatedState(actions)
 
-    fun triggerSimplify() {
+    fun triggerSimplify(mode: String = "simplify") {
         val msg = latestMessageState.value
         if (streaming || latestSimplifyingState.value || msg.id.toIntOrNull() == null) return
+        val isWhy = mode == "why"
+        val resolvedMode = if (isWhy) "why" else "simplify"
         val target = latestViewState.value
         val actionSet = latestActionsState.value
         val targetBodyNorm = target.body.replace(Regex("\\s+"), " ").trim()
         simplifyOldBody = if (target.expanded) target.body else (latestSimplifiedState.value[target.sourceIndex] ?: target.body)
         simplifying = true
         simplifyingAll = false
+        simplifyingMode = resolvedMode
         simplifyError = null
         simplifyStatus = null
-        actionSet.onSimplify(msg, target.sourceIndex, target.partIndex) { parts, error ->
+        actionSet.onSimplify(msg, target.sourceIndex, target.partIndex, resolvedMode) { parts, error ->
             simplifying = false
-            if (parts.isNullOrEmpty()) simplifyError = error ?: "やさしい説明を作れませんでした"
+            if (parts.isNullOrEmpty()) simplifyError = error ?: (if (isWhy) "理由を追加できませんでした" else "やさしい説明を作れませんでした")
             else if (target.partIndex == null && parts.size == 1 &&
                 parts[0].body.replace(Regex("\\s+"), " ").trim() == targetBodyNorm
             ) {
-                simplifyError = "元の説明と同じ内容になったため、やさしい説明を作れませんでした"
-                Diagnostics.log("math_steps.simplify_unchanged", "index" to target.sourceIndex)
+                simplifyError = if (isWhy) "元の説明と同じ内容になったため、理由を追加できませんでした" else "元の説明と同じ内容になったため、やさしい説明を作れませんでした"
+                Diagnostics.log("math_steps.simplify_unchanged", "index" to target.sourceIndex, "mode" to resolvedMode)
             } else {
                 expanded = latestExpandedState.value + (target.sourceIndex to parts)
                 simplified = latestSimplifiedState.value - target.sourceIndex
@@ -516,7 +521,13 @@ private fun MathStepsBody(
                 quoteRevealOriginal = false
                 val returnedDepth = parts.getOrNull(target.partIndex ?: 0)?.depth
                     ?: if (target.partIndex != null) 2 else 1
-                simplifyStatus = if (target.partIndex != null) {
+                simplifyStatus = if (isWhy) {
+                    val extra = buildList {
+                        if (returnedDepth >= 2) add("Lv.$returnedDepth")
+                        if (parts.size > 1) add("${parts.size}ステップ")
+                    }
+                    if (extra.isNotEmpty()) "理由を追加しました（${extra.joinToString("・")}）" else "理由を追加しました"
+                } else if (target.partIndex != null) {
                     if (returnedDepth >= 3) {
                         "さらにやさしく書き直しました（Lv.$returnedDepth・${parts.size}ステップ）。気になる箇所を選んで「わからない」でも聞けます"
                     } else {
@@ -529,9 +540,11 @@ private fun MathStepsBody(
         }
     }
 
-    fun triggerSimplifyAll() {
+    fun triggerSimplifyAll(mode: String = "simplify") {
         val msg = latestMessageState.value
         if (streaming || latestSimplifyingState.value || msg.id.toIntOrNull() == null) return
+        val isWhy = mode == "why"
+        val resolvedMode = if (isWhy) "why" else "simplify"
         val prevView = latestViewState.value
         val prevSourceIndex = prevView.sourceIndex
         val prevPartIndex = prevView.partIndex
@@ -539,12 +552,13 @@ private fun MathStepsBody(
         simplifyOldBody = if (prevView.expanded) prevView.body else (latestSimplifiedState.value[prevSourceIndex] ?: prevView.body)
         simplifying = true
         simplifyingAll = true
+        simplifyingMode = resolvedMode
         simplifyError = null
         simplifyStatus = null
-        actionSet.onSimplifyAll(msg, prevSourceIndex) { nextExpanded, error ->
+        actionSet.onSimplifyAll(msg, prevSourceIndex, resolvedMode) { nextExpanded, error ->
             simplifying = false
             simplifyingAll = false
-            if (nextExpanded.isNullOrEmpty()) simplifyError = error ?: "やさしい説明を作れませんでした"
+            if (nextExpanded.isNullOrEmpty()) simplifyError = error ?: (if (isWhy) "理由を追加できませんでした" else "やさしい説明を作れませんでした")
             else {
                 expanded = nextExpanded
                 simplified = emptyMap()
@@ -566,7 +580,11 @@ private fun MathStepsBody(
                 if (targetIndex != prevIndex) {
                     actionSet.onProgress(msg, targetIndex, nextMaxReached)
                 }
-                simplifyStatus = "全ステップをやさしい説明に分けました（計${rebuilt.size}ステップ）"
+                simplifyStatus = if (isWhy) {
+                    "全ステップに理由を追加しました（計${rebuilt.size}ステップ）"
+                } else {
+                    "全ステップをやさしい説明に分けました（計${rebuilt.size}ステップ）"
+                }
             }
         }
     }
@@ -577,8 +595,10 @@ private fun MathStepsBody(
         canTriggerTapEffect = !isSimplifying && message.id.toIntOrNull() != null,
         reduce = reduce,
         swipeScope = swipeScope,
-        onTriggerSimplify = { triggerSimplify() },
-        onTriggerSimplifyAll = { triggerSimplifyAll() },
+        onTriggerSimplify = { triggerSimplify("simplify") },
+        onTriggerSimplifyAll = { triggerSimplifyAll("simplify") },
+        onTriggerWhy = { triggerSimplify("why") },
+        onTriggerWhyAll = { triggerSimplifyAll("why") },
     )
 
     val stickySurfaceBg = if (web.isLight) Color(0xFAF8FAFC) else Color(0xF80F172A)
@@ -731,15 +751,19 @@ private fun MathStepsBody(
                     streaming = streaming,
                     isSimplifying = isSimplifying,
                     isSimplifyingAll = isSimplifyingAll,
+                    simplifyingMode = activeSimplifyingMode,
                     canSimplify = !streaming && !isSimplifying && message.id.toIntOrNull() != null,
                     simplifyBtnScale = tapEffect.simplifyBtnScale,
+                    whyBtnScale = tapEffect.whyBtnScale,
                     simplifyError = simplifyError,
                     simplifyStatus = simplifyStatus,
                     onNext = { if (current < lastIndex) goTo(current + 1, source = "next", scrollToTop = true) },
                     onPrev = { goTo(current - 1, source = "prev", scrollToTop = true) },
                     onRestart = { goTo(0, source = "restart", scrollToTop = true) },
-                    onSimplify = { triggerSimplify() },
-                    onSimplifyAll = { triggerSimplifyAll() },
+                    onSimplify = { triggerSimplify("simplify") },
+                    onSimplifyAll = { triggerSimplifyAll("simplify") },
+                    onWhy = { triggerSimplify("why") },
+                    onWhyAll = { triggerSimplifyAll("why") },
                 )
             }
         }

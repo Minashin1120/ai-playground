@@ -307,14 +307,16 @@
         // ------------------------------------------------------------------
         // 「もっとやさしく」（今のステップ／長押しで全ステップを、やさしい複数ステップに分ける）
         // ------------------------------------------------------------------
-        function mathStepsSimplifyErrorMessage(status, data) {
+        function mathStepsSimplifyErrorMessage(status, data, mode = 'simplify') {
+            const isWhy = mode === 'why';
             const code = data && typeof data.error === 'string' ? data.error : '';
             if (code === 'too_many_steps') return 'これ以上ステップを増やせません';
-            if (code === 'simplified_limit_reached') return 'やさしい説明の文字数上限に達しました';
-            if (code === 'message_has_no_content') return '回答が保存された後に「もっとやさしく」を使えます';
+            if (code === 'simplified_limit_reached') return isWhy ? '理由の追加の文字数上限に達しました' : 'やさしい説明の文字数上限に達しました';
+            if (code === 'message_has_no_content') return isWhy ? '回答が保存された後に「なぜか」を使えます' : '回答が保存された後に「もっとやさしく」を使えます';
             if (code === 'message_not_found') return '対象の回答が見つかりませんでした。再読み込みしてから試してください';
-            if (code === 'empty_result') return '元の説明と同じ内容になったため、やさしい説明を作れませんでした';
+            if (code === 'empty_result') return isWhy ? '元の説明と同じ内容になったため、理由を追加できませんでした' : '元の説明と同じ内容になったため、やさしい説明を作れませんでした';
             if (status === 409) return 'これ以上ステップを増やせません';
+            if (isWhy) return '理由を追加できませんでした';
             return 'やさしい説明を作れませんでした';
         }
 
@@ -476,15 +478,16 @@
             info.animRafId = window.requestAnimationFrame(tick);
         }
 
-        function startMathStepsSimplifyReveal(root, allSteps) {
+        function startMathStepsSimplifyReveal(root, allSteps, mode = 'simplify') {
             if (!root) return null;
             cancelMathStepsSimplifyReveal(root);
             const body = root.querySelector('.math-steps-body');
             if (!body) return null;
+            const isWhy = mode === 'why';
             const reduced = typeof mathStepsReducedMotion === 'function' && mathStepsReducedMotion();
             const oldContentH = Math.max(76, body.offsetHeight || 0);
             const stage = document.createElement('div');
-            stage.className = 'math-steps-simplify-stage' + (allSteps ? ' is-all' : '');
+            stage.className = 'math-steps-simplify-stage' + (allSteps ? ' is-all' : '') + (isWhy ? ' is-why' : '');
 
             const oldLayer = document.createElement('div');
             oldLayer.className = 'math-steps-simplify-old';
@@ -511,9 +514,13 @@
 
             const statusFloat = document.createElement('div');
             statusFloat.className = 'math-steps-simplify-status-float';
+            const pillIcon = isWhy ? 'fa-circle-question' : 'fa-wand-magic-sparkles';
+            const pillDefaultText = isWhy
+                ? (allSteps ? '全ステップに理由を追加しています…' : '理由を追加しています…')
+                : (allSteps ? '全ステップをやさしくしています…' : 'やさしくしています…');
             statusFloat.innerHTML = '<div class="math-steps-simplify-pill">'
-                + '<i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>'
-                + `<span class="math-steps-simplify-pill-text">${allSteps ? '全ステップをやさしくしています…' : 'やさしくしています…'}</span>`
+                + `<i class="fas ${pillIcon}" aria-hidden="true"></i>`
+                + `<span class="math-steps-simplify-pill-text">${pillDefaultText}</span>`
                 + '</div>';
 
             stage.appendChild(oldLayer);
@@ -531,6 +538,7 @@
                 statusFloat,
                 pillText: statusFloat.querySelector('.math-steps-simplify-pill-text'),
                 allSteps: !!allSteps,
+                mode: isWhy ? 'why' : 'simplify',
                 reduced,
                 oldContentH,
                 newContentH: 0,
@@ -736,7 +744,8 @@
             if (preview.partCount > 1) {
                 const badgeEl = root.querySelector('.math-steps-badge');
                 if (badgeEl) {
-                    badgeEl.textContent = `やさしい説明 1/${preview.partCount}+`;
+                    const prefix = info.mode === 'why' ? '理由を追加' : 'やさしい説明';
+                    badgeEl.textContent = `${prefix} 1/${preview.partCount}+`;
                     badgeEl.hidden = false;
                 }
             }

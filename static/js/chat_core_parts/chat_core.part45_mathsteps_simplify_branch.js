@@ -154,14 +154,17 @@
             const state = getMathStepsRootState(root);
             const target = mathStepsRootTargets(root);
             if (!state || !target) return;
+            const mode = (options && options.mode === 'why') ? 'why' : 'simplify';
+            const isWhy = mode === 'why';
             if (!target.message_id) {
-                showToast('回答が保存された後に「もっとやさしく」を使えます', 'info', false);
+                showToast(isWhy ? '回答が保存された後に「なぜか」を使えます' : '回答が保存された後に「もっとやさしく」を使えます', 'info', false);
                 return;
             }
             if (state.streaming) {
                 showToast('回答の生成が終わってから使えます', 'info', false);
                 return;
             }
+            if (root && root.dataset && root.dataset.simplifying) return;
             const allSteps = !!(options && options.allSteps);
             const current = state.steps[state.current];
             if (!allSteps && !current) return;
@@ -172,39 +175,70 @@
             const payload = allSteps
                 ? { message_id: target.message_id, all_steps: true, stream: true, focus_step_index: prevSourceIndex }
                 : { message_id: target.message_id, step_index: current.sourceIndex, stream: true };
+            if (isWhy) payload.mode = 'why';
             if (!allSteps && current.partIndex !== null && current.partIndex !== undefined) {
                 payload.part_index = current.partIndex;
             }
+            const idleBtnHtml = isWhy
+                ? '<i class="fas fa-circle-question" aria-hidden="true"></i>なぜか'
+                : '<i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>もっとやさしく';
+            const busyBtnText = isWhy
+                ? (allSteps ? '全ステップに理由を追加しています…' : '理由を追加しています…')
+                : (allSteps ? '全ステップをやさしくしています…' : 'やさしくしています…');
+            const otherBtn = root ? root.querySelector(isWhy ? '.math-steps-simplify' : '.math-steps-why') : null;
             if (button) {
                 button.dataset.busy = '1';
                 button.disabled = true;
-                button.innerHTML = `<i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i>${allSteps ? '全ステップをやさしくしています…' : 'やさしくしています…'}`;
+                button.innerHTML = `<i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i>${busyBtnText}`;
                 if (options && options.fromTap) {
                     button.classList.remove('math-steps-simplify-pulse');
                     void button.offsetWidth;
                     button.classList.add('math-steps-simplify-pulse');
                 }
             }
+            if (otherBtn) {
+                otherBtn.disabled = true;
+                otherBtn.setAttribute('aria-disabled', 'true');
+            }
             if (root) {
                 root.dataset.simplifying = allSteps ? 'all' : 'single';
             }
-            const stageInfo = !state.showAll ? startMathStepsSimplifyReveal(root, allSteps) : null;
+            const stageInfo = !state.showAll ? startMathStepsSimplifyReveal(root, allSteps, mode) : null;
             if (options && options.fromTap) {
-                playMathStepsSimplifyTapEffect(root, options);
+                playMathStepsSimplifyTapEffect(root, Object.assign({}, options, { mode }));
             }
             mathStepsStatus(
                 root,
-                allSteps
-                    ? '全ステップを、やさしい説明に分けています…'
-                    : 'このステップを、やさしい複数のステップに分けています…'
+                isWhy
+                    ? (allSteps
+                        ? '全ステップに、なぜそうするかの理由を追加しています…'
+                        : 'このステップに、なぜそうするかの理由を追加しています…')
+                    : (allSteps
+                        ? '全ステップを、やさしい説明に分けています…'
+                        : 'このステップを、やさしい複数のステップに分けています…')
             );
+
+            const resetButtons = () => {
+                if (root) delete root.dataset.simplifying;
+                if (button) {
+                    delete button.dataset.busy;
+                    button.classList.remove('math-steps-simplify-pulse');
+                    button.disabled = false;
+                    button.setAttribute('aria-disabled', 'false');
+                    button.innerHTML = idleBtnHtml;
+                }
+                if (otherBtn) {
+                    otherBtn.disabled = !!state.streaming;
+                    otherBtn.setAttribute('aria-disabled', state.streaming ? 'true' : 'false');
+                }
+            };
 
             const applyFinalPayload = (data, resStatus) => {
                 if (allSteps) {
                     const nextState = data ? normalizeMathStepsMessageState(data.math_steps_state || {}) : null;
                     const hasExpanded = nextState && nextState.expanded && Object.keys(nextState.expanded).length > 0;
                     if (!data || data.status !== 'ok' || !hasExpanded) {
-                        throw new Error(mathStepsSimplifyErrorMessage(resStatus, data));
+                        throw new Error(mathStepsSimplifyErrorMessage(resStatus, data, mode));
                     }
                     state.simplified = {};
                     state.expanded = Object.assign({}, nextState.expanded);
@@ -226,18 +260,14 @@
                     if (!data.already_expanded) {
                         promoteMathStepsSimplifyBranch(root, state, data);
                     }
-                    if (root) delete root.dataset.simplifying;
-                    if (button) {
-                        delete button.dataset.busy;
-                        button.classList.remove('math-steps-simplify-pulse');
-                        button.disabled = false;
-                        button.innerHTML = '<i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>もっとやさしく';
-                    }
+                    resetButtons();
                     mathStepsStatus(
                         root,
-                        data.already_expanded
-                            ? `すでに全ステップがやさしい説明になっています（計${state.steps.length}ステップ）`
-                            : `全ステップをやさしい説明に分けました（計${state.steps.length}ステップ）`
+                        isWhy
+                            ? `全ステップに理由を追加しました（計${state.steps.length}ステップ）`
+                            : (data.already_expanded
+                                ? `すでに全ステップがやさしい説明になっています（計${state.steps.length}ステップ）`
+                                : `全ステップをやさしい説明に分けました（計${state.steps.length}ステップ）`)
                     );
                     if (moved) scheduleMathStepsProgress(root);
                     if (typeof window.syncMathStepsChrome === 'function') window.syncMathStepsChrome(root);
@@ -259,13 +289,13 @@
                 // A cached older server only returns `text`; keep the button usable
                 // during the deploy transition by treating it as one easier step.
                 if (!rawParts.length && data && typeof data.text === 'string' && data.text.trim()) {
-                    rawParts = [{ title: current.title, body: data.text }];
+                    rawParts = [{ title: current.title, body: data.text, mode: isWhy ? 'why' : '' }];
                 }
                 if (!data || data.status !== 'ok' || !rawParts.length) {
-                    throw new Error(mathStepsSimplifyErrorMessage(resStatus, data));
+                    throw new Error(mathStepsSimplifyErrorMessage(resStatus, data, mode));
                 }
                 const parts = normalizeMathStepsExpanded({ [String(current.sourceIndex)]: rawParts })[String(current.sourceIndex)];
-                if (!parts || !parts.length) throw new Error('やさしい説明を作れませんでした');
+                if (!parts || !parts.length) throw new Error(isWhy ? '理由を追加できませんでした' : 'やさしい説明を作れませんでした');
                 const nextState = normalizeMathStepsMessageState(data.math_steps_state || {});
                 state.simplified = Object.assign({}, nextState.simplified);
                 state.expanded = Object.assign({}, state.expanded, nextState.expanded, { [String(current.sourceIndex)]: parts });
@@ -273,23 +303,25 @@
                 state.current = clampMathStepsIndex(state.current, state.steps.length - 1);
                 state.showOriginal.delete(state.current);
                 promoteMathStepsSimplifyBranch(root, state, data);
-                if (root) delete root.dataset.simplifying;
-                if (button) {
-                    delete button.dataset.busy;
-                    button.classList.remove('math-steps-simplify-pulse');
-                    button.disabled = false;
-                    button.innerHTML = '<i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>もっとやさしく';
-                }
+                resetButtons();
                 const focusPart = parts[prevPartIndex !== null ? prevPartIndex : 0] || parts[0];
                 const returnedDepth = clampMathStepsDepth(
                     (data && data.depth) || (focusPart && focusPart.depth),
                     prevPartIndex !== null ? 2 : 1
                 );
-                const doneMsg = prevPartIndex !== null
-                    ? (returnedDepth >= 3
-                        ? `さらにやさしく書き直しました（Lv.${returnedDepth}・${parts.length}ステップ）。気になる箇所を選んで「わからない」でも聞けます`
-                        : `さらにやさしく書き直しました（Lv.${returnedDepth}・${parts.length}ステップ）`)
-                    : `やさしい説明に分けました（${parts.length}ステップ）`;
+                let doneMsg;
+                if (isWhy) {
+                    const extra = [];
+                    if (returnedDepth >= 2) extra.push(`Lv.${returnedDepth}`);
+                    if (parts.length > 1) extra.push(`${parts.length}ステップ`);
+                    doneMsg = extra.length ? `理由を追加しました（${extra.join('・')}）` : '理由を追加しました';
+                } else {
+                    doneMsg = prevPartIndex !== null
+                        ? (returnedDepth >= 3
+                            ? `さらにやさしく書き直しました（Lv.${returnedDepth}・${parts.length}ステップ）。気になる箇所を選んで「わからない」でも聞けます`
+                            : `さらにやさしく書き直しました（Lv.${returnedDepth}・${parts.length}ステップ）`)
+                        : `やさしい説明に分けました（${parts.length}ステップ）`;
+                }
                 mathStepsStatus(root, doneMsg);
                 if (typeof window.syncMathStepsChrome === 'function') window.syncMathStepsChrome(root);
                 const finalBody = mathStepsStepMarkdown(state, state.current);
@@ -317,7 +349,7 @@
                 const contentType = String((res && res.headers && res.headers.get && res.headers.get('content-type')) || '').toLowerCase();
                 if (!res.ok) {
                     const errData = await res.json().catch(() => ({}));
-                    throw new Error(mathStepsSimplifyErrorMessage(res.status, errData));
+                    throw new Error(mathStepsSimplifyErrorMessage(res.status, errData, mode));
                 }
                 if (contentType.includes('application/x-ndjson') && res.body && typeof res.body.getReader === 'function') {
                     const reader = res.body.getReader();
@@ -347,9 +379,10 @@
                         } else if (ev.type === 'step_done' && allSteps) {
                             const comp = Number(ev.completed) || 0;
                             const tot = Number(ev.total) || 0;
+                            const baseLabel = isWhy ? '全ステップに理由を追加しています…' : '全ステップをやさしくしています…';
                             const pillLabel = tot > 0
-                                ? `全ステップをやさしくしています… (${comp}/${tot})`
-                                : '全ステップをやさしくしています…';
+                                ? `${baseLabel} (${comp}/${tot})`
+                                : baseLabel;
                             if (stageInfo) {
                                 if (stageInfo.pillText) stageInfo.pillText.textContent = pillLabel;
                                 if (accStreamText) updateMathStepsSimplifyReveal(root, stageInfo, accStreamText, { pillLabel });
@@ -357,7 +390,7 @@
                         } else if (ev.type === 'done') {
                             finalEvent = ev;
                         } else if (ev.type === 'error') {
-                            throw new Error(mathStepsSimplifyErrorMessage(Number(ev.status) || 502, ev));
+                            throw new Error(mathStepsSimplifyErrorMessage(Number(ev.status) || 502, ev, mode));
                         }
                     };
                     while (true) {
@@ -373,7 +406,7 @@
                     if (stageInfo && accStreamText) {
                         updateMathStepsSimplifyReveal(root, stageInfo, accStreamText);
                     }
-                    if (!finalEvent) throw new Error('やさしい説明を作れませんでした');
+                    if (!finalEvent) throw new Error(isWhy ? '理由を追加できませんでした' : 'やさしい説明を作れませんでした');
                     applyFinalPayload(finalEvent, 200);
                     return;
                 }
@@ -382,15 +415,9 @@
             }).catch((error) => {
                 if (stageInfo) stageInfo.aborted = true;
                 cancelMathStepsSimplifyReveal(root);
-                if (root) delete root.dataset.simplifying;
                 mathStepsStatus(root, '');
-                showToast(error && error.message ? error.message : 'やさしい説明を作れませんでした', 'error', true);
-                if (button) {
-                    delete button.dataset.busy;
-                    button.classList.remove('math-steps-simplify-pulse');
-                    button.disabled = false;
-                    button.innerHTML = '<i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>もっとやさしく';
-                }
+                showToast(error && error.message ? error.message : (isWhy ? '理由を追加できませんでした' : 'やさしい説明を作れませんでした'), 'error', true);
+                resetButtons();
             });
         }
 
@@ -401,6 +428,7 @@
                 if (!body) return;
                 const rect = body.getBoundingClientRect();
                 const allSteps = !!(options && options.allSteps);
+                const isWhy = !!(options && options.mode === 'why');
                 const w = Math.max(120, rect.width || 0);
                 const h = Math.max(80, rect.height || 0);
                 const relX = (typeof options.clientX === 'number' && rect.width > 0)
@@ -418,7 +446,7 @@
                 prevFx.forEach((node) => { try { node.remove(); } catch (e) {} });
 
                 const fx = document.createElement('div');
-                fx.className = 'math-steps-tap-fx' + (allSteps ? ' is-all' : '');
+                fx.className = 'math-steps-tap-fx' + (allSteps ? ' is-all' : '') + (isWhy ? ' is-why' : '');
                 fx.setAttribute('aria-hidden', 'true');
                 fx.style.setProperty('--tap-x', `${relX}px`);
                 fx.style.setProperty('--tap-y', `${relY}px`);
@@ -464,10 +492,14 @@
                 const badgeX = Math.max(76, Math.min(w - 76, relX));
                 const badgeY = Math.max(38, relY - 14);
                 const badge = document.createElement('span');
-                badge.className = 'math-steps-tap-badge' + (allSteps ? ' is-all' : '');
+                badge.className = 'math-steps-tap-badge' + (allSteps ? ' is-all' : '') + (isWhy ? ' is-why' : '');
                 badge.style.left = `${badgeX}px`;
                 badge.style.top = `${badgeY}px`;
-                badge.innerHTML = `<i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>${allSteps ? '全ステップをやさしく…' : 'もっとやさしく…'}`;
+                const badgeIcon = isWhy ? 'fa-circle-question' : 'fa-wand-magic-sparkles';
+                const badgeLabel = isWhy
+                    ? (allSteps ? '全ステップに理由を追加…' : 'なぜか…')
+                    : (allSteps ? '全ステップをやさしく…' : 'もっとやさしく…');
+                badge.innerHTML = `<i class="fas ${badgeIcon}" aria-hidden="true"></i>${badgeLabel}`;
                 body.appendChild(badge);
 
                 const fxDuration = allSteps ? 1200 : 1000;

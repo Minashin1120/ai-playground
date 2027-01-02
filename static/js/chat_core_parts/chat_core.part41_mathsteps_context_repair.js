@@ -389,10 +389,12 @@
                 });
             }
             // Double-tap on the step body triggers 「もっとやさしく」; triple-tap simplifies all steps.
+            // Two-finger double-tap triggers 「なぜか」 (reason addition); two-finger triple-tap applies to all steps.
             let bodyTapRoot = null;
             let bodyTapCount = 0;
             let bodyTapLastAt = 0;
             let bodyTapTimer = null;
+            let suppressClickTapUntil = 0;
             const BODY_TAP_WINDOW_MS = 350;
             const BODY_DOUBLE_WAIT_MS = 280;
             const clearBodyTap = () => {
@@ -403,8 +405,181 @@
                 bodyTapCount = 0;
                 bodyTapRoot = null;
             };
+
+            let twoFingerRoot = null;
+            let twoFingerCount = 0;
+            let twoFingerLastAt = 0;
+            let twoFingerTimer = null;
+            let activeTwoFinger = null;
+            const TWO_FINGER_TAP_WINDOW_MS = 400;
+            const TWO_FINGER_DOUBLE_WAIT_MS = 300;
+            const TWO_FINGER_MAX_DURATION_MS = 380;
+            const TWO_FINGER_MAX_MOVE_PX = 24;
+            const clearTwoFingerTap = () => {
+                if (twoFingerTimer) {
+                    clearTimeout(twoFingerTimer);
+                    twoFingerTimer = null;
+                }
+                twoFingerCount = 0;
+                twoFingerRoot = null;
+            };
+
+            document.addEventListener('touchstart', (event) => {
+                try {
+                    const touches = event && event.touches ? event.touches : null;
+                    if (!touches || touches.length === 0) return;
+                    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+                    if (touches.length === 1) {
+                        const target = event.target;
+                        if (!target || !target.closest) { activeTwoFinger = null; return; }
+                        if (target.closest('button, a, summary, input, textarea, select, [data-math-steps-action], .math-steps-all-item')) {
+                            activeTwoFinger = null;
+                            clearTwoFingerTap();
+                            return;
+                        }
+                        const body = target.closest('.math-steps-body');
+                        const root = body ? body.closest('.math-steps') : null;
+                        if (!body || !root) {
+                            activeTwoFinger = null;
+                            return;
+                        }
+                        const t0 = touches[0];
+                        activeTwoFinger = {
+                            root,
+                            startedAt: now,
+                            maxTouches: 1,
+                            moved: false,
+                            starts: { [t0.identifier]: { x: t0.clientX, y: t0.clientY } },
+                            midX: t0.clientX,
+                            midY: t0.clientY
+                        };
+                    } else if (touches.length === 2) {
+                        const target = event.target;
+                        const body = target && target.closest ? target.closest('.math-steps-body') : null;
+                        const root = body ? body.closest('.math-steps') : (activeTwoFinger ? activeTwoFinger.root : null);
+                        if (!root) { activeTwoFinger = null; return; }
+                        if (target && target.closest && target.closest('button, a, summary, input, textarea, select, [data-math-steps-action], .math-steps-all-item')) {
+                            activeTwoFinger = null;
+                            clearTwoFingerTap();
+                            return;
+                        }
+                        const t0 = touches[0];
+                        const t1 = touches[1];
+                        if (!activeTwoFinger || activeTwoFinger.root !== root) {
+                            activeTwoFinger = {
+                                root,
+                                startedAt: now,
+                                maxTouches: 2,
+                                moved: false,
+                                starts: {
+                                    [t0.identifier]: { x: t0.clientX, y: t0.clientY },
+                                    [t1.identifier]: { x: t1.clientX, y: t1.clientY }
+                                },
+                                midX: (t0.clientX + t1.clientX) / 2,
+                                midY: (t0.clientY + t1.clientY) / 2
+                            };
+                        } else {
+                            activeTwoFinger.maxTouches = Math.max(activeTwoFinger.maxTouches, 2);
+                            if (!activeTwoFinger.starts[t0.identifier]) activeTwoFinger.starts[t0.identifier] = { x: t0.clientX, y: t0.clientY };
+                            if (!activeTwoFinger.starts[t1.identifier]) activeTwoFinger.starts[t1.identifier] = { x: t1.clientX, y: t1.clientY };
+                            activeTwoFinger.midX = (t0.clientX + t1.clientX) / 2;
+                            activeTwoFinger.midY = (t0.clientY + t1.clientY) / 2;
+                        }
+                        clearBodyTap();
+                        suppressClickTapUntil = now + 450;
+                    } else if (touches.length >= 3) {
+                        if (activeTwoFinger) activeTwoFinger.maxTouches = touches.length;
+                        clearTwoFingerTap();
+                    }
+                } catch (e) { console.error(e); }
+            }, { passive: true });
+
+            document.addEventListener('touchmove', (event) => {
+                if (!activeTwoFinger || activeTwoFinger.moved) return;
+                const touches = event && event.touches ? event.touches : null;
+                if (!touches) return;
+                for (let i = 0; i < touches.length; i += 1) {
+                    const t = touches[i];
+                    const st = activeTwoFinger.starts[t.identifier];
+                    if (st && Math.hypot(t.clientX - st.x, t.clientY - st.y) > TWO_FINGER_MAX_MOVE_PX) {
+                        activeTwoFinger.moved = true;
+                        break;
+                    }
+                }
+            }, { passive: true });
+
+            document.addEventListener('touchcancel', () => {
+                activeTwoFinger = null;
+            }, { passive: true });
+
+            document.addEventListener('touchend', (event) => {
+                try {
+                    if (!activeTwoFinger) return;
+                    const touches = event && event.touches ? event.touches : null;
+                    if (touches && touches.length > 0) return;
+                    const gesture = activeTwoFinger;
+                    activeTwoFinger = null;
+                    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+                    if (gesture.maxTouches !== 2 || gesture.moved || (now - gesture.startedAt) > TWO_FINGER_MAX_DURATION_MS) {
+                        return;
+                    }
+                    try {
+                        const sel = window.getSelection ? window.getSelection() : null;
+                        if (sel && String(sel.toString() || '').trim()) {
+                            clearTwoFingerTap();
+                            return;
+                        }
+                    } catch (e) {}
+                    clearBodyTap();
+                    suppressClickTapUntil = now + 450;
+                    const root = gesture.root;
+                    if (twoFingerRoot === root && now - twoFingerLastAt <= TWO_FINGER_TAP_WINDOW_MS) {
+                        twoFingerCount += 1;
+                    } else {
+                        clearTwoFingerTap();
+                        twoFingerRoot = root;
+                        twoFingerCount = 1;
+                    }
+                    twoFingerLastAt = now;
+                    if (twoFingerTimer) {
+                        clearTimeout(twoFingerTimer);
+                        twoFingerTimer = null;
+                    }
+                    if (twoFingerCount === 2) {
+                        const targetRoot = root;
+                        const tapX = gesture.midX;
+                        const tapY = gesture.midY;
+                        twoFingerTimer = setTimeout(() => {
+                            twoFingerTimer = null;
+                            twoFingerCount = 0;
+                            twoFingerRoot = null;
+                            const state = getMathStepsRootState(targetRoot);
+                            if (!state || state.showAll || state.streaming) return;
+                            const btn = targetRoot.querySelector('.math-steps-why');
+                            if (!btn || btn.disabled || btn.dataset.busy === '1') return;
+                            requestMathStepsSimplify(targetRoot, btn, { mode: 'why', fromTap: true, clientX: tapX, clientY: tapY });
+                        }, TWO_FINGER_DOUBLE_WAIT_MS);
+                    } else if (twoFingerCount >= 3) {
+                        const targetRoot = root;
+                        const tapX = gesture.midX;
+                        const tapY = gesture.midY;
+                        clearTwoFingerTap();
+                        const state = getMathStepsRootState(targetRoot);
+                        if (!state || state.streaming) return;
+                        const btn = targetRoot.querySelector('.math-steps-why');
+                        if (btn && (btn.disabled || btn.dataset.busy === '1')) return;
+                        requestMathStepsSimplify(targetRoot, btn, { mode: 'why', allSteps: true, fromTap: true, clientX: tapX, clientY: tapY });
+                    }
+                } catch (e) { console.error(e); }
+            }, { passive: true });
+
             document.addEventListener('click', (event) => {
                 try {
+                    const nowClick = typeof performance !== 'undefined' ? performance.now() : Date.now();
+                    if (nowClick < suppressClickTapUntil) {
+                        clearBodyTap();
+                        return;
+                    }
                     const target = event && event.target;
                     if (!target || !target.closest) return;
                     if (target.closest('button, a, summary, input, textarea, select, [data-math-steps-action], .math-steps-all-item')) {

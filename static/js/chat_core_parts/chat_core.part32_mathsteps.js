@@ -83,11 +83,13 @@
                     const body = typeof item.body === 'string' ? item.body : '';
                     if (!body.trim()) return;
                     const title = typeof item.title === 'string' ? item.title : '';
-                    parts.push({
+                    const entry = {
                         title: title.trim(),
                         body,
                         depth: clampMathStepsDepth(item.depth, 1)
-                    });
+                    };
+                    if (item.mode === 'why') entry.mode = 'why';
+                    parts.push(entry);
                 });
                 if (parts.length) expanded[String(key)] = parts;
             });
@@ -148,6 +150,7 @@
                             partIndex,
                             partCount: parts.length,
                             depth: clampMathStepsDepth(part.depth, 1),
+                            mode: part.mode === 'why' ? 'why' : '',
                             expanded: true,
                             problemLabel: partMeta.problemLabel || parentMeta.problemLabel,
                             title: partMeta.problemLabel ? partMeta.title : String(part.title || parentMeta.title || ''),
@@ -162,6 +165,7 @@
                     partIndex: null,
                     partCount: 0,
                     depth: 0,
+                    mode: '',
                     expanded: false,
                     problemLabel: parentMeta.problemLabel,
                     title: parentMeta.title,
@@ -453,7 +457,8 @@
             if (!step || !step.expanded) return '';
             const lv = step.depth >= 2 ? ` Lv.${step.depth}` : '';
             const pos = step.partCount > 1 ? ` ${(step.partIndex || 0) + 1}/${step.partCount}` : '';
-            return `やさしい説明${lv}${pos}`;
+            const prefix = step.mode === 'why' ? '理由を追加' : 'やさしい説明';
+            return `${prefix}${lv}${pos}`;
         }
 
         function buildMathStepsAllBodyHtml(state) {
@@ -544,6 +549,7 @@
                 + `<div class="math-steps-sub-actions">`
                 + `<button type="button" class="math-steps-prev" data-math-steps-action="prev"${state.current <= 0 ? ' disabled aria-disabled="true"' : ''}>前へ</button>`
                 + `<button type="button" class="math-steps-restart" data-math-steps-action="restart"${state.current <= 0 ? ' disabled aria-disabled="true"' : ''}>最初から</button>`
+                + `<button type="button" class="math-steps-why" data-math-steps-action="why"${state.streaming ? ' disabled aria-disabled="true"' : ''} title="タップで今のステップに理由を追加／長押しで全ステップに理由を追加"><i class="fas fa-circle-question" aria-hidden="true"></i>なぜか</button>`
                 + `<button type="button" class="math-steps-simplify" data-math-steps-action="simplify"${state.streaming ? ' disabled aria-disabled="true"' : ''} title="タップで今のステップをやさしく／長押しで全ステップをやさしく"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>もっとやさしく</button>`
                 + `</div></div>`
                 + `<div class="math-steps-status" role="status" aria-live="polite"></div>`
@@ -709,9 +715,17 @@
                 restart.setAttribute('aria-disabled', disabled ? 'true' : 'false');
             }
             const simplify = root.querySelector('.math-steps-simplify');
+            const why = root.querySelector('.math-steps-why');
+            const anyBusy = !!(root.dataset && root.dataset.simplifying);
             if (simplify && !simplify.dataset.busy) {
-                simplify.disabled = !!state.streaming;
-                simplify.setAttribute('aria-disabled', state.streaming ? 'true' : 'false');
+                const disabled = !!state.streaming || anyBusy;
+                simplify.disabled = disabled;
+                simplify.setAttribute('aria-disabled', disabled ? 'true' : 'false');
+            }
+            if (why && !why.dataset.busy) {
+                const disabled = !!state.streaming || anyBusy;
+                why.disabled = disabled;
+                why.setAttribute('aria-disabled', disabled ? 'true' : 'false');
             }
             root.setAttribute('data-current', String(state.current));
             root.setAttribute('data-max-reached', String(state.maxReached));
@@ -789,6 +803,7 @@
                 + `<div class="math-steps-sub-actions">`
                 + `<button type="button" class="math-steps-prev" data-math-steps-action="prev" disabled aria-disabled="true">前へ</button>`
                 + `<button type="button" class="math-steps-restart" data-math-steps-action="restart" disabled aria-disabled="true">最初から</button>`
+                + `<button type="button" class="math-steps-why" data-math-steps-action="why" disabled aria-disabled="true"><i class="fas fa-circle-question" aria-hidden="true"></i>なぜか</button>`
                 + `<button type="button" class="math-steps-simplify" data-math-steps-action="simplify" disabled aria-disabled="true"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>もっとやさしく</button>`
                 + `</div></div>`
                 + `<div class="math-steps-status" role="status" aria-live="polite"></div>`
@@ -970,13 +985,13 @@
             const state = getMathStepsRootState(root);
             if (!state) return;
             const action = button.getAttribute('data-math-steps-action');
-            if (action === 'simplify') {
+            if (action === 'simplify' || action === 'why') {
                 event.preventDefault();
                 if (button.dataset.longPressHandled === '1') {
                     delete button.dataset.longPressHandled;
                     return;
                 }
-                requestMathStepsSimplify(root, button);
+                requestMathStepsSimplify(root, button, { mode: action === 'why' ? 'why' : 'simplify' });
                 return;
             }
             event.preventDefault();
@@ -1218,7 +1233,9 @@
                 return `<div class="math-steps-pdf-step">`
                     + `<h3 class="math-steps-pdf-heading">ステップ ${step.index + 1}${pdfHeadingLabel || step.title ? ` ${pdfHeadingLabel}${pdfEscapeAttr(step.title)}` : ''}</h3>`
                     + `<div class="math-steps-pdf-body">${renderMathStepsBodyHtml(body)}</div>`
-                    + ((step.expanded || (simplified && simplified.trim())) ? '<div class="math-steps-pdf-note">（やさしい説明）</div>' : '')
+                    + ((step.expanded || (simplified && simplified.trim()))
+                        ? `<div class="math-steps-pdf-note">${step.mode === 'why' ? '（理由を追加）' : '（やさしい説明）'}</div>`
+                        : '')
                     + `</div>`;
             }).join('');
         }
@@ -1290,7 +1307,7 @@
                 activeLongPressButton = null;
             };
             document.addEventListener('pointerdown', (event) => {
-                const button = event.target && event.target.closest ? event.target.closest('.math-steps-simplify') : null;
+                const button = event.target && event.target.closest ? event.target.closest('.math-steps-simplify, .math-steps-why') : null;
                 if (!button || button.disabled || button.dataset.busy === '1') return;
                 if (event.pointerType === 'mouse' && event.button !== 0) return;
                 cancelMathStepsLongPress();
@@ -1304,8 +1321,9 @@
                     const root = targetBtn.closest('.math-steps');
                     if (!root) return;
                     targetBtn.dataset.longPressHandled = '1';
+                    const isWhyBtn = targetBtn.classList.contains('math-steps-why');
                     try {
-                        requestMathStepsSimplify(root, targetBtn, { allSteps: true });
+                        requestMathStepsSimplify(root, targetBtn, { allSteps: true, mode: isWhyBtn ? 'why' : 'simplify' });
                     } catch (e) { console.error(e); }
                 }, MATH_STEPS_LONG_PRESS_MS);
             });
@@ -1313,14 +1331,14 @@
                 document.addEventListener(evName, (event) => {
                     if (!activeLongPressButton) return;
                     if (evName === 'pointerleave') {
-                        const button = event.target && event.target.closest ? event.target.closest('.math-steps-simplify') : null;
+                        const button = event.target && event.target.closest ? event.target.closest('.math-steps-simplify, .math-steps-why') : null;
                         if (button !== activeLongPressButton) return;
                     }
                     cancelMathStepsLongPress();
                 }, true);
             });
             document.addEventListener('contextmenu', (event) => {
-                const button = event.target && event.target.closest ? event.target.closest('.math-steps-simplify') : null;
+                const button = event.target && event.target.closest ? event.target.closest('.math-steps-simplify, .math-steps-why') : null;
                 if (button) event.preventDefault();
             });
             document.addEventListener('click', (event) => {

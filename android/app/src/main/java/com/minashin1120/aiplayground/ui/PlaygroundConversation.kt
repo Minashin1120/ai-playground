@@ -738,8 +738,8 @@ private fun ConversationContent(
                                     mathSteps = mathSteps,
                                     mathStepsActions = MathStepsActions(
                                         onProgress = { target, step, max -> model.saveMathStepProgress(target, step, max) },
-                                        onSimplify = { target, step, part, done -> model.simplifyMathStep(target, step, part, done) },
-                                        onSimplifyAll = { target, focusIdx, done -> model.simplifyAllMathSteps(target, focusIdx, done) },
+                                        onSimplify = { target, step, part, mode, done -> model.simplifyMathStep(target, step, part, mode, done) },
+                                        onSimplifyAll = { target, focusIdx, mode, done -> model.simplifyAllMathSteps(target, focusIdx, mode, done) },
                                         onRestoreOriginal = { target, step, current -> model.clearMathStepSimplified(target, step, current) },
                                         onRestoreBranch = { target, done -> model.restoreMathStepBranch(target, done) },
                                         hasBranchDescendants = { target ->

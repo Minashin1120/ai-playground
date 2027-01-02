@@ -20,11 +20,16 @@ def _math_steps_part_depth(value, default=1):
     return max(1, min(MATH_STEPS_MAX_SIMPLIFY_DEPTH, depth))
 
 
-def _clean_math_steps_parts(value, fallback_title="", depth=None):
-    """Normalize one stored/returned replacement list (title + Markdown body + depth)."""
+def _math_steps_part_mode(value):
+    return "why" if str(value or "").strip().lower() == "why" else None
+
+
+def _clean_math_steps_parts(value, fallback_title="", depth=None, mode=None):
+    """Normalize one stored/returned replacement list (title + Markdown body + depth [+ mode])."""
     if not isinstance(value, list):
         return []
     fallback = str(fallback_title or "").strip()[:MATH_STEPS_MAX_EXPANDED_TITLE]
+    explicit_mode = _math_steps_part_mode(mode) if mode is not None else None
     parts = []
     for item in value[:MATH_STEPS_MAX_EXPANDED_PER_STEP]:
         if not isinstance(item, dict):
@@ -38,7 +43,11 @@ def _clean_math_steps_parts(value, fallback_title="", depth=None):
             if depth is not None
             else _math_steps_part_depth(item.get("depth"), default=1)
         )
-        parts.append({"title": title or fallback, "body": body, "depth": part_depth})
+        part_mode = explicit_mode if mode is not None else _math_steps_part_mode(item.get("mode"))
+        entry = {"title": title or fallback, "body": body, "depth": part_depth}
+        if part_mode:
+            entry["mode"] = part_mode
+        parts.append(entry)
     return parts
 
 
@@ -87,7 +96,10 @@ def _load_math_steps_state(raw):
                 if remaining <= 0:
                     break
                 body = part["body"][:min(MATH_STEPS_MAX_SIMPLIFIED_PER_STEP, remaining)]
-                parts.append({"title": part["title"], "body": body, "depth": part["depth"]})
+                entry = {"title": part["title"], "body": body, "depth": part["depth"]}
+                if part.get("mode") == "why":
+                    entry["mode"] = "why"
+                parts.append(entry)
                 total_chars += len(body)
             if parts:
                 expanded[key_text] = parts

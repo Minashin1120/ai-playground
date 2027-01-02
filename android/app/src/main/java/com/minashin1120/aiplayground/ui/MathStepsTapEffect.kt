@@ -57,6 +57,7 @@ internal fun BoxScope.MathStepsTapEffectOverlay(
     token: Long,
     tapPos: Offset,
     allSteps: Boolean,
+    mode: String = "simplify",
     rippleProgress: Float,
     badgeProgress: Float,
     reduce: Boolean,
@@ -65,9 +66,25 @@ internal fun BoxScope.MathStepsTapEffectOverlay(
     if (token <= 0L) return
     val web = LocalWebPalette.current
     val density = LocalDensity.current
-    val primaryColor = if (allSteps) Color(0xFFA855F7) else web.theme.rgb(1f)
-    val secondaryColor = if (allSteps) Color(0xFFEC4899) else Color(0xFF2DD4BF)
-    val tertiaryColor = if (allSteps) Color(0xFF38BDF8) else primaryColor
+    val isWhy = mode == "why"
+    val primaryColor = when {
+        isWhy && allSteps -> Color(0xFFF97316)
+        isWhy -> Color(0xFFF59E0B)
+        allSteps -> Color(0xFFA855F7)
+        else -> web.theme.rgb(1f)
+    }
+    val secondaryColor = when {
+        isWhy && allSteps -> Color(0xFFF43F5E)
+        isWhy -> Color(0xFFFB923C)
+        allSteps -> Color(0xFFEC4899)
+        else -> Color(0xFF2DD4BF)
+    }
+    val tertiaryColor = when {
+        isWhy && allSteps -> Color(0xFFFBBF24)
+        isWhy -> primaryColor
+        allSteps -> Color(0xFF38BDF8)
+        else -> primaryColor
+    }
     var overlaySize by remember { mutableStateOf(IntSize.Zero) }
 
     if (!reduce && rippleProgress < 1f && tapPos != Offset.Unspecified) {
@@ -225,10 +242,10 @@ internal fun BoxScope.MathStepsTapEffectOverlay(
         }
         val floatY = if (reduce) 0f else with(density) { (-26.dp.toPx()) * fluidEaseOut(bp) }
         val badgeBg = if (web.isLight) Color(0xF5FFFFFF) else Color(0xEB0F172A)
-        val badgeFg = if (allSteps) {
-            if (web.isLight) Color(0xFF6B21A8) else Color(0xFFF3E8FF)
-        } else {
-            accentColor
+        val badgeFg = when {
+            isWhy -> if (web.isLight) Color(0xFF92400E) else Color(0xFFFDE68A)
+            allSteps -> if (web.isLight) Color(0xFF6B21A8) else Color(0xFFF3E8FF)
+            else -> accentColor
         }
         val targetTopPx = if (tapPos != Offset.Unspecified) {
             val minTop = with(density) { 10.dp.toPx() }
@@ -261,9 +278,19 @@ internal fun BoxScope.MathStepsTapEffectOverlay(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            FaIcon(R.drawable.fa_solid_wand_magic_sparkles, null, size = 11.dp, tint = badgeFg)
+            FaIcon(
+                if (isWhy) R.drawable.fa_solid_circle_question else R.drawable.fa_solid_wand_magic_sparkles,
+                null,
+                size = 11.dp,
+                tint = badgeFg,
+            )
             Text(
-                if (allSteps) "全ステップをやさしく…" else "もっとやさしく…",
+                when {
+                    isWhy && allSteps -> "全ステップに理由を追加…"
+                    isWhy -> "なぜか…"
+                    allSteps -> "全ステップをやさしく…"
+                    else -> "もっとやさしく…"
+                },
                 fontSize = 11.sp,
                 lineHeight = 14.sp,
                 fontWeight = FontWeight.Bold,

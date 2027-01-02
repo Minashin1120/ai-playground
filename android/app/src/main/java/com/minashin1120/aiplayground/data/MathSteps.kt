@@ -99,7 +99,12 @@ fun JSONObject.mathStepsConfig(): MathStepsConfig = MathStepsConfig.parse(opt("m
  * `current` is 0-based into the displayed steps (expanded steps included); `max_reached` never decreases.
  * `expanded` replaces an original step with smaller easier steps.
  */
-data class MathStepPart(val title: String = "", val body: String = "", val depth: Int = 1)
+data class MathStepPart(
+    val title: String = "",
+    val body: String = "",
+    val depth: Int = 1,
+    val mode: String = "",
+)
 
 /** Compact metadata stored on a user message when a displayed Math Step was auto-attached on send. */
 data class MathStepAttachment(
@@ -211,6 +216,7 @@ data class MathStepsState(
                             .put("title", part.title.take(MAX_EXPANDED_TITLE))
                             .put("body", body)
                             .put("depth", part.depth.coerceIn(1, MAX_SIMPLIFY_DEPTH))
+                            .apply { if (part.mode == "why") put("mode", "why") }
                     )
                     budget -= body.length
                 }
@@ -264,7 +270,8 @@ data class MathStepsState(
                         if (body.isBlank() || body == "null") continue
                         val value = body.take(minOf(MAX_SIMPLIFIED_CHARS, budget))
                         val partDepth = item.optInt("depth", 1).coerceIn(1, MAX_SIMPLIFY_DEPTH)
-                        parts += MathStepPart(item.optString("title").take(MAX_EXPANDED_TITLE), value, partDepth)
+                        val partMode = if (item.optString("mode") == "why") "why" else ""
+                        parts += MathStepPart(item.optString("title").take(MAX_EXPANDED_TITLE), value, partDepth, partMode)
                         budget -= value.length
                     }
                     if (parts.isNotEmpty()) expanded[index] = parts
@@ -293,6 +300,7 @@ data class MathStepView(
     val partCount: Int = 0,
     val depth: Int = 0,
     val problemLabel: String = "",
+    val mode: String = "",
 )
 
 private val PROBLEM_LABEL_PREFIX_RE = Regex("""^【([^】]{1,24})】\s*(.*)$""")
@@ -332,6 +340,7 @@ fun buildMathStepViews(
                     partCount = parts.size,
                     depth = part.depth.coerceIn(1, MathStepsState.MAX_SIMPLIFY_DEPTH),
                     problemLabel = resolvedLabel,
+                    mode = if (part.mode == "why") "why" else "",
                 )
             }
         } else {
@@ -356,7 +365,8 @@ fun mathStepBadgeText(view: MathStepView): String {
     if (!view.expanded) return ""
     val lv = if (view.depth >= 2) " Lv.${view.depth}" else ""
     val pos = if (view.partCount > 1) " ${(view.partIndex ?: 0) + 1}/${view.partCount}" else ""
-    return "やさしい説明$lv$pos"
+    val prefix = if (view.mode == "why") "理由を追加" else "やさしい説明"
+    return "$prefix$lv$pos"
 }
 
 /**

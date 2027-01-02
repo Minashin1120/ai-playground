@@ -445,13 +445,15 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         message: ChatMessage,
         stepIndex: Int,
         partIndex: Int?,
+        mode: String = "simplify",
         done: (List<MathStepPart>?, String?) -> Unit,
-    ) = mathSteps.simplify(message, stepIndex, partIndex, done)
+    ) = mathSteps.simplify(message, stepIndex, partIndex, mode, done)
     fun simplifyAllMathSteps(
         message: ChatMessage,
         focusStepIndex: Int? = null,
+        mode: String = "simplify",
         done: (Map<Int, List<MathStepPart>>?, String?) -> Unit,
-    ) = mathSteps.simplifyAll(message, focusStepIndex, done)
+    ) = mathSteps.simplifyAll(message, focusStepIndex, mode, done)
     fun repairMathStepDiagram(
         message: ChatMessage,
         stepIndex: Int,

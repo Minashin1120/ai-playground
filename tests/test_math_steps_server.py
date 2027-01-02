@@ -1124,6 +1124,57 @@ class MathStepsServerTests(unittest.TestCase):
         self.assertEqual(events[-1]["type"], "error")
         self.assertEqual(events[-1]["error"], "simplify_failed")
 
+    def test_why_mode_single_and_all_steps_and_invalid_mode(self):
+        client = self.client()
+        with mock.patch.object(target, "rate_limit", return_value=True):
+            # Invalid mode returns 400.
+            bad = self.call(client, "POST", "/api/math_steps/simplify", json={
+                "message_id": self.message_id, "step_index": 0, "mode": "unknown",
+            })
+            self.assertEqual(bad.status_code, 400)
+            self.assertEqual(bad.get_json()["error"], "invalid_mode")
+
+            # Single-step why mode uses build_math_steps_why_prompt and preserves mode="why" on parts.
+            seen_prompts = []
+
+            def fake_why_call(user, model_key, prompt, gemini_free_tier=False):
+                seen_prompts.append(prompt)
+                return ("## ステップ 1 整理する\n### 説明\n両辺から3を引くのは、左辺をxだけにして解きやすくするためです。", None)
+
+            with mock.patch.object(target, "_call_math_steps_simplify_model", side_effect=fake_why_call):
+                resp = self.call(client, "POST", "/api/math_steps/simplify", json={
+                    "message_id": self.message_id, "step_index": 0, "mode": "why",
+                })
+            self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True))
+            self.assertEqual(len(seen_prompts), 1)
+            self.assertIn("[Math Steps / なぜか（理由の追加）]", seen_prompts[0])
+            self.assertIn("理由を追加するステップ:", seen_prompts[0])
+            payload = resp.get_json()
+            self.assertEqual(payload["mode"], "why")
+            self.assertEqual(payload["steps"][0]["mode"], "why")
+            self.assertEqual(payload["math_steps_state"]["expanded"]["0"][0]["mode"], "why")
+
+            # all_steps=True with mode="why" applies to both already-expanded and unexpanded steps.
+            b1 = payload["branch_message_id"]
+            seen_prompts.clear()
+
+            def fake_why_all(user, model_key, prompt, gemini_free_tier=False):
+                seen_prompts.append(prompt)
+                return (f"## ステップ 1 理由補完\n### 説明\nさらに詳しい理由（呼び出し{len(seen_prompts)}）", None)
+
+            with mock.patch.object(target, "_call_math_steps_simplify_model", side_effect=fake_why_all):
+                all_resp = self.call(client, "POST", "/api/math_steps/simplify", json={
+                    "message_id": b1, "all_steps": True, "mode": "why",
+                })
+            self.assertEqual(all_resp.status_code, 200, all_resp.get_data(as_text=True))
+            self.assertEqual(len(seen_prompts), 2)
+            self.assertTrue(all("[Math Steps / なぜか（理由の追加）]" in p for p in seen_prompts))
+            all_json = all_resp.get_json()
+            self.assertEqual(all_json["mode"], "why")
+            exp = all_json["math_steps_state"]["expanded"]
+            self.assertEqual(exp["0"][0]["mode"], "why")
+            self.assertEqual(exp["1"][0]["mode"], "why")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -43,6 +43,7 @@ data class ImportSettingChange(val field: String, val current: String, val incom
 /** Live streaming state of `/api/math_steps/simplify` for blur + top-down reveal UI. */
 data class MathStepsSimplifyStreamState(
     val allSteps: Boolean = false,
+    val mode: String = "simplify",
     val targetSourceIndex: Int = 0,
     val targetPartIndex: Int? = null,
     val rawText: String = "",

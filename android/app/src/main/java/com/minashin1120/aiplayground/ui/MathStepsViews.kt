@@ -121,9 +121,11 @@ internal class MathStepsTapEffectState(
     val token: Long,
     val tapPos: Offset,
     val allSteps: Boolean,
+    val mode: String,
     val rippleProgress: Float,
     val badgeProgress: Float,
     val simplifyBtnScale: Float,
+    val whyBtnScale: Float,
 )
 
 internal class MathStepsSingleStepParams(
@@ -386,13 +388,17 @@ internal fun rememberMathStepsTapEffect(
     swipeScope: CoroutineScope,
     onTriggerSimplify: () -> Unit,
     onTriggerSimplifyAll: () -> Unit,
+    onTriggerWhy: () -> Unit,
+    onTriggerWhyAll: () -> Unit,
 ): MathStepsTapEffectState {
     var tapEffectToken by remember(stateKey) { mutableLongStateOf(0L) }
     var tapEffectPos by remember(stateKey) { mutableStateOf(Offset.Unspecified) }
     var tapEffectAll by remember(stateKey) { mutableStateOf(false) }
+    var tapEffectMode by remember(stateKey) { mutableStateOf("simplify") }
     val tapRippleProgress = remember(stateKey) { Animatable(1f) }
     val tapBadgeProgress = remember(stateKey) { Animatable(1f) }
     val simplifyBtnScale = remember(stateKey) { Animatable(1f) }
+    val whyBtnScale = remember(stateKey) { Animatable(1f) }
 
     LaunchedEffect(tapEffectToken) {
         if (tapEffectToken == 0L) return@LaunchedEffect
@@ -411,10 +417,11 @@ internal fun rememberMathStepsTapEffect(
         }
         launch {
             if (!reduce) {
-                simplifyBtnScale.snapTo(1f)
-                simplifyBtnScale.animateTo(0.92f, tween(110, easing = FastOutSlowInEasing))
-                simplifyBtnScale.animateTo(1.06f, tween(140, easing = FastOutSlowInEasing))
-                simplifyBtnScale.animateTo(1f, tween(150, easing = FastOutSlowInEasing))
+                val targetBtnScale = if (tapEffectMode == "why") whyBtnScale else simplifyBtnScale
+                targetBtnScale.snapTo(1f)
+                targetBtnScale.animateTo(0.92f, tween(110, easing = FastOutSlowInEasing))
+                targetBtnScale.animateTo(1.06f, tween(140, easing = FastOutSlowInEasing))
+                targetBtnScale.animateTo(1f, tween(150, easing = FastOutSlowInEasing))
             }
         }
     }
@@ -425,6 +432,7 @@ internal fun rememberMathStepsTapEffect(
         if (pos != null && latestCanTriggerState.value) {
             tapEffectPos = pos
             tapEffectAll = false
+            tapEffectMode = "simplify"
             tapEffectToken += 1
         }
         onTriggerSimplify()
@@ -433,13 +441,33 @@ internal fun rememberMathStepsTapEffect(
         if (pos != null && latestCanTriggerState.value) {
             tapEffectPos = pos
             tapEffectAll = true
+            tapEffectMode = "simplify"
             tapEffectToken += 1
         }
         onTriggerSimplifyAll()
     })
+    val latestTriggerWhy = rememberUpdatedState<(Offset?) -> Unit>({ pos ->
+        if (pos != null && latestCanTriggerState.value) {
+            tapEffectPos = pos
+            tapEffectAll = false
+            tapEffectMode = "why"
+            tapEffectToken += 1
+        }
+        onTriggerWhy()
+    })
+    val latestTriggerWhyAll = rememberUpdatedState<(Offset?) -> Unit>({ pos ->
+        if (pos != null && latestCanTriggerState.value) {
+            tapEffectPos = pos
+            tapEffectAll = true
+            tapEffectMode = "why"
+            tapEffectToken += 1
+        }
+        onTriggerWhyAll()
+    })
 
     val tapJobRef = remember(stateKey) { arrayOfNulls<Job>(1) }
     val tapCountRef = remember(stateKey) { intArrayOf(0) }
+    val tapFingersRef = remember(stateKey) { intArrayOf(0) }
     val tapLastMsRef = remember(stateKey) { longArrayOf(0L) }
     DisposableEffect(stateKey) {
         onDispose {
@@ -450,49 +478,84 @@ internal fun rememberMathStepsTapEffect(
 
     val bodyMultiTapModifier = Modifier.pointerInput(stateKey) {
         val slop = viewConfiguration.touchSlop
+        val twoFingerSlop = slop * 1.5f
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
             val downMs = down.uptimeMillis
-            val startPos = down.position
+            val starts = mutableMapOf(down.id to down.position)
+            var secondPos: Offset? = null
+            var maxPointers = 1
             var moved = false
             var upMs = downMs
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Final)
-                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                if ((change.position - startPos).getDistance() > slop) moved = true
-                if (!change.pressed) {
-                    upMs = change.uptimeMillis
-                    break
+                var pressedCount = 0
+                for (change in event.changes) {
+                    if (change.pressed) {
+                        pressedCount += 1
+                        if (change.id !in starts) {
+                            starts[change.id] = change.position
+                            if (secondPos == null && change.id != down.id) {
+                                secondPos = change.position
+                            }
+                        }
+                    } else {
+                        upMs = maxOf(upMs, change.uptimeMillis)
+                    }
+                    val startPos = starts[change.id]
+                    if (startPos != null) {
+                        val allowedSlop = if (maxPointers >= 2) twoFingerSlop else slop
+                        if ((change.position - startPos).getDistance() > allowedSlop) {
+                            moved = true
+                        }
+                    }
                 }
+                if (pressedCount > maxPointers) maxPointers = pressedCount
+                if (pressedCount == 0) break
             }
-            if (!moved && (upMs - downMs) <= 350L) {
+            val maxDurationMs = if (maxPointers == 2) 380L else 350L
+            if (!moved && (upMs - downMs) <= maxDurationMs && (maxPointers == 1 || maxPointers == 2)) {
                 if (latestShowAllState.value) {
                     tapJobRef[0]?.cancel()
                     tapJobRef[0] = null
                     tapCountRef[0] = 0
+                    tapFingersRef[0] = 0
                 } else {
                     val now = upMs
-                    if (now - tapLastMsRef[0] <= 400L) {
+                    val fingerCount = maxPointers
+                    val tapPos = if (fingerCount == 2 && secondPos != null) {
+                        Offset((down.position.x + secondPos!!.x) / 2f, (down.position.y + secondPos!!.y) / 2f)
+                    } else {
+                        down.position
+                    }
+                    if (tapFingersRef[0] == fingerCount && now - tapLastMsRef[0] <= 400L) {
                         tapCountRef[0] += 1
                     } else {
                         tapJobRef[0]?.cancel()
                         tapJobRef[0] = null
+                        tapFingersRef[0] = fingerCount
                         tapCountRef[0] = 1
                     }
                     tapLastMsRef[0] = now
                     tapJobRef[0]?.cancel()
                     tapJobRef[0] = null
                     if (tapCountRef[0] == 2) {
+                        val lockedFingers = fingerCount
                         tapJobRef[0] = swipeScope.launch {
                             delay(320L)
                             tapCountRef[0] = 0
+                            tapFingersRef[0] = 0
                             if (!latestShowAllState.value) {
-                                latestTriggerSimplify.value(startPos)
+                                if (lockedFingers == 2) latestTriggerWhy.value(tapPos)
+                                else latestTriggerSimplify.value(tapPos)
                             }
                         }
                     } else if (tapCountRef[0] >= 3) {
+                        val lockedFingers = fingerCount
                         tapCountRef[0] = 0
-                        latestTriggerSimplifyAll.value(startPos)
+                        tapFingersRef[0] = 0
+                        if (lockedFingers == 2) latestTriggerWhyAll.value(tapPos)
+                        else latestTriggerSimplifyAll.value(tapPos)
                     }
                 }
             }
@@ -504,9 +567,11 @@ internal fun rememberMathStepsTapEffect(
         token = tapEffectToken,
         tapPos = tapEffectPos,
         allSteps = tapEffectAll,
+        mode = tapEffectMode,
         rippleProgress = tapRippleProgress.value,
         badgeProgress = tapBadgeProgress.value,
         simplifyBtnScale = simplifyBtnScale.value,
+        whyBtnScale = whyBtnScale.value,
     )
 }
 
@@ -766,11 +831,12 @@ internal fun MathStepsSingleStepStage(
                 }
             }
         }
-        // Tap-triggered simplify ripple & floating badge overlay (double/triple tap).
+        // Tap-triggered simplify/why ripple & floating badge overlay (1-finger / 2-finger double/triple tap).
         MathStepsTapEffectOverlay(
             token = tapEffect.token,
             tapPos = tapEffect.tapPos,
             allSteps = tapEffect.allSteps,
+            mode = tapEffect.mode,
             rippleProgress = tapEffect.rippleProgress,
             badgeProgress = tapEffect.badgeProgress,
             reduce = params.reduce,

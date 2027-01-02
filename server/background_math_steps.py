@@ -511,6 +511,57 @@ def build_math_steps_simplify_prompt(config, context="", is_substep=False, simpl
     )
 
 
+def build_math_steps_why_prompt(config, context="", is_substep=False, simplify_depth=1):
+    """Return the reason-addition instruction (the caller appends the step body).
+
+    Unlike 「もっとやさしく」, this keeps the overall step structure, equations,
+    diagrams, and flow largely intact and only adds explanations of *why* each
+    operation, transformation, or strategy is chosen.
+    """
+    normalized = normalize_math_steps_config(config)
+    tone = _level_instruction(normalized["level"])
+    depth = _clamp_simplify_depth(simplify_depth, is_substep=is_substep)
+    context_text = str(context or "").strip()
+    context_block = f"{context_text}\n\n" if context_text else ""
+    if normalized["diagrams"] == "off":
+        diagram_rule = "- 図の設定はOFFのため、`mathsvg` は出力しない。\n"
+    else:
+        diagram_rule = "- 元のステップに `mathsvg` や `mathcalc`、増減表などの表がある場合は、削らずにそのまま残す。\n"
+    if depth >= 2:
+        depth_rule = (
+            f"- **2回目以降（Lv.{depth}）の理由追加**: すでに書かれている理由だけではまだ「なぜその一手を選ぶのか」がピンと来ていない。"
+            "全体の構成や計算の流れは大きく変えず、別の角度（他のやり方だとうまくいかない理由、問題文のどの手がかりを見てその操作を選んだか等）から理由をもう少し具体的に補う。\n"
+        )
+    else:
+        depth_rule = ""
+    lead = (
+        "[Math Steps / なぜか（理由の追加）]\n"
+        "あなたは数学の学習者の隣にいる家庭教師です。"
+        "学習者は以下のステップを読んで「なぜそんな操作をするのか」「なぜその式変形や考え方を選ぶのか」という理由を知りたがっています。\n"
+    )
+    rules = (
+        "- **全体的な変更はあまりせず、「なぜそうするのか（理由・ねらい）」の説明だけを追加する（最重要）**:\n"
+        "  - 元のステップの計算の流れ・式・答え・見出し・構成・ノートの修正指示はできるだけそのまま維持し、全面的な書き直しや過度な分割はしない。\n"
+        "  - 原則として **元の1ステップのまま（`## ステップ 1 見出し` の1ステップ）** で出力し、無理に複数ステップへ分割しない。\n"
+        "  - 各操作や式変形について、**①なぜ今その操作・変形・方針を選ぶのか（着眼点・ねらい）**、**②なぜその式・条件・公式を使うと解けるのか（根拠）** を、元の説明の中に自然に書き足す（すでに説明がある部分は削らず、不足している理由だけをピンポイントで補う）。\n"
+        "- 元のステップの見出し形式（`## ステップ 1 見出し`、先頭に `【大問1（1）】` などのラベルがあればそのまま引き継ぐ）およびサブ見出し（`### 説明` / `### ノートに書く式` / `### 答え` / `### ノートに書く証明`）を維持する。\n"
+        "- 元のステップに書かれている数値・文字・計算結果・答え・ノート修正指示は変えない。\n"
+        "- 数学と無関係な日常たとえ話や、新しい文字の勝手な導入、前のステップで説明済みの内容の重複は避ける。\n"
+        "- 数式は `$ ... $` と `$$ ... $$` を使い、分数は `/` ではなく `\\frac{分子}{分母}` を使う。\n"
+        + depth_rule
+        + diagram_rule
+        + f"- やさしさの目安: {tone}\n"
+        "- HTML・JSON・前置き・後書きは禁止。見出しと本文以外を書かない。\n"
+    )
+    return (
+        lead
+        + rules
+        + "\n"
+        f"{context_block}"
+        "理由を追加するステップ:\n"
+    )
+
+
 _MATH_STEPS_ALL_MARKER_RE = re.compile(r"^\s*\[\[\[STEP\s+(\d+)\]\]\]\s*$", re.MULTILINE)
 
 

@@ -169,4 +169,29 @@ class AppUpdateDownloadManagerTest {
         assertFalse(manager.startDownload())
         manager.cancelDownload()
     }
+
+    @Test fun installAbortedReturnsInstallingStateToReady() = runBlocking {
+        val apk = File(cacheDir, "app.apk")
+        val manager = manager { _, _, _ -> apk }
+        manager.startDownload()
+        manager.awaitState { it.phase == AppUpdatePhase.Ready }
+        manager.updateState { it.copy(phase = AppUpdatePhase.Installing) }
+
+        manager.installAborted()
+        assertEquals(AppUpdatePhase.Ready, manager.state.value.phase)
+        assertEquals(apk, manager.state.value.readyFile)
+    }
+
+    @Test fun installFailedRevealsDialogWithErrorMessage() = runBlocking {
+        val apk = File(cacheDir, "app.apk")
+        val manager = manager { _, _, _ -> apk }
+        manager.startDownload()
+        manager.awaitState { it.phase == AppUpdatePhase.Ready }
+        manager.updateState { it.copy(phase = AppUpdatePhase.Installing, dialogHidden = true) }
+
+        manager.installFailed("更新をインストールできませんでした。")
+        assertEquals(AppUpdatePhase.Error, manager.state.value.phase)
+        assertEquals("更新をインストールできませんでした。", manager.state.value.errorMessage)
+        assertFalse(manager.state.value.dialogHidden)
+    }
 }

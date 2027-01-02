@@ -1,5 +1,6 @@
 package com.minashin1120.aiplayground
 
+import android.content.Context
 import com.minashin1120.aiplayground.data.Diagnostics
 
 import com.minashin1120.aiplayground.data.AppUpdate
@@ -34,6 +35,7 @@ class AppUpdateDownloadManager(
     val state: StateFlow<AppUpdateUiState> = mutable.asStateFlow()
     private var downloadJob: Job? = null
     private var cancelledJob: Job? = null
+    private var installJob: Job? = null
 
     internal fun updateState(transform: (AppUpdateUiState) -> AppUpdateUiState) {
         val before = mutable.value
@@ -127,6 +129,25 @@ class AppUpdateDownloadManager(
 
     fun showDialog() {
         updateState { it.copy(dialogHidden = false) }
+    }
+
+    /** Writes and commits a verified APK into a PackageInstaller session off the main thread. */
+    fun startInstall(context: Context, file: File): Boolean {
+        if (installJob?.isActive == true) return false
+        val appContext = context.applicationContext ?: context
+        updateState { it.copy(phase = AppUpdatePhase.Installing, errorMessage = null, dialogHidden = false) }
+        installJob = scope.launch {
+            AppUpdateInstaller.commitUpdate(appContext, file, onFailed = ::installFailed)
+        }
+        return true
+    }
+
+    fun installAborted() {
+        updateState { if (it.phase == AppUpdatePhase.Installing) it.copy(phase = AppUpdatePhase.Ready) else it }
+    }
+
+    fun installFailed(message: String) {
+        updateState { it.copy(phase = AppUpdatePhase.Error, errorMessage = message, dialogHidden = false) }
     }
 
     /**

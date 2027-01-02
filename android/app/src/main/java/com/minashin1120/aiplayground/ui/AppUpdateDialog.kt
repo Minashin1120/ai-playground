@@ -64,7 +64,7 @@ fun AppUpdateDialog(
                 when (state.phase) {
                     AppUpdatePhase.Available -> Text(
                         if (update.isEditionSwitch) "GitHubから${update.edition.displayLabel}のAPKを取得して、現在のデータを保持したまま上書きインストールします。"
-                        else "GitHubからAPKを直接取得して、Androidの標準インストーラーで更新します。"
+                        else "GitHubからAPKを直接取得して更新します。"
                     )
                     AppUpdatePhase.Downloading -> {
                         Text(formatUpdateProgress(state.downloadedBytes, state.totalBytes))
@@ -73,7 +73,7 @@ fun AppUpdateDialog(
                     }
                     AppUpdatePhase.Ready -> Text("取得したAPKの検証が完了しました。インストールを開始できます。")
                     AppUpdatePhase.AwaitingInstallPermission -> Text("Android設定で「このアプリからのインストール」を許可してください。戻るとインストールを続けます。")
-                    AppUpdatePhase.Installing -> Text("Androidの確認画面が表示されます。画面を閉じた場合は、もう一度インストールを選べます。")
+                    AppUpdatePhase.Installing -> Text("更新を適用しています。確認画面が表示された場合は、画面の案内に従って操作してください。")
                     AppUpdatePhase.Error -> Text(state.errorMessage ?: "通信状態を確認して、もう一度お試しください。")
                     AppUpdatePhase.UpToDate -> Unit
                     AppUpdatePhase.PendingEdition -> Unit
